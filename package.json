@@ -8,7 +8,8 @@
         "start": "next start",
         "lint": "next lint",
         "prod": "next build && next start",
-        "format": "prettier . --write"
+        "format": "prettier . --write",
+        "check": "pnpm run lint && prettier . --write"
     },
     "dependencies": {
         "@hookform/resolvers": "^5.1.1",
