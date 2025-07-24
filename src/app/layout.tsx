@@ -1,4 +1,5 @@
 import Providers from '@/components/query-client';
+import { ThemeProvider } from '@/components/theme-provider';
 import { cn } from '@/lib/utils';
 import type { Metadata } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
@@ -26,12 +27,14 @@ export default function RootLayout({
     children: React.ReactNode;
 }>) {
     return (
-        <html lang="en">
+        <html lang="en" suppressHydrationWarning>
             <body className={cn('antialiased', geistSans.variable, geistMono.variable)}>
-                <Providers>
-                    {children}
-                    <Toaster richColors closeButton />
-                </Providers>
+                <ThemeProvider>
+                    <Providers>
+                        {children}
+                        <Toaster richColors closeButton />
+                    </Providers>
+                </ThemeProvider>
             </body>
         </html>
     );
