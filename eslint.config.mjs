@@ -1,4 +1,5 @@
 import { FlatCompat } from '@eslint/eslintrc';
+import eslintPluginUnicorn from 'eslint-plugin-unicorn';
 import { dirname } from 'path';
 import { fileURLToPath } from 'url';
 
@@ -15,6 +16,22 @@ const eslintConfig = [
         rules: {
             '@typescript-eslint/ban-ts-comment': 'off',
             'react-hooks/exhaustive-deps': 'off',
+        },
+    },
+    {
+        files: ['src/**/*'],
+        plugins: {
+            unicorn: eslintPluginUnicorn,
+        },
+        rules: {
+            'unicorn/filename-case': [
+                'error',
+                {
+                    cases: {
+                        kebabCase: true,
+                    },
+                },
+            ],
         },
     },
 ];
