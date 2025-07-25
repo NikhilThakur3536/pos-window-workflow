@@ -23,7 +23,7 @@ interface DateRangeSelectorProps {
     onClear: () => void;
 }
 
-const DataTableDateFilter: React.FC<DateRangeSelectorProps> = ({
+const TableDateFilter: React.FC<DateRangeSelectorProps> = ({
     from,
     to,
     onRangeChange,
@@ -256,4 +256,4 @@ const DataTableDateFilter: React.FC<DateRangeSelectorProps> = ({
     );
 };
 
-export default DataTableDateFilter;
+export default TableDateFilter;

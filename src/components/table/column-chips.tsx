@@ -1,52 +1,55 @@
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
+import { cn } from '@/lib/utils';
 import React from 'react';
 
 interface ColumnChipsProps {
     items: string[];
     maxVisibleChips?: number;
+    chipClassName?: string;
 }
 
-export const ColumnChips: React.FC<ColumnChipsProps> = ({ items, maxVisibleChips = 3 }) => {
-    if (!items?.length) {
-        return <span className="text-gray-500">N/A</span>;
-    }
+export const ColumnChips: React.FC<ColumnChipsProps> = ({ items, maxVisibleChips = 3, chipClassName }) => {
+    if (!items?.length) return <span className="text-gray-500">N/A</span>;
 
     const visibleItems = items.slice(0, maxVisibleChips);
     const remainingCount = items.length - maxVisibleChips;
-    const hasMoreItems = remainingCount > 0;
 
     return (
         <div className="flex flex-wrap gap-2">
-            {visibleItems.map((item, index) => (
-                <span
-                    key={`visible-${index}`}
-                    className="inline-flex items-center rounded-full w-max bg-blue-100 px-3 py-1 text-sm font-medium text-blue-800"
-                >
-                    {item}
-                </span>
-            ))}
-
-            {hasMoreItems && (
-                <HoverCard>
-                    <HoverCardTrigger>
-                        <span className="inline-flex cursor-pointer items-center rounded-full bg-gray-100 px-3 py-1 text-sm font-medium text-gray-800 hover:bg-gray-200">
-                            +{remainingCount}
-                        </span>
-                    </HoverCardTrigger>
-                    <HoverCardContent className="w-80 p-4">
-                        <div className="flex flex-wrap gap-2">
-                            {items.map((item, index) => (
-                                <span
-                                    key={`hover-${index}`}
-                                    className="inline-flex items-center rounded-full bg-blue-100 px-3 py-1 text-sm font-medium text-blue-800"
-                                >
-                                    {item}
-                                </span>
-                            ))}
-                        </div>
-                    </HoverCardContent>
-                </HoverCard>
-            )}
+            <HoverCard>
+                <HoverCardTrigger className="flex">
+                    {visibleItems.map((item, index) => (
+                        <Chip key={`visible-${index}`} className={cn('p-2 size-6', chipClassName)}>
+                            {item.slice(0, 1)}
+                        </Chip>
+                    ))}
+                    <Chip className="p-2 size-6 bg-muted">+{remainingCount}</Chip>
+                </HoverCardTrigger>
+                <HoverCardContent className="w-80 p-2">
+                    <div className="flex flex-wrap gap-2">
+                        {items.map((item, index) => (
+                            <Chip key={`visible-${index}`} className="w-fit size-auto aspect-auto px-3 py-1">
+                                {item}
+                            </Chip>
+                        ))}
+                    </div>
+                </HoverCardContent>
+            </HoverCard>
         </div>
     );
 };
+
+function Chip({ children, key, className }: { children: React.ReactNode; key?: string; className?: string }) {
+    return (
+        <span
+            key={key}
+            className={cn(
+                'flex items-center justify-center aspect-square size-5 rounded-full  text-sm font-medium',
+                'bg-blue-100 text-blue-800',
+                className,
+            )}
+        >
+            {children}
+        </span>
+    );
+}
