@@ -84,6 +84,7 @@ const journalEntryConfig = {
                     type: 'textarea',
                     label: 'Description',
                     placeholder: 'Enter transaction description',
+                    value: "600",
                     gridColumn: '2',
                     validation: {
                         rules: [{ type: 'max', value: 500, message: 'Description must be less than 500 characters' }],
