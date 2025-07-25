@@ -1,5 +1,6 @@
 'use client';
 
+import { ArrayFieldRenderer } from '@/components/dynamic-form/array-field-renderer';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -24,6 +25,9 @@ interface FieldRendererProps {
 export function FieldRenderer({ field, form, disabled }: FieldRendererProps) {
     const renderField = () => {
         switch (field.type) {
+            case 'array':
+                return <ArrayFieldRenderer field={field} form={form} disabled={disabled} />;
+
             case 'text':
                 return (
                     <FormField

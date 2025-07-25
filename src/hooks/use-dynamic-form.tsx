@@ -19,19 +19,19 @@ export function useDynamicForm(config: FormConfig, initialData?: Record<string, 
                     case 'number':
                     case 'currency':
                     case 'percentage':
-                        fieldSchema = z.coerce.number();
+                        fieldSchema = z.coerce.number({ error: 'Empty value is not allowed' });
                         break;
                     case 'date':
-                        fieldSchema = z.coerce.date();
+                        fieldSchema = z.coerce.date({ error: 'Empty value is not allowed' });
                         break;
                     case 'checkbox':
-                        fieldSchema = z.boolean();
+                        fieldSchema = z.coerce.boolean({ error: 'Empty value is not allowed' });
                         break;
                     case 'multiselect':
                         fieldSchema = z.array(z.string());
                         break;
                     default:
-                        fieldSchema = z.string();
+                        fieldSchema = z.string({ error: 'Empty value is not allowed' });
                 }
 
                 // Apply validation rules

@@ -12,7 +12,7 @@
     "endOfLine": "lf",
     "jsxSingleQuote": false,
     "proseWrap": "preserve",
-    "importOrder": ["^components/(.*)$", "^components/ui/(.*)$", "^apis/(.*)$", "^lib/(.*)$", "^[./]"],
+    "importOrder": ["^components/(.*)$", "^components/ui/(.*)$", "^app/(.*)$", "^api/(.*)$", "^lib/(.*)$", "^[./]"],
     "importOrderSeparation": true,
     "importOrderSortSpecifiers": true
 }

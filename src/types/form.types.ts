@@ -11,6 +11,28 @@ export interface FormFieldConfig {
     gridColumn?: string;
     dependencies?: string[];
     defaultValue?: any;
+    // Array field specific properties
+    arrayConfig?: ArrayFieldConfig;
+}
+
+export interface ArrayFieldConfig {
+    minItems?: number;
+    maxItems?: number;
+    itemSchema: ArrayItemField[];
+    addButtonText?: string;
+    removeButtonText?: string;
+    itemTitle?: string;
+}
+
+export interface ArrayItemField {
+    id: string;
+    type: FieldType;
+    label: string;
+    placeholder?: string;
+    required?: boolean;
+    options?: SelectOption[];
+    validation?: ValidationConfig;
+    gridColumn?: string;
 }
 
 export interface FormConfig {
@@ -42,7 +64,8 @@ export type FieldType =
     | 'textarea'
     | 'file'
     | 'currency'
-    | 'percentage';
+    | 'percentage'
+    | 'array';
 
 export interface ConditionalConfig {
     field: string;

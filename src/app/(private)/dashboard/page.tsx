@@ -1,6 +1,7 @@
 'use client';
 
 import { DynamicForm } from '@/components/dynamic-form';
+import { FormConfig } from '@/types/form.types';
 import { useState } from 'react';
 
 const journalEntryConfig = {
@@ -21,6 +22,7 @@ const journalEntryConfig = {
                     label: 'Account Number',
                     placeholder: 'Select account number',
                     required: true,
+                    defaultValue: '',
                     options: [
                         { value: 'ACC001', label: 'Cash - ACC001' },
                         { value: 'ACC002', label: 'Accounts Receivable - ACC002' },
@@ -99,23 +101,69 @@ const journalEntryConfig = {
             },
             fields: [
                 {
-                    id: 'approvalRequired',
-                    type: 'checkbox',
-                    label: 'Approval Required',
-                    defaultValue: true,
-                },
-                {
-                    id: 'approver',
-                    type: 'select',
-                    label: 'Approver',
-                    options: [
-                        { value: 'manager1', label: 'John Smith - Manager' },
-                        { value: 'manager2', label: 'Jane Doe - Senior Manager' },
-                    ],
-                    conditional: {
-                        field: 'approvalRequired',
-                        operator: 'equals',
-                        value: true,
+                    id: 'transactions',
+                    type: 'array',
+                    label: 'Transactions',
+                    required: true,
+                    arrayConfig: {
+                        minItems: 2,
+                        maxItems: 10,
+                        addButtonText: 'Add Transaction',
+                        itemTitle: 'Transaction',
+                        itemSchema: [
+                            {
+                                id: 'accountNumber',
+                                type: 'select',
+                                label: 'Account',
+                                required: true,
+                                options: [
+                                    { value: 'ACC001', label: 'Cash - ACC001' },
+                                    { value: 'ACC002', label: 'Accounts Receivable - ACC002' },
+                                    { value: 'ACC003', label: 'Inventory - ACC003' },
+                                    { value: 'ACC004', label: 'Accounts Payable - ACC004' },
+                                    { value: 'ACC005', label: 'Sales Revenue - ACC005' },
+                                    { value: 'ACC006', label: 'Cost of Goods Sold - ACC006' },
+                                ],
+                                validation: {
+                                    rules: [{ type: 'required', message: 'Account is required' }],
+                                },
+                            },
+                            {
+                                id: 'transactionType',
+                                type: 'select',
+                                label: 'Type',
+                                required: true,
+                                options: [
+                                    { value: 'DR', label: 'Debit' },
+                                    { value: 'CR', label: 'Credit' },
+                                ],
+                                validation: {
+                                    rules: [{ type: 'required', message: 'Transaction type is required' }],
+                                },
+                            },
+                            {
+                                id: 'amount',
+                                type: 'currency',
+                                label: 'Amount',
+                                required: true,
+                                validation: {
+                                    rules: [
+                                        { type: 'required', message: 'Amount is required' },
+                                        { type: 'min', value: 0.01, message: 'Amount must be greater than 0' },
+                                    ],
+                                },
+                            },
+                            {
+                                id: 'description',
+                                type: 'text',
+                                label: 'Line Description',
+                                placeholder: 'Transaction description',
+                                gridColumn: '2',
+                            },
+                        ],
+                    },
+                    validation: {
+                        rules: [{ type: 'required', message: 'At least one transaction is required' }],
                     },
                 },
             ],
@@ -144,7 +192,7 @@ export default function Dashboard() {
     };
     return (
         <div>
-            <DynamicForm config={journalEntryConfig} onSubmit={handleSubmit} loading={loading} />
+            <DynamicForm config={journalEntryConfig as FormConfig} onSubmit={handleSubmit} loading={loading} />
         </div>
     );
 }
