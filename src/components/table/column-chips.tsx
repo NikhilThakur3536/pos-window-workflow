@@ -39,10 +39,14 @@ export const ColumnChips: React.FC<ColumnChipsProps> = ({ items, maxVisibleChips
     );
 };
 
-function Chip({ children, key, className }: { children: React.ReactNode; key?: string; className?: string }) {
+type ChipProps = {
+    children: React.ReactNode;
+} & React.HTMLAttributes<HTMLSpanElement>;
+
+function Chip({ children, className, ...props }: ChipProps) {
     return (
         <span
-            key={key}
+            {...props}
             className={cn(
                 'flex items-center justify-center aspect-square size-5 rounded-full  text-sm font-medium',
                 'bg-blue-100 text-blue-800',
