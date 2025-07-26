@@ -23,11 +23,11 @@ export default function Component() {
 
     return (
         <div className="p-8">
-            <div className="text-center mb-8">
-                <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                    <User className="w-8 h-8 text-green-600" />
+            <div className="mb-8 text-center">
+                <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-green-100">
+                    <User className="h-8 w-8 text-green-600" />
                 </div>
-                <h1 className="text-xl font-semibold text-gray-800 mb-2">Create Account</h1>
+                <h1 className="mb-2 text-xl font-semibold text-gray-800">Create Account</h1>
                 <p className="text-sm text-gray-600">Fill in your information to get started</p>
             </div>
 
@@ -68,13 +68,13 @@ export default function Component() {
                         Email Address
                     </Label>
                     <div className="relative">
-                        <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+                        <Mail className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 transform text-gray-400" />
                         <Input
                             id="signupEmail"
                             type="email"
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
-                            className="pl-10 border-gray-300 focus:border-blue-500 focus:ring-blue-500"
+                            className="border-gray-300 pl-10 focus:border-blue-500 focus:ring-blue-500"
                             placeholder="john.doe@example.com"
                             required
                         />
@@ -86,13 +86,13 @@ export default function Component() {
                         Password
                     </Label>
                     <div className="relative">
-                        <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+                        <Lock className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 transform text-gray-400" />
                         <Input
                             id="signupPassword"
                             type="password"
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
-                            className="pl-10 border-gray-300 focus:border-blue-500 focus:ring-blue-500"
+                            className="border-gray-300 pl-10 focus:border-blue-500 focus:ring-blue-500"
                             placeholder="Create a strong password"
                             required
                         />
@@ -104,13 +104,13 @@ export default function Component() {
                         Confirm Password
                     </Label>
                     <div className="relative">
-                        <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+                        <Lock className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 transform text-gray-400" />
                         <Input
                             id="confirmPassword"
                             type="password"
                             value={confirmPassword}
                             onChange={(e) => setConfirmPassword(e.target.value)}
-                            className="pl-10 border-gray-300 focus:border-blue-500 focus:ring-blue-500"
+                            className="border-gray-300 pl-10 focus:border-blue-500 focus:ring-blue-500"
                             placeholder="Confirm your password"
                             required
                         />
@@ -134,7 +134,7 @@ export default function Component() {
                 <div className="space-y-3">
                     <Button
                         type="submit"
-                        className="w-full bg-green-600 hover:bg-green-700 text-white font-medium py-2.5"
+                        className="w-full bg-green-600 py-2.5 font-medium text-white hover:bg-green-700"
                     >
                         Create Account
                     </Button>
@@ -142,7 +142,7 @@ export default function Component() {
                         asChild
                         type="button"
                         variant="outline"
-                        className="w-full border-gray-300 text-gray-700 hover:bg-gray-50 bg-transparent"
+                        className="w-full border-gray-300 bg-transparent text-gray-700 hover:bg-gray-50"
                     >
                         <Link href="/login">Back to Sign In</Link>
                     </Button>

@@ -71,7 +71,7 @@ export default function SelectPopover({ title, onlyTitle, options, selectedValue
             </Popover>
 
             {selectedValue && (
-                <div className="absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer" onClick={handleClear}>
+                <div className="absolute top-1/2 right-1 -translate-y-1/2 cursor-pointer" onClick={handleClear}>
                     <X className="h-4 w-4 text-red-500 hover:text-red-700" />
                 </div>
             )}

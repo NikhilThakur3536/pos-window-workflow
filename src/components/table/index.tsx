@@ -1,0 +1,223 @@
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Pagination, PaginationContent, PaginationItem } from '@/components/ui/pagination';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { cn } from '@/lib/utils';
+import { UseQueryResult } from '@tanstack/react-query';
+import {
+    CellContext,
+    ColumnDef,
+    flexRender,
+    HeaderContext,
+    PaginationState,
+    Table as TableType,
+} from '@tanstack/react-table';
+import { ArrowUpDown, CheckCircle, SearchIcon, XCircle, XIcon } from 'lucide-react';
+import { ReactNode, useState } from 'react';
+
+type TableContentProps<T> = {
+    table: TableType<T>;
+    query: UseQueryResult<T[]>;
+    columns: ColumnDef<T>[];
+};
+
+export function TableContent<T>({ table, query, columns }: TableContentProps<T>) {
+    return (
+        <div className="rounded-md border">
+            {query.isLoading ? (
+                <TableLoader />
+            ) : query.isError ? (
+                <TableError query={query} message="Error fetching items. Please try again." />
+            ) : (
+                <Table>
+                    <TableHeader>
+                        {table.getHeaderGroups().map((headerGroup) => (
+                            <TableRow key={headerGroup.id}>
+                                {headerGroup.headers.map((header) => {
+                                    return (
+                                        <TableHead key={header.id}>
+                                            {header.isPlaceholder
+                                                ? null
+                                                : flexRender(header.column.columnDef.header, header.getContext())}
+                                        </TableHead>
+                                    );
+                                })}
+                            </TableRow>
+                        ))}
+                    </TableHeader>
+                    <TableBody>
+                        {table.getRowModel().rows?.length ? (
+                            table.getRowModel().rows.map((row) => (
+                                <TableRow key={row.id} data-state={row.getIsSelected() && 'selected'}>
+                                    {row.getVisibleCells().map((cell) => (
+                                        <TableCell key={cell.id}>
+                                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                                        </TableCell>
+                                    ))}
+                                </TableRow>
+                            ))
+                        ) : (
+                            <TableRow>
+                                <TableCell colSpan={columns.length} className="h-24 text-center">
+                                    No results.
+                                </TableCell>
+                            </TableRow>
+                        )}
+                    </TableBody>
+                </Table>
+            )}
+        </div>
+    );
+}
+
+export function TableError<T>({ query, message }: { query: UseQueryResult<T[]>; message: string }) {
+    return (
+        <div className="border-destructive flex h-132.5 flex-col items-center justify-center gap-4 rounded-md border border-dashed pt-4">
+            <p className="text-center text-lg font-semibold">{message}</p>
+            <div className="flex justify-center">
+                <Button onClick={() => query.refetch()}>Retry</Button>
+            </div>
+        </div>
+    );
+}
+
+export function TableLoader() {
+    return <Skeleton className="h-132.5 w-full rounded-md border" />;
+}
+
+type TablePaginationProps<T> = {
+    table: TableType<T>;
+    pagination: PaginationState;
+    totalRowCount: number;
+};
+
+export function TablePagination<T>({ table, pagination, totalRowCount }: TablePaginationProps<T>) {
+    const totalPages = Math.ceil(totalRowCount / pagination.pageSize) || 1;
+    const currentPage = pagination.pageIndex + 1;
+    return (
+        <div className="flex items-center justify-between gap-3 py-4">
+            <div>
+                {pagination.pageIndex + 1} of {totalPages} pages
+            </div>
+            <Pagination className="mx-0 flex w-fit items-center gap-3">
+                <PaginationContent>
+                    <PaginationItem>
+                        <Button
+                            variant="secondary"
+                            onClick={() => table.previousPage()}
+                            disabled={!table.getCanPreviousPage()}
+                        >
+                            Previous
+                        </Button>
+                    </PaginationItem>
+                    <PaginationItem>
+                        <Select
+                            value={String(currentPage)}
+                            onValueChange={(value) => {
+                                const pageNumber = Number(value);
+                                table.setPageIndex(pageNumber - 1);
+                            }}
+                            aria-label="Select page"
+                        >
+                            <SelectTrigger id="select-page" className="w-fit whitespace-nowrap">
+                                <SelectValue placeholder="Select page" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
+                                    <SelectItem key={page} value={String(page)}>
+                                        Page {page}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                    </PaginationItem>
+                    <PaginationItem>
+                        <Button variant="secondary" onClick={() => table.nextPage()} disabled={!table.getCanNextPage()}>
+                            Next
+                        </Button>
+                    </PaginationItem>
+                </PaginationContent>
+            </Pagination>
+        </div>
+    );
+}
+
+type TableSearchProps = {
+    children?: ReactNode;
+    handleSearch: (val: string) => void;
+    handleClear: () => void;
+};
+
+export function TableSearch({ children, handleSearch, handleClear }: TableSearchProps) {
+    const [uiSearch, setUiSearch] = useState('');
+
+    const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === 'Enter') handleSearch(uiSearch);
+    };
+
+    return (
+        <div className="flex items-center justify-between py-4">
+            <div className="flex items-center gap-1">
+                <Input
+                    placeholder="Filter data..."
+                    value={uiSearch || ''}
+                    onChange={(e) => setUiSearch(String(e.target.value))}
+                    onKeyDown={handleKeyDown}
+                    className="max-w-sm"
+                />
+                <Button type="button" onClick={() => handleSearch(uiSearch)} size="icon">
+                    <SearchIcon className="h-4 w-4" />
+                </Button>
+                <Button
+                    type="button"
+                    onClick={() => {
+                        handleClear();
+                        setUiSearch('');
+                    }}
+                    variant="outline"
+                    size="icon"
+                >
+                    <XIcon className="h-4 w-4" />
+                </Button>
+            </div>
+            {children}
+        </div>
+    );
+}
+
+export type TableHeaderToggleProps<T> = HeaderContext<T, unknown> & {
+    children: ReactNode;
+};
+
+export function TableHeaderToggle<T>({ column, children }: TableHeaderToggleProps<T>) {
+    return (
+        <Button
+            variant="reset"
+            size="link"
+            className="group"
+            onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
+        >
+            {children}
+            <ArrowUpDown className="group-hover:text-primary" />
+        </Button>
+    );
+}
+
+export function TableCellStatus<T extends { status: string }>({ row }: CellContext<T, unknown>) {
+    const status = row.original.status.toLowerCase();
+    const Icon = status == 'active' ? CheckCircle : XCircle;
+    return (
+        <div
+            className={cn('flex items-center', {
+                'text-emerald-600': status == 'active',
+                'text-red-600': status == 'inactive',
+                'text-yellow-600': status == 'pending',
+            })}
+        >
+            <Icon className="mr-1 h-4 w-4" />
+            {row.original.status}
+        </div>
+    );
+}

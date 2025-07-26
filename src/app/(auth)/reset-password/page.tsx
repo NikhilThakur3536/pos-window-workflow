@@ -18,11 +18,11 @@ export default function ResetPasswordPage() {
 
     return (
         <div className="p-8">
-            <div className="text-center mb-8">
-                <div className="w-16 h-16 bg-purple-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                    <Lock className="w-8 h-8 text-purple-600" />
+            <div className="mb-8 text-center">
+                <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-purple-100">
+                    <Lock className="h-8 w-8 text-purple-600" />
                 </div>
-                <h1 className="text-xl font-semibold text-gray-800 mb-2">Reset Password</h1>
+                <h1 className="mb-2 text-xl font-semibold text-gray-800">Reset Password</h1>
                 <p className="text-sm text-gray-600">Enter your new password below</p>
             </div>
 
@@ -32,13 +32,13 @@ export default function ResetPasswordPage() {
                         New Password
                     </Label>
                     <div className="relative">
-                        <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+                        <Lock className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 transform text-gray-400" />
                         <Input
                             id="newPassword"
                             type="password"
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
-                            className="pl-10 border-gray-300 focus:border-blue-500 focus:ring-blue-500"
+                            className="border-gray-300 pl-10 focus:border-blue-500 focus:ring-blue-500"
                             placeholder="Enter new password"
                             required
                         />
@@ -50,22 +50,22 @@ export default function ResetPasswordPage() {
                         Confirm New Password
                     </Label>
                     <div className="relative">
-                        <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+                        <Lock className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 transform text-gray-400" />
                         <Input
                             id="confirmNewPassword"
                             type="password"
                             value={confirmPassword}
                             onChange={(e) => setConfirmPassword(e.target.value)}
-                            className="pl-10 border-gray-300 focus:border-blue-500 focus:ring-blue-500"
+                            className="border-gray-300 pl-10 focus:border-blue-500 focus:ring-blue-500"
                             placeholder="Confirm new password"
                             required
                         />
                     </div>
                 </div>
 
-                <div className="bg-gray-50 border border-gray-200 rounded-md p-4">
+                <div className="rounded-md border border-gray-200 bg-gray-50 p-4">
                     <div className="text-sm text-gray-700">
-                        <p className="font-medium mb-2">Password Requirements:</p>
+                        <p className="mb-2 font-medium">Password Requirements:</p>
                         <ul className="space-y-1 text-xs">
                             <li>• At least 8 characters long</li>
                             <li>• Contains uppercase and lowercase letters</li>
@@ -78,7 +78,7 @@ export default function ResetPasswordPage() {
                 <div className="space-y-3">
                     <Button
                         type="submit"
-                        className="w-full bg-purple-600 hover:bg-purple-700 text-white font-medium py-2.5"
+                        className="w-full bg-purple-600 py-2.5 font-medium text-white hover:bg-purple-700"
                     >
                         Update Password
                     </Button>
@@ -87,7 +87,7 @@ export default function ResetPasswordPage() {
                         asChild
                         type="button"
                         variant="outline"
-                        className="w-full border-gray-300 text-gray-700 hover:bg-gray-50 bg-transparent"
+                        className="w-full border-gray-300 bg-transparent text-gray-700 hover:bg-gray-50"
                     >
                         <Link href="/forget-password">Cancel</Link>
                     </Button>

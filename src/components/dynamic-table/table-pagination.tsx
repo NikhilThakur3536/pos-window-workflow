@@ -12,7 +12,7 @@ interface TablePaginationProps {
 export function TablePagination({ table }: TablePaginationProps) {
     return (
         <div className="flex items-center justify-between px-2">
-            <div className="flex-1 text-sm text-muted-foreground">
+            <div className="text-muted-foreground flex-1 text-sm">
                 {table.getFilteredSelectedRowModel().rows.length} of {table.getFilteredRowModel().rows.length} row(s)
                 selected.
             </div>
@@ -43,7 +43,7 @@ export function TablePagination({ table }: TablePaginationProps) {
                 <div className="flex items-center space-x-2">
                     <Button
                         variant="outline"
-                        className="hidden h-8 w-8 p-0 lg:flex bg-transparent"
+                        className="hidden h-8 w-8 bg-transparent p-0 lg:flex"
                         onClick={() => table.setPageIndex(0)}
                         disabled={!table.getCanPreviousPage()}
                     >
@@ -52,7 +52,7 @@ export function TablePagination({ table }: TablePaginationProps) {
                     </Button>
                     <Button
                         variant="outline"
-                        className="h-8 w-8 p-0 bg-transparent"
+                        className="h-8 w-8 bg-transparent p-0"
                         onClick={() => table.previousPage()}
                         disabled={!table.getCanPreviousPage()}
                     >
@@ -61,7 +61,7 @@ export function TablePagination({ table }: TablePaginationProps) {
                     </Button>
                     <Button
                         variant="outline"
-                        className="h-8 w-8 p-0 bg-transparent"
+                        className="h-8 w-8 bg-transparent p-0"
                         onClick={() => table.nextPage()}
                         disabled={!table.getCanNextPage()}
                     >
@@ -70,7 +70,7 @@ export function TablePagination({ table }: TablePaginationProps) {
                     </Button>
                     <Button
                         variant="outline"
-                        className="hidden h-8 w-8 p-0 lg:flex bg-transparent"
+                        className="hidden h-8 w-8 bg-transparent p-0 lg:flex"
                         onClick={() => table.setPageIndex(table.getPageCount() - 1)}
                         disabled={!table.getCanNextPage()}
                     >

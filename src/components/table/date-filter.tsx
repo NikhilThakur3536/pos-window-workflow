@@ -243,7 +243,7 @@ const TableDateFilter: React.FC<DateRangeSelectorProps> = ({
 
             {selectedOption && (
                 <div
-                    className="absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer"
+                    className="absolute top-1/2 right-1 -translate-y-1/2 cursor-pointer"
                     onClick={() => {
                         setSelectedOption('');
                         onClear();

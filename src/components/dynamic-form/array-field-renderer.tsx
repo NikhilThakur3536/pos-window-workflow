@@ -207,6 +207,7 @@ export function ArrayFieldRenderer({ field, form, disabled }: ArrayFieldRenderer
                                             <SelectValue placeholder={itemField.placeholder} />
                                         </SelectTrigger>
                                         <SelectContent>
+                                            {/* @ts-ignore */}
                                             {itemField.options.map((option) => (
                                                 <SelectItem key={option.value} value={option.value}>
                                                     {option.label}

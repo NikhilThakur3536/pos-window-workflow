@@ -21,11 +21,11 @@ export default function LoginPage() {
 
     return (
         <div className="p-8">
-            <div className="text-center mb-8">
-                <div className="w-16 h-16 bg-blue-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                    <User className="w-8 h-8 text-blue-600" />
+            <div className="mb-8 text-center">
+                <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-blue-100">
+                    <User className="h-8 w-8 text-blue-600" />
                 </div>
-                <h1 className="text-xl font-semibold text-gray-800 mb-2">Sign In</h1>
+                <h1 className="mb-2 text-xl font-semibold text-gray-800">Sign In</h1>
                 <p className="text-sm text-gray-600">Enter your credentials to access your account</p>
             </div>
 
@@ -35,13 +35,13 @@ export default function LoginPage() {
                         Email Address
                     </Label>
                     <div className="relative">
-                        <User className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+                        <User className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 transform text-gray-400" />
                         <Input
                             id="email"
                             type="email"
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
-                            className="pl-10 border-gray-300 focus:border-blue-500 focus:ring-blue-500"
+                            className="border-gray-300 pl-10 focus:border-blue-500 focus:ring-blue-500"
                             placeholder="Enter your email"
                             required
                         />
@@ -53,13 +53,13 @@ export default function LoginPage() {
                         Password
                     </Label>
                     <div className="relative">
-                        <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+                        <Lock className="absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 transform text-gray-400" />
                         <Input
                             id="password"
                             type="password"
                             value={password}
                             onChange={(e) => setPassword(e.target.value)}
-                            className="pl-10 border-gray-300 focus:border-blue-500 focus:ring-blue-500"
+                            className="border-gray-300 pl-10 focus:border-blue-500 focus:ring-blue-500"
                             placeholder="Enter your password"
                             required
                         />
@@ -92,21 +92,21 @@ export default function LoginPage() {
                     <Button
                         asChild
                         type="submit"
-                        className="w-full bg-blue-600 hover:bg-blue-700 text-white font-medium py-2.5"
+                        className="w-full bg-blue-600 py-2.5 font-medium text-white hover:bg-blue-700"
                     >
                         <Link href="/verification">Sign In</Link>
                     </Button>
                     <Button
                         type="button"
                         variant="outline"
-                        className="w-full border-gray-300 text-gray-700 hover:bg-gray-50 bg-transparent"
+                        className="w-full border-gray-300 bg-transparent text-gray-700 hover:bg-gray-50"
                     >
                         Cancel
                     </Button>
                 </div>
             </form>
 
-            <div className="mt-6 pt-6 border-t border-gray-200 text-center">
+            <div className="mt-6 border-t border-gray-200 pt-6 text-center">
                 <p className="text-xs text-gray-500">
                     {"Don't have an account? "}
                     <Button

@@ -82,7 +82,7 @@ export function FieldRenderer({ field, form, disabled }: FieldRendererProps) {
                                 <FormLabel>{field.label}</FormLabel>
                                 <FormControl>
                                     <div className="relative">
-                                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground">
+                                        <span className="text-muted-foreground absolute top-1/2 left-3 -translate-y-1/2">
                                             $
                                         </span>
                                         <Input
@@ -121,7 +121,7 @@ export function FieldRenderer({ field, form, disabled }: FieldRendererProps) {
                                             disabled={disabled || field.disabled}
                                             onChange={(e) => formField.onChange(Number(e.target.value))}
                                         />
-                                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground">
+                                        <span className="text-muted-foreground absolute top-1/2 right-3 -translate-y-1/2">
                                             %
                                         </span>
                                     </div>
@@ -240,7 +240,7 @@ export function FieldRenderer({ field, form, disabled }: FieldRendererProps) {
                         control={form.control}
                         name={field.id}
                         render={({ field: formField }) => (
-                            <FormItem className="flex flex-row items-start space-x-3 space-y-0">
+                            <FormItem className="flex flex-row items-start space-y-0 space-x-3">
                                 <FormControl>
                                     <Checkbox
                                         checked={formField.value}
@@ -275,7 +275,7 @@ export function FieldRenderer({ field, form, disabled }: FieldRendererProps) {
                                         {field.options?.map((option) => (
                                             <FormItem
                                                 key={option.value}
-                                                className="flex items-center space-x-3 space-y-0"
+                                                className="flex items-center space-y-0 space-x-3"
                                             >
                                                 <FormControl>
                                                     <RadioGroupItem value={option.value} disabled={option.disabled} />

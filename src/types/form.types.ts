@@ -13,6 +13,7 @@ export interface FormFieldConfig {
     defaultValue?: any;
     // Array field specific properties
     arrayConfig?: ArrayFieldConfig;
+    className?: string;
 }
 
 export interface ArrayFieldConfig {

@@ -19,16 +19,16 @@ export const ColumnChips: React.FC<ColumnChipsProps> = ({ items, maxVisibleChips
             <HoverCard>
                 <HoverCardTrigger className="flex">
                     {visibleItems.map((item, index) => (
-                        <Chip key={`visible-${index}`} className={cn('p-2 size-6', chipClassName)}>
+                        <Chip key={`visible-${index}`} className={cn('size-6 p-2', chipClassName)}>
                             {item.slice(0, 1)}
                         </Chip>
                     ))}
-                    <Chip className="p-2 size-6 bg-muted">+{remainingCount}</Chip>
+                    <Chip className="bg-muted size-6 p-2">+{remainingCount}</Chip>
                 </HoverCardTrigger>
                 <HoverCardContent className="w-80 p-2">
                     <div className="flex flex-wrap gap-2">
                         {items.map((item, index) => (
-                            <Chip key={`visible-${index}`} className="w-fit size-auto aspect-auto px-3 py-1">
+                            <Chip key={`visible-${index}`} className="aspect-auto size-auto w-fit px-3 py-1">
                                 {item}
                             </Chip>
                         ))}
@@ -48,7 +48,7 @@ function Chip({ children, className, ...props }: ChipProps) {
         <span
             {...props}
             className={cn(
-                'flex items-center justify-center aspect-square size-5 rounded-full  text-sm font-medium',
+                'flex aspect-square size-5 items-center justify-center rounded-full text-sm font-medium',
                 'bg-blue-100 text-blue-800',
                 className,
             )}
