@@ -13,8 +13,9 @@
         "start": "next start && electron .",
         "electron-dev": "electron .",
         "clean": "rimraf dist out .next",
-        "build": "pnpm run clean && pnpm run rebuild && next build && electron-builder",
-        "rebuild": "electron-rebuild"
+        "build": "pnpm run rebuild && next build && electron-builder",
+        "rebuild": "electron-rebuild",
+        "postinstall": "electron-builder install-app-deps"
     },
     "dependencies": {
         "@hookform/resolvers": "^5.1.1",
@@ -120,21 +121,6 @@
         },
         "linux": {
             "target": "AppImage"
-        },
-        "files": [
-            "main/**/*",
-            "src/**/*",
-            "out/**/*",
-            "public/**/*",
-            "build/**/*",
-            "next.config.js",
-            "package.json",
-            "!**/*.md",
-            "!**/test{,s}/**",
-            "!**/*.test.*",
-            "!**/__mocks__/**",
-            "!**/.env*",
-            "!**/node_modules/*/{test,__tests__,tests}/**"
-        ]
+        }
     }
 }
