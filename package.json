@@ -1,15 +1,20 @@
 {
     "name": "infoware-retail-pos",
-    "version": "0.1.0",
+    "version": "1.0.0",
+    "description": "IQ Retail POS",
+    "main": "main/main.js",
     "private": true,
     "scripts": {
         "dev": "next dev --turbopack",
-        "build": "next build",
-        "start": "next start",
         "lint": "next lint",
         "prod": "next build && next start",
         "format": "prettier . --write",
-        "check": "pnpm run lint && prettier . --write"
+        "check": "pnpm run lint && prettier . --write",
+        "start": "next start && electron .",
+        "electron-dev": "electron .",
+        "clean": "rimraf dist out .next",
+        "build": "npm run clean && npm run rebuild && next build && electron-builder",
+        "rebuild": "electron-rebuild"
     },
     "dependencies": {
         "@hookform/resolvers": "^5.1.1",
@@ -46,6 +51,8 @@
         "clsx": "^2.1.1",
         "cmdk": "^1.1.1",
         "date-fns": "^4.1.0",
+        "electron-is-dev": "^3.0.1",
+        "electron-settings": "^4.0.4",
         "embla-carousel-react": "^8.6.0",
         "input-otp": "^1.4.2",
         "lucide-react": "^0.525.0",
@@ -65,6 +72,7 @@
         "zustand": "^5.0.6"
     },
     "devDependencies": {
+        "@electron/rebuild": "^4.0.1",
         "@eslint/eslintrc": "^3",
         "@tailwindcss/postcss": "^4",
         "@tanstack/eslint-plugin-query": "^5.81.2",
@@ -72,13 +80,61 @@
         "@types/node": "^20",
         "@types/react": "^19",
         "@types/react-dom": "^19",
+        "cross-env": "^10.0.0",
+        "electron": "^37.2.4",
+        "electron-builder": "^26.0.12",
         "eslint": "^9",
         "eslint-config-next": "15.4.3",
         "eslint-plugin-unicorn": "^60.0.0",
         "prettier": "^3.6.2",
         "prettier-plugin-tailwindcss": "^0.6.14",
+        "rimraf": "^6.0.1",
         "tailwindcss": "^4",
         "tw-animate-css": "^1.3.5",
         "typescript": "^5"
+    },
+    "build": {
+        "appId": "com.infooware-iq-retail-pos.123",
+        "productName": "IQ Retail POS",
+        "directories": {
+            "output": "dist",
+            "buildResources": "build"
+        },
+        "win": {
+            "target": "nsis",
+            "icon": "build/icon.ico",
+            "signAndEditExecutable": false,
+            "compression": "maximum"
+        },
+        "nsis": {
+            "oneClick": false,
+            "perMachine": true,
+            "allowToChangeInstallationDirectory": true,
+            "deleteAppDataOnUninstall": true,
+            "createDesktopShortcut": true,
+            "createStartMenuShortcut": true,
+            "shortcutName": "IQ Retail POS"
+        },
+        "mac": {
+            "target": "dmg"
+        },
+        "linux": {
+            "target": "AppImage"
+        },
+        "files": [
+            "main/**/*",
+            "pages/**/*",
+            "components/**/*",
+            "out/**/*",
+            "build/**/*",
+            "next.config.js",
+            "package.json",
+            "!**/*.md",
+            "!**/test{,s}/**",
+            "!**/*.test.*",
+            "!**/__mocks__/**",
+            "!**/.env*",
+            "!**/node_modules/*/{test,__tests__,tests}/**"
+        ]
     }
 }
