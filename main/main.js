@@ -70,7 +70,9 @@ async function createWindow() {
         closable: true,
     });
 
-    mainWindow.loadURL(isDev ? 'http://localhost:3000' : `file://${path.join(__dirname, '../out/index.html')}`);
+    mainWindow.loadURL(
+        isDev ? 'http://localhost:3000' : `file://${path.join(__dirname, '../.next/standalone/index.html')}`,
+    );
 
     setInterval(() => {
         if (mainWindow && !mainWindow.isDestroyed()) {
@@ -130,35 +132,35 @@ async function createWindow() {
     }
 }
 
-// function createTray() {
-//   const iconPath = path.join(__dirname, '..', 'build', 'icon.ico');
-//   tray = new Tray(iconPath);
+function createTray() {
+    const iconPath = path.join(__dirname, '..', 'build', 'icon.ico');
+    tray = new Tray(iconPath);
 
-//   const contextMenu = Menu.buildFromTemplate([
-//     {
-//       label: 'Show Tracker',
-//       click: () => {
-//         mainWindow.show();
-//         mainWindow.focus();
-//       },
-//     },
-//     {
-//       label: 'Quit Tracker',
-//       click: () => {
-//         app.isQuiting = true;
-//         app.quit();
-//       },
-//     },
-//   ]);
+    const contextMenu = Menu.buildFromTemplate([
+        {
+            label: 'Show Tracker',
+            click: () => {
+                mainWindow.show();
+                mainWindow.focus();
+            },
+        },
+        {
+            label: 'Quit Tracker',
+            click: () => {
+                app.isQuiting = true;
+                app.quit();
+            },
+        },
+    ]);
 
-//   tray.setToolTip('Activity Tracker - Digital Links');
-//   tray.setContextMenu(contextMenu);
+    tray.setToolTip('Activity Tracker - Digital Links');
+    tray.setContextMenu(contextMenu);
 
-//   tray.on('click', () => {
-//     mainWindow.show();
-//     mainWindow.focus();
-//   });
-// }
+    tray.on('click', () => {
+        mainWindow.show();
+        mainWindow.focus();
+    });
+}
 
 const gotTheLock = app.requestSingleInstanceLock();
 

@@ -13,7 +13,7 @@
         "start": "next start && electron .",
         "electron-dev": "electron .",
         "clean": "rimraf dist out .next",
-        "build": "npm run clean && npm run rebuild && next build && electron-builder",
+        "build": "pnpm run clean && pnpm run rebuild && next build && electron-builder",
         "rebuild": "electron-rebuild"
     },
     "dependencies": {
@@ -123,9 +123,9 @@
         },
         "files": [
             "main/**/*",
-            "pages/**/*",
+            "app/**/*",
             "components/**/*",
-            "out/**/*",
+            "public/**/*",
             "build/**/*",
             "next.config.js",
             "package.json",
