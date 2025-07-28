@@ -70,9 +70,7 @@ async function createWindow() {
         closable: true,
     });
 
-    mainWindow.loadURL(
-        isDev ? 'http://localhost:3000' : `file://${path.join(__dirname, '../.next/standalone/index.html')}`,
-    );
+    mainWindow.loadURL(isDev ? 'http://localhost:3000' : `file://${path.join(__dirname, '../out/index.html')}`);
 
     setInterval(() => {
         if (mainWindow && !mainWindow.isDestroyed()) {
