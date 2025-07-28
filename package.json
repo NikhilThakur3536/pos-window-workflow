@@ -123,8 +123,7 @@
         },
         "files": [
             "main/**/*",
-            "app/**/*",
-            "components/**/*",
+            "src/**/*",
             "out/**/*",
             "public/**/*",
             "build/**/*",
