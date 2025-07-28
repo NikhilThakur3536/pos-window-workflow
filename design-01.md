@@ -3,6 +3,7 @@
 ## Architecture Overview
 
 ### Core Components
+
 - **Schema-driven UI**: JSON schemas define form fields, validation, and conditional logic
 - **Dynamic Form Renderer**: Renders forms based on configuration
 - **Dynamic Table System**: Configurable tables with filters and sorting
@@ -14,7 +15,7 @@
 ```
 src/
 ├── components/
-│   ├── ui/                     
+│   ├── ui/
 │   ├── dynamic-form/
 │   │   ├── index.tsx
 │   │   ├── field-renderer.tsx
@@ -65,68 +66,68 @@ src/
 
 ```typescript
 interface FormFieldConfig {
-  id: string;
-  type: FieldType;
-  label: string;
-  placeholder?: string;
-  required?: boolean;
-  disabled?: boolean;
-  validation?: ValidationConfig;
-  conditional?: ConditionalConfig;
-  options?: SelectOption[];
-  gridColumn?: string;
-  dependencies?: string[];
+    id: string;
+    type: FieldType;
+    label: string;
+    placeholder?: string;
+    required?: boolean;
+    disabled?: boolean;
+    validation?: ValidationConfig;
+    conditional?: ConditionalConfig;
+    options?: SelectOption[];
+    gridColumn?: string;
+    dependencies?: string[];
 }
 
 interface FormConfig {
-  id: string;
-  title: string;
-  description?: string;
-  sections: FormSection[];
-  layout: 'grid' | 'stacked' | 'tabs';
-  submitAction: string;
-  resetAction?: string;
+    id: string;
+    title: string;
+    description?: string;
+    sections: FormSection[];
+    layout: 'grid' | 'stacked' | 'tabs';
+    submitAction: string;
+    resetAction?: string;
 }
 
 interface FormSection {
-  id: string;
-  title: string;
-  fields: FormFieldConfig[];
-  conditional?: ConditionalConfig;
-  gridColumns?: number;
+    id: string;
+    title: string;
+    fields: FormFieldConfig[];
+    conditional?: ConditionalConfig;
+    gridColumns?: number;
 }
 
-type FieldType = 
-  | 'text' 
-  | 'number' 
-  | 'date' 
-  | 'select' 
-  | 'multiselect'
-  | 'checkbox' 
-  | 'radio' 
-  | 'textarea'
-  | 'file'
-  | 'currency'
-  | 'percentage';
+type FieldType =
+    | 'text'
+    | 'number'
+    | 'date'
+    | 'select'
+    | 'multiselect'
+    | 'checkbox'
+    | 'radio'
+    | 'textarea'
+    | 'file'
+    | 'currency'
+    | 'percentage';
 
 interface ConditionalConfig {
-  field: string;
-  operator: 'equals' | 'not_equals' | 'greater_than' | 'less_than' | 'contains' | 'not_empty';
-  value: any;
-  logicalOperator?: 'AND' | 'OR';
-  conditions?: ConditionalConfig[];
+    field: string;
+    operator: 'equals' | 'not_equals' | 'greater_than' | 'less_than' | 'contains' | 'not_empty';
+    value: any;
+    logicalOperator?: 'AND' | 'OR';
+    conditions?: ConditionalConfig[];
 }
 
 interface ValidationConfig {
-  rules: ValidationRule[];
-  messages?: Record<string, string>;
+    rules: ValidationRule[];
+    messages?: Record<string, string>;
 }
 
 interface ValidationRule {
-  type: 'required' | 'min' | 'max' | 'pattern' | 'custom';
-  value?: any;
-  message?: string;
-  customValidator?: (value: any, formData: any) => boolean | string;
+    type: 'required' | 'min' | 'max' | 'pattern' | 'custom';
+    value?: any;
+    message?: string;
+    customValidator?: (value: any, formData: any) => boolean | string;
 }
 ```
 
@@ -134,56 +135,42 @@ interface ValidationRule {
 
 ```typescript
 interface TableConfig {
-  id: string;
-  title: string;
-  columns: ColumnConfig[];
-  filters: FilterConfig[];
-  actions: TableAction[];
-  pagination: PaginationConfig;
-  sorting: SortingConfig;
-  selection?: SelectionConfig;
+    id: string;
+    title: string;
+    columns: ColumnConfig[];
+    filters: FilterConfig[];
+    actions: TableAction[];
+    pagination: PaginationConfig;
+    sorting: SortingConfig;
+    selection?: SelectionConfig;
 }
 
 interface ColumnConfig {
-  id: string;
-  key: string;
-  label: string;
-  type: ColumnType;
-  sortable?: boolean;
-  filterable?: boolean;
-  width?: string;
-  align?: 'left' | 'center' | 'right';
-  formatter?: (value: any, row: any) => React.ReactNode;
-  conditional?: ConditionalConfig;
+    id: string;
+    key: string;
+    label: string;
+    type: ColumnType;
+    sortable?: boolean;
+    filterable?: boolean;
+    width?: string;
+    align?: 'left' | 'center' | 'right';
+    formatter?: (value: any, row: any) => React.ReactNode;
+    conditional?: ConditionalConfig;
 }
 
-type ColumnType = 
-  | 'text' 
-  | 'number' 
-  | 'date' 
-  | 'currency' 
-  | 'percentage'
-  | 'boolean' 
-  | 'badge' 
-  | 'actions'
-  | 'link';
+type ColumnType = 'text' | 'number' | 'date' | 'currency' | 'percentage' | 'boolean' | 'badge' | 'actions' | 'link';
 
 interface FilterConfig {
-  id: string;
-  label: string;
-  type: FilterType;
-  column: string;
-  options?: SelectOption[];
-  defaultValue?: any;
-  multiple?: boolean;
+    id: string;
+    label: string;
+    type: FilterType;
+    column: string;
+    options?: SelectOption[];
+    defaultValue?: any;
+    multiple?: boolean;
 }
 
-type FilterType = 
-  | 'text' 
-  | 'select' 
-  | 'date-range' 
-  | 'number-range'
-  | 'boolean';
+type FilterType = 'text' | 'select' | 'date-range' | 'number-range' | 'boolean';
 ```
 
 ## Core Components Implementation
@@ -206,12 +193,12 @@ export function DynamicForm({ config, initialData, onSubmit, loading }: DynamicF
   });
 
   const { watchedValues, conditionalFields } = useConditionalFields(config, form.watch);
-  
+
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
         <PageHeader title={config.title} description={config.description} />
-        
+
         {config.sections.map((section) => (
           <ConditionalWrapper
             key={section.id}
@@ -225,7 +212,7 @@ export function DynamicForm({ config, initialData, onSubmit, loading }: DynamicF
             />
           </ConditionalWrapper>
         ))}
-        
+
         <FormActions loading={loading} />
       </form>
     </Form>
@@ -401,8 +388,8 @@ export function DynamicTable({ config, data, loading, onAction }: DynamicTablePr
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 10 });
 
-  const columns = useMemo(() => 
-    generateColumns(config.columns, onAction), 
+  const columns = useMemo(() =>
+    generateColumns(config.columns, onAction),
     [config.columns, onAction]
   );
 
@@ -504,68 +491,66 @@ export function DynamicTable({ config, data, loading, onAction }: DynamicTablePr
 ```typescript
 // hooks/use-conditional-fields.ts
 export function useConditionalFields(config: FormConfig, watchFn: any) {
-  const watchedValues = watchFn();
-  
-  const conditionalFields = useMemo(() => {
-    const result: Record<string, boolean> = {};
-    
-    const evaluateCondition = (condition: ConditionalConfig, values: any): boolean => {
-      if (!condition) return true;
-      
-      const fieldValue = values[condition.field];
-      
-      let conditionMet = false;
-      
-      switch (condition.operator) {
-        case 'equals':
-          conditionMet = fieldValue === condition.value;
-          break;
-        case 'not_equals':
-          conditionMet = fieldValue !== condition.value;
-          break;
-        case 'greater_than':
-          conditionMet = Number(fieldValue) > Number(condition.value);
-          break;
-        case 'less_than':
-          conditionMet = Number(fieldValue) < Number(condition.value);
-          break;
-        case 'contains':
-          conditionMet = String(fieldValue).includes(String(condition.value));
-          break;
-        case 'not_empty':
-          conditionMet = fieldValue != null && fieldValue !== '';
-          break;
-      }
-      
-      if (condition.conditions && condition.conditions.length > 0) {
-        const subResults = condition.conditions.map(subCondition => 
-          evaluateCondition(subCondition, values)
-        );
-        
-        if (condition.logicalOperator === 'OR') {
-          conditionMet = conditionMet || subResults.some(Boolean);
-        } else {
-          conditionMet = conditionMet && subResults.every(Boolean);
-        }
-      }
-      
-      return conditionMet;
-    };
-    
-    config.sections.forEach(section => {
-      section.fields.forEach(field => {
-        if (field.conditional) {
-          result[field.id] = evaluateCondition(field.conditional, watchedValues);
-        } else {
-          result[field.id] = true;
-        }
-      });
-    });
-    
-    return result;
-  }, [config, watchedValues]);
-  
-  return { watchedValues, conditionalFields };
+    const watchedValues = watchFn();
+
+    const conditionalFields = useMemo(() => {
+        const result: Record<string, boolean> = {};
+
+        const evaluateCondition = (condition: ConditionalConfig, values: any): boolean => {
+            if (!condition) return true;
+
+            const fieldValue = values[condition.field];
+
+            let conditionMet = false;
+
+            switch (condition.operator) {
+                case 'equals':
+                    conditionMet = fieldValue === condition.value;
+                    break;
+                case 'not_equals':
+                    conditionMet = fieldValue !== condition.value;
+                    break;
+                case 'greater_than':
+                    conditionMet = Number(fieldValue) > Number(condition.value);
+                    break;
+                case 'less_than':
+                    conditionMet = Number(fieldValue) < Number(condition.value);
+                    break;
+                case 'contains':
+                    conditionMet = String(fieldValue).includes(String(condition.value));
+                    break;
+                case 'not_empty':
+                    conditionMet = fieldValue != null && fieldValue !== '';
+                    break;
+            }
+
+            if (condition.conditions && condition.conditions.length > 0) {
+                const subResults = condition.conditions.map((subCondition) => evaluateCondition(subCondition, values));
+
+                if (condition.logicalOperator === 'OR') {
+                    conditionMet = conditionMet || subResults.some(Boolean);
+                } else {
+                    conditionMet = conditionMet && subResults.every(Boolean);
+                }
+            }
+
+            return conditionMet;
+        };
+
+        config.sections.forEach((section) => {
+            section.fields.forEach((field) => {
+                if (field.conditional) {
+                    result[field.id] = evaluateCondition(field.conditional, watchedValues);
+                } else {
+                    result[field.id] = true;
+                }
+            });
+        });
+
+        return result;
+    }, [config, watchedValues]);
+
+    return { watchedValues, conditionalFields };
 }
 ```
 
@@ -575,65 +560,63 @@ export function useConditionalFields(config: FormConfig, watchFn: any) {
 
 ```json
 {
-  "id": "journal-entry-form",
-  "title": "Journal Entry",
-  "sections": [
-    {
-      "id": "journal-details",
-      "title": "Journal Details",
-      "gridColumns": 2,
-      "fields": [
+    "id": "journal-entry-form",
+    "title": "Journal Entry",
+    "sections": [
         {
-          "id": "accountNumber",
-          "type": "select",
-          "label": "Account Number",
-          "required": true,
-          "options": [
-            { "value": "ACC001", "label": "Account 001" },
-            { "value": "ACC002", "label": "Account 002" }
-          ]
-        },
-        {
-          "id": "journalDate",
-          "type": "date",
-          "label": "Journal Date",
-          "required": true,
-          "defaultValue": "today"
-        },
-        {
-          "id": "transactionType",
-          "type": "select",
-          "label": "Transaction Type",
-          "required": true,
-          "options": [
-            { "value": "DR", "label": "Debit" },
-            { "value": "CR", "label": "Credit" }
-          ]
-        },
-        {
-          "id": "amount",
-          "type": "currency",
-          "label": "Amount",
-          "required": true,
-          "validation": {
-            "rules": [
-              { "type": "min", "value": 0.01, "message": "Amount must be greater than 0" }
+            "id": "journal-details",
+            "title": "Journal Details",
+            "gridColumns": 2,
+            "fields": [
+                {
+                    "id": "accountNumber",
+                    "type": "select",
+                    "label": "Account Number",
+                    "required": true,
+                    "options": [
+                        { "value": "ACC001", "label": "Account 001" },
+                        { "value": "ACC002", "label": "Account 002" }
+                    ]
+                },
+                {
+                    "id": "journalDate",
+                    "type": "date",
+                    "label": "Journal Date",
+                    "required": true,
+                    "defaultValue": "today"
+                },
+                {
+                    "id": "transactionType",
+                    "type": "select",
+                    "label": "Transaction Type",
+                    "required": true,
+                    "options": [
+                        { "value": "DR", "label": "Debit" },
+                        { "value": "CR", "label": "Credit" }
+                    ]
+                },
+                {
+                    "id": "amount",
+                    "type": "currency",
+                    "label": "Amount",
+                    "required": true,
+                    "validation": {
+                        "rules": [{ "type": "min", "value": 0.01, "message": "Amount must be greater than 0" }]
+                    }
+                },
+                {
+                    "id": "reference",
+                    "type": "text",
+                    "label": "Reference",
+                    "conditional": {
+                        "field": "transactionType",
+                        "operator": "equals",
+                        "value": "DR"
+                    }
+                }
             ]
-          }
-        },
-        {
-          "id": "reference",
-          "type": "text",
-          "label": "Reference",
-          "conditional": {
-            "field": "transactionType",
-            "operator": "equals",
-            "value": "DR"
-          }
         }
-      ]
-    }
-  ]
+    ]
 }
 ```
 
@@ -641,85 +624,89 @@ export function useConditionalFields(config: FormConfig, watchFn: any) {
 
 ```json
 {
-  "id": "debtors-table",
-  "title": "Debtors Management",
-  "columns": [
-    {
-      "id": "jobNumber",
-      "key": "jobNumber",
-      "label": "Job Number",
-      "type": "text",
-      "sortable": true,
-      "filterable": true
-    },
-    {
-      "id": "orderNo",
-      "key": "orderNo",
-      "label": "Order No",
-      "type": "text",
-      "sortable": true
-    },
-    {
-      "id": "name",
-      "key": "name",
-      "label": "Name",
-      "type": "text",
-      "sortable": true,
-      "filterable": true
-    },
-    {
-      "id": "total",
-      "key": "total",
-      "label": "Total",
-      "type": "currency",
-      "align": "right",
-      "sortable": true
-    },
-    {
-      "id": "actions",
-      "key": "actions",
-      "label": "Actions",
-      "type": "actions",
-      "width": "100px"
-    }
-  ],
-  "filters": [
-    {
-      "id": "name-filter",
-      "label": "Name",
-      "type": "text",
-      "column": "name"
-    },
-    {
-      "id": "date-filter",
-      "label": "Date Range",
-      "type": "date-range",
-      "column": "date"
-    }
-  ]
+    "id": "debtors-table",
+    "title": "Debtors Management",
+    "columns": [
+        {
+            "id": "jobNumber",
+            "key": "jobNumber",
+            "label": "Job Number",
+            "type": "text",
+            "sortable": true,
+            "filterable": true
+        },
+        {
+            "id": "orderNo",
+            "key": "orderNo",
+            "label": "Order No",
+            "type": "text",
+            "sortable": true
+        },
+        {
+            "id": "name",
+            "key": "name",
+            "label": "Name",
+            "type": "text",
+            "sortable": true,
+            "filterable": true
+        },
+        {
+            "id": "total",
+            "key": "total",
+            "label": "Total",
+            "type": "currency",
+            "align": "right",
+            "sortable": true
+        },
+        {
+            "id": "actions",
+            "key": "actions",
+            "label": "Actions",
+            "type": "actions",
+            "width": "100px"
+        }
+    ],
+    "filters": [
+        {
+            "id": "name-filter",
+            "label": "Name",
+            "type": "text",
+            "column": "name"
+        },
+        {
+            "id": "date-filter",
+            "label": "Date Range",
+            "type": "date-range",
+            "column": "date"
+        }
+    ]
 }
 ```
 
 ## Key Features
 
 ### 1. **Dynamic Field Rendering**
+
 - Support for all input types (text, number, date, select, etc.)
 - Conditional field visibility based on other field values
 - Real-time validation with custom rules
 
 ### 2. **Flexible Validation**
+
 - Schema-based validation using Zod
 - Custom validation functions
 - Real-time and submit-time validation
 - Field-level and form-level validation messages
 
 ### 3. **Advanced Conditional Logic**
+
 - Multiple condition operators (equals, contains, greater_than, etc.)
 - Logical operators (AND, OR) for complex conditions
 - Nested conditional logic
 - Watch-based reactive updates
 
 ### 4. **Dynamic Tables**
+
 - Configurable columns with different data types
 - Advanced filtering (text, select, date ranges)
 - Sorting and pagination
@@ -727,6 +714,7 @@ export function useConditionalFields(config: FormConfig, watchFn: any) {
 - Responsive design
 
 ### 5. **State Management**
+
 - Form state with React Hook Form
 - Global state with Zustand
 - Persistent filters and preferences

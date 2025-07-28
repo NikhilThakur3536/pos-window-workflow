@@ -1,0 +1,80 @@
+import { Button } from '@/components/ui/button';
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { ChevronDown, X } from 'lucide-react';
+import { useState } from 'react';
+
+interface Option {
+    value: string;
+    label: string;
+}
+
+interface SelectPopoverProps {
+    title?: string;
+    onlyTitle?: string;
+    options: Option[];
+    selectedValue?: string | null;
+    onSelect: (value: string | null) => void;
+}
+
+export default function SelectPopover({ title, onlyTitle, options, selectedValue, onSelect }: SelectPopoverProps) {
+    const [open, setOpen] = useState(false);
+    const [searchQuery, setSearchQuery] = useState('');
+
+    const selectedOption = options.find((opt) => opt.value === selectedValue);
+
+    const filteredOptions = options.filter((option) => option.label.toLowerCase().includes(searchQuery.toLowerCase()));
+
+    const handleClear = () => {
+        onSelect('');
+    };
+
+    return (
+        <div className="relative w-max min-w-[200px]">
+            <Popover open={open} onOpenChange={setOpen}>
+                <PopoverTrigger asChild>
+                    <Button variant="outline" className="flex w-full items-center justify-between">
+                        <div className="flex items-center gap-2">
+                            {selectedOption ? selectedOption.label : onlyTitle || `Select ${title}`}
+                        </div>
+                        <ChevronDown className={`${selectedValue ? 'mr-2' : ''} h-4 w-4`} />
+                    </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-full p-0">
+                    <Command>
+                        <CommandInput
+                            placeholder={`Search ${title || ''}`}
+                            onValueChange={(value) => setSearchQuery(value)}
+                        />
+                        <CommandList>
+                            {filteredOptions.length === 0 ? (
+                                <CommandEmpty>No results found.</CommandEmpty>
+                            ) : (
+                                filteredOptions.map((option) => (
+                                    <CommandItem
+                                        key={option.value}
+                                        value={option.label}
+                                        onSelect={() => {
+                                            onSelect(option.value);
+                                            setOpen(false);
+                                            setSearchQuery('');
+                                        }}
+                                        className={selectedValue === option.value ? 'bg-blue-100' : ''}
+                                    >
+                                        {option.label}
+                                    </CommandItem>
+                                ))
+                            )}
+                        </CommandList>
+                    </Command>
+                </PopoverContent>
+            </Popover>
+
+            {selectedValue && (
+                <div className="absolute top-1/2 right-1 -translate-y-1/2 cursor-pointer" onClick={handleClear}>
+                    <X className="h-4 w-4 text-red-500 hover:text-red-700" />
+                </div>
+            )}
+        </div>
+    );
+}
