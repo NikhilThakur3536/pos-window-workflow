@@ -125,6 +125,7 @@
             "main/**/*",
             "app/**/*",
             "components/**/*",
+            "out/**/*",
             "public/**/*",
             "build/**/*",
             "next.config.js",
