@@ -4,6 +4,7 @@
     "description": "IQ Retail POS",
     "main": "main/main.js",
     "private": true,
+    "author": "Infooware",
     "scripts": {
         "dev": "next dev",
         "lint": "next lint",
