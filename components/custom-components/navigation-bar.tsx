@@ -1,7 +1,7 @@
 import { useRouter } from 'next/router';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { ChevronRight as ArrowIcon, ArrowRight, ArrowLeft, RotateCw } from 'lucide-react';
+import { ChevronRight as ArrowIcon, ArrowRight, ArrowLeft, RotateCw, Home } from 'lucide-react';
 import Link from 'next/link';
 import { generateBreadcrumbs } from '@/utils/generate-breadcrumbs';
 
@@ -50,7 +50,7 @@ const NavigationBar: React.FC = () => {
             <div className="scrollbar-hide ml-4 flex items-center gap-1 overflow-x-auto text-sm">
                 {breadcrumbs?.length === 0 ? null : (
                     <Link href="/" className="text-muted-foreground hover:text-primary transition hover:underline">
-                        Home
+                        <Home className="!h-4 !w-4 text-green-600 hover:text-green-800" />
                     </Link>
                 )}
 

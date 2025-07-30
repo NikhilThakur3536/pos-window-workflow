@@ -5,7 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Skeleton } from '@/components/ui/skeleton';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
-import { UseQueryResult } from '@tanstack/react-query';
+import { UseQueryResult, UseSuspenseQueryResult } from '@tanstack/react-query';
 import {
     CellContext,
     ColumnDef,
@@ -14,12 +14,13 @@ import {
     PaginationState,
     Table as TableType,
 } from '@tanstack/react-table';
-import { ArrowUpDown, CheckCircle, SearchIcon, XCircle, XIcon } from 'lucide-react';
+import { ArrowUpDown, CheckCircle, CircleAlert, SearchIcon, XCircle, XIcon } from 'lucide-react';
+import { useQueryState } from 'nuqs';
 import { ReactNode, useState } from 'react';
 
 type TableContentProps<T> = {
     table: TableType<T>;
-    query: UseQueryResult<T[]>;
+    query: UseQueryResult<T[]> | UseSuspenseQueryResult<T[]>;
     columns: ColumnDef<T>[];
 };
 
@@ -72,7 +73,12 @@ export function TableContent<T>({ table, query, columns }: TableContentProps<T>)
     );
 }
 
-export function TableError<T>({ query, message }: { query: UseQueryResult<T[]>; message: string }) {
+type TableErrorProps<T> = {
+    query: UseQueryResult<T[]> | UseSuspenseQueryResult<T[]>;
+    message: string;
+};
+
+export function TableError<T>({ query, message }: TableErrorProps<T>) {
     return (
         <div className="border-destructive flex h-132.5 flex-col items-center justify-center gap-4 rounded-md border border-dashed pt-4">
             <p className="text-center text-lg font-semibold">{message}</p>
@@ -84,7 +90,13 @@ export function TableError<T>({ query, message }: { query: UseQueryResult<T[]>; 
 }
 
 export function TableLoader() {
-    return <Skeleton className="h-132.5 w-full rounded-md border" />;
+    return (
+        <div className="space-y-1.5 p-1">
+            {Array.from({ length: 10 }).map((_, i) => (
+                <Skeleton key={i} className="h-10 w-full rounded-md border" />
+            ))}
+        </div>
+    );
 }
 
 type TablePaginationProps<T> = {
@@ -151,7 +163,8 @@ type TableSearchProps = {
 };
 
 export function TableSearch({ children, handleSearch, handleClear }: TableSearchProps) {
-    const [uiSearch, setUiSearch] = useState('');
+    const [search] = useQueryState('search', { defaultValue: '' });
+    const [uiSearch, setUiSearch] = useState(search);
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Enter') handleSearch(uiSearch);
@@ -207,16 +220,21 @@ export function TableHeaderToggle<T>({ column, children }: TableHeaderToggleProp
 
 export function TableCellStatus<T extends { status: string }>({ row }: CellContext<T, unknown>) {
     const status = row.original.status.toLowerCase();
-    const Icon = status == 'active' ? CheckCircle : XCircle;
+    const Icon =
+        status == 'active' || status == 'paid'
+            ? CheckCircle
+            : status == 'inactive' || status == 'cancelled'
+              ? XCircle
+              : CircleAlert;
     return (
         <div
-            className={cn('flex items-center', {
-                'text-emerald-600': status == 'active',
-                'text-red-600': status == 'inactive',
+            className={cn('flex items-center font-medium', {
+                'text-emerald-600': status == 'active' || status == 'paid',
+                'text-red-600': status == 'inactive' || status == 'cancelled',
                 'text-yellow-600': status == 'pending',
             })}
         >
-            <Icon className="mr-1 h-4 w-4" />
+            <Icon className="mr-1 h-4 w-4" strokeWidth={2} />
             {row.original.status}
         </div>
     );
