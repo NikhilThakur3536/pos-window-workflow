@@ -4,37 +4,35 @@ import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Calculator, Edit, FileText, Filter, Grid3X3, Printer, Search, Settings, User } from 'lucide-react';
 import { useState } from 'react';
-import DashboardLayout from '@/components/custom-components/dashboard-layout';
+import type { NextPageWithLayout } from '@/types/next-page.types';
 
-export default function Page() {
+const Maintenance: NextPageWithLayout = () => {
     const [currentPage, setCurrentPage] = useState<'quote' | 'purchase'>('quote');
 
     return (
-        <DashboardLayout>
-            <div>
-                <div className="border-b border-gray-300 bg-gray-100 p-4">
-                    <div className="flex gap-2">
-                        <Button
-                            onClick={() => setCurrentPage('quote')}
-                            variant={currentPage === 'quote' ? 'default' : 'outline'}
-                        >
-                            Quote Maintenance
-                        </Button>
-                        <Button
-                            onClick={() => setCurrentPage('purchase')}
-                            variant={currentPage === 'purchase' ? 'default' : 'outline'}
-                        >
-                            Purchase Maintenance
-                        </Button>
-                    </div>
+        <div>
+            <div className="border-b border-gray-300 bg-gray-100 p-4">
+                <div className="flex gap-2">
+                    <Button
+                        onClick={() => setCurrentPage('quote')}
+                        variant={currentPage === 'quote' ? 'default' : 'outline'}
+                    >
+                        Quote Maintenance
+                    </Button>
+                    <Button
+                        onClick={() => setCurrentPage('purchase')}
+                        variant={currentPage === 'purchase' ? 'default' : 'outline'}
+                    >
+                        Purchase Maintenance
+                    </Button>
                 </div>
-
-                {currentPage === 'quote' && <QuoteMaintenance />}
-                {currentPage === 'purchase' && <PurchaseMaintenance />}
             </div>
-        </DashboardLayout>
+
+            {currentPage === 'quote' && <QuoteMaintenance />}
+            {currentPage === 'purchase' && <PurchaseMaintenance />}
+        </div>
     );
-}
+};
 
 function PurchaseMaintenance() {
     const [sortOrder, setSortOrder] = useState('default');
@@ -454,3 +452,7 @@ function QuoteMaintenance() {
         </div>
     );
 }
+
+Maintenance.layoutType = 'dashboard';
+
+export default Maintenance;
