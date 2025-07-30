@@ -5,7 +5,7 @@
     "main": "main/main.js",
     "private": true,
     "scripts": {
-        "dev": "next dev --turbopack",
+        "dev": "next dev",
         "lint": "next lint",
         "prod": "next build && next start",
         "format": "prettier . --write",
@@ -61,7 +61,7 @@
         "next-themes": "^0.4.6",
         "nuqs": "^2.4.3",
         "react": "19.1.0",
-        "react-day-picker": "^9.8.0",
+        "react-day-picker": "^9.8.1",
         "react-dom": "19.1.0",
         "react-hook-form": "^7.61.0",
         "react-resizable-panels": "^3.0.3",
@@ -121,6 +121,21 @@
         },
         "linux": {
             "target": "AppImage"
-        }
+        },
+        "files": [
+            "main/**/*",
+            "pages/**/*",
+            "out/**/*",
+            "public/**/*",
+            "build/**/*",
+            "next.config.js",
+            "package.json",
+            "!**/*.md",
+            "!**/test{,s}/**",
+            "!**/*.test.*",
+            "!**/__mocks__/**",
+            "!**/.env*",
+            "!**/node_modules/*/{test,__tests__,tests}/**"
+        ]
     }
 }

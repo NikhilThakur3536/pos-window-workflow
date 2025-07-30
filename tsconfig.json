@@ -19,7 +19,7 @@
             }
         ],
         "paths": {
-            "@/*": ["./src/*"]
+            "@/*": ["./*"]
         }
     },
     "include": [
@@ -27,8 +27,11 @@
         "**/*.ts",
         "**/*.tsx",
         ".next/types/**/*.ts",
-        "src/components/page-header.tsx",
-        "src/hooks/use-conditional-fields.tsx"
+        "components/**/*.ts",
+        "components/**/*.tsx",
+        "hooks/**/*.ts",
+        "hooks/**/*.tsx",
+        "main/main.js"
     ],
     "exclude": ["node_modules"]
 }
