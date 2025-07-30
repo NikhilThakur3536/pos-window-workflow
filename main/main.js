@@ -37,6 +37,13 @@ ipcMain.on('exit-app', () => {
     app.quit();
 });
 
+ipcMain.on('reload-app', async () => {
+    const isDev = await import('electron-is-dev').then((module) => module.default);
+    if (mainWindow && mainWindow.webContents) {
+        mainWindow.loadURL(isDev ? 'http://localhost:3000' : `file://${path.join(__dirname, '../out/index.html')}`);
+    }
+});
+
 function checkInternetConnection() {
     return new Promise((resolve) => {
         dns.lookup('google.com', (err) => {
@@ -60,6 +67,7 @@ async function createWindow() {
         show: false,
         simpleFullscreen: true,
         title: APP_NAME,
+        icon: path.join(__dirname, '..', 'build', 'icon.ico'),
         webPreferences: {
             nodeIntegration: false,
             contextIsolation: true,
@@ -101,7 +109,7 @@ async function createWindow() {
             if (tray) {
                 tray.displayBalloon({
                     iconType: 'info',
-                    title: 'APP_NAME',
+                    title: APP_NAME,
                     content: 'App is still running in the background. Right-click the tray icon to access options.',
                 });
             }
@@ -136,14 +144,14 @@ function createTray() {
 
     const contextMenu = Menu.buildFromTemplate([
         {
-            label: 'Show Tracker',
+            label: 'Show App',
             click: () => {
                 mainWindow.show();
                 mainWindow.focus();
             },
         },
         {
-            label: 'Quit Tracker',
+            label: 'Quit App',
             click: () => {
                 app.isQuiting = true;
                 app.quit();
@@ -151,7 +159,7 @@ function createTray() {
         },
     ]);
 
-    tray.setToolTip('Activity Tracker - Digital Links');
+    tray.setToolTip(APP_NAME);
     tray.setContextMenu(contextMenu);
 
     tray.on('click', () => {

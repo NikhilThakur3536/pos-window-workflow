@@ -20,7 +20,7 @@ const eslintConfig = [
         },
     },
     {
-        files: ['src/**/*'],
+        files: ['**/*.{js,jsx,ts,tsx}'],
         plugins: {
             unicorn: eslintPluginUnicorn,
         },
