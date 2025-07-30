@@ -6,6 +6,8 @@ const links = [
     { label: 'Maintenance', href: '/dashboard/maintenance' },
     { label: 'Showcase', href: '/showcase' },
     { label: 'Form', href: '/form' },
+    { label: 'Form 1', href: '/form/1' },
+    { label: 'Form 56', href: '/form/56' },
     { label: 'Login', href: '/auth/login' },
     { label: 'Signup', href: '/auth/signup' },
     { label: 'Verification', href: '/auth/verification' },
