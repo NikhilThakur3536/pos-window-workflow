@@ -18,6 +18,7 @@ type AppPropsWithLayout = AppProps & {
 };
 
 export default function MyApp({ Component, pageProps }: AppPropsWithLayout) {
+    const isElectronApp = process.env.NEXT_PUBLIC_IS_ELECTRON_APP === 'true';
     const layoutType = Component.layoutType;
 
     let Layout: ComponentType<{ children: React.ReactNode }> | React.FC<{ children: React.ReactNode }> | null = null;
@@ -30,7 +31,7 @@ export default function MyApp({ Component, pageProps }: AppPropsWithLayout) {
             <ThemeProvider>
                 <Providers>
                     <div className={cn('antialiased')}>
-                        <NavigationBar />
+                        {isElectronApp && <NavigationBar />}
                         {Layout ? (
                             <Layout>
                                 <Component {...pageProps} />

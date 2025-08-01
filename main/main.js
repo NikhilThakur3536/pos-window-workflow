@@ -67,7 +67,7 @@ async function createWindow() {
         show: false,
         simpleFullscreen: true,
         title: APP_NAME,
-        icon: path.join(__dirname, '..', 'build', 'icon.ico'),
+        icon: path.join(__dirname, '..', 'icons', 'icon.ico'),
         webPreferences: {
             nodeIntegration: false,
             contextIsolation: true,
@@ -139,7 +139,7 @@ async function createWindow() {
 }
 
 function createTray() {
-    const iconPath = path.join(__dirname, '..', 'build', 'icon.ico');
+    const iconPath = path.join(__dirname, '..', 'icons', 'icon.ico');
     tray = new Tray(iconPath);
 
     const contextMenu = Menu.buildFromTemplate([
