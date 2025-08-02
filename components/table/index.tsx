@@ -22,9 +22,10 @@ type TableContentProps<T> = {
     table: TableType<T>;
     query: UseQueryResult<T[]> | UseSuspenseQueryResult<T[]>;
     columns: ColumnDef<T>[];
+    onRowClick?: (row: any) => void;
 };
 
-export function TableContent<T>({ table, query, columns }: TableContentProps<T>) {
+export function TableContent<T>({ table, query, columns, onRowClick }: TableContentProps<T>) {
     return (
         <div className="rounded-md border">
             {query.isLoading ? (
@@ -51,7 +52,11 @@ export function TableContent<T>({ table, query, columns }: TableContentProps<T>)
                     <TableBody>
                         {table.getRowModel().rows?.length ? (
                             table.getRowModel().rows.map((row) => (
-                                <TableRow key={row.id} data-state={row.getIsSelected() && 'selected'}>
+                                <TableRow
+                                    key={row.id}
+                                    data-state={row.getIsSelected() && 'selected'}
+                                    onClick={() => onRowClick && onRowClick(row)}
+                                >
                                     {row.getVisibleCells().map((cell) => (
                                         <TableCell key={cell.id}>
                                             {flexRender(cell.column.columnDef.cell, cell.getContext())}
@@ -202,14 +207,15 @@ export function TableSearch({ children, handleSearch, handleClear }: TableSearch
 
 export type TableHeaderToggleProps<T> = HeaderContext<T, unknown> & {
     children: ReactNode;
+    className?: string;
 };
 
-export function TableHeaderToggle<T>({ column, children }: TableHeaderToggleProps<T>) {
+export function TableHeaderToggle<T>({ column, children, className }: TableHeaderToggleProps<T>) {
     return (
         <Button
             variant="reset"
             size="link"
-            className="group"
+            className={`group ${className || ''}`} //
             onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
         >
             {children}

@@ -1,87 +1,157 @@
+'use client';
+
+import type React from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Menubar, MenubarContent, MenubarItem, MenubarMenu, MenubarTrigger } from '@/components/ui/menubar';
-import { ChevronDown, MessageCircle, Monitor, Settings } from 'lucide-react';
+import { Menubar, MenubarMenu, MenubarTrigger } from '@/components/ui/menubar';
+import {
+    ChevronDown,
+    MessageCircle,
+    Monitor,
+    Settings,
+    Users,
+    Receipt,
+    Book,
+    LifeBuoy,
+    ShoppingCart,
+    CreditCard,
+    Bell,
+    FileText,
+    BarChart,
+    ArrowRightLeft,
+    ClipboardList,
+    HandCoins,
+    CircleHelp,
+    MonitorDot,
+    ClipboardCheck,
+    FileSearch,
+    Megaphone,
+    CalendarDays,
+    UserCog,
+    Wallet,
+    Calculator,
+    RefreshCw,
+    ShieldCheck,
+    UserX,
+} from 'lucide-react';
 import Link from 'next/link';
-type LinkProps = React.ComponentProps<typeof Link>;
+import type { LucideIcon } from 'lucide-react';
+import { useRouter } from 'next/router';
 
-interface MenuItemWithLink {
+interface SubmenuAction {
     label: string;
-    href: LinkProps['href'];
+    href?: string;
+    component?: React.ComponentType<{ onClose: () => void }>;
+    icon: LucideIcon;
 }
 
-interface MenuItemWithChildren {
+interface TopMenuItem {
+    id: string;
     label: string;
-    children?: { label: string; href: LinkProps['href'] }[];
+    href?: string;
 }
 
-type MenuItem = MenuItemWithLink | MenuItemWithChildren;
+const ExampleModal = ({ onClose }: { onClose: () => void }) => {
+    return (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+            <div className="rounded-lg bg-white p-6 shadow-lg">
+                <h2 className="mb-4 text-xl font-bold">Example Modal</h2>
+                <p>This is a placeholder for a component or modal.</p>
+                <Button onClick={onClose} className="mt-4">
+                    Close
+                </Button>
+            </div>
+        </div>
+    );
+};
 
-const menuItems: MenuItem[] = [
-    {
-        label: 'Processing',
-        children: [
-            { label: 'New Processing', href: '/processing/new' },
-            { label: 'Edit Processing', href: '/processing/edit' },
+const allMenuData: {
+    topMenuItems: TopMenuItem[];
+    actionsByTabId: Record<string, SubmenuAction[]>;
+} = {
+    topMenuItems: [
+        { id: 'processing', label: 'Processing' },
+        { id: 'debtors', label: 'Debtors' },
+        { id: 'creditors', label: 'Creditors' },
+        { id: 'stock', label: 'Stock', href: '/stock' },
+        { id: 'ledger', label: 'Ledger' },
+        { id: 'utilities', label: 'Utilities', href: '/utilities' },
+        { id: 'support', label: 'Support', href: '/support' },
+        { id: 'point-of-sale', label: 'Point of Sale' },
+        { id: 'windows', label: 'Windows', href: '/windows' },
+        { id: 'help', label: 'Help' },
+        { id: 'shortcuts', label: 'Shortcuts', href: '/shortcuts' },
+    ],
+    actionsByTabId: {
+        'processing': [
+            { label: 'New Processing', href: '/processing/new', icon: FileText },
+            { label: 'Edit Processing', href: '/processing/edit', icon: FileText },
+            { label: 'Open Processing Modal', component: ExampleModal, icon: MonitorDot },
         ],
-    },
-    {
-        label: 'Debtors',
-        children: [
-            { label: 'List Debtors', href: '/debtors' },
-            { label: 'Add Debtor', href: '/debtors/new' },
+        'debtors': [
+            { label: 'Maintenance', href: '/debtors/maintenance', icon: UserCog },
+            { label: 'Receipts', href: '/debtors/receipts', icon: Receipt },
+            { label: 'Cash Deposits', href: '/debtors/cash-deposits', icon: Wallet },
+            { label: 'Deposit Refunds', href: '/debtors/deposit-refunds', icon: HandCoins },
+            { label: 'Journals', href: '/debtors/journals', icon: Calculator },
+            { label: 'Allocations', href: '/debtors/allocations', icon: ArrowRightLeft },
+            { label: 'Enquiries', href: '/debtors/enquiries', icon: FileSearch },
+            { label: 'Reports', href: '/debtors/reports', icon: BarChart },
+            { label: 'Interest Charging', href: '/debtors/interest-charging', icon: CreditCard },
+            { label: 'Recurring Charges', href: '/debtors/recurring-charges', icon: RefreshCw },
+            { label: 'Marketing', href: '/debtors/marketing', icon: Megaphone },
+            { label: 'Credit Control', href: '/debtors/credit-control', icon: ShieldCheck },
+            { label: 'Notifications', href: '/debtors/notifications', icon: Bell },
+            { label: 'Close Debtor Period', href: '/debtors/close-period', icon: UserX },
+            { label: 'Month End', href: '/debtors/month-end', icon: CalendarDays },
         ],
-    },
-    {
-        label: 'Creditors',
-        children: [
-            { label: 'List Creditors', href: '/creditors' },
-            { label: 'Add Creditor', href: '/creditors/new' },
+        'creditors': [
+            { label: 'List Creditors', href: '/creditors', icon: Users },
+            { label: 'Add Creditor', href: '/creditors/new', icon: Users },
+            { label: 'Maintenance', href: '/creditors/maintenance', icon: Settings },
         ],
-    },
-    {
-        label: 'Stock',
-        href: '/stock',
-    },
-    {
-        label: 'Ledger',
-        children: [
-            { label: 'View Ledger', href: '/ledger' },
-            { label: 'New Entry', href: '/ledger/new' },
+        'stock': [
+            { label: 'View Stock', href: '/stock', icon: ShoppingCart },
+            { label: 'Add Stock Item', href: '/stock/add', icon: ClipboardCheck },
         ],
-    },
-    {
-        label: 'Utilities',
-        href: '/utilities',
-    },
-    {
-        label: 'Support',
-        href: '/support',
-    },
-    {
-        label: 'Point of Sale',
-        children: [
-            { label: 'Open POS', href: '/pos' },
-            { label: 'POS Settings', href: '/pos/settings' },
+        'ledger': [
+            { label: 'View Ledger', href: '/ledger', icon: Book },
+            { label: 'New Entry', href: '/ledger/new', icon: FileText },
         ],
-    },
-    {
-        label: 'Windows',
-        href: '/windows',
-    },
-    {
-        label: 'Help',
-        children: [
-            { label: 'FAQ', href: '/help/faq' },
-            { label: 'Contact', href: '/help/contact' },
+        'utilities': [{ label: 'Settings', href: '/utilities/settings', icon: Settings }],
+        'support': [{ label: 'Help Center', href: '/support/help-center', icon: LifeBuoy }],
+        'point-of-sale': [
+            { label: 'Open POS', href: '/pos', icon: ShoppingCart },
+            { label: 'POS Settings', href: '/pos/settings', icon: Settings },
         ],
+        'windows': [{ label: 'Open Window', href: '/windows/open', icon: MonitorDot }],
+        'help': [
+            { label: 'FAQ', href: '/help/faq', icon: CircleHelp },
+            { label: 'Contact', href: '/help/contact', icon: MessageCircle },
+        ],
+        'shortcuts': [{ label: 'My Shortcuts', href: '/shortcuts/my', icon: ClipboardList }],
     },
-    {
-        label: 'Shortcuts',
-        href: '/shortcuts',
-    },
-];
+};
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+    const router = useRouter();
+
+    const [activeTabId, setActiveTabId] = useState<string | null>(allMenuData.topMenuItems[0]?.id || null);
+    const [isModalOpen, setIsModalOpen] = useState(false);
+    const [ModalContent, setModalContent] = useState<React.ComponentType<{ onClose: () => void }> | null>(null);
+
+    const currentTabActions = activeTabId ? allMenuData.actionsByTabId[activeTabId] || [] : [];
+
+    const openModal = (Component: React.ComponentType<{ onClose: () => void }>) => {
+        setModalContent(() => Component);
+        setIsModalOpen(true);
+    };
+
+    const closeModal = () => {
+        setIsModalOpen(false);
+        setModalContent(null);
+    };
+
     return (
         <div className="min-h-screen bg-gray-100">
             <div className="border-b border-gray-300 bg-white">
@@ -94,6 +164,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                             <span className="font-medium">Retail - SAAS</span>
                         </div>
                     </div>
+
                     <div className="flex items-center gap-2">
                         <Button variant="ghost" size="sm">
                             <Settings className="h-4 w-4" />
@@ -118,37 +189,79 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 </div>
 
                 <div className="border-b border-gray-300 bg-gray-100 px-4 py-1">
-                    <div className="flex items-center gap-6 text-sm">
-                        <Menubar className="h-auto border-0 bg-transparent p-0 py-1 shadow-none">
-                            {menuItems.map((item) =>
-                                'href' in item ? (
-                                    <Button
-                                        key={item.label}
-                                        variant="link"
-                                        className="hover:text-primary gap-0.5 px-2 hover:underline"
-                                    >
-                                        <Link href={item.href}>{item.label}</Link>
-                                    </Button>
-                                ) : (
-                                    <MenubarMenu key={item.label}>
-                                        <MenubarTrigger className="hover:text-primary bg-transparent px-2 py-0">
-                                            {item.label}
-                                        </MenubarTrigger>
-                                        <MenubarContent>
-                                            {(item as { children: { label: string; href: string }[] }).children?.map(
-                                                (child) => (
-                                                    <MenubarItem key={child.label}>{child.label}</MenubarItem>
-                                                ),
-                                            )}
-                                        </MenubarContent>
-                                    </MenubarMenu>
-                                ),
-                            )}
-                        </Menubar>
-                    </div>
+                    <Menubar className="h-auto border-0 bg-transparent p-0 py-1 shadow-none">
+                        {allMenuData.topMenuItems.map((item) => (
+                            <MenubarMenu key={item.id}>
+                                <MenubarTrigger
+                                    className={`cursor-pointer border px-4 py-1 text-sm font-medium transition-colors duration-200 ${
+                                        activeTabId === item.id
+                                            ? 'relative z-10 -mb-px rounded-t-md border-gray-300 bg-[#E0EEF9] text-blue-800'
+                                            : 'rounded-md border-transparent bg-transparent text-gray-700 hover:bg-gray-200'
+                                    } `}
+                                    onClick={() => {
+                                        if (activeTabId === item.id) {
+                                            setActiveTabId(null);
+                                        } else {
+                                            setActiveTabId(item.id);
+                                        }
+                                        if (item.href) {
+                                            router.push(item.href);
+                                        }
+                                    }}
+                                >
+                                    {item.label}
+                                </MenubarTrigger>
+                            </MenubarMenu>
+                        ))}
+                    </Menubar>
                 </div>
+
+                {activeTabId && (
+                    <div className="flex h-[80px] items-center space-x-2 bg-[#E0EEF9] px-4 py-1 shadow-inner">
+                        {currentTabActions.map((action) => {
+                            const Icon = action.icon;
+
+                            const content = (
+                                <>
+                                    {Icon && <Icon className="h-6 w-6 flex-shrink-0 text-blue-800" />}{' '}
+                                    <span
+                                        key={action.label}
+                                        className="mt-0.5 w-full text-center text-[11px] leading-tight font-bold text-blue-800"
+                                    >
+                                        {action.label}
+                                    </span>
+                                </>
+                            );
+
+                            if (action.href) {
+                                return (
+                                    <Link
+                                        key={action.label}
+                                        href={action.href}
+                                        className="flex h-[70px] w-[75px] flex-shrink-0 cursor-pointer flex-col items-center justify-start rounded-md p-1.5 transition-colors duration-150 hover:bg-blue-200"
+                                    >
+                                        {content}
+                                    </Link>
+                                );
+                            } else if (action.component) {
+                                return (
+                                    <div
+                                        key={action.label}
+                                        onClick={() => openModal(action.component!)}
+                                        className="flex h-[70px] w-[75px] flex-shrink-0 cursor-pointer flex-col items-center justify-start rounded-md p-1.5 transition-colors duration-150 hover:bg-blue-200"
+                                    >
+                                        {content}
+                                    </div>
+                                );
+                            }
+                            return null;
+                        })}
+                    </div>
+                )}
             </div>
             {children}
+
+            {isModalOpen && ModalContent && <ModalContent onClose={closeModal} />}
         </div>
     );
 }
