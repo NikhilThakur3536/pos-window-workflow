@@ -1,7 +1,7 @@
 'use client';
 
 import type React from 'react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Menubar, MenubarMenu, MenubarTrigger } from '@/components/ui/menubar';
 import {
@@ -137,6 +137,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     const router = useRouter();
 
     const [activeTabId, setActiveTabId] = useState<string | null>(allMenuData.topMenuItems[0]?.id || null);
+    const [isSubmenuOpen, setIsSubmenuOpen] = useState(true);
+    const [activeSubmenuLabel, setActiveSubmenuLabel] = useState<string | null>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [ModalContent, setModalContent] = useState<React.ComponentType<{ onClose: () => void }> | null>(null);
 
@@ -152,9 +154,24 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         setModalContent(null);
     };
 
+    useEffect(() => {
+        const path = router.pathname;
+
+        for (const tabId in allMenuData.actionsByTabId) {
+            const matchedAction = allMenuData.actionsByTabId[tabId].find((action) => action.href === path);
+            if (matchedAction) {
+                setActiveTabId(tabId);
+                setActiveSubmenuLabel(matchedAction.label);
+                setIsSubmenuOpen(false);
+                break;
+            }
+        }
+    }, [router.pathname]);
+
     return (
         <div className="min-h-screen bg-gray-100">
             <div className="border-b border-gray-300 bg-white">
+                {/* Top Bar */}
                 <div className="flex items-center justify-between bg-slate-600 px-4 py-2 text-white">
                     <div className="flex items-center gap-4">
                         <div className="flex items-center gap-2">
@@ -167,27 +184,21 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
                     <div className="flex items-center gap-2">
                         <Button variant="ghost" size="sm">
-                            <Settings className="h-4 w-4" />
-                            Actions
-                            <ChevronDown className="h-3 w-3" />
+                            <Settings className="h-4 w-4" /> Actions <ChevronDown className="h-3 w-3" />
                         </Button>
                         <Button variant="ghost" size="sm">
-                            <Settings className="h-4 w-4" />
-                            Options
-                            <ChevronDown className="h-3 w-3" />
+                            <Settings className="h-4 w-4" /> Options <ChevronDown className="h-3 w-3" />
                         </Button>
                         <Button variant="ghost" size="sm">
-                            <Monitor className="h-4 w-4" />
-                            Screen
-                            <ChevronDown className="h-3 w-3" />
+                            <Monitor className="h-4 w-4" /> Screen <ChevronDown className="h-3 w-3" />
                         </Button>
                         <Button variant="ghost" size="sm">
-                            <MessageCircle className="h-4 w-4" />
-                            Chat
+                            <MessageCircle className="h-4 w-4" /> Chat
                         </Button>
                     </div>
                 </div>
 
+                {/* Main Menu */}
                 <div className="border-b border-gray-300 bg-gray-100 px-4 py-1">
                     <Menubar className="h-auto border-0 bg-transparent p-0 py-1 shadow-none">
                         {allMenuData.topMenuItems.map((item) => (
@@ -200,9 +211,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                     } `}
                                     onClick={() => {
                                         if (activeTabId === item.id) {
-                                            setActiveTabId(null);
+                                            setIsSubmenuOpen((prev) => !prev);
                                         } else {
                                             setActiveTabId(item.id);
+                                            setIsSubmenuOpen(true);
                                         }
                                         if (item.href) {
                                             router.push(item.href);
@@ -216,29 +228,44 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     </Menubar>
                 </div>
 
-                {activeTabId && (
+                {/* Submenu */}
+                {isSubmenuOpen && activeTabId && (
                     <div className="flex h-[80px] items-center space-x-2 bg-[#E0EEF9] px-4 py-1 shadow-inner">
                         {currentTabActions.map((action) => {
                             const Icon = action.icon;
+                            const isActive = activeSubmenuLabel === action.label;
 
                             const content = (
                                 <>
-                                    {Icon && <Icon className="h-6 w-6 flex-shrink-0 text-blue-800" />}{' '}
+                                    {Icon && (
+                                        <Icon
+                                            className={`h-6 w-6 flex-shrink-0 ${isActive ? 'text-white' : 'text-blue-800'}`}
+                                        />
+                                    )}
                                     <span
-                                        key={action.label}
-                                        className="mt-0.5 w-full text-center text-[11px] leading-tight font-bold text-blue-800"
+                                        className={`mt-0.5 w-full text-center text-[11px] leading-tight font-bold ${
+                                            isActive ? 'text-white' : 'text-blue-800'
+                                        }`}
                                     >
                                         {action.label}
                                     </span>
                                 </>
                             );
 
+                            const itemClasses = `flex h-[70px] w-[75px] flex-shrink-0 cursor-pointer flex-col items-center justify-start rounded-md p-1.5 transition-colors duration-150 ${
+                                isActive ? 'bg-blue-600' : 'hover:bg-blue-200'
+                            }`;
+
                             if (action.href) {
                                 return (
                                     <Link
                                         key={action.label}
                                         href={action.href}
-                                        className="flex h-[70px] w-[75px] flex-shrink-0 cursor-pointer flex-col items-center justify-start rounded-md p-1.5 transition-colors duration-150 hover:bg-blue-200"
+                                        className={itemClasses}
+                                        onClick={() => {
+                                            setActiveSubmenuLabel(action.label);
+                                            setIsSubmenuOpen(false);
+                                        }}
                                     >
                                         {content}
                                     </Link>
@@ -247,8 +274,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                 return (
                                     <div
                                         key={action.label}
-                                        onClick={() => openModal(action.component!)}
-                                        className="flex h-[70px] w-[75px] flex-shrink-0 cursor-pointer flex-col items-center justify-start rounded-md p-1.5 transition-colors duration-150 hover:bg-blue-200"
+                                        onClick={() => {
+                                            setActiveSubmenuLabel(action.label);
+                                            setIsSubmenuOpen(false);
+                                            openModal(action.component!);
+                                        }}
+                                        className={itemClasses}
                                     >
                                         {content}
                                     </div>
@@ -259,8 +290,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     </div>
                 )}
             </div>
-            {children}
 
+            {children}
             {isModalOpen && ModalContent && <ModalContent onClose={closeModal} />}
         </div>
     );

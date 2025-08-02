@@ -151,3 +151,10 @@
         @apply bg-background text-foreground;
     }
 }
+
+button,
+[role='button'],
+input[type='button'],
+input[type='submit'] {
+    cursor: pointer;
+}

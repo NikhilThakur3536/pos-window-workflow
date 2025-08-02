@@ -1,6 +1,6 @@
 import React from 'react';
 import type { NextPageWithLayout } from '@/types/next-page.types';
-import Maintenance from '@/modules/common/maintenance';
+import Maintenance from '@/modules/common/debtor-maintenance';
 
 const MaintenancePage: NextPageWithLayout = () => {
     return <Maintenance />;

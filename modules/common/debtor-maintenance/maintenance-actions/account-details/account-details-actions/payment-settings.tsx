@@ -1,0 +1,271 @@
+import { useForm, Controller } from 'react-hook-form';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Checkbox } from '@/components/ui/checkbox';
+import FooterActions from '../../footer-actions';
+
+interface PaymentSettingsFormData {
+    bankName?: string;
+    bankAccount?: string;
+    bankSubAccount?: string;
+    bankBranchCode?: string;
+    bankEftNumber?: string;
+    bankAccountType: 'Cheque' | 'Savings' | 'Credit';
+    currency: 'ZAR' | 'USD' | 'EUR';
+    bankProofOfPayment: boolean;
+    groupAccount?: string;
+    terms?: string;
+    creditLimit: number;
+    insuredCreditLimit: number;
+    interestRiskProfile?: string;
+    enforceCreditLimitChecking: boolean;
+    excludeFromInterest: boolean;
+}
+
+const PaymentSettings = () => {
+    const { register, handleSubmit, control } = useForm<PaymentSettingsFormData>({
+        defaultValues: {
+            bankName: '',
+            bankAccount: '',
+            bankSubAccount: '',
+            bankBranchCode: '',
+            bankEftNumber: '',
+            bankAccountType: 'Cheque',
+            currency: 'ZAR',
+            bankProofOfPayment: false,
+            groupAccount: 'N/A',
+            terms: 'N/A',
+            creditLimit: 5000,
+            insuredCreditLimit: 0,
+            interestRiskProfile: '',
+            enforceCreditLimitChecking: false,
+            excludeFromInterest: false,
+        },
+    });
+
+    const onSubmit = (data: PaymentSettingsFormData) => {
+        console.log('Payment Settings Submitted:', data);
+    };
+
+    const handleShowHints = () => {
+        console.log('Show Hints clicked for Payment Settings');
+    };
+
+    const handleAccept = () => {
+        handleSubmit(onSubmit)();
+    };
+
+    return (
+        <div onSubmit={handleSubmit(onSubmit)}>
+            <div className="h-[58vh] overflow-auto">
+                <div className="grid grid-cols-2 gap-3 p-2">
+                    <Card className="flex-1 gap-0 overflow-hidden py-0 pb-2">
+                        <CardHeader className="mb-2 gap-0 bg-white py-1">
+                            <CardTitle className="text-sm">Banking Information</CardTitle>
+                        </CardHeader>
+                        <CardContent className="grid grid-cols-1 gap-2 p-4 py-0">
+                            <div className="grid grid-cols-3 items-center gap-2">
+                                <Label htmlFor="bankName" className="text-sm">
+                                    Bank Name
+                                </Label>
+                                <Input id="bankName" {...register('bankName')} className="col-span-2 h-8" />
+                            </div>
+                            <div className="grid grid-cols-3 items-center gap-2">
+                                <Label htmlFor="bankAccount" className="text-sm">
+                                    Bank Account
+                                </Label>
+                                <Input id="bankAccount" {...register('bankAccount')} className="col-span-2 h-8" />
+                            </div>
+                            <div className="grid grid-cols-3 items-center gap-2">
+                                <Label htmlFor="bankSubAccount" className="text-sm">
+                                    Bank Sub Account
+                                </Label>
+                                <Input id="bankSubAccount" {...register('bankSubAccount')} className="col-span-2 h-8" />
+                            </div>
+                            <div className="grid grid-cols-3 items-center gap-2">
+                                <Label htmlFor="bankBranchCode" className="text-sm">
+                                    Bank Branch Code
+                                </Label>
+                                <Input id="bankBranchCode" {...register('bankBranchCode')} className="col-span-2 h-8" />
+                            </div>
+                            <div className="grid grid-cols-3 items-center gap-2">
+                                <Label htmlFor="bankEftNumber" className="text-sm">
+                                    Bank EFT Number
+                                </Label>
+                                <Input id="bankEftNumber" {...register('bankEftNumber')} className="col-span-2 h-8" />
+                            </div>
+                            <div className="grid grid-cols-3 items-center gap-2">
+                                <Label htmlFor="bankAccountType" className="text-sm">
+                                    Bank Account Type
+                                </Label>
+                                <Controller
+                                    name="bankAccountType"
+                                    control={control}
+                                    render={({ field }) => (
+                                        <Select onValueChange={field.onChange} value={field.value}>
+                                            <SelectTrigger className="col-span-2 h-8 w-full">
+                                                <SelectValue placeholder="Select account type" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="Cheque">Cheque</SelectItem>
+                                                <SelectItem value="Savings">Savings</SelectItem>
+                                                <SelectItem value="Credit">Credit</SelectItem>
+                                            </SelectContent>
+                                        </Select>
+                                    )}
+                                />
+                            </div>
+                            <div className="grid grid-cols-3 items-center gap-2">
+                                <Label htmlFor="currency" className="text-sm">
+                                    Currency
+                                </Label>
+                                <Controller
+                                    name="currency"
+                                    control={control}
+                                    render={({ field }) => (
+                                        <Select onValueChange={field.onChange} value={field.value}>
+                                            <SelectTrigger className="col-span-2 h-8 w-full">
+                                                <SelectValue placeholder="Currency" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="ZAR">ZAR</SelectItem>
+                                                <SelectItem value="USD">USD</SelectItem>
+                                                <SelectItem value="EUR">EUR</SelectItem>
+                                            </SelectContent>
+                                        </Select>
+                                    )}
+                                />
+                            </div>
+                            <div className="grid grid-cols-3 items-center gap-2">
+                                <Label className="text-sm">Bank Proof of Payment</Label>
+                                <div className="col-span-2 flex items-center gap-2">
+                                    <Controller
+                                        name="bankProofOfPayment"
+                                        control={control}
+                                        render={({ field }) => (
+                                            <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                                        )}
+                                    />
+                                </div>
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    <Card className="flex-1 gap-0 overflow-hidden py-0 pb-2">
+                        <CardHeader className="mb-2 gap-0 bg-white py-1">
+                            <CardTitle className="text-sm">Credit Information</CardTitle>
+                        </CardHeader>
+                        <CardContent className="grid grid-cols-1 gap-2 p-4 py-0">
+                            <div className="grid grid-cols-3 items-center gap-2">
+                                <Label htmlFor="groupAccount" className="text-sm">
+                                    Group Account
+                                </Label>
+                                <Controller
+                                    name="groupAccount"
+                                    control={control}
+                                    render={({ field }) => (
+                                        <Select onValueChange={field.onChange} value={field.value}>
+                                            <SelectTrigger className="col-span-2 h-8 w-full">
+                                                <SelectValue placeholder="Select group account" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="N/A">N/A</SelectItem>
+                                                <SelectItem value="Group A">Group A</SelectItem>
+                                                <SelectItem value="Group B">Group B</SelectItem>
+                                            </SelectContent>
+                                        </Select>
+                                    )}
+                                />
+                            </div>
+                            <div className="grid grid-cols-3 items-center gap-2">
+                                <Label htmlFor="terms" className="text-sm">
+                                    Terms
+                                </Label>
+                                <Controller
+                                    name="terms"
+                                    control={control}
+                                    render={({ field }) => (
+                                        <Select onValueChange={field.onChange} value={field.value}>
+                                            <SelectTrigger className="col-span-2 h-8 w-full">
+                                                <SelectValue placeholder="Select terms" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="N/A">N/A</SelectItem>
+                                                <SelectItem value="30 Days">30 Days</SelectItem>
+                                                <SelectItem value="60 Days">60 Days</SelectItem>
+                                            </SelectContent>
+                                        </Select>
+                                    )}
+                                />
+                            </div>
+                            <div className="grid grid-cols-3 items-center gap-2">
+                                <Label htmlFor="creditLimit" className="text-sm">
+                                    Credit Limit
+                                </Label>
+                                <Input
+                                    id="creditLimit"
+                                    type="number"
+                                    {...register('creditLimit', { valueAsNumber: true })}
+                                    className="col-span-2 h-8"
+                                />
+                            </div>
+                            <div className="grid grid-cols-3 items-center gap-2">
+                                <Label htmlFor="insuredCreditLimit" className="text-sm">
+                                    Insured Credit Limit
+                                </Label>
+                                <Input
+                                    id="insuredCreditLimit"
+                                    type="number"
+                                    {...register('insuredCreditLimit', { valueAsNumber: true })}
+                                    className="col-span-2 h-8"
+                                />
+                            </div>
+                            <div className="grid grid-cols-3 items-center gap-2">
+                                <Label htmlFor="interestRiskProfile" className="text-sm">
+                                    Interest Risk Profile
+                                </Label>
+                                <Input
+                                    id="interestRiskProfile"
+                                    {...register('interestRiskProfile')}
+                                    className="col-span-2 h-8"
+                                />
+                            </div>
+                            <div className="grid grid-cols-3 items-center gap-2">
+                                <Label className="text-sm">Enforce Credit Limit Checking</Label>
+                                <div className="col-span-2 flex items-center gap-2">
+                                    <Controller
+                                        name="enforceCreditLimitChecking"
+                                        control={control}
+                                        render={({ field }) => (
+                                            <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                                        )}
+                                    />
+                                </div>
+                            </div>
+                            <div className="grid grid-cols-3 items-center gap-2">
+                                <Label className="text-sm">Exclude from Interest</Label>
+                                <div className="col-span-2 flex items-center gap-2">
+                                    <Controller
+                                        name="excludeFromInterest"
+                                        control={control}
+                                        render={({ field }) => (
+                                            <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                                        )}
+                                    />
+                                </div>
+                            </div>
+                        </CardContent>
+                    </Card>
+                </div>
+            </div>
+
+            <div className="mt-4 flex-none">
+                <FooterActions onShowHints={handleShowHints} onAccept={handleAccept} />
+            </div>
+        </div>
+    );
+};
+
+export default PaymentSettings;
