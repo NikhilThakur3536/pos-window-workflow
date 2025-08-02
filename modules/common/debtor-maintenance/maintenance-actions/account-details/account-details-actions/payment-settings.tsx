@@ -62,7 +62,7 @@ const PaymentSettings = () => {
             <div className="h-[58vh] overflow-auto">
                 <div className="grid grid-cols-2 gap-3 p-2">
                     <Card className="flex-1 gap-0 overflow-hidden py-0 pb-2">
-                        <CardHeader className="mb-2 gap-0 bg-white py-1">
+                        <CardHeader className="mb-2 gap-0 bg-white px-4 py-1">
                             <CardTitle className="text-sm">Banking Information</CardTitle>
                         </CardHeader>
                         <CardContent className="grid grid-cols-1 gap-2 p-4 py-0">
@@ -154,7 +154,7 @@ const PaymentSettings = () => {
                     </Card>
 
                     <Card className="flex-1 gap-0 overflow-hidden py-0 pb-2">
-                        <CardHeader className="mb-2 gap-0 bg-white py-1">
+                        <CardHeader className="mb-2 gap-0 bg-white px-4 py-1">
                             <CardTitle className="text-sm">Credit Information</CardTitle>
                         </CardHeader>
                         <CardContent className="grid grid-cols-1 gap-2 p-4 py-0">
