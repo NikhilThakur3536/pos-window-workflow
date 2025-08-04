@@ -44,8 +44,8 @@ export default function MaintenanceModal({ isOpen, onClose, data }: MaintenanceM
                         ))}
                     </TabsList>
 
-                    <div className="mt-2">
-                        <TabsContent value="account">
+                    <div className="mt-2 flex flex-1 flex-col overflow-hidden">
+                        <TabsContent value="account" className="relative">
                             <AccountDetails />
                         </TabsContent>
                         <TabsContent value="contacts">

@@ -46,8 +46,8 @@ const RecurringCharges = () => {
     };
 
     return (
-        <div onSubmit={handleSubmit(onSubmit)}>
-            <div className="h-[65vh] overflow-auto p-2">
+        <div onSubmit={handleSubmit(onSubmit)} className="flex h-full flex-col">
+            <div className="flex-1 overflow-auto p-2">
                 <div className="rounded-md border bg-white">
                     <div className="grid grid-cols-[100px_1fr_50px_50px_50px_40px] items-center gap-2 border-b p-2 text-xs font-semibold">
                         <div className="text-sm">Invoice ID</div>

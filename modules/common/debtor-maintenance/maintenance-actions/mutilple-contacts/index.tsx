@@ -130,7 +130,7 @@ const MultipleContacts = () => {
 
     return (
         <div className="flex h-full flex-col">
-            <div className="h-[58vh] overflow-auto p-2">
+            <div className="flex-1 overflow-auto p-2">
                 {!showForm ? (
                     <>
                         <div className="rounded-md border bg-white">
