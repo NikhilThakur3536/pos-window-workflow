@@ -1,12 +1,10 @@
 const { app, BrowserWindow, ipcMain, powerMonitor, Tray, Menu } = require('electron');
-
 const path = require('path');
-
 const { spawn } = require('child_process');
-
 const dns = require('dns');
+const http = require('http');
+const handler = require('serve-handler');
 
-// Command line functions for performance efficiency.
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
@@ -22,6 +20,10 @@ let tray;
 app.isQuiting = false;
 
 const CACHE_CLEAR_INTERVAL = 30 * 60 * 1000;
+
+// Local server variables
+let server;
+const PORT = 3001;
 
 // Offline & Online - Logic
 
@@ -40,7 +42,7 @@ ipcMain.on('exit-app', () => {
 ipcMain.on('reload-app', async () => {
     const isDev = await import('electron-is-dev').then((module) => module.default);
     if (mainWindow && mainWindow.webContents) {
-        mainWindow.loadURL(isDev ? 'http://localhost:3000' : `file://${path.join(__dirname, '../out/index.html')}`);
+        mainWindow.loadURL(isDev ? 'http://localhost:3000' : `http://localhost:${PORT}`);
     }
 });
 
@@ -72,13 +74,28 @@ async function createWindow() {
             nodeIntegration: false,
             contextIsolation: true,
             preload: path.join(__dirname, 'preload.js'),
+            webSecurity: true,
         },
         skipTaskbar: false,
         minimizable: true,
         closable: true,
     });
 
-    mainWindow.loadURL(isDev ? 'http://localhost:3000' : `file://${path.join(__dirname, '../out/index.html')}`);
+    if (isDev) {
+        mainWindow.loadURL('http://localhost:3000');
+    } else {
+        const publicDirectory = path.join(__dirname, '../out');
+        server = http.createServer((request, response) => {
+            return handler(request, response, {
+                public: publicDirectory,
+                rewrites: [{ source: '**', destination: '/index.html' }],
+            });
+        });
+
+        server.listen(PORT, () => {
+            mainWindow.loadURL(`http://localhost:${PORT}`);
+        });
+    }
 
     setInterval(() => {
         if (mainWindow && !mainWindow.isDestroyed()) {
@@ -101,22 +118,27 @@ async function createWindow() {
         mainWindow = null;
     });
 
-    mainWindow.on('close', (event) => {
-        if (!app.isQuiting) {
-            event.preventDefault();
-            mainWindow.hide();
-
-            if (tray) {
-                tray.displayBalloon({
-                    iconType: 'info',
-                    title: APP_NAME,
-                    content: 'App is still running in the background. Right-click the tray icon to access options.',
-                });
-            }
-
-            return false;
-        }
+    mainWindow.on('close', () => {
+        app.isQuiting = true;
+        app.quit();
     });
+
+    // mainWindow.on('close', (event) => {
+    //     if (!app.isQuiting) {
+    //         event.preventDefault();
+    //         mainWindow.hide();
+
+    //         if (tray) {
+    //             tray.displayBalloon({
+    //                 iconType: 'info',
+    //                 title: APP_NAME,
+    //                 content: 'App is still running in the background. Right-click the tray icon to access options.',
+    //             });
+    //         }
+
+    //         return false;
+    //     }
+    // });
 
     mainWindow.webContents.on('crashed', () => {
         console.error('Window crashed, attempting to reload...');
@@ -139,7 +161,7 @@ async function createWindow() {
 }
 
 function createTray() {
-    const iconPath = path.join(__dirname, '..', 'icons', 'icon.ico');
+    const iconPath = path.join(__dirname, '..', 'icons', 'icon.png');
     tray = new Tray(iconPath);
 
     const contextMenu = Menu.buildFromTemplate([
@@ -198,7 +220,7 @@ if (!gotTheLock) {
 
     app.on('ready', async () => {
         await createWindow();
-        createTray();
+        // createTray();
 
         powerMonitor.on('suspend', () => {
             mainWindow.webContents.send('windows-sleep-mode', true);
@@ -235,7 +257,11 @@ if (!gotTheLock) {
         }
     });
 
-    app.on('will-quit', () => {});
+    app.on('will-quit', () => {
+        if (server) {
+            server.close(() => {});
+        }
+    });
 
     app.on('activate', () => {
         if (mainWindow === null) {
