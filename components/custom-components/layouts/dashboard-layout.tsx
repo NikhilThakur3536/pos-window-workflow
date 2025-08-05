@@ -121,8 +121,8 @@ const allMenuData: {
         'utilities': [{ label: 'Settings', href: '/user', icon: Settings }],
         'support': [{ label: 'Help Center', href: '/user', icon: LifeBuoy }],
         'point-of-sale': [
-            { label: 'Open POS', href: '/user', icon: ShoppingCart },
-            { label: 'POS Settings', href: '/user', icon: Settings },
+            { label: 'Cash Sale', href: '/point-of-sale/cash-sales', icon: ShoppingCart },
+            { label: 'Settings', href: '/user', icon: Settings },
         ],
         'windows': [{ label: 'Open Window', href: '/user', icon: MonitorDot }],
         'help': [
@@ -199,7 +199,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 </div>
 
                 {/* Main Menu */}
-                <div className="border-b border-gray-300 bg-gray-100 px-4 py-1">
+                <div className="overflow-x-auto border-b border-gray-300 bg-gray-100 px-4 py-1">
                     <Menubar className="h-auto border-0 bg-transparent p-0 py-1 shadow-none">
                         {allMenuData.topMenuItems.map((item) => (
                             <MenubarMenu key={item.id}>
@@ -230,7 +230,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
                 {/* Submenu */}
                 {isSubmenuOpen && activeTabId && (
-                    <div className="flex h-[80px] items-center space-x-2 bg-[#E0EEF9] px-4 py-1 shadow-inner">
+                    <div className="fixed top-[87.5px] right-0 left-0 z-30 flex h-[80px] items-center space-x-2 bg-[#E0EEF9] px-4 py-1 shadow-inner">
                         {currentTabActions.map((action) => {
                             const Icon = action.icon;
                             const isActive = activeSubmenuLabel === action.label;

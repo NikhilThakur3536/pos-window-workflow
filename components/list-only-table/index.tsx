@@ -1,5 +1,8 @@
-import * as React from 'react';
+'use client';
+
+import type * as React from 'react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
 interface Column {
     key: string;
@@ -11,13 +14,22 @@ interface Column {
 interface ListOnlyTableProps {
     columns: Column[];
     data: any[];
-    onEdit?: (row: any) => void;
-    onDelete?: (id: string | number) => void;
+    onRowClick?: (row: any) => void;
+    onRowDoubleClick?: (row: any) => void;
+    selectedRowKey?: string | number | null;
+    rowKeyExtractor?: (row: any) => string | number;
 }
 
-export function ListOnlyTable({ columns, data, onEdit, onDelete }: ListOnlyTableProps) {
+export function ListOnlyTable({
+    columns,
+    data,
+    onRowClick,
+    onRowDoubleClick,
+    selectedRowKey,
+    rowKeyExtractor = (row) => row.code,
+}: ListOnlyTableProps) {
     return (
-        <div className="rounded-md border bg-white">
+        <div className="overflow-hidden rounded-md border bg-white">
             <Table>
                 <TableHeader>
                     <TableRow>
@@ -30,15 +42,45 @@ export function ListOnlyTable({ columns, data, onEdit, onDelete }: ListOnlyTable
                 </TableHeader>
 
                 <TableBody>
-                    {data.map((row, index) => (
-                        <TableRow key={index} className="text-xs">
-                            {columns.map((col) => (
-                                <TableCell key={col.key} className={col.className || ''}>
-                                    {col.render ? col.render(row, index) : (row[col.key] ?? '').toString()}
-                                </TableCell>
-                            ))}
-                        </TableRow>
-                    ))}
+                    {data.map((row, index) => {
+                        const rowKey = rowKeyExtractor(row);
+                        const isSelected = selectedRowKey !== undefined && rowKey === selectedRowKey;
+                        return (
+                            <TableRow
+                                key={rowKey}
+                                className={`cursor-pointer text-xs hover:bg-gray-50 ${isSelected ? 'bg-blue-50 hover:bg-blue-100' : ''}`}
+                                onClick={(e) => {
+                                    if (e.detail === 1) {
+                                        onRowClick?.(row);
+                                    }
+                                }}
+                                onDoubleClick={(e) => {
+                                    onRowDoubleClick?.(row);
+                                }}
+                            >
+                                {columns.map((col) => (
+                                    <TableCell key={col.key} className={col.className || ''}>
+                                        {col.key === 'description' && typeof row[col.key] === 'string' ? (
+                                            <TooltipProvider>
+                                                <Tooltip>
+                                                    <TooltipTrigger asChild>
+                                                        <span className="block truncate">{row[col.key]}</span>
+                                                    </TooltipTrigger>
+                                                    <TooltipContent className="max-w-xs">
+                                                        <p>{row[col.key]}</p>
+                                                    </TooltipContent>
+                                                </Tooltip>
+                                            </TooltipProvider>
+                                        ) : col.render ? (
+                                            col.render(row, index)
+                                        ) : (
+                                            (row[col.key] ?? '').toString()
+                                        )}
+                                    </TableCell>
+                                ))}
+                            </TableRow>
+                        );
+                    })}
                 </TableBody>
             </Table>
         </div>
