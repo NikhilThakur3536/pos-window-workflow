@@ -30,7 +30,7 @@ export interface DebtorMaintenanceData {
     balance: number;
 }
 
-const listData: DebtorMaintenanceData[] = [
+export const listData: DebtorMaintenanceData[] = [
     {
         account: '57',
         name: '',

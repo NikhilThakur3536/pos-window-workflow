@@ -16,7 +16,7 @@ export default function PointOfSale({ children }: { children: React.ReactNode })
     };
 
     return (
-        <div className="p-2 shadow-md">
+        <div className="p-2">
             <Tabs defaultValue={currentPath} value={currentPath} className="flex h-full flex-col">
                 <TabsList className="mb-2 flex gap-2 rounded-lg bg-gray-100 p-1">
                     {tabRoutes.map((tab) => (

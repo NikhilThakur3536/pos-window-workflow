@@ -10,276 +10,35 @@ import {
     DialogDescription,
 } from '@/components/ui/dialog';
 import { ListOnlyTable } from '@/components/list-only-table';
-import { MinusIcon, PlusIcon, Trash2Icon } from 'lucide-react';
+import { ChevronDownIcon, MinusIcon, PackagePlus, PlusIcon, Trash2Icon, UserIcon, XIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { ProductSelection } from './product-selection';
 import { ProductDetailsDialog } from './product-details';
 import { TooltipProvider, Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
-
-interface Product {
-    code: string;
-    description: string;
-    barcode: string;
-    supplierCode: string;
-    onhand: number;
-    retailPrice: number;
-    hasSerialNumber: boolean;
-}
-
-interface CartItem extends Product {
-    quantity: number;
-    selectedSerialNumber?: string;
-    lineDiscount: number;
-    lineTotal: number;
-}
-
-interface SerialNumber {
-    serial: string;
-    description: string;
-}
-
-const PRODUCTS: Product[] = [
-    {
-        code: 'P001',
-        description: 'Ergonomic Wireless Mouse with adjustable DPI settings and long battery life.',
-        barcode: '123456789012',
-        supplierCode: 'SUP001',
-        onhand: 150,
-        retailPrice: 25.99,
-        hasSerialNumber: false,
-    },
-    {
-        code: 'P002',
-        description: 'Mechanical Keyboard with RGB backlighting and tactile switches for gaming.',
-        barcode: '123456789013',
-        supplierCode: 'SUP002',
-        onhand: 80,
-        retailPrice: 79.99,
-        hasSerialNumber: true,
-    },
-    {
-        code: 'P003',
-        description: 'USB-C Hub with HDMI, USB 3.0, and SD card reader for laptops.',
-        barcode: '123456789014',
-        supplierCode: 'SUP003',
-        onhand: 200,
-        retailPrice: 35.5,
-        hasSerialNumber: false,
-    },
-    {
-        code: 'P004',
-        description: 'Noise-Cancelling Headphones with comfortable earcups and clear audio.',
-        barcode: '123456789015',
-        supplierCode: 'SUP004',
-        onhand: 120,
-        retailPrice: 120.0,
-        hasSerialNumber: true,
-    },
-    {
-        code: 'P005',
-        description: 'Portable SSD 1TB for fast data transfer and backup.',
-        barcode: '123456789016',
-        supplierCode: 'SUP005',
-        onhand: 90,
-        retailPrice: 99.0,
-        hasSerialNumber: false,
-    },
-    {
-        code: 'P006',
-        description: 'Webcam 1080p with built-in microphone for video calls.',
-        barcode: '123456789017',
-        supplierCode: 'SUP006',
-        onhand: 180,
-        retailPrice: 45.0,
-        hasSerialNumber: false,
-    },
-    {
-        code: 'P007',
-        description: 'Gaming Monitor 27-inch 144Hz with FreeSync technology.',
-        barcode: '123456789018',
-        supplierCode: 'SUP007',
-        onhand: 60,
-        retailPrice: 299.99,
-        hasSerialNumber: true,
-    },
-    {
-        code: 'P008',
-        description: 'Smartwatch with heart rate monitor and fitness tracking.',
-        barcode: '123456789019',
-        supplierCode: 'SUP008',
-        onhand: 110,
-        retailPrice: 150.0,
-        hasSerialNumber: true,
-    },
-    {
-        code: 'P009',
-        description: 'Bluetooth Speaker with deep bass and waterproof design.',
-        barcode: '123456789020',
-        supplierCode: 'SUP009',
-        onhand: 250,
-        retailPrice: 55.0,
-        hasSerialNumber: false,
-    },
-    {
-        code: 'P010',
-        description: 'Wireless Charger Pad for smartphones and earbuds.',
-        barcode: '123456789021',
-        supplierCode: 'SUP010',
-        onhand: 300,
-        retailPrice: 19.99,
-        hasSerialNumber: false,
-    },
-    {
-        code: 'P011',
-        description: 'Laptop Stand adjustable height and angle for ergonomic use.',
-        barcode: '123456789022',
-        supplierCode: 'SUP011',
-        onhand: 100,
-        retailPrice: 29.99,
-        hasSerialNumber: false,
-    },
-    {
-        code: 'P012',
-        description: 'Portable Projector Mini with built-in battery for outdoor movies.',
-        barcode: '123456789023',
-        supplierCode: 'SUP012',
-        onhand: 40,
-        retailPrice: 180.0,
-        hasSerialNumber: true,
-    },
-    {
-        code: 'P013',
-        description: 'Smart Home Hub compatible with various smart devices.',
-        barcode: '123456789024',
-        supplierCode: 'SUP013',
-        onhand: 70,
-        retailPrice: 89.0,
-        hasSerialNumber: true,
-    },
-    {
-        code: 'P014',
-        description: 'Action Camera 4K with image stabilization and waterproof casing.',
-        barcode: '123456789025',
-        supplierCode: 'SUP014',
-        onhand: 50,
-        retailPrice: 220.0,
-        hasSerialNumber: true,
-    },
-    {
-        code: 'P015',
-        description: 'Drone with HD camera and GPS for aerial photography.',
-        barcode: '123456789026',
-        supplierCode: 'SUP015',
-        onhand: 30,
-        retailPrice: 350.0,
-        hasSerialNumber: true,
-    },
-    {
-        code: 'P016',
-        description: 'E-Reader with glare-free screen and long battery life.',
-        barcode: '123456789027',
-        supplierCode: 'SUP016',
-        onhand: 95,
-        retailPrice: 110.0,
-        hasSerialNumber: false,
-    },
-    {
-        code: 'P017',
-        description: 'Robot Vacuum Cleaner with smart mapping and auto-recharge.',
-        barcode: '123456789028',
-        supplierCode: 'SUP017',
-        onhand: 25,
-        retailPrice: 280.0,
-        hasSerialNumber: true,
-    },
-    {
-        code: 'P018',
-        description: 'Air Purifier with HEPA filter for allergies and pet dander.',
-        barcode: '123456789029',
-        supplierCode: 'SUP018',
-        onhand: 65,
-        retailPrice: 160.0,
-        hasSerialNumber: false,
-    },
-    {
-        code: 'P019',
-        description: 'Smart Light Bulbs color changing and voice control compatible.',
-        barcode: '123456789030',
-        supplierCode: 'SUP019',
-        onhand: 400,
-        retailPrice: 15.0,
-        hasSerialNumber: false,
-    },
-    {
-        code: 'P020',
-        description: 'Portable Blender USB rechargeable for smoothies on the go.',
-        barcode: '123456789031',
-        supplierCode: 'SUP020',
-        onhand: 130,
-        retailPrice: 30.0,
-        hasSerialNumber: false,
-    },
-    {
-        code: 'P021',
-        description: 'Digital Photo Frame with Wi-Fi and cloud storage.',
-        barcode: '123456789032',
-        supplierCode: 'SUP021',
-        onhand: 75,
-        retailPrice: 65.0,
-        hasSerialNumber: false,
-    },
-    {
-        code: 'P022',
-        description: 'Electric Toothbrush with multiple brushing modes and timer.',
-        barcode: '123456789033',
-        supplierCode: 'SUP022',
-        onhand: 160,
-        retailPrice: 49.99,
-        hasSerialNumber: false,
-    },
-    {
-        code: 'P023',
-        description: 'Fitness Tracker with sleep monitoring and step counter.',
-        barcode: '123456789034',
-        supplierCode: 'SUP023',
-        onhand: 210,
-        retailPrice: 39.99,
-        hasSerialNumber: false,
-    },
-    {
-        code: 'P024',
-        description: 'Smart Scale with body composition analysis and app sync.',
-        barcode: '123456789035',
-        supplierCode: 'SUP024',
-        onhand: 85,
-        retailPrice: 70.0,
-        hasSerialNumber: false,
-    },
-];
-
-const SERIAL_NUMBERS: SerialNumber[] = [
-    { serial: 'SN001-A1B2C3D4', description: 'Batch A, Production Run 1' },
-    { serial: 'SN002-E5F6G7H8', description: 'Batch A, Production Run 2' },
-    { serial: 'SN003-I9J0K1L2', description: 'Batch B, Production Run 1' },
-    { serial: 'SN004-M3N4O5P6', description: 'Batch B, Production Run 2' },
-    { serial: 'SN005-Q7R8S9T0', description: 'Batch C, Production Run 1' },
-    { serial: 'SN006-U1V2W3X4', description: 'Batch C, Production Run 2' },
-    { serial: 'SN007-Y5Z6A7B8', description: 'Batch D, Production Run 1' },
-    { serial: 'SN008-C9D0E1F2', description: 'Batch D, Production Run 2' },
-];
+import type { CartItem, Product, SerialNumber } from './cash-sales-types';
+import { SERIAL_NUMBERS, PRODUCTS } from './cash-sales-dummy-data';
+import { type DebtorMaintenanceData } from '../../debtor-maintenance';
+import { DebtorSelection } from './debtor-selection';
 
 export default function POSScreen() {
     const [cartItems, setCartItems] = useState<CartItem[]>([]);
+
+    // Modals
     const [isProductSelectionModalOpen, setIsProductSelectionModalOpen] = useState(false);
+
     const [isSerialNumberModalOpen, setIsSerialNumberModalOpen] = useState(false);
     const [selectedProductForSerialNumber, setSelectedProductForSerialNumber] = useState<Product | null>(null);
+
     const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
     const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<string>('cash');
 
     const [isProductDetailsModalOpen, setIsProductDetailsModalOpen] = useState(false);
     const [productDetailsModalContent, setProductDetailsModalContent] = useState<Product | null>(null);
+
+    const [isDebtorSelectionModalOpen, setIsDebtorSelectionModalOpen] = useState(false);
+    const [selectedDebtor, setSelectedDebtor] = useState<DebtorMaintenanceData | null>(null);
 
     const [formProduct, setFormProduct] = useState<Product | null>(null);
     const [formQuantity, setFormQuantity] = useState<number>(1);
@@ -436,7 +195,22 @@ export default function POSScreen() {
         setFormProduct(null);
         setIsPaymentModalOpen(false);
         setSelectedPaymentMethod('cash');
+        setSelectedDebtor(null);
     }, [selectedPaymentMethod]);
+
+    const handleSuspendPayment = useCallback(() => {
+        if (cartItems.length === 0) {
+            toast.error('Cart is empty. No items to suspend.');
+            return;
+        } else {
+            toast.success(`Cart Suspended Successfully!`);
+            setCartItems([]);
+            setFormProduct(null);
+            setIsPaymentModalOpen(false);
+            setSelectedPaymentMethod('cash');
+            setSelectedDebtor(null);
+        }
+    }, [cartItems.length]);
 
     const cartColumns = useMemo(
         () => [
@@ -541,13 +315,61 @@ export default function POSScreen() {
         [],
     );
 
+    const handleSelectDebtor = useCallback((debtor: DebtorMaintenanceData) => {
+        setSelectedDebtor(debtor);
+        setIsDebtorSelectionModalOpen(false);
+    }, []);
+
+    const handleRemoveDebtor = useCallback(() => {
+        setSelectedDebtor(null);
+    }, []);
+
     return (
-        <div className="flex h-screen w-full gap-4 bg-gray-100 px-2 py-0">
-            <div className="flex h-[72vh] w-1/2 flex-col rounded-lg bg-white p-4 shadow-md">
+        <div className="flex w-full gap-4 px-2 py-0">
+            <div className="flex h-[72vh] w-1/2 flex-col rounded-lg bg-white p-4">
                 <h2 className="mb-4 text-xl font-semibold">Tax Invoice (Inclusive)</h2>
                 <div className="flex-1 overflow-hidden">
                     <div className="h-full overflow-y-auto">
                         <ListOnlyTable columns={cartColumns} data={cartItems} />
+                    </div>
+                </div>
+                <div className="mt-4 flex items-center justify-between border-t pt-4">
+                    <div className="flex items-center gap-2">
+                        <Label
+                            htmlFor="customer-select"
+                            className="cursor-pointer text-sm font-medium whitespace-nowrap"
+                            onClick={() => setIsDebtorSelectionModalOpen(true)}
+                        >
+                            <UserIcon className="h-6 w-6" />
+                            Customer:
+                        </Label>
+                        <div
+                            id="customer-select"
+                            className="border-input bg-background ring-offset-background placeholder:text-muted-foreground focus:ring-ring relative flex flex-1 cursor-pointer items-center justify-between rounded-md border px-3 py-2 text-sm focus:ring-2 focus:ring-offset-2 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+                            onClick={() => setIsDebtorSelectionModalOpen(true)}
+                        >
+                            <span className="flex-1 truncate">
+                                {selectedDebtor
+                                    ? `${selectedDebtor.account} ${selectedDebtor.name ? ':' : ''} ${selectedDebtor.name}`
+                                    : 'None Selected'}
+                            </span>
+                            {selectedDebtor ? (
+                                <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="text-muted-foreground h-6 w-6 hover:text-red-500"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleRemoveDebtor();
+                                    }}
+                                >
+                                    <XIcon className="ml-2" />
+                                    <span className="sr-only">Remove Customer</span>
+                                </Button>
+                            ) : (
+                                <ChevronDownIcon className="ml-2 h-5 w-5 opacity-50" />
+                            )}
+                        </div>
                     </div>
                 </div>
             </div>
@@ -566,7 +388,6 @@ export default function POSScreen() {
                             className="flex-1 cursor-pointer"
                         />
                     </div>
-
                     <div className="flex items-center gap-2">
                         <Label htmlFor="unitPrice" className="w-24 text-right">
                             Unit Price:
@@ -639,6 +460,17 @@ export default function POSScreen() {
                         </Label>
                         <Input id="lineTotal" value={lineTotal.toFixed(2)} readOnly className="flex-1 font-bold" />
                     </div>
+
+                    <div className="col-span-2 flex justify-end">
+                        <Button
+                            className="mt-2 w-max"
+                            size="lg"
+                            onClick={handleAddProductToCart}
+                            disabled={!formProduct}
+                        >
+                            <PackagePlus className="!h-5 !w-5 shrink-0" /> Add to Cart
+                        </Button>
+                    </div>
                 </div>
 
                 <div>
@@ -658,11 +490,20 @@ export default function POSScreen() {
                     </div>
 
                     <div className="mt-4 flex gap-2">
-                        <Button className="flex-1" size="lg" onClick={handleAddProductToCart} disabled={!formProduct}>
-                            Add to Cart
-                        </Button>
-                        <Button className="flex-1" size="lg" onClick={handleAcceptPayment}>
+                        <Button
+                            className="flex-1 bg-green-600 text-white hover:bg-green-700"
+                            size="lg"
+                            onClick={handleAcceptPayment}
+                        >
                             Accept
+                        </Button>
+
+                        <Button
+                            className="flex-1 bg-red-600 text-white hover:bg-red-700"
+                            size="lg"
+                            onClick={handleSuspendPayment}
+                        >
+                            Suspend
                         </Button>
                     </div>
                 </div>
@@ -680,6 +521,12 @@ export default function POSScreen() {
                 isOpen={isProductDetailsModalOpen}
                 onClose={() => setIsProductDetailsModalOpen(false)}
                 product={productDetailsModalContent}
+            />
+
+            <DebtorSelection
+                isOpen={isDebtorSelectionModalOpen}
+                onClose={() => setIsDebtorSelectionModalOpen(false)}
+                onSelectDebtor={handleSelectDebtor}
             />
 
             <Dialog open={isSerialNumberModalOpen} onOpenChange={setIsSerialNumberModalOpen}>
