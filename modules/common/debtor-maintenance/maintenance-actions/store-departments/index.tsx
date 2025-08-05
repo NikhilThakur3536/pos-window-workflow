@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import FooterActions from '../footer-actions';
 import { PlusIcon, PencilIcon, Trash2Icon } from 'lucide-react';
 import { useForm } from 'react-hook-form';
+import { ListOnlyTable } from '@/components/list-only-table';
 
 interface Department {
     id: string;
@@ -34,7 +35,7 @@ const StoreDepartments = () => {
     const [showForm, setShowForm] = useState(false);
     const [editingDepartmentId, setEditingDepartmentId] = useState<string | null>(null);
 
-    const { register, handleSubmit, reset, setValue } = useForm<Department>({
+    const { register, handleSubmit, reset } = useForm<Department>({
         defaultValues: {
             id: '',
             name: '',
@@ -48,6 +49,37 @@ const StoreDepartments = () => {
             setEditingDepartmentId(null);
         }
     }, [showForm, reset]);
+
+    const columns = [
+        { key: 'name', label: 'Name', className: 'text-sm' },
+        { key: 'description', label: 'Description', className: 'text-sm' },
+        {
+            key: 'edit',
+            label: 'Edit',
+            className: 'text-center text-sm',
+            render: (row: any) => (
+                <Button type="button" variant="ghost" size="icon" className="w-full" onClick={() => openEditForm(row)}>
+                    <PencilIcon className="h-4 w-4 text-gray-500" />
+                </Button>
+            ),
+        },
+        {
+            key: 'delete',
+            label: 'Delete',
+            className: 'text-center text-sm',
+            render: (row: any) => (
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="w-full"
+                    onClick={() => handleDeleteDepartment(row.id)}
+                >
+                    <Trash2Icon className="h-4 w-4 text-red-500" />
+                </Button>
+            ),
+        },
+    ];
 
     const handleAddOrUpdateDepartment = (data: Department) => {
         if (editingDepartmentId) {
@@ -92,62 +124,32 @@ const StoreDepartments = () => {
     };
 
     return (
-        <div className="flex h-full flex-col">
-            <div className="flex-1 overflow-auto p-2">
+        <div className="relative flex h-full overflow-hidden">
+            <div className="absolute inset-0 bottom-16 overflow-auto p-2">
                 {!showForm ? (
                     <>
-                        <div className="rounded-md border bg-white">
-                            <div className="grid grid-cols-[1fr_1fr_80px_80px] items-center gap-2 border-b p-2 text-xs font-semibold">
-                                <div className="text-sm">Name</div>
-                                <div className="text-sm">Description</div>
-                                <div className="text-center text-sm">Edit</div>
-                                <div className="text-center text-sm">Delete</div>
-                            </div>
-                            {departments.map((department) => (
-                                <div
-                                    key={department.id}
-                                    className="grid grid-cols-[1fr_1fr_80px_80px] items-center gap-2 border-b px-2 py-1 text-xs last:border-b-0"
-                                >
-                                    <div className="truncate">{department.name}</div>
-                                    <div className="truncate">{department.description}</div>
-                                    <div className="flex justify-center">
-                                        <Button
-                                            type="button"
-                                            variant="ghost"
-                                            size="icon"
-                                            onClick={() => openEditForm(department)}
-                                            className="h-7 w-7"
-                                        >
-                                            <PencilIcon className="h-4 w-4 text-gray-500" />
-                                        </Button>
-                                    </div>
-                                    <div className="flex justify-center">
-                                        <Button
-                                            type="button"
-                                            variant="ghost"
-                                            size="icon"
-                                            onClick={() => handleDeleteDepartment(department.id)}
-                                            className="h-7 w-7"
-                                        >
-                                            <Trash2Icon className="h-4 w-4 text-red-500" />
-                                        </Button>
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                        <div className="mt-4 flex justify-end gap-2">
+                        <div className="mb-4 flex justify-end gap-2">
                             <Button type="button" onClick={openAddForm} className="h-8 text-sm">
                                 <PlusIcon className="mr-2 h-4 w-4" /> Add
                             </Button>
                         </div>
+
+                        <ListOnlyTable columns={columns} data={departments} />
                     </>
                 ) : (
                     <div className="flex h-full items-center justify-center">
                         <Card className="min-w-[480px] gap-0 overflow-hidden py-0 pb-2">
-                            <CardHeader className="mb-2 gap-0 bg-white py-1">
+                            <CardHeader className="sticky top-0 left-0 z-10 mb-2 flex items-center justify-between gap-0 bg-white px-4 py-2 shadow">
                                 <CardTitle className="text-sm">
                                     {editingDepartmentId ? 'Edit Store' : 'Add New Store'}
                                 </CardTitle>
+
+                                <div className="flex gap-2">
+                                    <Button type="button" variant="outline" onClick={handleCancelForm}>
+                                        Cancel
+                                    </Button>
+                                    <Button type="submit">Save</Button>
+                                </div>
                             </CardHeader>
                             <CardContent className="grid gap-2 p-4 py-2">
                                 <form onSubmit={handleSubmit(handleAddOrUpdateDepartment)} className="grid gap-2">
@@ -167,12 +169,6 @@ const StoreDepartments = () => {
                                             className="col-span-2 h-8"
                                         />
                                     </div>
-                                    <div className="mt-4 flex justify-end gap-2">
-                                        <Button type="button" variant="outline" onClick={handleCancelForm}>
-                                            Cancel
-                                        </Button>
-                                        <Button type="submit">Save</Button>
-                                    </div>
                                 </form>
                             </CardContent>
                         </Card>
@@ -180,7 +176,7 @@ const StoreDepartments = () => {
                 )}
             </div>
 
-            <div className="mt-4 flex-none">
+            <div className="absolute right-0 bottom-0 left-0">
                 <FooterActions onShowHints={handleShowHints} onAccept={handleAccept} />
             </div>
         </div>

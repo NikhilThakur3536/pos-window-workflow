@@ -43,8 +43,8 @@ const B2BEDI = () => {
     };
 
     return (
-        <div onSubmit={handleSubmit(onSubmit)} className="flex h-full flex-col">
-            <div className="flex-1 overflow-auto">
+        <div onSubmit={handleSubmit(onSubmit)} className="relative flex h-full overflow-hidden">
+            <div className="absolute inset-0 bottom-16 overflow-auto">
                 <div className="grid grid-cols-1 gap-3 p-2 lg:grid-cols-2">
                     <Card className="flex-1 gap-0 overflow-hidden py-0 pb-2">
                         <CardHeader className="mb-2 gap-0 bg-white py-1">
@@ -123,7 +123,7 @@ const B2BEDI = () => {
                 </div>
             </div>
 
-            <div className="mt-4 flex-none">
+            <div className="absolute right-0 bottom-0 left-0">
                 <FooterActions onShowHints={handleShowHints} onAccept={handleAccept} />
             </div>
         </div>

@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import FooterActions from '../footer-actions';
 import { Trash2Icon } from 'lucide-react';
+import { ListOnlyTable } from '@/components/list-only-table';
 
 interface RecurringChargeRow {
     id: string;
@@ -33,6 +34,95 @@ const RecurringCharges = () => {
         name: 'charges',
     });
 
+    const columns = [
+        {
+            key: 'id',
+            label: 'Invoice ID',
+            className: 'text-sm w-[100px]',
+        },
+        {
+            key: 'description',
+            label: 'Description',
+            className: 'text-sm',
+        },
+        {
+            key: 'print',
+            label: 'Print',
+            className: 'text-center text-sm w-[50px]',
+            render: (row: any, index: number) => {
+                const fieldIndex = fields.findIndex((field) => field.id === row.id);
+                return (
+                    <div className="flex justify-center">
+                        <Controller
+                            name={`charges.${fieldIndex}.print`}
+                            control={control}
+                            render={({ field }) => (
+                                <Checkbox checked={field.value} onCheckedChange={field.onChange} className="h-4 w-4" />
+                            )}
+                        />
+                    </div>
+                );
+            },
+        },
+        {
+            key: 'email',
+            label: 'Email',
+            className: 'text-center text-sm w-[50px]',
+            render: (row: any, index: number) => {
+                const fieldIndex = fields.findIndex((field) => field.id === row.id);
+                return (
+                    <div className="flex justify-center">
+                        <Controller
+                            name={`charges.${fieldIndex}.email`}
+                            control={control}
+                            render={({ field }) => (
+                                <Checkbox checked={field.value} onCheckedChange={field.onChange} className="h-4 w-4" />
+                            )}
+                        />
+                    </div>
+                );
+            },
+        },
+        {
+            key: 'export',
+            label: 'Export',
+            className: 'text-center text-sm w-[50px]',
+            render: (row: any, index: number) => {
+                const fieldIndex = fields.findIndex((field) => field.id === row.id);
+                return (
+                    <div className="flex justify-center">
+                        <Controller
+                            name={`charges.${fieldIndex}.export`}
+                            control={control}
+                            render={({ field }) => (
+                                <Checkbox checked={field.value} onCheckedChange={field.onChange} className="h-4 w-4" />
+                            )}
+                        />
+                    </div>
+                );
+            },
+        },
+        {
+            key: 'remove',
+            label: '',
+            className: 'w-[40px]',
+            render: (row: any, index: number) => {
+                const fieldIndex = fields.findIndex((field) => field.id === row.id);
+                return (
+                    <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        onClick={() => remove(fieldIndex)}
+                        className="h-7 w-7"
+                    >
+                        <Trash2Icon className="h-4 w-4 text-red-500" />
+                    </Button>
+                );
+            },
+        },
+    ];
+
     const onSubmit = (data: RecurringChargesFormData) => {
         console.log('Recurring Charges Submitted:', data);
     };
@@ -46,78 +136,12 @@ const RecurringCharges = () => {
     };
 
     return (
-        <div onSubmit={handleSubmit(onSubmit)} className="flex h-full flex-col">
-            <div className="flex-1 overflow-auto p-2">
-                <div className="rounded-md border bg-white">
-                    <div className="grid grid-cols-[100px_1fr_50px_50px_50px_40px] items-center gap-2 border-b p-2 text-xs font-semibold">
-                        <div className="text-sm">Invoice ID</div>
-                        <div className="text-sm">Description</div>
-                        <div className="text-center text-sm">Print</div>
-                        <div className="text-center text-sm">Email</div>
-                        <div className="text-center text-sm">Export</div>
-                        <div className="text-sm"></div>
-                    </div>
-                    {fields.map((field, index) => (
-                        <div
-                            key={field.id}
-                            className="grid grid-cols-[100px_1fr_50px_50px_50px_40px] items-center gap-2 border-b px-2 py-1 text-xs last:border-b-0"
-                        >
-                            <div className="truncate">{field.id}</div>
-                            <div className="truncate">{field.description}</div>
-                            <div className="flex justify-center">
-                                <Controller
-                                    name={`charges.${index}.print`}
-                                    control={control}
-                                    render={({ field: checkboxField }) => (
-                                        <Checkbox
-                                            checked={checkboxField.value}
-                                            onCheckedChange={checkboxField.onChange}
-                                            className="h-4 w-4"
-                                        />
-                                    )}
-                                />
-                            </div>
-                            <div className="flex justify-center">
-                                <Controller
-                                    name={`charges.${index}.email`}
-                                    control={control}
-                                    render={({ field: checkboxField }) => (
-                                        <Checkbox
-                                            checked={checkboxField.value}
-                                            onCheckedChange={checkboxField.onChange}
-                                            className="h-4 w-4"
-                                        />
-                                    )}
-                                />
-                            </div>
-                            <div className="flex justify-center">
-                                <Controller
-                                    name={`charges.${index}.export`}
-                                    control={control}
-                                    render={({ field: checkboxField }) => (
-                                        <Checkbox
-                                            checked={checkboxField.value}
-                                            onCheckedChange={checkboxField.onChange}
-                                            className="h-4 w-4"
-                                        />
-                                    )}
-                                />
-                            </div>
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                onClick={() => remove(index)}
-                                className="h-7 w-7"
-                            >
-                                <Trash2Icon className="h-4 w-4 text-red-500" />
-                            </Button>
-                        </div>
-                    ))}
-                </div>
+        <div onSubmit={handleSubmit(onSubmit)} className="relative flex h-full overflow-hidden">
+            <div className="absolute inset-0 bottom-16 overflow-auto">
+                <ListOnlyTable columns={columns} data={fields} />
             </div>
 
-            <div className="mt-4 flex-none">
+            <div className="absolute right-0 bottom-0 left-0">
                 <FooterActions onShowHints={handleShowHints} onAccept={handleAccept} />
             </div>
         </div>

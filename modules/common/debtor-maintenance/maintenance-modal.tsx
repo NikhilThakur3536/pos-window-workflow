@@ -26,12 +26,12 @@ export default function MaintenanceModal({ isOpen, onClose, data }: MaintenanceM
 
     return (
         <Dialog open={isOpen} onOpenChange={onClose}>
-            <DialogContent className="flex h-[95vh] w-[80vw] !max-w-none flex-col gap-2 p-0">
+            <DialogContent className="flex h-[95vh] w-[80vw] !max-w-none flex-col gap-2 overflow-hidden p-0">
                 <DialogHeader className="flex-none px-4 py-2">
                     <DialogTitle className="text-lg font-semibold">Debtor Maintenance</DialogTitle>
                 </DialogHeader>
 
-                <Tabs defaultValue="account" className="flex flex-1 flex-col px-4">
+                <Tabs defaultValue="account" className="flex flex-1 flex-col overflow-hidden px-4">
                     <TabsList className="flex h-7 flex-none rounded-none border-b border-gray-200 bg-gray-50 p-0">
                         {debtorMaintenanceMenu.map((tab) => (
                             <TabsTrigger
@@ -44,20 +44,20 @@ export default function MaintenanceModal({ isOpen, onClose, data }: MaintenanceM
                         ))}
                     </TabsList>
 
-                    <div className="mt-2 flex flex-1 flex-col overflow-hidden">
-                        <TabsContent value="account" className="relative">
+                    <div className="mt-2 flex h-full flex-1 flex-col">
+                        <TabsContent value="account" className="h-full overflow-hidden">
                             <AccountDetails />
                         </TabsContent>
-                        <TabsContent value="contacts">
+                        <TabsContent value="contacts" className="h-full overflow-hidden">
                             <MultipleContacts />
                         </TabsContent>
-                        <TabsContent value="recurring">
+                        <TabsContent value="recurring" className="h-full overflow-hidden">
                             <RecurringCharges />
                         </TabsContent>
-                        <TabsContent value="b2b">
+                        <TabsContent value="b2b" className="h-full overflow-hidden">
                             <B2BEDI />
                         </TabsContent>
-                        <TabsContent value="departments">
+                        <TabsContent value="departments" className="h-full overflow-hidden">
                             <StoreDepartments />
                         </TabsContent>
                     </div>

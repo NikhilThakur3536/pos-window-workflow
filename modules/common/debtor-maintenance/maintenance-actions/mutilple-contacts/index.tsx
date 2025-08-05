@@ -129,10 +129,16 @@ const MultipleContacts = () => {
     };
 
     return (
-        <div className="flex h-full flex-col">
-            <div className="flex-1 overflow-auto p-2">
+        <div className="relative flex h-full overflow-hidden">
+            <div className="absolute inset-0 bottom-16 overflow-auto p-2">
                 {!showForm ? (
                     <>
+                        <div className="mb-4 flex justify-end gap-2">
+                            <Button type="button" onClick={openAddForm} className="h-8 text-sm">
+                                <PlusIcon className="mr-2 h-4 w-4" /> Add
+                            </Button>
+                        </div>
+
                         <div className="rounded-md border bg-white">
                             <div className="grid grid-cols-[80px_1fr_1fr_1fr_1fr_1fr_80px_80px] items-center gap-2 border-b p-2 text-xs font-semibold">
                                 <div className="text-sm">Branch</div>
@@ -180,11 +186,6 @@ const MultipleContacts = () => {
                                 </div>
                             ))}
                         </div>
-                        <div className="mt-4 flex justify-end gap-2">
-                            <Button type="button" onClick={openAddForm} className="h-8 text-sm">
-                                <PlusIcon className="mr-2 h-4 w-4" /> Add
-                            </Button>
-                        </div>
                     </>
                 ) : (
                     <AddEditContactForm
@@ -195,7 +196,7 @@ const MultipleContacts = () => {
                 )}
             </div>
 
-            <div className="mt-4 flex-none">
+            <div className="absolute right-0 bottom-0 left-0">
                 <FooterActions onShowHints={handleShowHints} onAccept={handleAccept} />
             </div>
         </div>
