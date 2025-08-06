@@ -33,6 +33,7 @@ import {
     RefreshCw,
     ShieldCheck,
     UserX,
+    Banknote,
 } from 'lucide-react';
 import Link from 'next/link';
 import type { LucideIcon } from 'lucide-react';
@@ -106,9 +107,15 @@ const allMenuData: {
             { label: 'Month End', href: '/user', icon: CalendarDays },
         ],
         'creditors': [
-            { label: 'List Creditors', href: '/user', icon: Users },
-            { label: 'Add Creditor', href: '/user', icon: Users },
-            { label: 'Maintenance', href: '/user', icon: Settings },
+            { label: 'Maintenance', href: '/creditors/maintenance', icon: UserCog },
+            { label: 'Payments', href: '/user', icon: Banknote },
+            { label: 'Journals', href: '/user', icon: Calculator },
+            { label: 'Allocations', href: '/user', icon: ArrowRightLeft },
+            { label: 'Enquiries', href: '/user', icon: FileSearch },
+            { label: 'Reports', href: '/user', icon: BarChart },
+            { label: 'Payment Run and Reconciliation', href: '/user', icon: FileText },
+            { label: 'Close Creditor Period', href: '/user', icon: UserX },
+            { label: 'Month End', href: '/user', icon: CalendarDays },
         ],
         'stock': [
             { label: 'View Stock', href: '/user', icon: ShoppingCart },
@@ -252,7 +259,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                 </>
                             );
 
-                            const itemClasses = `flex h-[70px] w-[75px] flex-shrink-0 cursor-pointer flex-col items-center justify-start rounded-md p-1.5 transition-colors duration-150 ${
+                            const itemClasses = `flex h-[75px] w-[80px] flex-shrink-0 cursor-pointer flex-col items-center justify-start rounded-md p-1.5 transition-colors duration-150 ${
                                 isActive ? 'bg-blue-600' : 'hover:bg-blue-200'
                             }`;
 

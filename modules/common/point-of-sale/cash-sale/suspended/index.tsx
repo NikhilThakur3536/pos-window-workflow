@@ -1,7 +1,7 @@
 import React from 'react';
 
 const SuspendedCashSales = () => {
-    return <div>SuspendedCashSales</div>;
+    return <div>Suspended Cash Sales</div>;
 };
 
 export default SuspendedCashSales;

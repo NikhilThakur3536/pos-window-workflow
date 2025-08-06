@@ -2,8 +2,8 @@ import { useState, useMemo } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { ListOnlyTable } from '@/components/list-only-table';
-import { type DebtorMaintenanceData } from '../../debtor-maintenance';
-import { listData as debtors } from '../../debtor-maintenance';
+import { type DebtorMaintenanceData } from '../../debtors/maintenance';
+import { listData as debtors } from '../../debtors/maintenance';
 
 interface DebtorSelectionProps {
     isOpen: boolean;

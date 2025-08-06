@@ -19,7 +19,7 @@ import { ProductDetailsDialog } from './product-details';
 import { TooltipProvider, Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import type { CartItem, Product, SerialNumber } from './cash-sales-types';
 import { SERIAL_NUMBERS, PRODUCTS } from './cash-sales-dummy-data';
-import { type DebtorMaintenanceData } from '../../debtor-maintenance';
+import type { DebtorMaintenanceData } from '../../debtors/maintenance';
 import { DebtorSelection } from './debtor-selection';
 
 export default function POSScreen() {
@@ -532,19 +532,13 @@ export default function POSScreen() {
             <Dialog open={isSerialNumberModalOpen} onOpenChange={setIsSerialNumberModalOpen}>
                 <DialogContent className="flex max-h-[80vh] flex-col sm:max-w-[600px]">
                     <DialogHeader>
-                        <DialogTitle>
-                            Select Serial Number for {selectedProductForSerialNumber?.description}
-                        </DialogTitle>
-                        <DialogDescription>
-                            Double-click or single-click a serial number to select it.
-                        </DialogDescription>
+                        <DialogTitle>Select Serial Number</DialogTitle>
                     </DialogHeader>
                     <div className="flex-1 overflow-hidden">
                         <div className="h-full overflow-y-auto">
                             <ListOnlyTable
                                 columns={serialNumberColumns}
                                 data={SERIAL_NUMBERS}
-                                onRowDoubleClick={(row) => handleSelectSerialNumber(row as SerialNumber)}
                                 onRowClick={(row) => handleSelectSerialNumber(row as SerialNumber)}
                             />
                         </div>
