@@ -17,6 +17,8 @@ type ConfirmPropsBase = {
     description?: string;
     onConfirm: () => void;
     variant?: React.ComponentProps<typeof Button>['variant'];
+    confirmBtnTitle?: string;
+    hideCancel?: boolean;
 };
 
 type WithTrigger = ConfirmPropsBase & {
@@ -39,6 +41,8 @@ export default function ConfirmDialog(props: ConfirmProps) {
         description = 'This action cannot be undone.',
         variant = 'default',
         onConfirm,
+        confirmBtnTitle = 'Confirm',
+        hideCancel = false,
     } = props;
 
     if ('trigger' in props && props.trigger) {
@@ -51,9 +55,9 @@ export default function ConfirmDialog(props: ConfirmProps) {
                         <AlertDialogDescription>{description}</AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
-                        <AlertDialogCancel>Cancel</AlertDialogCancel>
+                        {hideCancel ? null : <AlertDialogCancel>Cancel</AlertDialogCancel>}
                         <AlertDialogAction variant={variant} onClick={onConfirm}>
-                            Confirm
+                            {confirmBtnTitle || 'Confirm'}
                         </AlertDialogAction>
                     </AlertDialogFooter>
                 </AlertDialogContent>
@@ -61,7 +65,6 @@ export default function ConfirmDialog(props: ConfirmProps) {
         );
     }
 
-    // fallback: controlled dialog (no trigger)
     const { open, setOpen } = props as WithoutTrigger;
     return (
         <AlertDialog open={open} onOpenChange={setOpen}>
@@ -71,8 +74,8 @@ export default function ConfirmDialog(props: ConfirmProps) {
                     <AlertDialogDescription>{description}</AlertDialogDescription>
                 </AlertDialogHeader>
                 <AlertDialogFooter>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction onClick={onConfirm}>Confirm</AlertDialogAction>
+                    {hideCancel ? null : <AlertDialogCancel>Cancel</AlertDialogCancel>}
+                    <AlertDialogAction onClick={onConfirm}>{confirmBtnTitle || 'Confirm'}</AlertDialogAction>
                 </AlertDialogFooter>
             </AlertDialogContent>
         </AlertDialog>

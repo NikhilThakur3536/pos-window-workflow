@@ -4,6 +4,7 @@ import clsx from 'clsx';
 
 const tabRoutes = [
     { label: 'Cash Sales', value: '/point-of-sale/cash-sales' },
+    { label: 'Account Sales', value: '/point-of-sale/account-sales' },
     { label: 'Suspended Cash Sales', value: '/point-of-sale/cash-sales/suspended' },
 ];
 

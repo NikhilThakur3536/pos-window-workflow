@@ -6,6 +6,7 @@ export interface Product {
     onhand: number;
     retailPrice: number;
     hasSerialNumber: boolean;
+    itemOnHold?: boolean;
 }
 
 export interface CartItem extends Product {

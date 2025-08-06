@@ -45,6 +45,7 @@ export const PRODUCTS: Product[] = [
         onhand: 90,
         retailPrice: 99.0,
         hasSerialNumber: false,
+        itemOnHold: true,
     },
     {
         code: 'P006',
@@ -90,6 +91,7 @@ export const PRODUCTS: Product[] = [
         onhand: 300,
         retailPrice: 19.99,
         hasSerialNumber: false,
+        itemOnHold: true,
     },
     {
         code: 'P011',

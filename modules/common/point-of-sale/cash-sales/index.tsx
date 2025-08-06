@@ -18,9 +18,13 @@ import { ProductSelection } from './product-selection';
 import { ProductDetailsDialog } from './product-details';
 import { TooltipProvider, Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import type { CartItem, Product, SerialNumber } from './cash-sales-types';
-import { SERIAL_NUMBERS, PRODUCTS } from './cash-sales-dummy-data';
+import { PRODUCTS } from './cash-sales-dummy-data';
 import type { DebtorMaintenanceData } from '../../debtors/maintenance';
 import { DebtorSelection } from './debtor-selection';
+import VoidSale from './actions/void-sale';
+import SuspendSale from './actions/suspend-sale';
+import { CustomerData } from './actions/suspend-sale';
+import SerialNumberSelection from './product-details/serial-number-selection';
 
 export default function POSScreen() {
     const [cartItems, setCartItems] = useState<CartItem[]>([]);
@@ -198,19 +202,26 @@ export default function POSScreen() {
         setSelectedDebtor(null);
     }, [selectedPaymentMethod]);
 
-    const handleSuspendPayment = useCallback(() => {
-        if (cartItems.length === 0) {
-            toast.error('Cart is empty. No items to suspend.');
-            return;
-        } else {
-            toast.success(`Cart Suspended Successfully!`);
-            setCartItems([]);
-            setFormProduct(null);
-            setIsPaymentModalOpen(false);
-            setSelectedPaymentMethod('cash');
-            setSelectedDebtor(null);
-        }
-    }, [cartItems.length]);
+    const handleSuspendPayment = (customerData: CustomerData) => {
+        console.log('Customer Name:', customerData.name);
+        console.log('Phone Number:', customerData.phone);
+
+        toast.success(`Cart Suspended Successfully for ${customerData.name}!`);
+        setCartItems([]);
+        setFormProduct(null);
+        setIsPaymentModalOpen(false);
+        setSelectedPaymentMethod('cash');
+        setSelectedDebtor(null);
+    };
+
+    const handleVoidSale = useCallback(() => {
+        toast.success(`Sale Void Successful!`);
+        setCartItems([]);
+        setFormProduct(null);
+        setIsPaymentModalOpen(false);
+        setSelectedPaymentMethod('cash');
+        setSelectedDebtor(null);
+    }, []);
 
     const cartColumns = useMemo(
         () => [
@@ -307,14 +318,6 @@ export default function POSScreen() {
         [handleCartQuantityChange, handleRemoveFromCart],
     );
 
-    const serialNumberColumns = useMemo(
-        () => [
-            { key: 'serial', label: 'Serial Number', className: 'w-[150px]' },
-            { key: 'description', label: 'Description', className: 'flex-1' },
-        ],
-        [],
-    );
-
     const handleSelectDebtor = useCallback((debtor: DebtorMaintenanceData) => {
         setSelectedDebtor(debtor);
         setIsDebtorSelectionModalOpen(false);
@@ -327,12 +330,17 @@ export default function POSScreen() {
     return (
         <div className="flex w-full gap-4 px-2 py-0">
             <div className="flex h-[72vh] w-1/2 flex-col rounded-lg bg-white p-4">
-                <h2 className="mb-4 text-xl font-semibold">Tax Invoice (Inclusive)</h2>
+                <h2 className="mb-4 flex items-center justify-between text-xl font-semibold">
+                    Tax Invoice (Inclusive)
+                    <VoidSale cartItems={cartItems} onClick={handleVoidSale} />
+                </h2>
+
                 <div className="flex-1 overflow-hidden">
                     <div className="h-full overflow-y-auto">
                         <ListOnlyTable columns={cartColumns} data={cartItems} />
                     </div>
                 </div>
+
                 <div className="mt-4 flex items-center justify-between border-t pt-4">
                     <div className="flex items-center gap-2">
                         <Label
@@ -376,7 +384,7 @@ export default function POSScreen() {
 
             <div className="flex h-[72vh] w-1/2 flex-col justify-between rounded-lg bg-white p-4 shadow-md">
                 <div className="mb-4 grid grid-cols-2 gap-x-4 gap-y-2">
-                    <div className="col-span-2 flex items-center gap-2">
+                    <div className="flex items-center gap-2">
                         <Label htmlFor="stockCode" className="w-24 text-right">
                             Stock Code:
                         </Label>
@@ -388,6 +396,7 @@ export default function POSScreen() {
                             className="flex-1 cursor-pointer"
                         />
                     </div>
+
                     <div className="flex items-center gap-2">
                         <Label htmlFor="unitPrice" className="w-24 text-right">
                             Unit Price:
@@ -399,6 +408,7 @@ export default function POSScreen() {
                             className="flex-1"
                         />
                     </div>
+
                     <div className="flex items-center gap-2">
                         <Label htmlFor="quantity" className="w-24 text-right">
                             Quantity:
@@ -422,6 +432,14 @@ export default function POSScreen() {
                             className="flex-1"
                         />
                     </div>
+
+                    <div className="flex items-center gap-2">
+                        <Label htmlFor="lineTotal" className="w-24 text-right">
+                            Line Total:
+                        </Label>
+                        <Input id="lineTotal" value={lineTotal.toFixed(2)} readOnly className="flex-1 font-bold" />
+                    </div>
+
                     <div className="flex items-center gap-2">
                         <Label htmlFor="discount" className="w-24 text-right">
                             Discount:
@@ -436,6 +454,7 @@ export default function POSScreen() {
                             className="flex-1"
                         />
                     </div>
+
                     <div className="flex items-center gap-2">
                         <Label htmlFor="taxRate" className="w-24 text-right">
                             Tax Rate:
@@ -453,12 +472,6 @@ export default function POSScreen() {
                             disabled={!formProduct}
                             className="flex-1"
                         />
-                    </div>
-                    <div className="col-span-2 flex items-center gap-2">
-                        <Label htmlFor="lineTotal" className="w-24 text-right">
-                            Line Total:
-                        </Label>
-                        <Input id="lineTotal" value={lineTotal.toFixed(2)} readOnly className="flex-1 font-bold" />
                     </div>
 
                     <div className="col-span-2 flex justify-end">
@@ -498,13 +511,7 @@ export default function POSScreen() {
                             Accept
                         </Button>
 
-                        <Button
-                            className="flex-1 bg-red-600 text-white hover:bg-red-700"
-                            size="lg"
-                            onClick={handleSuspendPayment}
-                        >
-                            Suspend
-                        </Button>
+                        <SuspendSale onClick={handleSuspendPayment} cartItems={cartItems} />
                     </div>
                 </div>
             </div>
@@ -529,27 +536,11 @@ export default function POSScreen() {
                 onSelectDebtor={handleSelectDebtor}
             />
 
-            <Dialog open={isSerialNumberModalOpen} onOpenChange={setIsSerialNumberModalOpen}>
-                <DialogContent className="flex max-h-[80vh] flex-col sm:max-w-[600px]">
-                    <DialogHeader>
-                        <DialogTitle>Select Serial Number</DialogTitle>
-                    </DialogHeader>
-                    <div className="flex-1 overflow-hidden">
-                        <div className="h-full overflow-y-auto">
-                            <ListOnlyTable
-                                columns={serialNumberColumns}
-                                data={SERIAL_NUMBERS}
-                                onRowClick={(row) => handleSelectSerialNumber(row as SerialNumber)}
-                            />
-                        </div>
-                    </div>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setIsSerialNumberModalOpen(false)}>
-                            Cancel
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+            <SerialNumberSelection
+                isOpen={isSerialNumberModalOpen}
+                setIsOpen={setIsSerialNumberModalOpen}
+                onRowClick={handleSelectSerialNumber}
+            />
 
             <Dialog open={isPaymentModalOpen} onOpenChange={setIsPaymentModalOpen}>
                 <DialogContent className="sm:max-w-[425px]">
