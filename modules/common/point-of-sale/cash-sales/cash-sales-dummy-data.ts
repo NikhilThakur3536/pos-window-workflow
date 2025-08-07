@@ -1,4 +1,4 @@
-import type { Product, SerialNumber } from './cash-sales-types';
+import type { Product, RepresentativeDataType, SerialNumber } from './cash-sales-types';
 
 export const PRODUCTS: Product[] = [
     {
@@ -230,4 +230,11 @@ export const SERIAL_NUMBERS: SerialNumber[] = [
     { serial: 'SN006-U1V2W3X4', description: 'Batch C, Production Run 2' },
     { serial: 'SN007-Y5Z6A7B8', description: 'Batch D, Production Run 1' },
     { serial: 'SN008-C9D0E1F2', description: 'Batch D, Production Run 2' },
+];
+
+export const REPRESENTATIVE_LIST: RepresentativeDataType[] = [
+    { id: '1', name: 'Ricky', repCode: 'IQRRICKY12' },
+    { id: '2', name: 'Mona', repCode: 'IQRMONA11' },
+    { id: '3', name: 'John', repCode: 'IQRJOHN13' },
+    { id: '4', name: 'Lucy', repCode: 'IQRLUCY12' },
 ];

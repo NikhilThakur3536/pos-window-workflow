@@ -9,7 +9,6 @@ import {
     MessageCircle,
     Monitor,
     Settings,
-    Users,
     Receipt,
     Book,
     LifeBuoy,
@@ -125,11 +124,11 @@ const allMenuData: {
             { label: 'View Ledger', href: '/user', icon: Book },
             { label: 'New Entry', href: '/user', icon: FileText },
         ],
-        'utilities': [{ label: 'Settings', href: '/user', icon: Settings }],
+        'utilities': [{ label: 'Settings', href: '/utilities/settings', icon: Settings }],
         'support': [{ label: 'Help Center', href: '/user', icon: LifeBuoy }],
         'point-of-sale': [
             { label: 'Cash Sale', href: '/point-of-sale/cash-sales', icon: ShoppingCart },
-            { label: 'Settings', href: '/user', icon: Settings },
+            { label: 'POS Set Up', href: '/point-of-sale/pos-set-up', icon: Settings },
         ],
         'windows': [{ label: 'Open Window', href: '/user', icon: MonitorDot }],
         'help': [

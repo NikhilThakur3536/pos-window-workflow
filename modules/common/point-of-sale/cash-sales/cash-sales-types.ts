@@ -20,3 +20,20 @@ export interface SerialNumber {
     serial: string;
     description: string;
 }
+
+export interface CustomerDetailsFormData {
+    orderNumber: string;
+    name: string;
+    address1: string;
+    address2: string;
+    address3: string;
+    telNumber: string;
+    vatNumber: string;
+    email: string;
+}
+
+export interface RepresentativeDataType {
+    id: string;
+    repCode: string;
+    name: String;
+}

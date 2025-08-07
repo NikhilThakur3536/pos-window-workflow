@@ -1,17 +1,21 @@
 import { Button } from '@/components/ui/button';
 import React from 'react';
-import { CartItem } from '../cash-sales-types';
 import ConfirmDialog from '@/components/confirm-dialog';
+import { CircleMinus } from 'lucide-react';
 
 interface VoidSaleProps {
-    cartItems: CartItem[];
     onClick: () => void;
 }
 
-const VoidSale = ({ cartItems, onClick }: VoidSaleProps) => {
-    const VoidSaleButtonTrigger = <Button className="bg-red-500 text-white hover:bg-red-600">Void Sale</Button>;
+const VoidSale = ({ onClick }: VoidSaleProps) => {
+    const VoidSaleButtonTrigger = (
+        <Button className="bg-red-500 text-white hover:bg-red-600">
+            <CircleMinus />
+            Void Sale
+        </Button>
+    );
 
-    return cartItems.length !== 0 ? (
+    return (
         <ConfirmDialog
             trigger={VoidSaleButtonTrigger}
             title="Void Sale Confirmation"
@@ -19,7 +23,7 @@ const VoidSale = ({ cartItems, onClick }: VoidSaleProps) => {
             onConfirm={onClick}
             variant="destructive"
         />
-    ) : null;
+    );
 };
 
 export default VoidSale;

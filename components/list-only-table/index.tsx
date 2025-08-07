@@ -18,6 +18,8 @@ interface ListOnlyTableProps {
     onRowDoubleClick?: (row: any) => void;
     selectedRowKey?: string | number | null;
     rowKeyExtractor?: (row: any) => string | number;
+    showLineComments?: boolean;
+    lineCommentExtractor?: (row: any) => string;
 }
 
 export function ListOnlyTable({
@@ -27,6 +29,8 @@ export function ListOnlyTable({
     onRowDoubleClick,
     selectedRowKey,
     rowKeyExtractor = (row) => row.code,
+    showLineComments = false,
+    lineCommentExtractor = (row) => row.lineComment,
 }: ListOnlyTableProps) {
     return (
         <div className="overflow-hidden rounded-md border bg-white">
@@ -45,40 +49,52 @@ export function ListOnlyTable({
                     {data.map((row, index) => {
                         const rowKey = rowKeyExtractor(row);
                         const isSelected = selectedRowKey !== undefined && rowKey === selectedRowKey;
+                        const lineComment = showLineComments ? lineCommentExtractor(row) : null;
+
                         return (
-                            <TableRow
-                                key={rowKey}
-                                className={`cursor-pointer text-xs hover:bg-gray-50 ${isSelected ? 'bg-blue-50 hover:bg-blue-100' : ''}`}
-                                onClick={(e) => {
-                                    if (e.detail === 1) {
-                                        onRowClick?.(row);
-                                    }
-                                }}
-                                onDoubleClick={(e) => {
-                                    onRowDoubleClick?.(row);
-                                }}
-                            >
-                                {columns.map((col) => (
-                                    <TableCell key={col.key} className={col.className || ''}>
-                                        {col.key === 'description' && typeof row[col.key] === 'string' ? (
-                                            <TooltipProvider>
-                                                <Tooltip>
-                                                    <TooltipTrigger asChild>
-                                                        <span className="block truncate">{row[col.key]}</span>
-                                                    </TooltipTrigger>
-                                                    <TooltipContent className="max-w-xs">
-                                                        <p>{row[col.key]}</p>
-                                                    </TooltipContent>
-                                                </Tooltip>
-                                            </TooltipProvider>
-                                        ) : col.render ? (
-                                            col.render(row, index)
-                                        ) : (
-                                            (row[col.key] ?? '').toString()
-                                        )}
-                                    </TableCell>
-                                ))}
-                            </TableRow>
+                            <>
+                                <TableRow
+                                    key={rowKey}
+                                    className={`cursor-pointer text-xs hover:bg-gray-50 ${isSelected ? 'bg-blue-50 hover:bg-blue-100' : ''} ${lineComment ? 'border-b-0 pb-0' : ''}`}
+                                    onClick={(e) => {
+                                        if (e.detail === 1) {
+                                            onRowClick?.(row);
+                                        }
+                                    }}
+                                    onDoubleClick={(e) => {
+                                        onRowDoubleClick?.(row);
+                                    }}
+                                >
+                                    {columns.map((col) => (
+                                        <TableCell key={col.key} className={col.className || ''}>
+                                            {col.key === 'description' && typeof row[col.key] === 'string' ? (
+                                                <TooltipProvider>
+                                                    <Tooltip>
+                                                        <TooltipTrigger asChild>
+                                                            <span className="block truncate">{row[col.key]}</span>
+                                                        </TooltipTrigger>
+                                                        <TooltipContent className="max-w-xs">
+                                                            <p>{row[col.key]}</p>
+                                                        </TooltipContent>
+                                                    </Tooltip>
+                                                </TooltipProvider>
+                                            ) : col.render ? (
+                                                col.render(row, index)
+                                            ) : (
+                                                (row[col.key] ?? '').toString()
+                                            )}
+                                        </TableCell>
+                                    ))}
+                                </TableRow>
+
+                                {lineComment && (
+                                    <TableRow key={`${rowKey}-comment`}>
+                                        <TableCell colSpan={columns.length} className="py-0 text-sm font-semibold">
+                                            {lineComment}
+                                        </TableCell>
+                                    </TableRow>
+                                )}
+                            </>
                         );
                     })}
                 </TableBody>
