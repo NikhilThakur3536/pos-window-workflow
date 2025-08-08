@@ -3,7 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import FooterActions from '../footer-actions';
+import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 
 interface B2BEDIFormData {
     b2bEdiType: 'Disabled' | 'Enabled';
@@ -124,7 +124,7 @@ const B2BEDI = () => {
             </div>
 
             <div className="absolute right-0 bottom-0 left-0">
-                <FooterActions onShowHints={handleShowHints} onAccept={handleAccept} />
+                <AcceptHintActions onShowHints={handleShowHints} onAccept={handleAccept} />
             </div>
         </div>
     );

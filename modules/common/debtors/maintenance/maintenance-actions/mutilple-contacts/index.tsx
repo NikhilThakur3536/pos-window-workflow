@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import FooterActions from '../footer-actions';
+import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import { PlusIcon, PencilIcon, Trash2Icon } from 'lucide-react';
 import AddEditContactForm from './add-edit-contact';
 
@@ -197,7 +197,7 @@ const MultipleContacts = () => {
             </div>
 
             <div className="absolute right-0 bottom-0 left-0">
-                <FooterActions onShowHints={handleShowHints} onAccept={handleAccept} />
+                <AcceptHintActions onShowHints={handleShowHints} onAccept={handleAccept} />
             </div>
         </div>
     );

@@ -204,97 +204,100 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     </div>
                 </div>
 
-                {/* Main Menu */}
-                <div className="overflow-x-auto border-b border-gray-300 bg-gray-100 px-4 py-1">
-                    <Menubar className="h-auto border-0 bg-transparent p-0 py-1 shadow-none">
-                        {allMenuData.topMenuItems.map((item) => (
-                            <MenubarMenu key={item.id}>
-                                <MenubarTrigger
-                                    className={`cursor-pointer border px-4 py-1 text-sm font-medium transition-colors duration-200 ${
-                                        activeTabId === item.id
-                                            ? 'relative z-10 -mb-px rounded-t-md border-gray-300 bg-[#E0EEF9] text-blue-800'
-                                            : 'rounded-md border-transparent bg-transparent text-gray-700 hover:bg-gray-200'
-                                    } `}
-                                    onClick={() => {
-                                        if (activeTabId === item.id) {
-                                            setIsSubmenuOpen((prev) => !prev);
-                                        } else {
-                                            setActiveTabId(item.id);
-                                            setIsSubmenuOpen(true);
-                                        }
-                                        if (item.href) {
-                                            router.push(item.href);
-                                        }
-                                    }}
-                                >
-                                    {item.label}
-                                </MenubarTrigger>
-                            </MenubarMenu>
-                        ))}
-                    </Menubar>
-                </div>
+                <div className="relative">
+                    {/* Main Menu */}
 
-                {/* Submenu */}
-                {isSubmenuOpen && activeTabId && (
-                    <div className="fixed top-[87.5px] right-0 left-0 z-30 flex h-[80px] items-center space-x-2 bg-[#E0EEF9] px-4 py-1 shadow-inner">
-                        {currentTabActions.map((action) => {
-                            const Icon = action.icon;
-                            const isActive = activeSubmenuLabel === action.label;
-
-                            const content = (
-                                <>
-                                    {Icon && (
-                                        <Icon
-                                            className={`h-6 w-6 flex-shrink-0 ${isActive ? 'text-white' : 'text-blue-800'}`}
-                                        />
-                                    )}
-                                    <span
-                                        className={`mt-0.5 w-full text-center text-[11px] leading-tight font-bold ${
-                                            isActive ? 'text-white' : 'text-blue-800'
-                                        }`}
-                                    >
-                                        {action.label}
-                                    </span>
-                                </>
-                            );
-
-                            const itemClasses = `flex h-[75px] w-[80px] flex-shrink-0 cursor-pointer flex-col items-center justify-start rounded-md p-1.5 transition-colors duration-150 ${
-                                isActive ? 'bg-blue-600' : 'hover:bg-blue-200'
-                            }`;
-
-                            if (action.href) {
-                                return (
-                                    <Link
-                                        key={action.label}
-                                        href={action.href}
-                                        className={itemClasses}
+                    <div className="overflow-x-auto border-b border-gray-300 bg-gray-100 px-4 py-1">
+                        <Menubar className="h-auto border-0 bg-transparent p-0 py-1 shadow-none">
+                            {allMenuData.topMenuItems.map((item) => (
+                                <MenubarMenu key={item.id}>
+                                    <MenubarTrigger
+                                        className={`cursor-pointer border px-4 py-1 text-sm font-medium whitespace-nowrap transition-colors duration-200 ${
+                                            activeTabId === item.id
+                                                ? 'relative z-10 -mb-px rounded-t-md border-gray-300 bg-[#E0EEF9] text-blue-800'
+                                                : 'rounded-md border-transparent bg-transparent text-gray-700 hover:bg-gray-200'
+                                        } `}
                                         onClick={() => {
-                                            setActiveSubmenuLabel(action.label);
-                                            setIsSubmenuOpen(false);
+                                            if (activeTabId === item.id) {
+                                                setIsSubmenuOpen((prev) => !prev);
+                                            } else {
+                                                setActiveTabId(item.id);
+                                                setIsSubmenuOpen(true);
+                                            }
+                                            if (item.href) {
+                                                router.push(item.href);
+                                            }
                                         }}
                                     >
-                                        {content}
-                                    </Link>
-                                );
-                            } else if (action.component) {
-                                return (
-                                    <div
-                                        key={action.label}
-                                        onClick={() => {
-                                            setActiveSubmenuLabel(action.label);
-                                            setIsSubmenuOpen(false);
-                                            openModal(action.component!);
-                                        }}
-                                        className={itemClasses}
-                                    >
-                                        {content}
-                                    </div>
-                                );
-                            }
-                            return null;
-                        })}
+                                        {item.label}
+                                    </MenubarTrigger>
+                                </MenubarMenu>
+                            ))}
+                        </Menubar>
                     </div>
-                )}
+
+                    {/* Submenu */}
+                    {isSubmenuOpen && activeTabId && (
+                        <div className="absolute top-12 right-0 left-0 z-30 flex h-[80px] items-center space-x-2 bg-[#E0EEF9] px-4 py-1 shadow-inner">
+                            {currentTabActions.map((action) => {
+                                const Icon = action.icon;
+                                const isActive = activeSubmenuLabel === action.label;
+
+                                const content = (
+                                    <>
+                                        {Icon && (
+                                            <Icon
+                                                className={`h-6 w-6 flex-shrink-0 ${isActive ? 'text-white' : 'text-blue-800'}`}
+                                            />
+                                        )}
+                                        <span
+                                            className={`mt-0.5 w-full text-center text-[11px] leading-tight font-bold ${
+                                                isActive ? 'text-white' : 'text-blue-800'
+                                            }`}
+                                        >
+                                            {action.label}
+                                        </span>
+                                    </>
+                                );
+
+                                const itemClasses = `flex h-[75px] w-[80px] flex-shrink-0 cursor-pointer flex-col items-center justify-start rounded-md p-1.5 transition-colors duration-150 ${
+                                    isActive ? 'bg-blue-600' : 'hover:bg-blue-200'
+                                }`;
+
+                                if (action.href) {
+                                    return (
+                                        <Link
+                                            key={action.label}
+                                            href={action.href}
+                                            className={itemClasses}
+                                            onClick={() => {
+                                                setActiveSubmenuLabel(action.label);
+                                                setIsSubmenuOpen(false);
+                                            }}
+                                        >
+                                            {content}
+                                        </Link>
+                                    );
+                                } else if (action.component) {
+                                    return (
+                                        <div
+                                            key={action.label}
+                                            onClick={() => {
+                                                setActiveSubmenuLabel(action.label);
+                                                setIsSubmenuOpen(false);
+                                                openModal(action.component!);
+                                            }}
+                                            className={itemClasses}
+                                        >
+                                            {content}
+                                        </div>
+                                    );
+                                }
+                                return null;
+                            })}
+                        </div>
+                    )}
+                </div>
             </div>
 
             {children}

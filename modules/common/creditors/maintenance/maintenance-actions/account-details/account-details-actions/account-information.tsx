@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import FooterActions from '../../footer-actions';
+import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import { useEffect, useState } from 'react';
 
 interface AccountInformationFormData {
@@ -422,7 +422,7 @@ const AccountInformation = () => {
             </div>
 
             <div className="mt-4 flex-none">
-                <FooterActions onShowHints={handleShowHints} onAccept={handleAccept} />
+                <AcceptHintActions onShowHints={handleShowHints} onAccept={handleAccept} />
             </div>
         </div>
     );

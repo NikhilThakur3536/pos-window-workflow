@@ -158,3 +158,12 @@ input[type='button'],
 input[type='submit'] {
     cursor: pointer;
 }
+
+.settings-form input,
+.settings-form textarea {
+    background-color: white;
+}
+
+.settings-form label {
+    cursor: pointer;
+}

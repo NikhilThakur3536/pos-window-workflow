@@ -1,7 +1,7 @@
 import { useForm, useFieldArray, Controller } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import FooterActions from '../footer-actions';
+import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import { Trash2Icon } from 'lucide-react';
 import { ListOnlyTable } from '@/components/list-only-table';
 
@@ -142,7 +142,7 @@ const RecurringCharges = () => {
             </div>
 
             <div className="absolute right-0 bottom-0 left-0">
-                <FooterActions onShowHints={handleShowHints} onAccept={handleAccept} />
+                <AcceptHintActions onShowHints={handleShowHints} onAccept={handleAccept} />
             </div>
         </div>
     );

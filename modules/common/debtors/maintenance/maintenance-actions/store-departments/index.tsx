@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import FooterActions from '../footer-actions';
+import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import { PlusIcon, PencilIcon, Trash2Icon } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import { ListOnlyTable } from '@/components/list-only-table';
@@ -177,7 +177,7 @@ const StoreDepartments = () => {
             </div>
 
             <div className="absolute right-0 bottom-0 left-0">
-                <FooterActions onShowHints={handleShowHints} onAccept={handleAccept} />
+                <AcceptHintActions onShowHints={handleShowHints} onAccept={handleAccept} />
             </div>
         </div>
     );

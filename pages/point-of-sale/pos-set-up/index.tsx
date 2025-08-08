@@ -1,11 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type { NextPageWithLayout } from '@/types/next-page.types';
-import UtilitySettings from '@/modules/admin/settings/indext';
+import POSSetUp from '@/modules/common/point-of-sale/pos-set-up';
 
-const POSSetupPage: NextPageWithLayout = () => {
-    return <UtilitySettings />;
+const POSSetUpPage: NextPageWithLayout = () => {
+    return <POSSetUp />;
 };
 
-POSSetupPage.layoutType = 'dashboard';
+POSSetUpPage.layoutType = 'dashboard';
 
-export default POSSetupPage;
+export default POSSetUpPage;
