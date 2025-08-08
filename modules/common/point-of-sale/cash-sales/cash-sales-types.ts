@@ -37,3 +37,24 @@ export interface RepresentativeDataType {
     repCode: string;
     name: String;
 }
+
+export interface PriceLevelDataType {
+    id: string;
+    code: string;
+    name: String;
+}
+
+export interface StoreDepartmentType {
+    value: string;
+    label: string;
+}
+
+export interface WorkspaceType {
+    code: string;
+    name: string;
+}
+
+export interface WarehouseType {
+    code: string;
+    name: string;
+}

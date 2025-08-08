@@ -1,4 +1,12 @@
-import type { Product, RepresentativeDataType, SerialNumber } from './cash-sales-types';
+import type {
+    PriceLevelDataType,
+    Product,
+    RepresentativeDataType,
+    SerialNumber,
+    StoreDepartmentType,
+    WarehouseType,
+    WorkspaceType,
+} from './cash-sales-types';
 
 export const PRODUCTS: Product[] = [
     {
@@ -237,4 +245,47 @@ export const REPRESENTATIVE_LIST: RepresentativeDataType[] = [
     { id: '2', name: 'Mona', repCode: 'IQRMONA11' },
     { id: '3', name: 'John', repCode: 'IQRJOHN13' },
     { id: '4', name: 'Lucy', repCode: 'IQRLUCY12' },
+];
+
+export const PRICE_LEVELS_LIST: PriceLevelDataType[] = [
+    { id: '1', name: 'Price Level 1', code: 'PL1' },
+    { id: '2', name: 'Price Level 2', code: 'PL2' },
+    { id: '3', name: 'Price Level 3', code: 'PL2' },
+    { id: '4', name: 'Price Level 4', code: 'PL4' },
+];
+
+export const STORES_LIST: StoreDepartmentType[] = [
+    { value: 'main', label: 'Main Store' },
+    { value: 'warehouse', label: 'Warehouse A' },
+    { value: 'online', label: 'Online Sales' },
+    { value: 'branch1', label: 'Branch 1' },
+];
+
+export const WORKSPACES_LIST: WorkspaceType[] = [
+    { code: 'WS001', name: 'Main Workspace' },
+    { code: 'WS002', name: 'Branch Office' },
+    { code: 'WS003', name: 'Remote Team' },
+];
+
+export const WAREHOUSES_LIST: WarehouseType[] = [
+    {
+        code: 'WH001',
+        name: 'Central Distribution Warehouse',
+    },
+    {
+        code: 'WH002',
+        name: 'North Zone Storage',
+    },
+    {
+        code: 'WH003',
+        name: 'South Zone Storage',
+    },
+    {
+        code: 'WH004',
+        name: 'East Zone Warehouse',
+    },
+    {
+        code: 'WH005',
+        name: 'West Zone Warehouse',
+    },
 ];
