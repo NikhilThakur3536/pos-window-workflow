@@ -1,6 +1,6 @@
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { useRouter } from 'next/router';
 import clsx from 'clsx';
+import { useRouter } from 'next/router';
 
 const tabRoutes = [
     { label: 'Cash Sales', value: '/point-of-sale/cash-sales' },
@@ -34,7 +34,6 @@ export default function PointOfSale({ children }: { children: React.ReactNode })
                         </TabsTrigger>
                     ))}
                 </TabsList>
-
                 {children}
             </Tabs>
         </div>
