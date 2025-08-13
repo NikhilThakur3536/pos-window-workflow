@@ -5,6 +5,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
+import { CompanyCreditor } from '@/types/creditor.types';
 
 interface PaymentSettingsFormData {
     bankName?: string;
@@ -12,9 +13,9 @@ interface PaymentSettingsFormData {
     bankSubAccount?: string;
     bankBranchCode?: string;
     bankEftNumber?: string;
-    bankAccountType: 'Cheque' | 'Savings' | 'Credit';
-    currency: 'ZAR' | 'USD' | 'EUR';
-    bankProofOfPayment: boolean;
+    bankAccountType: string;
+    currency: string;
+    bankProofOfPayment?: string;
     groupAccount?: string;
     terms?: string;
     creditLimit: number;
@@ -24,20 +25,22 @@ interface PaymentSettingsFormData {
     excludeFromInterest: boolean;
 }
 
-const PaymentSettings = () => {
+const PaymentSettings = ({ creditor }: { creditor: CompanyCreditor }) => {
+    const { CompanyCreditorBankingInfo } = creditor;
+
     const { register, handleSubmit, control } = useForm<PaymentSettingsFormData>({
         defaultValues: {
-            bankName: '',
-            bankAccount: '',
-            bankSubAccount: '',
-            bankBranchCode: '',
-            bankEftNumber: '',
-            bankAccountType: 'Cheque',
-            currency: 'ZAR',
-            bankProofOfPayment: false,
-            groupAccount: 'N/A',
-            terms: 'N/A',
-            creditLimit: 5000,
+            bankName: CompanyCreditorBankingInfo?.bankName,
+            bankAccount: CompanyCreditorBankingInfo?.bankAccount,
+            bankSubAccount: CompanyCreditorBankingInfo?.bankSubAccount,
+            bankBranchCode: CompanyCreditorBankingInfo?.bankBranchCode,
+            bankEftNumber: CompanyCreditorBankingInfo?.bankEftNumber,
+            bankAccountType: CompanyCreditorBankingInfo?.bankAccountType,
+            currency: CompanyCreditorBankingInfo?.currencyId,
+            bankProofOfPayment: CompanyCreditorBankingInfo?.bankProofOfPayment,
+            groupAccount: CompanyCreditorBankingInfo?.groupAccountId,
+            terms: CompanyCreditorBankingInfo?.terms,
+            creditLimit: CompanyCreditorBankingInfo?.creditLimit,
             insuredCreditLimit: 0,
             interestRiskProfile: '',
             enforceCreditLimitChecking: false,
@@ -145,7 +148,7 @@ const PaymentSettings = () => {
                                         name="bankProofOfPayment"
                                         control={control}
                                         render={({ field }) => (
-                                            <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                                            <Checkbox checked={!!field.value} onCheckedChange={field.onChange} />
                                         )}
                                     />
                                 </div>

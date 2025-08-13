@@ -5,6 +5,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
+import { CompanyCreditor } from '@/types/creditor.types';
 
 interface AdditionalInformationFormData {
     creditorGroup?: string;
@@ -35,35 +36,35 @@ interface AdditionalInformationFormData {
     normalRep?: number;
 }
 
-const AdditionalInformation = () => {
+const AdditionalInformation = ({ creditor }: { creditor: CompanyCreditor }) => {
     const { register, handleSubmit, control } = useForm<AdditionalInformationFormData>({
         defaultValues: {
-            creditorGroup: 'No Group',
-            creditorSubGroup: '',
-            onHold: false,
-            onHoldDays: 0,
-            status: 'Active',
-            expiryDate: '',
-            defaultPrintLayout: 'Layout 1',
-            defaultEmailLayout: 'Layout 1',
-            notification: 'REMINDER',
+            creditorGroup: creditor.CompanyCreditorSetting.creditorGroupId,
+            creditorSubGroup: creditor.CompanyCreditorSetting.creditorSubGroupId || '',
+            onHold: creditor.CompanyCreditorSetting.onHold,
+            onHoldDays: creditor.CompanyCreditorSetting.dormantDays,
+            status: creditor.CompanyCreditorSetting.status,
+            expiryDate: creditor.CompanyCreditorSetting.expiryDate,
+            defaultPrintLayout: creditor.CompanyCreditorSetting.defaultLayoutId,
+            defaultEmailLayout: creditor.CompanyCreditorSetting.defaultLayoutId,
+            notification: creditor.CompanyCreditorSetting.smsRecipient,
             loyaltyAccount: '',
-            emailDocuments: false,
+            emailDocuments: creditor.CompanyCreditorSetting.emailDocuments,
             autoEmailInvoices: false,
-            autoEmailCreditNotes: false,
+            autoEmailCreditNotes: true,
             smsMarketing: false,
-            requireInvOrderNo: false,
-            autoDeleteBackOrder: false,
-            paymentMethod: 'Not Selected',
+            requireInvOrderNo: creditor.CompanyCreditorSetting.requireGRVOrder,
+            autoDeleteBackOrder: creditor.CompanyCreditorSetting.autoDeleteBackOrder,
+            paymentMethod: creditor.CompanyCreditorSetting.paymentMethod,
             exportStatus: '',
-            invoiceDisc: 0.0,
-            settlementDisc: 0.0,
-            applyAsLineDiscount: false,
+            invoiceDisc: creditor.CompanyCreditorSetting.rebatePercentage || 0,
+            settlementDisc: creditor.CompanyCreditorSetting.settlementDiscountPercentage || 0,
+            applyAsLineDiscount: true,
             allowCashSale: false,
             sellPrice: 'Own pricelist',
-            ownPriceList: 2,
+            ownPriceList: 0,
             defaultSellPrice: 'Retail Price',
-            normalRep: 1,
+            normalRep: 0,
         },
     });
 

@@ -128,7 +128,7 @@ const Maintenance = () => {
     const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
     const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
     const [rowSelection, setRowSelection] = useState({});
-    const [selectedCreditor, setSelectedCreditor] = useState<CompanyCreditor | null>(null);
+    const [selectedCreditor, setSelectedCreditor] = useState<string | null>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
     
     const [payload, setPayload] = useState<CreditorListPayload>(initialCreditorListPayload);
@@ -197,7 +197,7 @@ const Maintenance = () => {
     };
 
     const handleRowClick = (row: any) => {
-        setSelectedCreditor(row.original);
+        setSelectedCreditor(row.original?.id);
         setIsModalOpen(true);
     };
 
@@ -211,7 +211,7 @@ const Maintenance = () => {
             <TableContent table={table} query={query} columns={columns} onRowClick={handleRowClick} />
             <TablePagination table={table} pagination={pagination} totalRowCount={totalRowCount} />
 
-            <MaintenanceModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} data={selectedCreditor} />
+            <MaintenanceModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} id={selectedCreditor} />
         </div>
     );
 };

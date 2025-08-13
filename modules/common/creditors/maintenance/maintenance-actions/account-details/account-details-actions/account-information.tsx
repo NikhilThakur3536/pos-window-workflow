@@ -6,6 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import { useEffect, useState } from 'react';
+import { CompanyCreditor, TaxStatus } from '@/types/creditor.types';
 
 interface AccountInformationFormData {
     accountName: string;
@@ -13,9 +14,9 @@ interface AccountInformationFormData {
     tradingAs?: string;
     companyRegisterNo?: string;
     taxNo?: string;
-    taxStatus: 'Registered' | 'Unregistered';
-    preferredTaxRate: boolean;
-    title?: 'Mr.' | 'Ms.' | 'Mrs.' | 'Dr.' | 'Other';
+    taxStatus: TaxStatus;
+    preferredTaxRate: number;
+    title?: string;
     initials?: string;
     idNumber?: string;
     contact?: string;
@@ -35,33 +36,33 @@ interface AccountInformationFormData {
     picture?: FileList | null;
 }
 
-const AccountInformation = () => {
+const AccountInformation = ({ creditor }: { creditor: CompanyCreditor }) => {
     const { register, handleSubmit, control, watch } = useForm<AccountInformationFormData>({
         defaultValues: {
-            accountName: 'CREDITOR 1',
-            alternativeName: 'CREDITOR 1',
-            tradingAs: 'CREDITOR 1',
-            companyRegisterNo: 'CREDITOR 1',
-            taxNo: 'CREDITOR 1',
-            taxStatus: 'Registered',
-            preferredTaxRate: false,
-            title: 'Mr.',
-            initials: 'D',
-            idNumber: 'CREDITOR 1',
-            contact: 'CREDITOR 1',
-            birthday: '',
-            cellphoneNumber: '',
-            emailAddress: '',
-            faxNumber: '',
-            telephoneNumber1: '',
-            telephoneNumber2: '',
-            country: 'South Africa',
-            area: '',
-            postalAddress: '',
-            postalCode: '',
-            deliveryAddress: '',
-            deliveryPostalCode: '',
-            deliveryRoute: '',
+            accountName: creditor.accountNumber,
+            alternativeName: creditor.name,
+            tradingAs: creditor.tradingAs,
+            companyRegisterNo: creditor.companyRegistrationNumber,
+            taxNo: creditor?.taxNumber,
+            taxStatus: creditor?.taxStatus,
+            preferredTaxRate: creditor?.preferredTaxRate,
+            title: creditor?.title,
+            initials: creditor?.initials,
+            idNumber: creditor?.idNumber,
+            contact: creditor?.contact,
+            birthday: creditor?.birthday,
+            cellphoneNumber: creditor?.cellphoneNumber,
+            emailAddress: creditor?.emailAddress,
+            faxNumber: creditor?.faxNumber,
+            telephoneNumber1: creditor?.telephoneNumberOne,
+            telephoneNumber2: creditor?.telephoneNumberTwo,
+            country: creditor?.countryId,
+            area: creditor?.area,
+            postalAddress: creditor?.postalAddress,
+            postalCode: creditor?.postalCode,
+            deliveryAddress: creditor?.deliveryAddress,
+            deliveryPostalCode: creditor?.deliveryAddressPostalCode,
+            deliveryRoute: creditor?.deliveryAddress,
         },
     });
 
@@ -175,7 +176,7 @@ const AccountInformation = () => {
                                         name="preferredTaxRate"
                                         control={control}
                                         render={({ field }) => (
-                                            <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                                            <Checkbox checked={!!field.value} onCheckedChange={field.onChange} />
                                         )}
                                     />
                                     <Select>

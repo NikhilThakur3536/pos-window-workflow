@@ -31,7 +31,7 @@ export interface CompanyCreditor {
   birthday?: string;
   cellphoneNumber: string;
   faxNumber?: string;
-  emailAddress: string;
+  emailAddress?: string;
   telephoneNumberOne: string;
   telephoneNumberTwo?: string;
   countryId: string;

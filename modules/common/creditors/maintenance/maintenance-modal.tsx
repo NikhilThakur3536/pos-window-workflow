@@ -1,16 +1,18 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-import { CreditorMaintenanceData } from '.';
+import { CompanyCreditor } from '@/types/creditor.types';
 import AccountDetails from './maintenance-actions/account-details';
 import MultipleContacts from './maintenance-actions/mutilple-contacts';
 import RecurringCharges from './maintenance-actions/recurring-charges';
 import B2BEDI from './maintenance-actions/b2b-edi';
 import StoreDepartments from './maintenance-actions/store-departments';
+import { useCreditor } from '@/api/creditor';
+import { Loader2 } from 'lucide-react';
 
 interface MaintenanceModalProps {
     isOpen: boolean;
     onClose: () => void;
-    data: CreditorMaintenanceData | null;
+    id: string | null;
 }
 
 const creditorMaintenanceMenu = [
@@ -21,8 +23,11 @@ const creditorMaintenanceMenu = [
     { value: 'departments', label: 'Store Departments' },
 ];
 
-export default function MaintenanceModal({ isOpen, onClose, data }: MaintenanceModalProps) {
-    if (!data) return null;
+export default function MaintenanceModal({ isOpen, onClose, id }: MaintenanceModalProps) {
+    if (!id) return null;
+    const { data: creditor, isLoading } = useCreditor(id);
+
+    console.log("creditor", creditor);
 
     return (
         <Dialog open={isOpen} onOpenChange={onClose}>
@@ -31,7 +36,7 @@ export default function MaintenanceModal({ isOpen, onClose, data }: MaintenanceM
                     <DialogTitle className="text-lg font-semibold">Creditor Maintenance</DialogTitle>
                 </DialogHeader>
 
-                <Tabs defaultValue="account" className="flex flex-1 flex-col overflow-hidden px-4">
+                <Tabs defaultValue="account" className="flex flex-1 flex-col overflow-hidden px-4" >
                     <TabsList className="flex h-7 flex-none rounded-none border-b border-gray-200 bg-gray-50 p-0">
                         {creditorMaintenanceMenu.map((tab) => (
                             <TabsTrigger
@@ -46,7 +51,9 @@ export default function MaintenanceModal({ isOpen, onClose, data }: MaintenanceM
 
                     <div className="mt-2 flex h-full flex-1 flex-col">
                         <TabsContent value="account" className="h-full overflow-hidden">
-                            <AccountDetails />
+                            {isLoading ? <div className="flex h-full items-center justify-center">
+                                <Loader2 className="h-4 w-4 animate-spin" />
+                            </div> : <AccountDetails creditor={creditor as CompanyCreditor} />}
                         </TabsContent>
                         <TabsContent value="contacts" className="h-full overflow-hidden">
                             <MultipleContacts />

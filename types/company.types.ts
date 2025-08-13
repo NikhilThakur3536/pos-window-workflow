@@ -1,4 +1,4 @@
-    
+
 export interface BaseCompany {
   id: string;
   timezone: string;
@@ -36,14 +36,14 @@ export interface BaseBankingInfo {
   companyId: string;
   bankName: string;
   bankAccount: string;
-  bankSubAccount: string | null;
+  bankSubAccount?: string;
   bankBranchCode: string;
-  bankEftNumber: string | null;
+  bankEftNumber?: string;
   bankAccountType: string;
-  bankProofOfPayment: string | null;
+  bankProofOfPayment?: string;
   currencyId: string;
-  groupAccountId: string | null;
-  terms: string | null;
+  groupAccountId?: string;
+  terms?: string;
   creditLimit: number;
 }
 
@@ -51,24 +51,24 @@ export interface BaseCompanySettings {
   id: string;
   companyId: string;
   groupId: string;
-  subGroupId: string | null;
-  onHold: boolean;
-  dormantDays: number | null;
-  status: string | null;
-  expiryDate: string | null;
-  defaultLayoutId: string | null;
-  minOrderValue: number;
-  emailDocuments: boolean;
-  smsRecipient: string | null;
-  requireGRVOrder: boolean;
-  autoDeleteBackOrder: boolean;
-  paymentMethod: string;
-  advertisingAllowancePercentage: number | null;
-  rebatePercentage: number | null;
-  settlementDiscountPercentage: number;
-  swellAllowancePercentage: number | null;
-  supplierAccountNumber: string | null;
-  specialPriceListId: string | null;
+  subGroupId?: string;
+  onHold?: boolean;
+  dormantDays?: number;
+  status?: string;
+  expiryDate?: string;
+  defaultLayoutId?: string;
+  minOrderValue?: number;
+  emailDocuments?: boolean;
+  smsRecipient?: string;
+  requireGRVOrder?: boolean;
+  autoDeleteBackOrder?: boolean;
+  paymentMethod?: string;
+  advertisingAllowancePercentage?: number;
+  rebatePercentage?: number;
+  settlementDiscountPercentage?: number;
+  swellAllowancePercentage?: number;
+  supplierAccountNumber?: string;
+  specialPriceListId?: string;
 }
 
 export interface CompanyWithSettings<T extends BaseCompanySettings, U extends BaseBankingInfo> extends BaseCompany {
