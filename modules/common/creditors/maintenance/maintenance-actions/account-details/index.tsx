@@ -3,15 +3,20 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import AccountInformation from './account-details-actions/account-information';
 import PaymentSettings from './account-details-actions/payment-settings';
 import AdditionalInformation from './account-details-actions/additional-information';
-import { CompanyCreditor } from '@/types';
+import { UpdatedCompanyCreditor } from '@/types';
 
-const accountDetailsMenu = [
-    { value: 'information', label: 'Account Information' },
-    { value: 'payment', label: 'Payment Settings' },
-    { value: 'additional', label: 'Additional Information' },
-];
+const AccountDetails = ({ creditor }: { creditor: UpdatedCompanyCreditor | null }) => {
 
-const AccountDetails = ({ creditor }: { creditor: CompanyCreditor }) => {
+    console.log('creditor check', creditor);
+
+    const accountDetailsMenu = [
+        { value: 'information', label: 'Account Information' },
+        ...(creditor ? [
+            { value: 'payment', label: 'Payment Settings' },
+            { value: 'additional', label: 'Additional Information' }
+        ] : [])
+    ];
+
     return (
         <Tabs defaultValue="information" className="relative flex h-full">
             <TabsList className="flex h-7 flex-none rounded-none border-b border-gray-200 bg-gray-50 p-0">
@@ -31,13 +36,17 @@ const AccountDetails = ({ creditor }: { creditor: CompanyCreditor }) => {
                     <AccountInformation creditor={creditor} />
                 </TabsContent>
 
-                <TabsContent value="payment" className="h-full">
-                    <PaymentSettings creditor={creditor} />
-                </TabsContent>
+                {creditor && (
+                    <>
+                        <TabsContent value="payment" className="h-full">
+                            <PaymentSettings creditor={creditor} />
+                        </TabsContent>
 
-                <TabsContent value="additional" className="h-full">
-                    <AdditionalInformation creditor={creditor} />
-                </TabsContent>
+                        <TabsContent value="additional" className="h-full">
+                            <AdditionalInformation creditor={creditor} />
+                        </TabsContent>
+                    </>
+                )}
             </div>
         </Tabs>
     );

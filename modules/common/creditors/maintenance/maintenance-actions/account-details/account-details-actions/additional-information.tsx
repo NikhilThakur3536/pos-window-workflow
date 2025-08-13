@@ -1,11 +1,13 @@
 import { useForm, Controller } from 'react-hook-form';
+import { useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
-import { CompanyCreditor } from '@/types/creditor.types';
+import { UpdatedCompanyCreditor } from '@/types/creditor.types';
+import { useUpdateCreditorFn } from '@/api/creditor';
 
 interface AdditionalInformationFormData {
     creditorGroup?: string;
@@ -36,29 +38,29 @@ interface AdditionalInformationFormData {
     normalRep?: number;
 }
 
-const AdditionalInformation = ({ creditor }: { creditor: CompanyCreditor }) => {
-    const { register, handleSubmit, control } = useForm<AdditionalInformationFormData>({
+const AdditionalInformation = ({ creditor }: { creditor: UpdatedCompanyCreditor | null }) => {
+    const { register, handleSubmit, control, reset } = useForm<AdditionalInformationFormData>({
         defaultValues: {
-            creditorGroup: creditor.CompanyCreditorSetting.creditorGroupId,
-            creditorSubGroup: creditor.CompanyCreditorSetting.creditorSubGroupId || '',
-            onHold: creditor.CompanyCreditorSetting.onHold,
-            onHoldDays: creditor.CompanyCreditorSetting.dormantDays,
-            status: creditor.CompanyCreditorSetting.status,
-            expiryDate: creditor.CompanyCreditorSetting.expiryDate,
-            defaultPrintLayout: creditor.CompanyCreditorSetting.defaultLayoutId,
-            defaultEmailLayout: creditor.CompanyCreditorSetting.defaultLayoutId,
-            notification: creditor.CompanyCreditorSetting.smsRecipient,
+            creditorGroup: creditor?.CompanyCreditorSetting?.creditorGroupId || '',
+            creditorSubGroup: creditor?.CompanyCreditorSetting?.creditorSubGroupId || '',
+            onHold: creditor?.CompanyCreditorSetting?.onHold || false,
+            onHoldDays: creditor?.CompanyCreditorSetting?.dormantDays || 0,
+            status: creditor?.CompanyCreditorSetting?.status || '',
+            expiryDate: creditor?.CompanyCreditorSetting?.expiryDate || '',
+            defaultPrintLayout: creditor?.CompanyCreditorSetting?.defaultLayoutId || '',
+            defaultEmailLayout: creditor?.CompanyCreditorSetting?.defaultLayoutId || '',
+            notification: creditor?.CompanyCreditorSetting?.smsRecipient || '',
             loyaltyAccount: '',
-            emailDocuments: creditor.CompanyCreditorSetting.emailDocuments,
+            emailDocuments: creditor?.CompanyCreditorSetting?.emailDocuments || false,
             autoEmailInvoices: false,
             autoEmailCreditNotes: true,
             smsMarketing: false,
-            requireInvOrderNo: creditor.CompanyCreditorSetting.requireGRVOrder,
-            autoDeleteBackOrder: creditor.CompanyCreditorSetting.autoDeleteBackOrder,
-            paymentMethod: creditor.CompanyCreditorSetting.paymentMethod,
+            requireInvOrderNo: creditor?.CompanyCreditorSetting?.requireGRVOrder || false,
+            autoDeleteBackOrder: creditor?.CompanyCreditorSetting?.autoDeleteBackOrder || false,
+            paymentMethod: creditor?.CompanyCreditorSetting?.paymentMethod || '',
             exportStatus: '',
-            invoiceDisc: creditor.CompanyCreditorSetting.rebatePercentage || 0,
-            settlementDisc: creditor.CompanyCreditorSetting.settlementDiscountPercentage || 0,
+            invoiceDisc: creditor?.CompanyCreditorSetting?.rebatePercentage || 0,
+            settlementDisc: creditor?.CompanyCreditorSetting?.settlementDiscountPercentage || 0,
             applyAsLineDiscount: true,
             allowCashSale: false,
             sellPrice: 'Own pricelist',
@@ -68,20 +70,59 @@ const AdditionalInformation = ({ creditor }: { creditor: CompanyCreditor }) => {
         },
     });
 
+    const { mutate: updateCreditorFn } = useUpdateCreditorFn()
+
+    // Reset form when creditor changes
+    useEffect(() => {
+        reset({
+            creditorGroup: creditor?.CompanyCreditorSetting?.creditorGroupId || '',
+            creditorSubGroup: creditor?.CompanyCreditorSetting?.creditorSubGroupId || '',
+            onHold: creditor?.CompanyCreditorSetting?.onHold || false,
+            onHoldDays: creditor?.CompanyCreditorSetting?.dormantDays || 0,
+            status: creditor?.CompanyCreditorSetting?.status || '',
+            expiryDate: creditor?.CompanyCreditorSetting?.expiryDate || '',
+            defaultPrintLayout: creditor?.CompanyCreditorSetting?.defaultLayoutId || '',
+            defaultEmailLayout: creditor?.CompanyCreditorSetting?.defaultLayoutId || '',
+            notification: creditor?.CompanyCreditorSetting?.smsRecipient || '',
+            loyaltyAccount: '',
+            emailDocuments: creditor?.CompanyCreditorSetting?.emailDocuments || false,
+            autoEmailInvoices: false,
+            autoEmailCreditNotes: true,
+            smsMarketing: false,
+            requireInvOrderNo: creditor?.CompanyCreditorSetting?.requireGRVOrder || false,
+            autoDeleteBackOrder: creditor?.CompanyCreditorSetting?.autoDeleteBackOrder || false,
+            paymentMethod: creditor?.CompanyCreditorSetting?.paymentMethod || '',
+            exportStatus: '',
+            invoiceDisc: creditor?.CompanyCreditorSetting?.rebatePercentage || 0,
+            settlementDisc: creditor?.CompanyCreditorSetting?.settlementDiscountPercentage || 0,
+            applyAsLineDiscount: true,
+            allowCashSale: false,
+            sellPrice: 'Own pricelist',
+            ownPriceList: 0,
+            defaultSellPrice: 'Retail Price',
+            normalRep: 0,
+        });
+    }, [creditor, reset]);
+
     const onSubmit = (data: AdditionalInformationFormData) => {
-        console.log('Additional Information Submitted:', data);
+        if (creditor) {
+            updateCreditorFn({
+                ...creditor,
+                creditorId: creditor.id,
+                settings: {
+                    ...data,
+                },
+            });
+        }
     };
 
     const handleShowHints = () => {
         console.log('Show Hints clicked for Additional Information');
     };
-
-    const handleAccept = () => {
-        handleSubmit(onSubmit)();
-    };
+   
 
     return (
-        <div onSubmit={handleSubmit(onSubmit)} className="flex h-full flex-col">
+        <form onSubmit={handleSubmit(onSubmit)} className="flex h-full flex-col">
             <div className="flex-1 overflow-auto">
                 <div className="grid grid-cols-1 gap-3 p-2 lg:grid-cols-2">
                     <Card className="flex-1 gap-0 overflow-hidden py-0 pb-2">
@@ -460,9 +501,9 @@ const AdditionalInformation = ({ creditor }: { creditor: CompanyCreditor }) => {
             </div>
 
             <div className="mt-4 flex-none">
-                <AcceptHintActions onShowHints={handleShowHints} onAccept={handleAccept} />
+                <AcceptHintActions onShowHints={handleShowHints} onAccept={handleSubmit(onSubmit)} />
             </div>
-        </div>
+        </form>
     );
 };
 

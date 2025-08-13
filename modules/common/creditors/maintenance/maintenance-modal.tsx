@@ -1,18 +1,18 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-import { CompanyCreditor } from '@/types/creditor.types';
+import { CompanyCreditor, UpdatedCompanyCreditor } from '@/types/creditor.types';
 import AccountDetails from './maintenance-actions/account-details';
 import MultipleContacts from './maintenance-actions/mutilple-contacts';
 import RecurringCharges from './maintenance-actions/recurring-charges';
 import B2BEDI from './maintenance-actions/b2b-edi';
 import StoreDepartments from './maintenance-actions/store-departments';
-import { useCreditor } from '@/api/creditor';
 import { Loader2 } from 'lucide-react';
 
 interface MaintenanceModalProps {
     isOpen: boolean;
     onClose: () => void;
-    id: string | null;
+    creditor: UpdatedCompanyCreditor | null;
+    isLoading: boolean;
 }
 
 const creditorMaintenanceMenu = [
@@ -23,20 +23,20 @@ const creditorMaintenanceMenu = [
     { value: 'departments', label: 'Store Departments' },
 ];
 
-export default function MaintenanceModal({ isOpen, onClose, id }: MaintenanceModalProps) {
-    if (!id) return null;
-    const { data: creditor, isLoading } = useCreditor(id);
-
-    console.log("creditor", creditor);
+export default function MaintenanceModal({ isOpen, onClose, creditor, isLoading }: MaintenanceModalProps) {
+    const isEditMode = !!creditor;
+    const title = isEditMode ? 'Creditor Maintenance' : 'Add New Creditor';
 
     return (
         <Dialog open={isOpen} onOpenChange={onClose}>
             <DialogContent className="flex h-[95vh] w-[80vw] !max-w-none flex-col gap-2 overflow-hidden p-0">
                 <DialogHeader className="flex-none px-4 py-2">
-                    <DialogTitle className="text-lg font-semibold">Creditor Maintenance</DialogTitle>
+                    <div className="flex items-center justify-between">
+                        <DialogTitle className="text-lg font-semibold">{title}</DialogTitle>
+                    </div>
                 </DialogHeader>
 
-                <Tabs defaultValue="account" className="flex flex-1 flex-col overflow-hidden px-4" >
+                <Tabs defaultValue="account" className="flex flex-1 flex-col px-4" >
                     <TabsList className="flex h-7 flex-none rounded-none border-b border-gray-200 bg-gray-50 p-0">
                         {creditorMaintenanceMenu.map((tab) => (
                             <TabsTrigger
@@ -51,10 +51,15 @@ export default function MaintenanceModal({ isOpen, onClose, id }: MaintenanceMod
 
                     <div className="mt-2 flex h-full flex-1 flex-col">
                         <TabsContent value="account" className="h-full overflow-hidden">
-                            {isLoading ? <div className="flex h-full items-center justify-center">
-                                <Loader2 className="h-4 w-4 animate-spin" />
-                            </div> : <AccountDetails creditor={creditor as CompanyCreditor} />}
+                            {isLoading ? (
+                                <div className="flex h-full items-center justify-center">
+                                    <Loader2 className="h-4 w-4 animate-spin" />
+                                </div>
+                            ) : (
+                                <AccountDetails creditor={creditor} />
+                            )}
                         </TabsContent>
+                        
                         <TabsContent value="contacts" className="h-full overflow-hidden">
                             <MultipleContacts />
                         </TabsContent>

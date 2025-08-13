@@ -1,4 +1,4 @@
 export const creditorKeys = {
-    CREDITOR_KEYS: 'creditor-list',
+    CREDITOR_LIST: 'creditor-list',
     GET_CREDITOR: 'creditor',
 }

@@ -6,10 +6,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import { useEffect, useState } from 'react';
-import { CompanyCreditor, TaxStatus } from '@/types/creditor.types';
+import { TaxStatus, UpdatedCompanyCreditor } from '@/types/creditor.types';
+import { useCreateCreditorFn, useUpdateCreditorFn } from '@/api/creditor';
 
 interface AccountInformationFormData {
-    accountName: string;
+    accountNumber: string;
+    name: string;
     alternativeName?: string;
     tradingAs?: string;
     companyRegisterNo?: string;
@@ -36,38 +38,93 @@ interface AccountInformationFormData {
     picture?: FileList | null;
 }
 
-const AccountInformation = ({ creditor }: { creditor: CompanyCreditor }) => {
-    const { register, handleSubmit, control, watch } = useForm<AccountInformationFormData>({
+
+
+const AccountInformation = ({ creditor }: { creditor: UpdatedCompanyCreditor | null }) => {
+    const { register, handleSubmit, control, watch, reset } = useForm<AccountInformationFormData>({
         defaultValues: {
-            accountName: creditor.accountNumber,
-            alternativeName: creditor.name,
-            tradingAs: creditor.tradingAs,
-            companyRegisterNo: creditor.companyRegistrationNumber,
-            taxNo: creditor?.taxNumber,
-            taxStatus: creditor?.taxStatus,
-            preferredTaxRate: creditor?.preferredTaxRate,
-            title: creditor?.title,
-            initials: creditor?.initials,
-            idNumber: creditor?.idNumber,
-            contact: creditor?.contact,
-            birthday: creditor?.birthday,
-            cellphoneNumber: creditor?.cellphoneNumber,
-            emailAddress: creditor?.emailAddress,
-            faxNumber: creditor?.faxNumber,
-            telephoneNumber1: creditor?.telephoneNumberOne,
-            telephoneNumber2: creditor?.telephoneNumberTwo,
-            country: creditor?.countryId,
-            area: creditor?.area,
-            postalAddress: creditor?.postalAddress,
-            postalCode: creditor?.postalCode,
-            deliveryAddress: creditor?.deliveryAddress,
-            deliveryPostalCode: creditor?.deliveryAddressPostalCode,
-            deliveryRoute: creditor?.deliveryAddress,
+            accountNumber: creditor?.accountNumber || '',
+            name: creditor?.name || '',
+            // alternativeName: creditor?.alternativeName || '',
+            tradingAs: creditor?.tradingAs || '',
+            companyRegisterNo: creditor?.companyRegistrationNumber || '',
+            taxNo: creditor?.taxNumber || '',
+            taxStatus: creditor?.taxStatus || TaxStatus.NON_VAT,
+            preferredTaxRate: creditor?.preferredTaxRate || 0,
+            title: creditor?.title || '',
+            initials: creditor?.initials || '',
+            idNumber: creditor?.idNumber || '',
+            contact: creditor?.contact || '',
+            birthday: creditor?.birthday || '',
+            cellphoneNumber: creditor?.cellphoneNumber || '',
+            emailAddress: creditor?.emailAddress || '',
+            faxNumber: creditor?.faxNumber || '',
+            telephoneNumber1: creditor?.telephoneNumberOne || '',
+            telephoneNumber2: creditor?.telephoneNumberTwo || '',
+            country: creditor?.countryId || '',
+            area: creditor?.area || '',
+            postalAddress: creditor?.postalAddress || '',
+            postalCode: creditor?.postalCode || '',
+            deliveryAddress: creditor?.deliveryAddress || '',
+            deliveryPostalCode: creditor?.deliveryAddressPostalCode || '',
+            deliveryRoute: creditor?.deliveryAddress || '',
         },
     });
+    const { mutate: createCreditor } = useCreateCreditorFn();
+    const { mutate: updateCreditor } = useUpdateCreditorFn();
+
+    useEffect(() => {
+        reset({
+            accountNumber: creditor?.accountNumber || '',
+            name: creditor?.name || '',
+            // alternativeName: creditor?.alternativeName || '',
+            tradingAs: creditor?.tradingAs || '',
+            companyRegisterNo: creditor?.companyRegistrationNumber || '',
+            taxNo: creditor?.taxNumber || '',
+            taxStatus: creditor?.taxStatus || TaxStatus.NON_VAT,
+            preferredTaxRate: creditor?.preferredTaxRate || 0,
+            title: creditor?.title || '',
+            initials: creditor?.initials || '',
+            idNumber: creditor?.idNumber || '',
+            contact: creditor?.contact || '',
+            birthday: creditor?.birthday || '',
+            cellphoneNumber: creditor?.cellphoneNumber || '',
+            emailAddress: creditor?.emailAddress || '',
+            faxNumber: creditor?.faxNumber || '',
+            telephoneNumber1: creditor?.telephoneNumberOne || '',
+            telephoneNumber2: creditor?.telephoneNumberTwo || '',
+            country: creditor?.countryId || '',
+            area: creditor?.area || '',
+            postalAddress: creditor?.postalAddress || '',
+            postalCode: creditor?.postalCode || '',
+            deliveryAddress: creditor?.deliveryAddress || '',
+            deliveryPostalCode: creditor?.deliveryAddressPostalCode || '',
+            deliveryRoute: creditor?.deliveryAddress || '',
+        });
+    }, [creditor, reset]);
 
     const onSubmit = (data: AccountInformationFormData) => {
-        console.log('Account Information Submitted:', data);
+        if (creditor) {
+            updateCreditor({
+                creditorId: creditor?.id,
+                ...data,
+            });
+
+            console.log('🔄 Saving changes for creditor:', creditor.accountNumber);
+        } else {
+            createCreditor({
+                ...data,
+                timezone: "Africa/Johannesburg",
+            },{
+                onSuccess: () => {
+                    console.log('🔄 Creditor created successfully');
+                },
+                onError: (error) => {
+                    console.error('🚨 Error creating creditor:', error);
+                },
+            });
+        }
+        
         if (data.picture && data.picture.length > 0) {
             console.log('Picture:', data.picture[0].name);
         }
@@ -77,10 +134,7 @@ const AccountInformation = ({ creditor }: { creditor: CompanyCreditor }) => {
         console.log('Show Hints clicked for Account Information');
     };
 
-    const handleAccept = () => {
-        handleSubmit(onSubmit)();
-    };
-
+ 
     const logoFile = watch('picture');
     const [logoPreview, setLogoPreview] = useState<string | null>(null);
 
@@ -98,8 +152,10 @@ const AccountInformation = ({ creditor }: { creditor: CompanyCreditor }) => {
     }, [logoFile]);
 
     return (
-        <div onSubmit={handleSubmit(onSubmit)} className="flex h-full flex-col">
+        <form onSubmit={handleSubmit(onSubmit)} className="flex h-full flex-col">
             <div className="flex-1 overflow-auto">
+                
+                
                 <div className="grid grid-cols-1 gap-3 p-2 lg:grid-cols-2">
                     <Card className="flex-1 gap-0 overflow-hidden py-0 pb-2">
                         <CardHeader className="mb-2 gap-0 bg-white px-4 py-1">
@@ -108,27 +164,27 @@ const AccountInformation = ({ creditor }: { creditor: CompanyCreditor }) => {
 
                         <CardContent className="grid gap-2 p-4 py-0">
                             <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="accountName" className="text-sm">
+                                <Label htmlFor="accountNumber" className="text-sm">
                                     Account Number
                                 </Label>
-                                <Input id="accountName" {...register('accountName')} className="col-span-2 h-8" />
+                                <Input id="accountNumber" {...register('accountNumber')} className="col-span-2 h-8" />
                             </div>
                             <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="alternativeName" className="text-sm">
+                                <Label htmlFor="name" className="text-sm">
                                     Name
                                 </Label>
                                 <Input
-                                    id="alternativeName"
-                                    {...register('alternativeName')}
+                                    id="name"
+                                    {...register('name')}
                                     className="col-span-2 h-8"
                                 />
                             </div>
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="tradingAs" className="text-sm">
+                            {/* <div className="grid grid-cols-3 items-center gap-2">
+                                <Label htmlFor="alterNativeName" className="text-sm">
                                     Alternative Name
                                 </Label>
-                                <Input id="tradingAs" {...register('tradingAs')} className="col-span-2 h-8" />
-                            </div>
+                                <Input id="alterNativeName" {...register('alterNativeName')} className="col-span-2 h-8" />
+                            </div> */}
                             <div className="grid grid-cols-3 items-center gap-2">
                                 <Label htmlFor="companyRegisterNo" className="text-sm">
                                     Trading As
@@ -423,9 +479,9 @@ const AccountInformation = ({ creditor }: { creditor: CompanyCreditor }) => {
             </div>
 
             <div className="mt-4 flex-none">
-                <AcceptHintActions onShowHints={handleShowHints} onAccept={handleAccept} />
+                <AcceptHintActions onShowHints={handleShowHints} onAccept={handleSubmit(onSubmit)} />
             </div>
-        </div>
+        </form>
     );
 };
 

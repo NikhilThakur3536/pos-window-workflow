@@ -19,6 +19,7 @@ export interface CompanyCreditor {
   companyId: string;
   accountNumber: string;
   name: string;
+  // alternativeName: string;
   tradingAs: string;
   companyRegistrationNumber: string;
   taxNumber: string;
@@ -44,7 +45,7 @@ export interface CompanyCreditor {
   CompanyCreditorBankingInfo: BaseBankingInfo;
 }
 
-export interface UpdateCompanyCreditorRequest extends Partial<CompanyCreditor> {
+export interface UpdatedCompanyCreditor extends Partial<CompanyCreditor> {
   id: string;
 }
 

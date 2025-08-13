@@ -15,20 +15,18 @@ import { parseAsInteger, useQueryState } from 'nuqs';
 import { useMemo, useState } from 'react';
 import MaintenanceModal from './maintenance-modal';
 import { Checkbox } from '@/components/ui/checkbox';
-import { useCreditorList } from '@/api/creditor';
+import { useCreditor, useCreditorList } from '@/api/creditor';
 import { CompanyCreditor } from '@/types';
-
-
+import { Button } from '@/components/ui/button';
+import { Plus } from 'lucide-react';
+import { StickyActionBar } from './maintenance-actions/selected-options';
 
 const columns: ColumnDef<CompanyCreditor>[] = [
     {
         id: 'select',
         header: ({ table }) => (
             <Checkbox
-                checked={
-                    table.getIsAllPageRowsSelected() ||
-                    (table.getIsSomePageRowsSelected() && 'indeterminate')
-                }
+                checked={table.getIsAllPageRowsSelected() || (table.getIsSomePageRowsSelected() && 'indeterminate')}
                 onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
                 aria-label="Select all"
             />
@@ -58,7 +56,7 @@ const columns: ColumnDef<CompanyCreditor>[] = [
                 Sellprice_No
             </TableHeaderToggle>
         ),
-        cell: ({ row }) => <div className="text-center">{row.original?.taxNumber}</div>,    //selleprice number aayaga yaha
+        cell: ({ row }) => <div className="text-center">{row.original?.taxNumber}</div>, //selleprice number aayaga yaha
     },
     {
         accessorKey: 'normalrep',
@@ -98,17 +96,15 @@ const columns: ColumnDef<CompanyCreditor>[] = [
     },
 ];
 
-
 const ITEMS_PER_PAGE = 10;
 
-
 export interface CreditorListPayload {
-    limit: number,
-    offset: number,
+    limit: number;
+    offset: number;
     filters: {
-        status:string,
-        search:string,
-    }
+        status: string;
+        search: string;
+    };
 }
 
 const initialCreditorListPayload: CreditorListPayload = {
@@ -117,8 +113,8 @@ const initialCreditorListPayload: CreditorListPayload = {
     filters: {
         status: '',
         search: '',
-    }
-}
+    },
+};
 
 const Maintenance = () => {
     const [page, setPage] = useQueryState('page', parseAsInteger.withDefault(1));
@@ -130,14 +126,14 @@ const Maintenance = () => {
     const [rowSelection, setRowSelection] = useState({});
     const [selectedCreditor, setSelectedCreditor] = useState<string | null>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
-    
+
     const [payload, setPayload] = useState<CreditorListPayload>(initialCreditorListPayload);
 
     const query = useCreditorList(payload as CreditorListPayload);
+            const { data: creditor, isLoading } = useCreditor(selectedCreditor || '', !!selectedCreditor && isModalOpen);
 
     const data = query?.data?.rows || [];
     const totalRowCount = query?.data?.count || 0;
-
 
     const hasSelectedRows = Object.keys(rowSelection).length > 0;
 
@@ -177,7 +173,6 @@ const Maintenance = () => {
         },
     });
 
-   
     const getSelectedRowIds = () => {
         return Object.keys(rowSelection);
     };
@@ -197,21 +192,50 @@ const Maintenance = () => {
     };
 
     const handleRowClick = (row: any) => {
-        setSelectedCreditor(row.original?.id);
+        if (row.original?.id) {
+            setSelectedCreditor(row.original.id);
+            setIsModalOpen(true);
+        }
+    };
+
+    const handleAdd = () => {
+        setSelectedCreditor(null);
         setIsModalOpen(true);
     };
 
     return (
         <div className="w-full bg-white p-4">
-            <SelectionStatus
-                rowSelection={rowSelection}
-                onClearSelection={clearSelection}
-            />
-            <TableSearch handleSearch={handleSearch} handleClear={handleClear} />
+            <div className="flex items-center justify-between mb-4">
+                <TableSearch handleSearch={handleSearch} handleClear={handleClear} />
+                <Button
+                    onClick={handleAdd}
+                    className="p-2 flex items-center gap-1 bg-green-600 text-white hover:bg-green-700"
+                    aria-label="Add new item"
+                >
+                    <Plus className="h-5 w-5" />
+                    <span className="text-xs">Add</span>
+                </Button>
+            </div>
+
             <TableContent table={table} query={query} columns={columns} onRowClick={handleRowClick} />
             <TablePagination table={table} pagination={pagination} totalRowCount={totalRowCount} />
 
-            <MaintenanceModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} id={selectedCreditor} />
+            <MaintenanceModal 
+                isOpen={isModalOpen} 
+                onClose={() => setIsModalOpen(false)} 
+                creditor={isModalOpen && creditor ? creditor : null} 
+                isLoading={isLoading} 
+            />
+
+            <StickyActionBar
+                hasSelectedRows={hasSelectedRows}
+                selectedCount={Object.keys(rowSelection).length}
+                onEdit={() => {}}
+                onDelete={() => {}}
+                onExport={() => {}}
+                onAdvancedSort={() => {}}
+                onGridEdit={() => {}}
+            />
         </div>
     );
 };
