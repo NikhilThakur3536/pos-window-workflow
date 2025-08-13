@@ -20,7 +20,7 @@ import { ReactNode, useState } from 'react';
 
 type TableContentProps<T> = {
     table: TableType<T>;
-    query: UseQueryResult<T[]> | UseSuspenseQueryResult<T[]>;
+    query: UseQueryResult<T[]> | UseSuspenseQueryResult<T[]> | UseQueryResult<{ rows: T[]; count: number }> | UseSuspenseQueryResult<{ rows: T[]; count: number }>;
     columns: ColumnDef<T>[];
     onRowClick?: (row: any) => void;
 };
@@ -79,7 +79,7 @@ export function TableContent<T>({ table, query, columns, onRowClick }: TableCont
 }
 
 type TableErrorProps<T> = {
-    query: UseQueryResult<T[]> | UseSuspenseQueryResult<T[]>;
+    query: UseQueryResult<T[]> | UseSuspenseQueryResult<T[]> | UseQueryResult<{ rows: T[]; count: number }> | UseSuspenseQueryResult<{ rows: T[]; count: number }>;
     message: string;
 };
 
@@ -223,6 +223,8 @@ export function TableHeaderToggle<T>({ column, children, className }: TableHeade
         </Button>
     );
 }
+
+export { SelectionStatus } from './selection-status';
 
 export function TableCellStatus<T extends { status: string }>({ row }: CellContext<T, unknown>) {
     const status = row.original.status.toLowerCase();

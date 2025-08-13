@@ -1,4 +1,4 @@
-import { TableContent, TableHeaderToggle, TablePagination, TableSearch } from '@/components/table';
+import { TableContent, TableHeaderToggle, TablePagination, TableSearch, SelectionStatus } from '@/components/table';
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import {
     ColumnDef,
@@ -10,10 +10,12 @@ import {
     SortingState,
     useReactTable,
     VisibilityState,
+    Row,
 } from '@tanstack/react-table';
 import { parseAsInteger, useQueryState } from 'nuqs';
 import { useMemo, useState } from 'react';
 import MaintenanceModal from './maintenance-modal';
+import { Checkbox } from '@/components/ui/checkbox';
 
 export interface DebtorMaintenanceData {
     account: string;
@@ -174,6 +176,29 @@ export const listData: DebtorMaintenanceData[] = [
 ];
 
 const columns: ColumnDef<DebtorMaintenanceData>[] = [
+    {
+        id: 'select',
+        header: ({ table }) => (
+            <Checkbox
+                checked={
+                    table.getIsAllPageRowsSelected() ||
+                    (table.getIsSomePageRowsSelected() && 'indeterminate')
+                }
+                onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
+                aria-label="Select all"
+            />
+        ),
+        cell: ({ row }) => (
+            <Checkbox
+                checked={row.getIsSelected()}
+                onCheckedChange={(value) => row.toggleSelected(!!value)}
+                aria-label="Select row"
+                onClick={(e) => e.stopPropagation()}
+            />
+        ),
+        enableSorting: false,
+        enableHiding: false,
+    },
     { accessorKey: 'account', header: (data) => <TableHeaderToggle {...data}>Account</TableHeaderToggle> },
     { accessorKey: 'name', header: (data) => <TableHeaderToggle {...data}>Name</TableHeaderToggle> },
     { accessorKey: 'contact', header: (data) => <TableHeaderToggle {...data}>Contact</TableHeaderToggle> },
@@ -215,7 +240,7 @@ const columns: ColumnDef<DebtorMaintenanceData>[] = [
                 CRLIMIT
             </TableHeaderToggle>
         ),
-        cell: ({ row }) => <div className="text-center">{row.original.crlimit}</div>,
+        cell: ({ row }) => <div className="text-right">{row.original.crlimit}</div>,
     },
     {
         accessorKey: 'balance',
@@ -249,6 +274,8 @@ const Maintenance = () => {
     const [rowSelection, setRowSelection] = useState({});
     const [selectedDebtor, setSelectedDebtor] = useState<DebtorMaintenanceData | null>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
+
+    const hasSelectedRows = Object.keys(rowSelection).length > 0;
 
     const pagination = useMemo(
         () => ({
@@ -290,6 +317,14 @@ const Maintenance = () => {
         },
     });
 
+    const getSelectedRowIds = () => {
+        return Object.keys(rowSelection);
+    };
+
+    const clearSelection = () => {
+        setRowSelection({});
+    };
+
     const handleSearch = (uiSearch: string) => {
         table.setGlobalFilter(uiSearch);
         setSearch(uiSearch);
@@ -305,8 +340,14 @@ const Maintenance = () => {
         setIsModalOpen(true);
     };
 
+
     return (
         <div className="w-full bg-white p-4">
+            <SelectionStatus
+                rowSelection={rowSelection}
+                onClearSelection={clearSelection}
+            />
+            
             <TableSearch handleSearch={handleSearch} handleClear={handleClear} />
             <TableContent table={table} query={listDataApi} columns={columns} onRowClick={handleRowClick} />
             <TablePagination table={table} pagination={pagination} totalRowCount={totalRowCount} />

@@ -1,5 +1,5 @@
-import { TableContent, TableHeaderToggle, TablePagination, TableSearch } from '@/components/table';
-import { queryOptions, useQuery } from '@tanstack/react-query';
+import { TableContent, TableHeaderToggle, TablePagination, TableSearch, SelectionStatus } from '@/components/table';
+
 import {
     ColumnDef,
     ColumnFiltersState,
@@ -14,173 +14,43 @@ import {
 import { parseAsInteger, useQueryState } from 'nuqs';
 import { useMemo, useState } from 'react';
 import MaintenanceModal from './maintenance-modal';
+import { Checkbox } from '@/components/ui/checkbox';
+import { useCreditorList } from '@/api/creditor';
+import { CompanyCreditor } from '@/types';
 
-export interface CreditorMaintenanceData {
-    account: string;
-    name: string;
-    contact: string;
-    telephone: string;
-    cellphone: string;
-    address: string;
-    email: string;
-    sellprice_no: number;
-    normalrep: number;
-    terms: number;
-    crlimit: number;
-    balance: number;
-}
 
-export const listData: CreditorMaintenanceData[] = [
-    {
-        account: '57',
-        name: '',
-        contact: '',
-        telephone: '',
-        cellphone: '',
-        address: '',
-        email: '',
-        sellprice_no: 7,
-        normalrep: 1,
-        terms: 0,
-        crlimit: 0,
-        balance: 0,
-    },
-    {
-        account: '588',
-        name: 'Joe',
-        contact: '',
-        telephone: '0123456789',
-        cellphone: '0987654321',
-        address: '123 Street',
-        email: 'joe@example.com',
-        sellprice_no: 7,
-        normalrep: 1,
-        terms: 0,
-        crlimit: 0,
-        balance: 1200.5,
-    },
-    {
-        account: '848',
-        name: 'Creditor2',
-        contact: 'John',
-        telephone: '011223344',
-        cellphone: '099887766',
-        address: '456 Avenue',
-        email: 'creditor2@example.com',
-        sellprice_no: 7,
-        normalrep: 1,
-        terms: 0,
-        crlimit: 5000,
-        balance: -200.0,
-    },
-    {
-        account: 'CREDITOR1',
-        name: 'Creditor1',
-        contact: '',
-        telephone: '',
-        cellphone: '',
-        address: '',
-        email: '',
-        sellprice_no: 7,
-        normalrep: 1,
-        terms: 0,
-        crlimit: 0,
-        balance: 58951.0,
-    },
-    {
-        account: 'CREDITOR2',
-        name: 'Creditor2',
-        contact: 'Jane',
-        telephone: '045678123',
-        cellphone: '0789123456',
-        address: '789 Road',
-        email: 'creditor2@example.com',
-        sellprice_no: 7,
-        normalrep: 1,
-        terms: 0,
-        crlimit: 2000,
-        balance: 2500.5,
-    },
-    {
-        account: '900',
-        name: 'Mark',
-        contact: 'Sam',
-        telephone: '0123987654',
-        cellphone: '097653421',
-        address: '456 St',
-        email: 'mark@example.com',
-        sellprice_no: 5,
-        normalrep: 2,
-        terms: 30,
-        crlimit: 10000,
-        balance: 0,
-    },
-    {
-        account: '901',
-        name: 'Lucy',
-        contact: 'Ella',
-        telephone: '021345678',
-        cellphone: '091234567',
-        address: 'Central Blvd',
-        email: 'lucy@example.com',
-        sellprice_no: 6,
-        normalrep: 3,
-        terms: 15,
-        crlimit: 15000,
-        balance: 450.75,
-    },
-    {
-        account: '902',
-        name: 'Tom',
-        contact: 'Jerry',
-        telephone: '031234567',
-        cellphone: '093456789',
-        address: 'Market Street',
-        email: 'tom@example.com',
-        sellprice_no: 4,
-        normalrep: 1,
-        terms: 45,
-        crlimit: 8000,
-        balance: -50,
-    },
-    {
-        account: '903',
-        name: 'Anna',
-        contact: '',
-        telephone: '',
-        cellphone: '',
-        address: 'Ocean Drive',
-        email: 'anna@example.com',
-        sellprice_no: 7,
-        normalrep: 1,
-        terms: 0,
-        crlimit: 0,
-        balance: 9000,
-    },
-    {
-        account: '904',
-        name: 'Paul',
-        contact: 'Mike',
-        telephone: '041234567',
-        cellphone: '094567890',
-        address: 'Sunset Blvd',
-        email: 'paul@example.com',
-        sellprice_no: 7,
-        normalrep: 1,
-        terms: 60,
-        crlimit: 2500,
-        balance: -500,
-    },
-];
 
-const columns: ColumnDef<CreditorMaintenanceData>[] = [
-    { accessorKey: 'account', header: (data) => <TableHeaderToggle {...data}>Account</TableHeaderToggle> },
+const columns: ColumnDef<CompanyCreditor>[] = [
+    {
+        id: 'select',
+        header: ({ table }) => (
+            <Checkbox
+                checked={
+                    table.getIsAllPageRowsSelected() ||
+                    (table.getIsSomePageRowsSelected() && 'indeterminate')
+                }
+                onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
+                aria-label="Select all"
+            />
+        ),
+        cell: ({ row }) => (
+            <Checkbox
+                checked={row.getIsSelected()}
+                onCheckedChange={(value) => row.toggleSelected(!!value)}
+                aria-label="Select row"
+                onClick={(e) => e.stopPropagation()}
+            />
+        ),
+        enableSorting: false,
+        enableHiding: false,
+    },
+    { accessorKey: 'accountNumber', header: (data) => <TableHeaderToggle {...data}>Account</TableHeaderToggle> },
     { accessorKey: 'name', header: (data) => <TableHeaderToggle {...data}>Name</TableHeaderToggle> },
     { accessorKey: 'contact', header: (data) => <TableHeaderToggle {...data}>Contact</TableHeaderToggle> },
-    { accessorKey: 'telephone', header: (data) => <TableHeaderToggle {...data}>Telephone</TableHeaderToggle> },
-    { accessorKey: 'cellphone', header: (data) => <TableHeaderToggle {...data}>Cellphone</TableHeaderToggle> },
-    { accessorKey: 'address', header: (data) => <TableHeaderToggle {...data}>Address</TableHeaderToggle> },
-    { accessorKey: 'email', header: (data) => <TableHeaderToggle {...data}>Email</TableHeaderToggle> },
+    { accessorKey: 'telephoneNumberOne', header: (data) => <TableHeaderToggle {...data}>Telephone</TableHeaderToggle> },
+    { accessorKey: 'cellphoneNumber', header: (data) => <TableHeaderToggle {...data}>Cellphone</TableHeaderToggle> },
+    { accessorKey: 'postalAddress', header: (data) => <TableHeaderToggle {...data}>Address</TableHeaderToggle> },
+    { accessorKey: 'emailAddress', header: (data) => <TableHeaderToggle {...data}>Email</TableHeaderToggle> },
     {
         accessorKey: 'sellprice_no',
         header: (data) => (
@@ -188,7 +58,7 @@ const columns: ColumnDef<CreditorMaintenanceData>[] = [
                 Sellprice_No
             </TableHeaderToggle>
         ),
-        cell: ({ row }) => <div className="text-center">{row.original.sellprice_no}</div>,
+        cell: ({ row }) => <div className="text-center">{row.original?.taxNumber}</div>,    //selleprice number aayaga yaha
     },
     {
         accessorKey: 'normalrep',
@@ -197,7 +67,7 @@ const columns: ColumnDef<CreditorMaintenanceData>[] = [
                 Normal Rep
             </TableHeaderToggle>
         ),
-        cell: ({ row }) => <div className="text-center">{row.original.normalrep}</div>,
+        cell: ({ row }) => <div className="text-center">__</div>,
     },
     {
         accessorKey: 'terms',
@@ -206,7 +76,7 @@ const columns: ColumnDef<CreditorMaintenanceData>[] = [
                 Terms
             </TableHeaderToggle>
         ),
-        cell: ({ row }) => <div className="text-center">{row.original.terms}</div>,
+        cell: ({ row }) => <div className="text-center">{row.original?.CompanyCreditorBankingInfo?.terms}</div>,
     },
     {
         accessorKey: 'crlimit',
@@ -215,7 +85,7 @@ const columns: ColumnDef<CreditorMaintenanceData>[] = [
                 CRLIMIT
             </TableHeaderToggle>
         ),
-        cell: ({ row }) => <div className="text-center">{row.original.crlimit}</div>,
+        cell: ({ row }) => <div className="text-right">{row.original?.CompanyCreditorBankingInfo?.creditLimit}</div>,
     },
     {
         accessorKey: 'balance',
@@ -224,20 +94,31 @@ const columns: ColumnDef<CreditorMaintenanceData>[] = [
                 Balance
             </TableHeaderToggle>
         ),
-        cell: ({ row }) => <div className="text-right">{row.original.balance}</div>,
+        cell: ({ row }) => <div className="text-right">__</div>,
     },
 ];
 
+
 const ITEMS_PER_PAGE = 10;
 
-const listDataQueryOptions = ({ limit = 10, offset = 0, searchKey = '' } = {}) =>
-    queryOptions({
-        queryKey: ['list-data', { limit, offset, searchKey }],
-        queryFn: async () => {
-            await new Promise((resolve) => setTimeout(resolve, 300));
-            return listData;
-        },
-    });
+
+export interface CreditorListPayload {
+    limit: number,
+    offset: number,
+    filters: {
+        status:string,
+        search:string,
+    }
+}
+
+const initialCreditorListPayload: CreditorListPayload = {
+    limit: 10,
+    offset: 0,
+    filters: {
+        status: '',
+        search: '',
+    }
+}
 
 const Maintenance = () => {
     const [page, setPage] = useQueryState('page', parseAsInteger.withDefault(1));
@@ -247,8 +128,18 @@ const Maintenance = () => {
     const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
     const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
     const [rowSelection, setRowSelection] = useState({});
-    const [selectedCreditor, setSelectedCreditor] = useState<CreditorMaintenanceData | null>(null);
+    const [selectedCreditor, setSelectedCreditor] = useState<CompanyCreditor | null>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
+    
+    const [payload, setPayload] = useState<CreditorListPayload>(initialCreditorListPayload);
+
+    const query = useCreditorList(payload as CreditorListPayload);
+
+    const data = query?.data?.rows || [];
+    const totalRowCount = query?.data?.count || 0;
+
+
+    const hasSelectedRows = Object.keys(rowSelection).length > 0;
 
     const pagination = useMemo(
         () => ({
@@ -257,10 +148,6 @@ const Maintenance = () => {
         }),
         [page],
     );
-
-    const listDataApi = useQuery(listDataQueryOptions({}));
-    const data = listDataApi.data || [];
-    const totalRowCount = data.length;
 
     const table = useReactTable({
         data,
@@ -290,6 +177,15 @@ const Maintenance = () => {
         },
     });
 
+   
+    const getSelectedRowIds = () => {
+        return Object.keys(rowSelection);
+    };
+
+    const clearSelection = () => {
+        setRowSelection({});
+    };
+
     const handleSearch = (uiSearch: string) => {
         table.setGlobalFilter(uiSearch);
         setSearch(uiSearch);
@@ -307,8 +203,12 @@ const Maintenance = () => {
 
     return (
         <div className="w-full bg-white p-4">
+            <SelectionStatus
+                rowSelection={rowSelection}
+                onClearSelection={clearSelection}
+            />
             <TableSearch handleSearch={handleSearch} handleClear={handleClear} />
-            <TableContent table={table} query={listDataApi} columns={columns} onRowClick={handleRowClick} />
+            <TableContent table={table} query={query} columns={columns} onRowClick={handleRowClick} />
             <TablePagination table={table} pagination={pagination} totalRowCount={totalRowCount} />
 
             <MaintenanceModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} data={selectedCreditor} />
