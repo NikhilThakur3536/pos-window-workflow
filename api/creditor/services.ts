@@ -11,9 +11,6 @@ interface CreditorListResponse{
 }
 
 export const creditorListFn = async (payload: CreditorListPayload): Promise<CreditorListResponse> => {
-
-  
-
     const response = await fetch(`${BASE_URL}/api/company/creditor/all`, {
         headers: {
             'Authorization': `Bearer ${token}`,
@@ -57,9 +54,6 @@ export const createCreditorFn = async (payload: any): Promise<CompanyCreditor> =
 
 export const updateCreditorFn = async (payload: any): Promise<UpdatedCompanyCreditor> => {
 
-    console.log('payload', payload);
-
-
     const response = await fetch(`${BASE_URL}/api/company/creditor/update`, {
         headers: {
             'Authorization': `Bearer ${token}`,
@@ -70,3 +64,16 @@ export const updateCreditorFn = async (payload: any): Promise<UpdatedCompanyCred
     });
     return response.json();
 };
+
+
+export const  deleteCreditorFn = async (creditorId: string): Promise<void> => {
+
+    const response = await fetch(`${BASE_URL}/api/company/creditor/delete`, {
+        headers: {
+            'Authorization': `Bearer ${token}`,
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ creditorId }),
+        method: 'POST',
+    });
+}   
