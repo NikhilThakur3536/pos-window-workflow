@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { Save } from 'lucide-react';
 import { useForm } from 'react-hook-form';
 import * as z from 'zod';
@@ -95,7 +95,7 @@ const formSchema = z.object({
 
 export type SettingFormValues = z.infer<typeof formSchema>;
 
-export default function DefaultSettingsPage() {
+export default function DefaultSettings() {
     const {
         register,
         handleSubmit,
@@ -188,29 +188,31 @@ export default function DefaultSettingsPage() {
     const [currentPage, setCurrentPage] = useState(0);
 
     return (
-        <form onSubmit={handleSubmit(onSubmit)} className="settings-form grid w-full gap-6 p-2 md:grid-cols-2">
+        <form onSubmit={handleSubmit(onSubmit)} className="settings-form relative p-4 !py-0">
             <AcceptHintActions
                 onShowHints={handleShowHints}
                 onAccept={handleAccept}
-                containerClassName="flex-none !px-0 !pb-3 !pt-0 border-t-0 absolute right-4 top-1"
+                containerClassName="flex-none !p-0 !py-2 border-t-0"
                 SaveButtonIcon={Save}
             />
 
             <ComponentSlider currentPage={currentPage} setCurrentPage={setCurrentPage} />
 
-            {currentPage === 0 && (
-                <>
-                    <DefaultSettings1 register={register} control={control} />
-                    <DefaultSettings2 register={register} control={control} />
-                </>
-            )}
+            <div className="grid w-full gap-6 md:grid-cols-2">
+                {currentPage === 0 && (
+                    <>
+                        <DefaultSettings1 register={register} control={control} />
+                        <DefaultSettings2 register={register} control={control} />
+                    </>
+                )}
 
-            {currentPage === 1 && (
-                <>
-                    <DefaultSettings3 register={register} control={control} />
-                    <DefaultSettings4 register={register} control={control} />
-                </>
-            )}
+                {currentPage === 1 && (
+                    <>
+                        <DefaultSettings3 register={register} control={control} />
+                        <DefaultSettings4 register={register} control={control} />
+                    </>
+                )}
+            </div>
         </form>
     );
 }

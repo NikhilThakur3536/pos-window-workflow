@@ -59,16 +59,11 @@ const NavigationBar: React.FC = () => {
                     return (
                         <span key={crumb.href} className="flex items-center gap-1">
                             <ArrowIcon className="text-muted-foreground h-4 w-4" />
-                            {isLast ? (
-                                <span className="text-primary font-medium capitalize">{crumb.label}</span>
-                            ) : (
-                                <Link
-                                    href={crumb.href}
-                                    className="text-muted-foreground hover:text-primary capitalize transition hover:underline"
-                                >
-                                    {crumb.label}
-                                </Link>
-                            )}
+                            <span
+                                className={`${isLast ? 'text-primary font-medium' : 'text-muted-foreground'} capitalize`}
+                            >
+                                {crumb.label}
+                            </span>
                         </span>
                     );
                 })}

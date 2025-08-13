@@ -13,11 +13,7 @@ import { Label } from '@/components/ui/label';
 import React, { useState } from 'react';
 import { CartItem } from '../cash-sales-types';
 import { toast } from 'sonner';
-
-export interface CustomerData {
-    name: string;
-    phone: string;
-}
+import { CustomerData } from '../cash-sales-types';
 
 interface SuspendSaleProps {
     onClick: (customerData: CustomerData) => void;

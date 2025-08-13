@@ -14,8 +14,8 @@ interface Column {
 interface ListOnlyTableProps {
     columns: Column[];
     data: any[];
-    onRowClick?: (row: any) => void;
-    onRowDoubleClick?: (row: any) => void;
+    onRowClick?: (row: any, index: number) => void;
+    onRowDoubleClick?: (row: any, index: number) => void;
     selectedRowKey?: string | number | null;
     rowKeyExtractor?: (row: any) => string | number;
     showLineComments?: boolean;
@@ -58,11 +58,11 @@ export function ListOnlyTable({
                                     className={`cursor-pointer text-xs hover:bg-gray-50 ${isSelected ? 'bg-blue-50 hover:bg-blue-100' : ''} ${lineComment ? 'border-b-0 pb-0' : ''}`}
                                     onClick={(e) => {
                                         if (e.detail === 1) {
-                                            onRowClick?.(row);
+                                            onRowClick?.(row, index);
                                         }
                                     }}
                                     onDoubleClick={(e) => {
-                                        onRowDoubleClick?.(row);
+                                        onRowDoubleClick?.(row, index);
                                     }}
                                 >
                                     {columns.map((col) => (

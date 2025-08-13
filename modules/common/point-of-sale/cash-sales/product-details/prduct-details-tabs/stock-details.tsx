@@ -1,5 +1,5 @@
 import { Button } from '@/components/ui/button';
-import { DUMMY_STOCK_DETAILS } from '../../../dummy-data/product-details-dummy-data';
+import { DUMMY_STOCK_DETAILS } from '../../../../../dummy-data/product-details-dummy-data';
 import type { Product } from '../../cash-sales-types';
 
 interface StockDetailsProps {

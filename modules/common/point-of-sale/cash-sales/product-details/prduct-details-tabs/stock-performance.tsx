@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { ListOnlyTable } from '@/components/list-only-table';
-import { DUMMY_STOCK_PERFORMANCE } from '../../../dummy-data/product-details-dummy-data';
+import { DUMMY_STOCK_PERFORMANCE } from '../../../../../dummy-data/product-details-dummy-data';
 
 type StockPerformanceProps = {};
 

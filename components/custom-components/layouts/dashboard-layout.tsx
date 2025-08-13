@@ -1,178 +1,76 @@
-'use client';
-
 import type React from 'react';
-import { useEffect, useState } from 'react';
-import { Button } from '@/components/ui/button';
+import { useEffect, useRef, useState } from 'react';
 import { Menubar, MenubarMenu, MenubarTrigger } from '@/components/ui/menubar';
-import {
-    ChevronDown,
-    MessageCircle,
-    Monitor,
-    Settings,
-    Receipt,
-    Book,
-    LifeBuoy,
-    ShoppingCart,
-    CreditCard,
-    Bell,
-    FileText,
-    BarChart,
-    ArrowRightLeft,
-    ClipboardList,
-    HandCoins,
-    CircleHelp,
-    MonitorDot,
-    ClipboardCheck,
-    FileSearch,
-    Megaphone,
-    CalendarDays,
-    UserCog,
-    Wallet,
-    Calculator,
-    RefreshCw,
-    ShieldCheck,
-    UserX,
-    Banknote,
-} from 'lucide-react';
 import Link from 'next/link';
-import type { LucideIcon } from 'lucide-react';
 import { useRouter } from 'next/router';
-
-interface SubmenuAction {
-    label: string;
-    href?: string;
-    component?: React.ComponentType<{ onClose: () => void }>;
-    icon: LucideIcon;
-}
-
-interface TopMenuItem {
-    id: string;
-    label: string;
-    href?: string;
-}
-
-const ExampleModal = ({ onClose }: { onClose: () => void }) => {
-    return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
-            <div className="rounded-lg bg-white p-6 shadow-lg">
-                <h2 className="mb-4 text-xl font-bold">Example Modal</h2>
-                <p>This is a placeholder for a component or modal.</p>
-                <Button onClick={onClose} className="mt-4">
-                    Close
-                </Button>
-            </div>
-        </div>
-    );
-};
-
-const allMenuData: {
-    topMenuItems: TopMenuItem[];
-    actionsByTabId: Record<string, SubmenuAction[]>;
-} = {
-    topMenuItems: [
-        { id: 'processing', label: 'Processing' },
-        { id: 'debtors', label: 'Debtors' },
-        { id: 'creditors', label: 'Creditors' },
-        { id: 'stock', label: 'Stock', href: '/user' },
-        { id: 'ledger', label: 'Ledger' },
-        { id: 'utilities', label: 'Utilities', href: '/user' },
-        { id: 'support', label: 'Support', href: '/user' },
-        { id: 'point-of-sale', label: 'Point of Sale' },
-        { id: 'windows', label: 'Windows', href: '/user' },
-        { id: 'help', label: 'Help' },
-        { id: 'shortcuts', label: 'Shortcuts', href: '/user' },
-    ],
-    actionsByTabId: {
-        'processing': [
-            { label: 'New Processing', href: '/user', icon: FileText },
-            { label: 'Edit Processing', href: '/user', icon: FileText },
-            { label: 'Open Processing Modal', component: ExampleModal, icon: MonitorDot },
-        ],
-        'debtors': [
-            { label: 'Maintenance', href: '/debtors/maintenance', icon: UserCog },
-            { label: 'Receipts', href: '/debtors/receipts', icon: Receipt },
-            { label: 'Cash Deposits', href: '/user', icon: Wallet },
-            { label: 'Deposit Refunds', href: '/user', icon: HandCoins },
-            { label: 'Journals', href: '/user', icon: Calculator },
-            { label: 'Allocations', href: '/user', icon: ArrowRightLeft },
-            { label: 'Enquiries', href: '/user', icon: FileSearch },
-            { label: 'Reports', href: '/user', icon: BarChart },
-            { label: 'Interest Charging', href: '/user', icon: CreditCard },
-            { label: 'Recurring Charges', href: '/user', icon: RefreshCw },
-            { label: 'Marketing', href: '/user', icon: Megaphone },
-            { label: 'Credit Control', href: '/user', icon: ShieldCheck },
-            { label: 'Notifications', href: '/user', icon: Bell },
-            { label: 'Close Debtor Period', href: '/user', icon: UserX },
-            { label: 'Month End', href: '/user', icon: CalendarDays },
-        ],
-        'creditors': [
-            { label: 'Maintenance', href: '/creditors/maintenance', icon: UserCog },
-            { label: 'Payments', href: '/user', icon: Banknote },
-            { label: 'Journals', href: '/user', icon: Calculator },
-            { label: 'Allocations', href: '/user', icon: ArrowRightLeft },
-            { label: 'Enquiries', href: '/user', icon: FileSearch },
-            { label: 'Reports', href: '/user', icon: BarChart },
-            { label: 'Payment Run and Reconciliation', href: '/user', icon: FileText },
-            { label: 'Close Creditor Period', href: '/user', icon: UserX },
-            { label: 'Month End', href: '/user', icon: CalendarDays },
-        ],
-        'stock': [
-            { label: 'View Stock', href: '/user', icon: ShoppingCart },
-            { label: 'Add Stock Item', href: '/user', icon: ClipboardCheck },
-        ],
-        'ledger': [
-            { label: 'View Ledger', href: '/user', icon: Book },
-            { label: 'New Entry', href: '/user', icon: FileText },
-        ],
-        'utilities': [{ label: 'Settings', href: '/utilities/settings', icon: Settings }],
-        'support': [{ label: 'Help Center', href: '/user', icon: LifeBuoy }],
-        'point-of-sale': [
-            { label: 'Cash Sale', href: '/point-of-sale/cash-sales', icon: ShoppingCart },
-            { label: 'POS Set Up', href: '/point-of-sale/pos-set-up', icon: Settings },
-        ],
-        'windows': [{ label: 'Open Window', href: '/user', icon: MonitorDot }],
-        'help': [
-            { label: 'FAQ', href: '/user', icon: CircleHelp },
-            { label: 'Contact', href: '/user', icon: MessageCircle },
-        ],
-        'shortcuts': [{ label: 'My Shortcuts', href: '/user', icon: ClipboardList }],
-    },
-};
+import NavigationBar from '../navigation-bar';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import MENU_DATA from '@/data/menu-data';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
     const router = useRouter();
+    const isElectronApp = process.env.NEXT_PUBLIC_IS_ELECTRON_APP === 'true';
 
-    const [activeTabId, setActiveTabId] = useState<string | null>(allMenuData.topMenuItems[0]?.id || null);
-    const [isSubmenuOpen, setIsSubmenuOpen] = useState(true);
-    const [activeSubmenuLabel, setActiveSubmenuLabel] = useState<string | null>(null);
-    const [isModalOpen, setIsModalOpen] = useState(false);
-    const [ModalContent, setModalContent] = useState<React.ComponentType<{ onClose: () => void }> | null>(null);
+    const [activeTabId, setActiveTabId] = useState<string | null>(MENU_DATA.topMenuItems[0]?.id || null);
+    const [isSubmenuOpen, setIsSubmenuOpen] = useState(false);
 
-    const currentTabActions = activeTabId ? allMenuData.actionsByTabId[activeTabId] || [] : [];
-
-    const openModal = (Component: React.ComponentType<{ onClose: () => void }>) => {
-        setModalContent(() => Component);
-        setIsModalOpen(true);
-    };
-
-    const closeModal = () => {
-        setIsModalOpen(false);
-        setModalContent(null);
-    };
+    const currentTabActions = activeTabId ? MENU_DATA.actionsByTabId[activeTabId] || [] : [];
 
     useEffect(() => {
         const path = router.pathname;
 
-        for (const tabId in allMenuData.actionsByTabId) {
-            const matchedAction = allMenuData.actionsByTabId[tabId].find((action) => action.href === path);
-            if (matchedAction) {
-                setActiveTabId(tabId);
-                setActiveSubmenuLabel(matchedAction.label);
-                setIsSubmenuOpen(false);
-                break;
+        for (const tabId in MENU_DATA.actionsByTabId) {
+            const actions = MENU_DATA.actionsByTabId[tabId];
+            for (const action of actions) {
+                if (action.href === path) {
+                    setActiveTabId(tabId);
+                    return;
+                }
+
+                if (action.subMenuItems) {
+                    const matchedSubItem = action.subMenuItems.find((subItem) => subItem.href === path);
+                    if (matchedSubItem) {
+                        setActiveTabId(tabId);
+                        return;
+                    }
+                }
             }
         }
+
+        setIsSubmenuOpen(false);
+        setActiveTabId(null);
     }, [router.pathname]);
+
+    const menubarRef = useRef<HTMLDivElement>(null);
+    const dropdownContentRefs = useRef<Set<HTMLElement>>(new Set());
+
+    useEffect(() => {
+        const handleClickOutside = (event: MouseEvent) => {
+            const target = event.target as Node;
+
+            if ((target as HTMLElement).closest('a')) {
+                return;
+            }
+
+            const clickedInside =
+                (menubarRef.current && menubarRef.current.contains(target)) ||
+                Array.from(dropdownContentRefs.current).some((el) => el.contains(target));
+
+            if (!clickedInside) {
+                setIsSubmenuOpen(false);
+            }
+        };
+
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => {
+            document.removeEventListener('mousedown', handleClickOutside);
+        };
+    }, []);
 
     return (
         <div className="min-h-screen bg-gray-100">
@@ -187,29 +85,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                             <span className="font-medium">Retail - SAAS</span>
                         </div>
                     </div>
-
-                    <div className="flex items-center gap-2">
-                        <Button variant="ghost" size="sm">
-                            <Settings className="h-4 w-4" /> Actions <ChevronDown className="h-3 w-3" />
-                        </Button>
-                        <Button variant="ghost" size="sm">
-                            <Settings className="h-4 w-4" /> Options <ChevronDown className="h-3 w-3" />
-                        </Button>
-                        <Button variant="ghost" size="sm">
-                            <Monitor className="h-4 w-4" /> Screen <ChevronDown className="h-3 w-3" />
-                        </Button>
-                        <Button variant="ghost" size="sm">
-                            <MessageCircle className="h-4 w-4" /> Chat
-                        </Button>
-                    </div>
                 </div>
+
+                {isElectronApp && <NavigationBar />}
 
                 <div className="relative">
                     {/* Main Menu */}
-
-                    <div className="overflow-x-auto border-b border-gray-300 bg-gray-100 px-4 py-1">
+                    <div ref={menubarRef} className="overflow-x-auto border-b border-gray-300 bg-gray-100 px-4 py-1">
                         <Menubar className="h-auto border-0 bg-transparent p-0 py-1 shadow-none">
-                            {allMenuData.topMenuItems.map((item) => (
+                            {MENU_DATA.topMenuItems.map((item) => (
                                 <MenubarMenu key={item.id}>
                                     <MenubarTrigger
                                         className={`cursor-pointer border px-4 py-1 text-sm font-medium whitespace-nowrap transition-colors duration-200 ${
@@ -238,10 +122,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
                     {/* Submenu */}
                     {isSubmenuOpen && activeTabId && (
-                        <div className="absolute top-12 right-0 left-0 z-30 flex h-[80px] items-center space-x-2 bg-[#E0EEF9] px-4 py-1 shadow-inner">
+                        <div className="absolute top-12 right-0 left-0 z-30 flex items-start space-x-2 bg-[#E0EEF9] px-4 py-1 shadow-inner">
                             {currentTabActions.map((action) => {
                                 const Icon = action.icon;
-                                const isActive = activeSubmenuLabel === action.label;
+                                const isActive =
+                                    (action.href && router.pathname === action.href) ||
+                                    (action.subMenuItems &&
+                                        action.subMenuItems.some((subItem) => router.pathname === subItem.href));
 
                                 const content = (
                                     <>
@@ -251,46 +138,76 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                             />
                                         )}
                                         <span
+                                            key={action.label}
                                             className={`mt-0.5 w-full text-center text-[11px] leading-tight font-bold ${
                                                 isActive ? 'text-white' : 'text-blue-800'
                                             }`}
                                         >
                                             {action.label}
                                         </span>
+                                        {action.subMenuItems && (
+                                            <span
+                                                className={`mt-1 ml-1 inline-block ${
+                                                    isActive ? 'border-t-white' : 'border-t-blue-800'
+                                                }`}
+                                                style={{
+                                                    width: 0,
+                                                    height: 0,
+                                                    borderLeft: '6px solid transparent',
+                                                    borderRight: '6px solid transparent',
+                                                    borderTopWidth: '6px',
+                                                }}
+                                            ></span>
+                                        )}
                                     </>
                                 );
 
-                                const itemClasses = `flex h-[75px] w-[80px] flex-shrink-0 cursor-pointer flex-col items-center justify-start rounded-md p-1.5 transition-colors duration-150 ${
+                                const itemClasses = `flex w-[80px] flex-shrink-0 cursor-pointer flex-col items-center justify-start rounded-md p-1.5 transition-colors duration-150 ${
                                     isActive ? 'bg-blue-600' : 'hover:bg-blue-200'
                                 }`;
 
-                                if (action.href) {
+                                if (action.subMenuItems) {
                                     return (
-                                        <Link
-                                            key={action.label}
-                                            href={action.href}
-                                            className={itemClasses}
-                                            onClick={() => {
-                                                setActiveSubmenuLabel(action.label);
-                                                setIsSubmenuOpen(false);
-                                            }}
-                                        >
+                                        <DropdownMenu key={action.label}>
+                                            <DropdownMenuTrigger asChild>
+                                                <div className={itemClasses}>{content}</div>
+                                            </DropdownMenuTrigger>
+
+                                            <DropdownMenuContent
+                                                ref={(node) => {
+                                                    if (node) {
+                                                        dropdownContentRefs.current.add(node);
+                                                    }
+                                                }}
+                                                className="min-w-[150px]"
+                                                align="start"
+                                                sideOffset={5}
+                                            >
+                                                {action.subMenuItems.map((subItem) => {
+                                                    const SubIcon = subItem.icon;
+                                                    const isSubItemActive = router.pathname === subItem.href;
+                                                    return (
+                                                        <DropdownMenuItem key={subItem.label} asChild>
+                                                            <Link
+                                                                href={subItem.href || '#'}
+                                                                className={`flex cursor-pointer items-center gap-2 ${isSubItemActive ? 'bg-blue-100 text-blue-800' : ''}`}
+                                                                onClick={() => setIsSubmenuOpen(false)}
+                                                            >
+                                                                {SubIcon && <SubIcon className="h-4 w-4" />}
+                                                                {subItem.label}
+                                                            </Link>
+                                                        </DropdownMenuItem>
+                                                    );
+                                                })}
+                                            </DropdownMenuContent>
+                                        </DropdownMenu>
+                                    );
+                                } else if (action.href) {
+                                    console.log(action.href, 'I am here');
+                                    return (
+                                        <Link key={action.label} href={action.href || '#'} className={itemClasses}>
                                             {content}
                                         </Link>
-                                    );
-                                } else if (action.component) {
-                                    return (
-                                        <div
-                                            key={action.label}
-                                            onClick={() => {
-                                                setActiveSubmenuLabel(action.label);
-                                                setIsSubmenuOpen(false);
-                                                openModal(action.component!);
-                                            }}
-                                            className={itemClasses}
-                                        >
-                                            {content}
-                                        </div>
                                     );
                                 }
                                 return null;
@@ -301,7 +218,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </div>
 
             {children}
-            {isModalOpen && ModalContent && <ModalContent onClose={closeModal} />}
         </div>
     );
 }

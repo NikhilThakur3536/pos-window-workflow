@@ -30,14 +30,14 @@ const SlipDetails = () => {
     };
 
     return (
-        <form onSubmit={handleSubmit(onSubmit)} className="p-4 py-0">
+        <form onSubmit={handleSubmit(onSubmit)} className="relative p-4 !py-0">
             <AcceptHintActions
                 onShowHints={handleShowHints}
                 onAccept={handleAccept}
-                containerClassName="!px-0 !pb-3 !pt-0 border-t-0 absolute right-4 top-1"
+                containerClassName="flex-none !p-0 !py-2 border-t-0"
             />
 
-            <div className="flex h-[72vh] w-full gap-4">
+            <div className="flex h-[76vh] w-full gap-4">
                 <div className="flex w-1/2 flex-col gap-4">
                     <div className="flex flex-1 flex-col border border-gray-300">
                         <div className="border-b border-gray-300 bg-gray-200 px-2 py-1 text-sm font-semibold">

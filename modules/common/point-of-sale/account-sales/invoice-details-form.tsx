@@ -14,7 +14,7 @@ import {
     WarehouseType,
 } from '../cash-sales/cash-sales-types';
 import { ChevronDown } from 'lucide-react';
-import { STORES_LIST, WORKSPACES_LIST, WAREHOUSES_LIST } from '../cash-sales/cash-sales-dummy-data';
+import { STORES_LIST, WORKSPACES_LIST, WAREHOUSES_LIST } from '../../../dummy-data/cash-sales-dummy-data';
 import { DebtorMaintenanceData } from '../../debtors/maintenance';
 import type { Control, UseFormRegister, UseFormSetValue, UseFormWatch, FieldValues } from 'react-hook-form';
 import { AccountSalesFormData } from '.';
@@ -47,7 +47,7 @@ const InvoiceDetailsForm = ({ register, control, setValue, watch }: InvoiceDetai
 
     return (
         <>
-            <div className="grid grid-cols-2 gap-4 overflow-y-auto p-4 pt-0 md:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-2 gap-4 overflow-y-auto px-4 py-2 md:grid-cols-2 lg:grid-cols-4">
                 <div className="space-y-1">
                     <h3 className="text-sm font-semibold text-gray-700">Document Details</h3>
                     <div className="flex items-center gap-2">

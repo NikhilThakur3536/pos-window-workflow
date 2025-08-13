@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { SettingFormValues } from '.';
 import { Controller } from 'react-hook-form';
 import type { UseFormRegister, Control } from 'react-hook-form';
-import { REPRESENTATIVE_LIST } from '../../cash-sales/cash-sales-dummy-data';
+import { REPRESENTATIVE_LIST } from '../../../../dummy-data/cash-sales-dummy-data';
 
 interface DefaultSettings2Props {
     register: UseFormRegister<SettingFormValues>;

@@ -1,6 +1,9 @@
 import { useMemo } from 'react';
 import { ListOnlyTable } from '@/components/list-only-table';
-import { type TransactionHistoryData, DUMMY_TRANSACTION_HISTORY } from '../../../dummy-data/product-details-dummy-data';
+import {
+    type TransactionHistoryData,
+    DUMMY_TRANSACTION_HISTORY,
+} from '../../../../../dummy-data/product-details-dummy-data';
 
 type TransactionHistoryProps = {};
 

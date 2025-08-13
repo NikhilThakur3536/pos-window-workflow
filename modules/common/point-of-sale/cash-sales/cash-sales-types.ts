@@ -1,3 +1,5 @@
+import { DebtorMaintenanceData } from '../../debtors/maintenance';
+
 export interface Product {
     code: string;
     description: string;
@@ -37,6 +39,20 @@ export interface RepresentativeDataType {
     repCode: string;
     name: String;
 }
+
+export interface CustomerData {
+    name: string;
+    phone: string;
+}
+
+export type SuspendedSales = CustomerData & {
+    id: string;
+    cartItems: CartItem[];
+    selectedDebtor?: DebtorMaintenanceData;
+    selectedRep?: RepresentativeDataType;
+};
+
+// Account Sales
 
 export interface PriceLevelDataType {
     id: string;

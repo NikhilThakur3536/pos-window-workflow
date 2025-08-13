@@ -54,11 +54,11 @@ const DefineScanCodes = () => {
         handleSubmit(onSubmit)();
     };
     return (
-        <form onSubmit={handleSubmit(onSubmit)} className="p-4 py-0">
+        <form onSubmit={handleSubmit(onSubmit)} className="p-4 !py-0">
             <AcceptHintActions
                 onShowHints={handleShowHints}
                 onAccept={handleAccept}
-                containerClassName="!px-0 !pb-3 !pt-0 border-t-0 absolute right-4 top-1"
+                containerClassName="flex-none !p-0 !py-2 border-t-0"
             />
 
             <div className="flex gap-8">

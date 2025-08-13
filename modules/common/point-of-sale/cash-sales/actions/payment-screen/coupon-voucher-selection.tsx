@@ -11,7 +11,7 @@ import {
     COUPONS_DATA,
     VOUCHERS_DATA,
     CouponVoucherBase,
-} from '../../../dummy-data/product-details-dummy-data';
+} from '../../../../../dummy-data/product-details-dummy-data';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 
 interface CouponVoucherSelectionProps {

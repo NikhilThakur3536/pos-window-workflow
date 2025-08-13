@@ -2,11 +2,10 @@ import { useState, useMemo, useCallback, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ListOnlyTable } from '@/components/list-only-table';
-import { ChevronDownIcon, MinusIcon, PackagePlus, PlusIcon, Trash2Icon, UserIcon, XIcon } from 'lucide-react';
+import { MinusIcon, PackagePlus, PlusIcon, Trash2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 import { Label } from '@/components/ui/label';
-import { ProductSelection } from './product-selection';
-import { ProductDetailsDialog } from './product-details';
+import { ProductSelection } from '../hoc/product-selection';
 import { TooltipProvider, Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import type {
     CartItem,
@@ -14,36 +13,33 @@ import type {
     SerialNumber,
     CustomerDetailsFormData,
     RepresentativeDataType,
+    CustomerData,
+    SuspendedSales,
 } from './cash-sales-types';
-import { PRODUCTS } from './cash-sales-dummy-data';
 import type { DebtorMaintenanceData } from '../../debtors/maintenance';
 import { DebtorSelection } from './debtor-selection';
 import VoidSale from './actions/void-sale';
 import CustomerInfo from './actions/customer-info';
 import SuspendSale from './actions/suspend-sale';
-import { CustomerData } from './actions/suspend-sale';
-import SerialNumberSelection from './product-details/serial-number-selection';
 import CreditCharge from './actions/credit-charge';
 import PaymentScreen from './actions/payment-screen';
 import { RepSelection } from './actions/rep-selection';
+import SuspendedCashSales from './suspended';
 
 export default function POSScreen() {
+    const screenHeight = 'h-[82vh]';
     const [cartItems, setCartItems] = useState<CartItem[]>([]);
     const [showPaymentScreen, setShowPaymentScreen] = useState(false);
 
-    // Modals Start
+    // ----------------- Modals Start -----------------
+
     const [isProductSelectionModalOpen, setIsProductSelectionModalOpen] = useState(false);
-
     const [isSerialNumberModalOpen, setIsSerialNumberModalOpen] = useState(false);
-    const [selectedProductForSerialNumber, setSelectedProductForSerialNumber] = useState<Product | null>(null);
-
-    const [isProductDetailsModalOpen, setIsProductDetailsModalOpen] = useState(false);
-    const [productDetailsModalContent, setProductDetailsModalContent] = useState<Product | null>(null);
 
     const [selectedDebtor, setSelectedDebtor] = useState<DebtorMaintenanceData | null>(null);
     const [selectedRep, setSelectedRep] = useState<RepresentativeDataType | null>(null);
 
-    // Modals End
+    // ----------------- Modals End -----------------
 
     const [formProduct, setFormProduct] = useState<Product | null>(null);
     const [formQuantity, setFormQuantity] = useState<number>(1);
@@ -89,11 +85,6 @@ export default function POSScreen() {
         setIsProductSelectionModalOpen(false);
     }, []);
 
-    const handleOpenProductDetailsModal = useCallback((product: Product) => {
-        setProductDetailsModalContent(product);
-        setIsProductDetailsModalOpen(true);
-    }, []);
-
     const handleAddProductToCart = useCallback(() => {
         if (!formProduct) {
             toast.error('Please select a product first by clicking the Stock Code input.');
@@ -103,7 +94,6 @@ export default function POSScreen() {
         const quantityToAdd = Math.max(1, formQuantity);
 
         if (formProduct.hasSerialNumber) {
-            setSelectedProductForSerialNumber(formProduct);
             setIsSerialNumberModalOpen(true);
         } else {
             setCartItems((prevItems) => {
@@ -135,10 +125,10 @@ export default function POSScreen() {
             });
             setFormProduct(null);
         }
-    }, [formProduct, formQuantity, formDiscount, lineTotal]);
+    }, [formProduct, formQuantity, formDiscount, lineTotal, formLineComment]);
 
     const handleSelectSerialNumber = useCallback(
-        (serialNumber: SerialNumber) => {
+        (serialNumber: SerialNumber, selectedProductForSerialNumber: Product) => {
             if (selectedProductForSerialNumber) {
                 setCartItems((prevItems) => {
                     return [
@@ -153,12 +143,10 @@ export default function POSScreen() {
                         },
                     ];
                 });
-                setIsSerialNumberModalOpen(false);
-                setSelectedProductForSerialNumber(null);
                 setFormProduct(null);
             }
         },
-        [selectedProductForSerialNumber, formDiscount],
+        [formDiscount, formLineComment],
     );
 
     const handleCartQuantityChange = useCallback((itemCode: string, change: number, serialNumber?: string) => {
@@ -199,30 +187,21 @@ export default function POSScreen() {
         setShowPaymentScreen(true);
     }, [cartItems.length]);
 
-    const handlePaymentSuccess = useCallback(() => {
-        setCartItems([]);
-        setShowPaymentScreen(false);
-        setSelectedRep(null);
-    }, []);
-
-    const handleSuspendPayment = (customerData: CustomerData) => {
-        console.log('Customer Name:', customerData.name);
-        console.log('Phone Number:', customerData.phone);
-
-        toast.success(`Cart Suspended Successfully for ${customerData.name}!`);
+    const handleResetAllSaleState = useCallback(() => {
         setCartItems([]);
         setFormProduct(null);
         setSelectedDebtor(null);
         setSelectedRep(null);
-    };
+        setShowPaymentScreen(false);
+    }, []);
+
+    const handlePaymentSuccess = useCallback(() => {
+        handleResetAllSaleState();
+    }, []);
 
     const handleVoidSale = useCallback(() => {
         toast.success(`Sale Void Successful!`);
-        setCartItems([]);
-        setFormProduct(null);
-        setSelectedDebtor(null);
-        setSelectedRep(null);
-        setShowPaymentScreen(false);
+        handleResetAllSaleState();
     }, []);
 
     const cartColumns = useMemo(
@@ -326,14 +305,52 @@ export default function POSScreen() {
 
     const handleConfirmCreditCharge = (orderNumber: string) => {
         console.log('credit charge', orderNumber);
+        toast.success(`Credit charge Successful for ${selectedDebtor?.name}!`);
+        handleResetAllSaleState();
+    };
+
+    // Suspended Sales Logic
+
+    const [suspendedSales, setSuspendedSales] = useState<SuspendedSales[]>([]);
+
+    const handleSuspendPayment = (customerData: CustomerData) => {
+        setSuspendedSales((prev) => [
+            ...prev,
+            {
+                id: new Date().toISOString(),
+                ...customerData,
+                cartItems,
+                ...(selectedDebtor ? { selectedDebtor } : {}),
+                ...(selectedRep ? { selectedRep } : {}),
+            } as SuspendedSales,
+        ]);
+
+        toast.success(`Cart Suspended Successfully for ${customerData.name}!`);
+        handleResetAllSaleState();
+    };
+
+    const handleResumeSuspendedSale = (sale: SuspendedSales) => {
+        sale?.selectedDebtor && setSelectedDebtor(sale?.selectedDebtor);
+        sale?.selectedRep && setSelectedRep(sale?.selectedRep);
+        setCartItems(sale?.cartItems);
+
+        setSuspendedSales((prev) => prev.filter((data) => data?.id !== sale?.id));
     };
 
     return (
-        <div className="flex w-full gap-4 px-2 py-0">
-            <div className="flex h-[72vh] w-1/2 flex-col rounded-lg bg-white p-4">
+        <div className="flex w-full gap-4 p-2">
+            <div className={`flex ${screenHeight} w-1/2 flex-col rounded-lg bg-white p-4`}>
                 <h2 className="mb-4 flex items-center justify-between text-xl font-semibold">
                     Tax Invoice (Inclusive)
-                    {cartItems?.length === 0 ? null : (
+                    {cartItems?.length === 0 ? (
+                        suspendedSales?.length === 0 ? null : (
+                            <SuspendedCashSales
+                                suspendedSales={suspendedSales}
+                                setSuspendedSales={setSuspendedSales}
+                                onResumption={handleResumeSuspendedSale}
+                            />
+                        )
+                    ) : (
                         <div className="flex gap-2">
                             <CustomerInfo onSubmit={handleCustomerInfo} />
 
@@ -372,9 +389,12 @@ export default function POSScreen() {
                     cartTotal={total}
                     onBack={() => setShowPaymentScreen(false)}
                     onPaymentSuccess={handlePaymentSuccess}
+                    screenHeight={screenHeight}
                 />
             ) : (
-                <div className="flex h-[72vh] w-1/2 flex-col justify-between rounded-lg bg-white p-4 shadow-md">
+                <div
+                    className={`flex ${screenHeight} w-1/2 flex-col justify-between rounded-lg bg-white p-4 shadow-md`}
+                >
                     <div className="mb-4 grid grid-cols-2 gap-x-4 gap-y-2">
                         <div className="flex items-center gap-2">
                             <Label htmlFor="stockCode" className="w-24 text-right">
@@ -535,21 +555,10 @@ export default function POSScreen() {
             <ProductSelection
                 isOpen={isProductSelectionModalOpen}
                 onClose={() => setIsProductSelectionModalOpen(false)}
-                products={PRODUCTS}
                 onSelectProduct={handleSelectProductForForm}
-                onViewProductDetails={handleOpenProductDetailsModal}
-            />
-
-            <ProductDetailsDialog
-                isOpen={isProductDetailsModalOpen}
-                onClose={() => setIsProductDetailsModalOpen(false)}
-                product={productDetailsModalContent}
-            />
-
-            <SerialNumberSelection
-                isOpen={isSerialNumberModalOpen}
-                setIsOpen={setIsSerialNumberModalOpen}
-                onRowClick={handleSelectSerialNumber}
+                onSelectSerialNumber={handleSelectSerialNumber}
+                isSerialNumberOpen={isSerialNumberModalOpen}
+                setIsSerialNumberOpen={setIsSerialNumberModalOpen}
             />
         </div>
     );

@@ -6,7 +6,7 @@ import type {
     StoreDepartmentType,
     WarehouseType,
     WorkspaceType,
-} from './cash-sales-types';
+} from '../common/point-of-sale/cash-sales/cash-sales-types';
 
 export const PRODUCTS: Product[] = [
     {
@@ -250,7 +250,7 @@ export const REPRESENTATIVE_LIST: RepresentativeDataType[] = [
 export const PRICE_LEVELS_LIST: PriceLevelDataType[] = [
     { id: '1', name: 'Price Level 1', code: 'PL1' },
     { id: '2', name: 'Price Level 2', code: 'PL2' },
-    { id: '3', name: 'Price Level 3', code: 'PL2' },
+    { id: '3', name: 'Price Level 3', code: 'PL3' },
     { id: '4', name: 'Price Level 4', code: 'PL4' },
 ];
 

@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { ListOnlyTable } from '@/components/list-only-table';
 import type { SerialNumber } from '../cash-sales-types';
-import { SERIAL_NUMBERS } from '../cash-sales-dummy-data';
+import { SERIAL_NUMBERS } from '../../../../dummy-data/cash-sales-dummy-data';
 import { useQueryState } from 'nuqs';
 import { Input } from '@/components/ui/input';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';

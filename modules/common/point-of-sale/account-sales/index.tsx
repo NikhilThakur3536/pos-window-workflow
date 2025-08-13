@@ -1,6 +1,4 @@
-'use client';
-
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import InvoiceDetailsForm from './invoice-details-form';
 import { useForm } from 'react-hook-form';
@@ -8,9 +6,9 @@ import { ListOnlyTable } from '@/components/list-only-table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ChevronDown, MinusIcon, PlusIcon, Trash2Icon } from 'lucide-react';
-import { ProductSelection } from '../cash-sales/product-selection';
-import { PriceLevelDataType, Product } from '../cash-sales/cash-sales-types';
-import { PRODUCTS } from '../cash-sales/cash-sales-dummy-data';
+import { ProductSelection } from '../hoc/product-selection';
+import { PriceLevelDataType, Product, SerialNumber } from '../cash-sales/cash-sales-types';
+import { PRODUCTS } from '../../../dummy-data/cash-sales-dummy-data';
 import { PriceLevelDialog } from '../hoc/price-level-dialog';
 import { toast } from 'sonner';
 
@@ -30,7 +28,6 @@ export interface AccountSalesFormData {
     deliveryNoteNo: string;
     storeDepartment: string;
     sourceDocument: string;
-    priceLevel: string;
     invoiceInclusive: 'Yes' | 'No';
     warehouse: string;
     internalOrderNo: string;
@@ -49,6 +46,7 @@ export interface CartItem extends Product {
     lineTotal: number;
     isNewRow?: boolean;
     lineComment?: string;
+    priceLevel?: string;
 }
 
 const AccountSales = () => {
@@ -78,14 +76,20 @@ const AccountSales = () => {
             taxAmount: 0.0,
             totalQuantity: 0.0,
             workspace: '',
-            priceLevel: '',
         },
     });
 
     const [cartItems, setCartItems] = useState<CartItem[]>([]);
+
+    // ----------------- Modals Start -----------------
+
     const [isProductSelectionOpen, setIsProductSelectionOpen] = useState(false);
+    const [isSerialNumberModalOpen, setIsSerialNumberModalOpen] = useState(false);
+
     const [isRepAndDebtorSelected, setIsRepAndDebtorSelected] = useState(false);
     const [isPriceLevelSelectionOpen, setIsPriceLevelSelectionOpen] = useState(false);
+
+    // ----------------- Modals End -----------------
 
     const accountNo = watch('accountNo');
     const repNumber = watch('repNumber');
@@ -99,21 +103,61 @@ const AccountSales = () => {
     };
 
     const handleSelectProduct = (product: Product) => {
-        const newCartItem: CartItem = {
-            ...product,
-            quantity: 1,
-            discount: 0,
-            lineTotal: product.retailPrice * 1 - 0,
-        };
-        setCartItems((prevItems) => [...prevItems, newCartItem]);
-        setIsProductSelectionOpen(false);
+        if (product.hasSerialNumber) {
+            setIsSerialNumberModalOpen(true);
+        } else {
+            const newCartItem: CartItem = {
+                ...product,
+                quantity: 1,
+                discount: 0,
+                lineTotal: product.retailPrice * 1 - 0,
+                priceLevel: '',
+            };
+            setCartItems((prevItems) => [...prevItems, newCartItem]);
+            setIsProductSelectionOpen(false);
+        }
     };
 
+    const handleSelectSerialNumber = useCallback(
+        (serialNumber: SerialNumber, selectedProductForSerialNumber: Product) => {
+            if (selectedProductForSerialNumber) {
+                const newCartItem: CartItem = {
+                    ...selectedProductForSerialNumber,
+                    quantity: 1,
+                    selectedSerialNumber: serialNumber.serial,
+                    discount: 0,
+                    lineTotal: selectedProductForSerialNumber.retailPrice - 0,
+                    priceLevel: '',
+                };
+                setCartItems((prevItems) => [...prevItems, newCartItem]);
+            }
+        },
+        [],
+    );
+
+    // Price Level
+
+    const [editingPriceLevelItem, setEditingPriceLevelItem] = useState<string>('');
+
     const handleSelectPriceLevel = (priceLevel: PriceLevelDataType) => {
-        console.log(priceLevel);
-        setValue('priceLevel', priceLevel.code);
+        if (editingPriceLevelItem) {
+            setCartItems((prevItems) =>
+                prevItems.map((item) => {
+                    if (item.code === editingPriceLevelItem) {
+                        return {
+                            ...item,
+                            priceLevel: priceLevel.code,
+                        };
+                    }
+                    return item;
+                }),
+            );
+        }
+        setEditingPriceLevelItem('');
         setIsPriceLevelSelectionOpen(false);
     };
+
+    // Cart and Discounts
 
     const handleCartQuantityChange = (code: string, delta: number, selectedSerialNumber?: string) => {
         setCartItems((prevItems) =>
@@ -256,11 +300,13 @@ const AccountSales = () => {
                     item.isNewRow ? null : (
                         <div className="relative flex-grow">
                             <Input
-                                id="priceLevel"
-                                {...register('priceLevel')}
+                                value={item.priceLevel || ''}
                                 className="border-input h-7 w-full cursor-pointer rounded-md border bg-white px-2 py-1 pr-8 text-xs"
                                 readOnly
-                                onClick={() => setIsPriceLevelSelectionOpen(true)}
+                                onClick={() => {
+                                    setEditingPriceLevelItem(item.code);
+                                    setIsPriceLevelSelectionOpen(true);
+                                }}
                             />
                             <ChevronDown className="pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 text-gray-500" />
                         </div>
@@ -285,28 +331,16 @@ const AccountSales = () => {
                 label: 'Disc.',
                 className: 'w-[80px] text-right',
                 render: (item: CartItem) => {
-                    const [discountInput, setDiscountInput] = React.useState(item.discount.toFixed(2));
-
-                    React.useEffect(() => {
-                        setDiscountInput(item.discount.toFixed(2));
-                    }, [item.discount]);
-
                     if (item.isNewRow) return null;
 
                     return (
                         <Input
                             type="number"
-                            value={discountInput}
-                            onChange={(e) => {
-                                setDiscountInput(e.target.value);
-                            }}
-                            onBlur={() => {
-                                const parsed = parseFloat(discountInput);
+                            defaultValue={item.discount.toFixed(2)}
+                            onBlur={(e) => {
+                                const parsed = parseFloat(e.target.value);
                                 if (!isNaN(parsed)) {
                                     handleUpdateLineDiscount(item.code, parsed, item.selectedSerialNumber);
-                                    setDiscountInput(parsed.toFixed(2));
-                                } else {
-                                    setDiscountInput(item.discount.toFixed(2));
                                 }
                             }}
                             step="0.01"
@@ -362,7 +396,7 @@ const AccountSales = () => {
             ];
         }
         return cartItems;
-    }, [cartItems, isRepAndDebtorSelected]);
+    }, [cartItems, isRepAndDebtorSelected, isSerialNumberModalOpen]);
 
     const onSubmit = (data: AccountSalesFormData) => {
         console.log('Account Sales data submitted:', data);
@@ -407,9 +441,10 @@ const AccountSales = () => {
             <ProductSelection
                 isOpen={isProductSelectionOpen}
                 onClose={() => setIsProductSelectionOpen(false)}
-                products={PRODUCTS}
                 onSelectProduct={handleSelectProduct}
-                onViewProductDetails={() => {}}
+                onSelectSerialNumber={handleSelectSerialNumber}
+                isSerialNumberOpen={isSerialNumberModalOpen}
+                setIsSerialNumberOpen={setIsSerialNumberModalOpen}
             />
         </div>
     );

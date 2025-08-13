@@ -1,0 +1,140 @@
+import {
+    MessageCircle,
+    Settings,
+    Receipt,
+    Book,
+    LifeBuoy,
+    ShoppingCart,
+    CreditCard,
+    Bell,
+    FileText,
+    BarChart,
+    ArrowRightLeft,
+    ClipboardList,
+    HandCoins,
+    CircleHelp,
+    MonitorDot,
+    ClipboardCheck,
+    FileSearch,
+    Megaphone,
+    CalendarDays,
+    UserCog,
+    Wallet,
+    Calculator,
+    RefreshCw,
+    ShieldCheck,
+    UserX,
+    Banknote,
+    QrCode,
+    Wrench,
+    ScrollText,
+} from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
+
+export interface TopMenuItem {
+    id: string;
+    label: string;
+    href?: string;
+}
+
+export interface SubmenuAction {
+    label: string;
+    href?: string;
+    icon: LucideIcon;
+    subMenuItems?: SubmenuAction[];
+}
+
+const MENU_DATA: {
+    topMenuItems: TopMenuItem[];
+    actionsByTabId: Record<string, SubmenuAction[]>;
+} = {
+    topMenuItems: [
+        { id: 'processing', label: 'Processing' },
+        { id: 'debtors', label: 'Debtors' },
+        { id: 'creditors', label: 'Creditors' },
+        { id: 'stock', label: 'Stock', href: '/' },
+        { id: 'ledger', label: 'Ledger' },
+        { id: 'utilities', label: 'Utilities', href: '/' },
+        { id: 'support', label: 'Support', href: '/' },
+        { id: 'point-of-sale', label: 'Point of Sale' },
+        { id: 'windows', label: 'Windows', href: '/' },
+        { id: 'help', label: 'Help' },
+        { id: 'shortcuts', label: 'Shortcuts', href: '/' },
+    ],
+    actionsByTabId: {
+        'processing': [
+            { label: 'New Processing', href: '/', icon: FileText },
+            { label: 'Edit Processing', href: '/', icon: FileText },
+            { label: 'Open Processing Modal', href: '/', icon: MonitorDot },
+        ],
+        'debtors': [
+            { label: 'Maintenance', href: '/debtors/maintenance', icon: UserCog },
+            { label: 'Receipts', href: '/debtors/receipts', icon: Receipt },
+            { label: 'Cash Deposits', href: '/', icon: Wallet },
+            { label: 'Deposit Refunds', href: '/', icon: HandCoins },
+            { label: 'Journals', href: '/', icon: Calculator },
+            { label: 'Allocations', href: '/', icon: ArrowRightLeft },
+            { label: 'Enquiries', href: '/', icon: FileSearch },
+            { label: 'Reports', href: '/', icon: BarChart },
+            { label: 'Interest Charging', href: '/', icon: CreditCard },
+            { label: 'Recurring Charges', href: '/', icon: RefreshCw },
+            { label: 'Marketing', href: '/', icon: Megaphone },
+            { label: 'Credit Control', href: '/', icon: ShieldCheck },
+            { label: 'Notifications', href: '/', icon: Bell },
+            { label: 'Close Debtor Period', href: '/', icon: UserX },
+            { label: 'Month End', href: '/', icon: CalendarDays },
+        ],
+        'creditors': [
+            { label: 'Maintenance', href: '/creditors/maintenance', icon: UserCog },
+            { label: 'Payments', href: '/', icon: Banknote },
+            { label: 'Journals', href: '/', icon: Calculator },
+            { label: 'Allocations', href: '/', icon: ArrowRightLeft },
+            { label: 'Enquiries', href: '/', icon: FileSearch },
+            { label: 'Reports', href: '/', icon: BarChart },
+            { label: 'Payment Run and Reconciliation', href: '/', icon: FileText },
+            { label: 'Close Creditor Period', href: '/', icon: UserX },
+            { label: 'Month End', href: '/', icon: CalendarDays },
+        ],
+        'stock': [
+            { label: 'View Stock', href: '/', icon: ShoppingCart },
+            { label: 'Add Stock Item', href: '/', icon: ClipboardCheck },
+        ],
+        'ledger': [
+            { label: 'View Ledger', href: '/', icon: Book },
+            { label: 'New Entry', href: '/', icon: FileText },
+        ],
+        'utilities': [{ label: 'Settings', href: '/utilities/settings', icon: Settings }],
+        'support': [{ label: 'Help Center', href: '/', icon: LifeBuoy }],
+        'point-of-sale': [
+            {
+                label: 'Cash Sale',
+                icon: ShoppingCart,
+                subMenuItems: [
+                    { label: 'Cash Sales', href: '/point-of-sale/cash-sales', icon: ShoppingCart },
+                    { label: 'Account Sales', href: '/point-of-sale/account-sales', icon: CreditCard },
+                ],
+            },
+            {
+                label: 'POS Set Up',
+                icon: Wrench,
+                subMenuItems: [
+                    { label: 'Default Settings', href: '/point-of-sale/pos-set-up/default-settings', icon: Settings },
+                    {
+                        label: 'Slip Details & Laybye Contracts',
+                        href: '/point-of-sale/pos-set-up/slip-details',
+                        icon: ScrollText,
+                    },
+                    { label: 'Define Scan Codes', href: '/point-of-sale/pos-set-up/define-scan-codes', icon: QrCode },
+                ],
+            },
+        ],
+        'windows': [{ label: 'Open Window', href: '/', icon: MonitorDot }],
+        'help': [
+            { label: 'FAQ', href: '/', icon: CircleHelp },
+            { label: 'Contact', href: '/', icon: MessageCircle },
+        ],
+        'shortcuts': [{ label: 'My Shortcuts', href: '/', icon: ClipboardList }],
+    },
+};
+
+export default MENU_DATA;

@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ListOnlyTable } from '@/components/list-only-table';
 import { PriceLevelDataType } from '../cash-sales/cash-sales-types';
-import { PRICE_LEVELS_LIST as priceLevels } from '../cash-sales/cash-sales-dummy-data';
+import { PRICE_LEVELS_LIST as priceLevels } from '../../../dummy-data/cash-sales-dummy-data';
 import { useQueryState } from 'nuqs';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 

@@ -11,15 +11,16 @@ import { format } from 'date-fns';
 import { Calendar } from '@/components/ui/calendar';
 import { cn } from '@/lib/utils';
 import { CouponVoucherSelection } from './coupon-voucher-selection';
-import { CouponsDataType, VouchersDataType } from '../../../dummy-data/product-details-dummy-data';
+import { CouponsDataType, VouchersDataType } from '../../../../../dummy-data/product-details-dummy-data';
 
 interface PaymentScreenProps {
     cartTotal: number;
+    screenHeight: string;
     onBack: () => void;
     onPaymentSuccess: () => void;
 }
 
-export default function PaymentScreen({ cartTotal, onBack, onPaymentSuccess }: PaymentScreenProps) {
+export default function PaymentScreen({ cartTotal, onBack, onPaymentSuccess, screenHeight }: PaymentScreenProps) {
     const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<'cash' | 'cheque' | 'card' | null>(null);
     const [cashAmountTendered, setCashAmountTendered] = useState<string>('');
     const [bankAccountNumber, setBankAccountNumber] = useState<string>('');
@@ -169,7 +170,7 @@ export default function PaymentScreen({ cartTotal, onBack, onPaymentSuccess }: P
     ]);
 
     return (
-        <div className="flex h-[72vh] w-full flex-col rounded-lg bg-white shadow-md">
+        <div className={`flex ${screenHeight} w-full flex-col rounded-lg bg-white shadow-md`}>
             <div className="flex flex-1">
                 <div className="w-1/2 overflow-y-auto border-r p-4">
                     {!selectedPaymentMethod ? (

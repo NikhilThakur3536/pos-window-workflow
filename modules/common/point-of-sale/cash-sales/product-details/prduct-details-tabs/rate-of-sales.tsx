@@ -1,6 +1,6 @@
-import { DUMMY_RATE_OF_SALES } from '../../../dummy-data/product-details-dummy-data';
+import { DUMMY_RATE_OF_SALES } from '../../../../../dummy-data/product-details-dummy-data';
 import type { Product } from '../../cash-sales-types';
-import { RateOfSalesData } from '../../../dummy-data/product-details-dummy-data';
+import { RateOfSalesData } from '../../../../../dummy-data/product-details-dummy-data';
 
 interface RateOfSalesProps {
     product: Product | null;
