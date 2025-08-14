@@ -224,7 +224,6 @@ export function TableHeaderToggle<T>({ column, children, className }: TableHeade
     );
 }
 
-export { SelectionStatus } from './selection-status';
 
 export function TableCellStatus<T extends { status: string }>({ row }: CellContext<T, unknown>) {
     const status = row.original.status.toLowerCase();

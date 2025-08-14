@@ -1,4 +1,4 @@
-import { TableContent, TableHeaderToggle, TablePagination, TableSearch, SelectionStatus } from '@/components/table';
+import { TableContent, TableHeaderToggle, TablePagination, TableSearch } from '@/components/table';
 import { queryOptions, useQuery } from '@tanstack/react-query';
 import {
     ColumnDef,
@@ -16,6 +16,9 @@ import { parseAsInteger, useQueryState } from 'nuqs';
 import { useMemo, useState } from 'react';
 import MaintenanceModal from './maintenance-modal';
 import { Checkbox } from '@/components/ui/checkbox';
+import { StickyActionBar } from '../../creditors/maintenance/maintenance-actions/selected-options';
+import { Button } from '@/components/ui/button';
+import { Plus } from 'lucide-react';
 
 export interface DebtorMaintenanceData {
     account: string;
@@ -180,10 +183,7 @@ const columns: ColumnDef<DebtorMaintenanceData>[] = [
         id: 'select',
         header: ({ table }) => (
             <Checkbox
-                checked={
-                    table.getIsAllPageRowsSelected() ||
-                    (table.getIsSomePageRowsSelected() && 'indeterminate')
-                }
+                checked={table.getIsAllPageRowsSelected() || (table.getIsSomePageRowsSelected() && 'indeterminate')}
                 onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
                 aria-label="Select all"
             />
@@ -341,18 +341,39 @@ const Maintenance = () => {
     };
 
 
+    const handleAdd = () => {
+        setSelectedDebtor(null);
+        setIsModalOpen(true);
+    };
+
+
     return (
         <div className="w-full bg-white p-4">
-            <SelectionStatus
-                rowSelection={rowSelection}
-                onClearSelection={clearSelection}
-            />
-            
-            <TableSearch handleSearch={handleSearch} handleClear={handleClear} />
+            <div className="mb-4 flex items-center justify-between">
+                <TableSearch handleSearch={handleSearch} handleClear={handleClear} />
+                <Button
+                    onClick={handleAdd}
+                    className="flex items-center gap-1 bg-green-600 p-2 text-white hover:bg-green-700"
+                    aria-label="Add new item"
+                >
+                    <Plus className="h-5 w-5" />
+                    <span className="text-xs">Add</span>
+                </Button>
+            </div>
+
             <TableContent table={table} query={listDataApi} columns={columns} onRowClick={handleRowClick} />
             <TablePagination table={table} pagination={pagination} totalRowCount={totalRowCount} />
 
             <MaintenanceModal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} data={selectedDebtor} />
+            <StickyActionBar
+                hasSelectedRows={hasSelectedRows}
+                selectedCount={Object.keys(rowSelection).length}
+                onEdit={() => {}}
+                onDelete={() => {}}
+                onExport={() => {}}
+                onAdvancedSort={() => {}}
+                onGridEdit={() => {}}
+            />
         </div>
     );
 };

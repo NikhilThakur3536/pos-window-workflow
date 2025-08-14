@@ -20,4 +20,5 @@ export const handleError = (message: string, error: unknown) => {
 
 export const queryKeys = {
     CREDITOR: 'creditor',
+    DEBTOR: 'debtor',
 } as const;
