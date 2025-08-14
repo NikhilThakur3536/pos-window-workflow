@@ -1,23 +1,23 @@
-import React, { useState } from 'react';
-import { Controller } from 'react-hook-form';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { DebtorDialog } from '../hoc/debtor-dialog';
-import { RepDialog } from '../hoc/rep-dialog';
+import { Textarea } from '@/components/ui/textarea';
+import { ChevronDown } from 'lucide-react';
+import { useState } from 'react';
+import type { Control, UseFormRegister, UseFormSetValue, UseFormWatch } from 'react-hook-form';
+import { Controller } from 'react-hook-form';
+import { AccountSalesFormData } from '.';
+import { STORES_LIST, WAREHOUSES_LIST, WORKSPACES_LIST } from '../../../dummy-data/cash-sales-dummy-data';
+import { DebtorMaintenanceData } from '../../debtors/maintenance';
 import {
     RepresentativeDataType,
-    WorkspaceType,
     StoreDepartmentType,
     WarehouseType,
+    WorkspaceType,
 } from '../cash-sales/cash-sales-types';
-import { ChevronDown } from 'lucide-react';
-import { STORES_LIST, WORKSPACES_LIST, WAREHOUSES_LIST } from '../../../dummy-data/cash-sales-dummy-data';
-import { DebtorMaintenanceData } from '../../debtors/maintenance';
-import type { Control, UseFormRegister, UseFormSetValue, UseFormWatch, FieldValues } from 'react-hook-form';
-import { AccountSalesFormData } from '.';
+import { DebtorDialog } from '../hoc/debtor-dialog';
+import { RepDialog } from '../hoc/rep-dialog';
 
 interface InvoiceDetailsFormProps {
     register: UseFormRegister<AccountSalesFormData>;

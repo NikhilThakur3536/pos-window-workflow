@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Menubar, MenubarMenu, MenubarTrigger } from '@/components/ui/menubar';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
-import NavigationBar from '../navigation-bar';
 import {
     DropdownMenu,
     DropdownMenuContent,
@@ -11,6 +10,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import MENU_DATA from '@/data/menu-data';
+import NavigationBar from '@/components/custom-components/navigation-bar';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
     const router = useRouter();

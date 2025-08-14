@@ -1,17 +1,17 @@
-import { useState, useMemo, useEffect, useCallback, Dispatch, SetStateAction } from 'react';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { ListOnlyTable } from '@/components/list-only-table';
-import { Eye, X, Check } from 'lucide-react';
 import ConfirmDialog from '@/components/confirm-dialog';
-import { Product, SerialNumber } from '../cash-sales/cash-sales-types';
-import { useQueryState } from 'nuqs';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
+import { ListOnlyTable } from '@/components/list-only-table';
 import MultiSelectPopover from '@/components/multi-select-popover';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Check, Eye, X } from 'lucide-react';
+import { useQueryState } from 'nuqs';
+import { Dispatch, SetStateAction, useCallback, useEffect, useMemo, useState } from 'react';
+import { PRODUCTS } from '../../../dummy-data/cash-sales-dummy-data';
+import { Product, SerialNumber } from '../cash-sales/cash-sales-types';
 import { ProductDetailsDialog } from '../cash-sales/product-details';
 import SerialNumberSelection from '../cash-sales/product-details/serial-number-selection';
-import { PRODUCTS } from '../../../dummy-data/cash-sales-dummy-data';
 
 interface ProductSelectionProps {
     isOpen: boolean;

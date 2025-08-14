@@ -1,6 +1,5 @@
-import React from 'react';
-import { Button } from '../ui/button';
 import { SearchIcon, XIcon } from 'lucide-react';
+import { Button } from '../ui/button';
 
 interface FilterActionButtonProps {
     showClearButton: boolean;
@@ -11,7 +10,7 @@ interface FilterActionButtonProps {
 const FilterActionButtons = ({ showClearButton, onClearClick, onApplyFilters }: FilterActionButtonProps) => {
     return (
         <>
-            <Button type="button" onClick={onApplyFilters} size="icon">
+            <Button type="submit" onClick={onApplyFilters} size="icon">
                 <SearchIcon className="h-4 w-4" />
             </Button>
 

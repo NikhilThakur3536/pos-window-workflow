@@ -1,8 +1,8 @@
 'use client';
 
-import type * as React from 'react';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import type * as React from 'react';
 
 interface Column {
     key: string;

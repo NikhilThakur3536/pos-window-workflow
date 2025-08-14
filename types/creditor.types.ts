@@ -1,52 +1,53 @@
-import { 
-  BaseBankingInfo, 
-  BaseCompanySettings, 
-  TaxStatus,
-  PaymentMethod,
-  BankAccountType,
-  CompanyStatus
+import {
+    BankAccountType,
+    BaseBankingInfo,
+    BaseCompanySettings,
+    CompanyStatus,
+    PaymentMethod,
+    TaxStatus,
 } from './company.types';
 
 export interface CompanyCreditorSetting extends BaseCompanySettings {
-  creditorGroupId: string;
-  creditorSubGroupId: string | null;
+    creditorGroupId: string;
+    creditorSubGroupId: string | null;
 }
 
-
 export interface CompanyCreditor {
-  timezone: string;
-  domainId: string;
-  companyId: string;
-  accountNumber: string;
-  name: string;
-  // alternativeName: string;
-  tradingAs: string;
-  companyRegistrationNumber: string;
-  taxNumber: string;
-  taxStatus: TaxStatus;
-  preferredTaxRate: number;
-  title?: string;
-  initials?: string;
-  idNumber?: string;
-  contact: string;
-  birthday?: string;
-  cellphoneNumber: string;
-  faxNumber?: string;
-  emailAddress?: string;
-  telephoneNumberOne: string;
-  telephoneNumberTwo?: string;
-  countryId: string;
-  area?: string;
-  postalAddress: string;
-  postalCode: string;
-  deliveryAddress: string;
-  deliveryAddressPostalCode: string;
-  CompanyCreditorSetting: CompanyCreditorSetting;
-  CompanyCreditorBankingInfo: BaseBankingInfo;
+    id: string;
+    timezone: string;
+    domainId: string;
+    companyId: string;
+    accountNumber: string;
+    name: string;
+    tradingAs: string;
+    companyRegistrationNumber: string | null;
+    taxNumber: string | null;
+    taxStatus: TaxStatus;
+    preferredTaxRate: string;
+    title?: string | null;
+    initials?: string | null;
+    idNumber?: string | null;
+    contact: string;
+    birthday?: string | null;
+    cellphoneNumber: string;
+    faxNumber?: string | null;
+    emailAddress?: string | null;
+    telephoneNumberOne?: string | null;
+    telephoneNumberTwo?: string | null;
+    countryId?: string | null;
+    area?: string | null;
+    postalAddress?: string | null;
+    postalCode?: string | null;
+    deliveryAddress?: string | null;
+    deliveryAddressPostalCode?: string | null;
+    createdAt: string;
+    updatedAt: string;
+    CompanyCreditorSetting: CompanyCreditorSetting;
+    CompanyCreditorBankingInfo: BaseBankingInfo;
 }
 
 export interface UpdatedCompanyCreditor extends Partial<CompanyCreditor> {
-  id: string;
+    id: string;
 }
 
-export { TaxStatus, PaymentMethod, BankAccountType, CompanyStatus };
+export { BankAccountType, CompanyStatus, PaymentMethod, TaxStatus };

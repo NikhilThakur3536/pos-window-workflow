@@ -12,6 +12,7 @@ import {
     flexRender,
     HeaderContext,
     PaginationState,
+    Row,
     Table as TableType,
 } from '@tanstack/react-table';
 import { ArrowUpDown, CheckCircle, CircleAlert, SearchIcon, XCircle, XIcon } from 'lucide-react';
@@ -20,16 +21,39 @@ import { ReactNode, useState } from 'react';
 
 type TableContentProps<T> = {
     table: TableType<T>;
-    query: UseQueryResult<T[]> | UseSuspenseQueryResult<T[]> | UseQueryResult<{ rows: T[]; count: number }> | UseSuspenseQueryResult<{ rows: T[]; count: number }>;
+    query:
+        | UseQueryResult<T[]>
+        | UseSuspenseQueryResult<T[]>
+        | UseQueryResult<{ rows: T[]; count: number }>
+        | UseSuspenseQueryResult<{ rows: T[]; count: number }>;
     columns: ColumnDef<T>[];
-    onRowClick?: (row: any) => void;
+    onRowClick?: (row: Row<T>) => void;
 };
 
 export function TableContent<T>({ table, query, columns, onRowClick }: TableContentProps<T>) {
     return (
         <div className="rounded-md border">
             {query.isLoading ? (
-                <TableLoader />
+                <>
+                    <Table>
+                        <TableHeader>
+                            {table.getHeaderGroups().map((headerGroup) => (
+                                <TableRow key={headerGroup.id}>
+                                    {headerGroup.headers.map((header) => {
+                                        return (
+                                            <TableHead key={header.id}>
+                                                {header.isPlaceholder
+                                                    ? null
+                                                    : flexRender(header.column.columnDef.header, header.getContext())}
+                                            </TableHead>
+                                        );
+                                    })}
+                                </TableRow>
+                            ))}
+                        </TableHeader>
+                    </Table>
+                    <TableLoader />
+                </>
             ) : query.isError ? (
                 <TableError query={query} message="Error fetching items. Please try again." />
             ) : (
@@ -79,7 +103,11 @@ export function TableContent<T>({ table, query, columns, onRowClick }: TableCont
 }
 
 type TableErrorProps<T> = {
-    query: UseQueryResult<T[]> | UseSuspenseQueryResult<T[]> | UseQueryResult<{ rows: T[]; count: number }> | UseSuspenseQueryResult<{ rows: T[]; count: number }>;
+    query:
+        | UseQueryResult<T[]>
+        | UseSuspenseQueryResult<T[]>
+        | UseQueryResult<{ rows: T[]; count: number }>
+        | UseSuspenseQueryResult<{ rows: T[]; count: number }>;
     message: string;
 };
 
@@ -96,9 +124,9 @@ export function TableError<T>({ query, message }: TableErrorProps<T>) {
 
 export function TableLoader() {
     return (
-        <div className="space-y-1.5 p-1">
+        <div className="space-y-1.5 bg-white p-1">
             {Array.from({ length: 10 }).map((_, i) => (
-                <Skeleton key={i} className="h-10 w-full rounded-md border" />
+                <Skeleton key={i} className="h-4 w-full rounded-md border" />
             ))}
         </div>
     );

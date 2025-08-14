@@ -8,22 +8,23 @@ export interface CreditorListResponse {
 }
 
 export interface CreditorListPayload {
-    limit: number;
-    offset: number;
-    filters: {
-        status: string;
-        search: string;
+    limit?: number;
+    offset?: number;
+    filters?: {
+        status?: string;
+        search?: string;
     };
 }
 
 export const creditorListFn = async (payload: CreditorListPayload): Promise<CreditorListResponse> => {
-    return (await axiosInstance.post('/api/company/creditor/all', payload)).data;
+    const { limit = 10, offset = 0, filters } = payload;
+    return (await axiosInstance.post('/api/company/creditor/all', { limit, offset, filters })).data;
 };
 
 export const useCreditorList = (payload: CreditorListPayload) => {
     return useQuery({
         queryKey: [queryKeys.CREDITOR, payload],
-        queryFn: () => creditorListFn(payload),
+        queryFn: async () => await creditorListFn(payload),
     });
 };
 
@@ -34,7 +35,7 @@ export const getCreditorFn = async (creditorId: string) => {
 export function useCreditor(id: string, enabled = true) {
     return useQuery({
         queryKey: [queryKeys.CREDITOR, id],
-        queryFn: () => getCreditorFn(id),
+        queryFn: async () => await getCreditorFn(id),
         enabled,
     });
 }
