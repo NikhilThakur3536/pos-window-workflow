@@ -1,10 +1,13 @@
 import { useForm, Controller } from 'react-hook-form';
+import { useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
+import { UpdatedCompanyCreditor } from '@/types/creditor.types';
+import { useUpdateCreditorFn } from '@/api/creditor';
 
 interface AdditionalInformationFormData {
     creditorGroup?: string;
@@ -35,52 +38,91 @@ interface AdditionalInformationFormData {
     normalRep?: number;
 }
 
-const AdditionalInformation = () => {
-    const { register, handleSubmit, control } = useForm<AdditionalInformationFormData>({
+const AdditionalInformation = ({ creditor }: { creditor: UpdatedCompanyCreditor | null }) => {
+    const { register, handleSubmit, control, reset } = useForm<AdditionalInformationFormData>({
         defaultValues: {
-            creditorGroup: 'No Group',
-            creditorSubGroup: '',
-            onHold: false,
-            onHoldDays: 0,
-            status: 'Active',
-            expiryDate: '',
-            defaultPrintLayout: 'Layout 1',
-            defaultEmailLayout: 'Layout 1',
-            notification: 'REMINDER',
+            creditorGroup: creditor?.CompanyCreditorSetting?.creditorGroupId || '',
+            creditorSubGroup: creditor?.CompanyCreditorSetting?.creditorSubGroupId || '',
+            onHold: creditor?.CompanyCreditorSetting?.onHold || false,
+            onHoldDays: creditor?.CompanyCreditorSetting?.dormantDays || 0,
+            status: creditor?.CompanyCreditorSetting?.status || '',
+            expiryDate: creditor?.CompanyCreditorSetting?.expiryDate || '',
+            defaultPrintLayout: creditor?.CompanyCreditorSetting?.defaultLayoutId || '',
+            defaultEmailLayout: creditor?.CompanyCreditorSetting?.defaultLayoutId || '',
+            notification: creditor?.CompanyCreditorSetting?.smsRecipient || '',
             loyaltyAccount: '',
-            emailDocuments: false,
+            emailDocuments: creditor?.CompanyCreditorSetting?.emailDocuments || false,
             autoEmailInvoices: false,
-            autoEmailCreditNotes: false,
+            autoEmailCreditNotes: true,
             smsMarketing: false,
-            requireInvOrderNo: false,
-            autoDeleteBackOrder: false,
-            paymentMethod: 'Not Selected',
+            requireInvOrderNo: creditor?.CompanyCreditorSetting?.requireGRVOrder || false,
+            autoDeleteBackOrder: creditor?.CompanyCreditorSetting?.autoDeleteBackOrder || false,
+            paymentMethod: creditor?.CompanyCreditorSetting?.paymentMethod || '',
             exportStatus: '',
-            invoiceDisc: 0.0,
-            settlementDisc: 0.0,
-            applyAsLineDiscount: false,
+            invoiceDisc: creditor?.CompanyCreditorSetting?.rebatePercentage || 0,
+            settlementDisc: creditor?.CompanyCreditorSetting?.settlementDiscountPercentage || 0,
+            applyAsLineDiscount: true,
             allowCashSale: false,
             sellPrice: 'Own pricelist',
-            ownPriceList: 2,
+            ownPriceList: 0,
             defaultSellPrice: 'Retail Price',
-            normalRep: 1,
+            normalRep: 0,
         },
     });
 
+    const { mutate: updateCreditorFn } = useUpdateCreditorFn()
+
+    // Reset form when creditor changes
+    useEffect(() => {
+        reset({
+            creditorGroup: creditor?.CompanyCreditorSetting?.creditorGroupId || '',
+            creditorSubGroup: creditor?.CompanyCreditorSetting?.creditorSubGroupId || '',
+            onHold: creditor?.CompanyCreditorSetting?.onHold || false,
+            onHoldDays: creditor?.CompanyCreditorSetting?.dormantDays || 0,
+            status: creditor?.CompanyCreditorSetting?.status || '',
+            expiryDate: creditor?.CompanyCreditorSetting?.expiryDate || '',
+            defaultPrintLayout: creditor?.CompanyCreditorSetting?.defaultLayoutId || '',
+            defaultEmailLayout: creditor?.CompanyCreditorSetting?.defaultLayoutId || '',
+            notification: creditor?.CompanyCreditorSetting?.smsRecipient || '',
+            loyaltyAccount: '',
+            emailDocuments: creditor?.CompanyCreditorSetting?.emailDocuments || false,
+            autoEmailInvoices: false,
+            autoEmailCreditNotes: true,
+            smsMarketing: false,
+            requireInvOrderNo: creditor?.CompanyCreditorSetting?.requireGRVOrder || false,
+            autoDeleteBackOrder: creditor?.CompanyCreditorSetting?.autoDeleteBackOrder || false,
+            paymentMethod: creditor?.CompanyCreditorSetting?.paymentMethod || '',
+            exportStatus: '',
+            invoiceDisc: creditor?.CompanyCreditorSetting?.rebatePercentage || 0,
+            settlementDisc: creditor?.CompanyCreditorSetting?.settlementDiscountPercentage || 0,
+            applyAsLineDiscount: true,
+            allowCashSale: false,
+            sellPrice: 'Own pricelist',
+            ownPriceList: 0,
+            defaultSellPrice: 'Retail Price',
+            normalRep: 0,
+        });
+    }, [creditor, reset]);
+
     const onSubmit = (data: AdditionalInformationFormData) => {
-        console.log('Additional Information Submitted:', data);
+        if (creditor) {
+            updateCreditorFn({
+                ...creditor,
+                creditorId: creditor.id,
+                settings: {
+                    ...data,
+                },
+            });
+        }
     };
 
     const handleShowHints = () => {
         console.log('Show Hints clicked for Additional Information');
     };
-
-    const handleAccept = () => {
-        handleSubmit(onSubmit)();
-    };
+   
 
     return (
-        <div onSubmit={handleSubmit(onSubmit)} className="flex h-full flex-col">
+        <form onSubmit={handleSubmit(onSubmit)} className="flex h-full flex-col">
             <div className="flex-1 overflow-auto">
                 <div className="grid grid-cols-1 gap-3 p-2 lg:grid-cols-2">
                     <Card className="flex-1 gap-0 overflow-hidden py-0 pb-2">
@@ -459,9 +501,9 @@ const AdditionalInformation = () => {
             </div>
 
             <div className="mt-4 flex-none">
-                <AcceptHintActions onShowHints={handleShowHints} onAccept={handleAccept} />
+                <AcceptHintActions onShowHints={handleShowHints} onAccept={handleSubmit(onSubmit)} />
             </div>
-        </div>
+        </form>
     );
 };
 
