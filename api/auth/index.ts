@@ -6,13 +6,53 @@ type LoginFnPayload = {
     password: string;
 };
 
-export const loginFn = async (data: LoginFnPayload) => {
-    return (await axiosInstance.post('/api/auth/login', data)).data;
+export interface User {
+    id: string;
+    timezone: string;
+    staffNumber: number;
+    firstName: string;
+    surname: string;
+    initials: string;
+    idNumber: string;
+    addressOne: string;
+    addressTwo: string;
+    addressThree: string;
+    postCode: string;
+    telephone: string;
+    cellPHone: string;
+    email: string;
+    reportAccessLevelId: string;
+    administrator: boolean;
+    pinNumber: string;
+    forcePasswordChange: string;
+    forcePasswordChangeEveryXDays: number;
+    useClassicMenu: boolean;
+    askForPinContinuously: boolean;
+    enableSystemNotifications: boolean;
+    systemLanguageId: string;
+    systemCharacterSetId: string;
+    status: string;
+    domainId: string;
+    companyId: string;
+    createdAt: string;
+    updatedAt: string;
+}
+
+export interface UserLoginResponse {
+    data: {
+        token: string;
+        user: User;
+    };
+    success: boolean;
+}
+
+export const userLoginFn = async (data: LoginFnPayload): Promise<UserLoginResponse> => {
+    return (await axiosInstance.post('/api/company/users/login', data)).data;
 };
 
-export const useLogin = () => {
+export const useUserLogin = () => {
     return useMutation({
-        mutationFn: loginFn,
+        mutationFn: userLoginFn,
         onError: (error) => {
             handleError('Login failed', error);
         },
