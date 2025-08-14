@@ -1,5 +1,9 @@
-import { TableContent, TableHeaderToggle, TablePagination, TableSearch, SelectionStatus } from '@/components/table';
+import { TableContent, TableHeaderToggle, TablePagination, TableSearch } from '@/components/table';
 
+import { CreditorListPayload, useCreditor, useCreditorList } from '@/api/creditor';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { CompanyCreditor } from '@/types';
 import {
     ColumnDef,
     ColumnFiltersState,
@@ -11,15 +15,11 @@ import {
     useReactTable,
     VisibilityState,
 } from '@tanstack/react-table';
+import { Plus } from 'lucide-react';
 import { parseAsInteger, useQueryState } from 'nuqs';
 import { useMemo, useState } from 'react';
-import MaintenanceModal from './maintenance-modal';
-import { Checkbox } from '@/components/ui/checkbox';
-import { useCreditor, useCreditorList } from '@/api/creditor';
-import { CompanyCreditor } from '@/types';
-import { Button } from '@/components/ui/button';
-import { Plus } from 'lucide-react';
 import { StickyActionBar } from './maintenance-actions/selected-options';
+import MaintenanceModal from './maintenance-modal';
 
 const columns: ColumnDef<CompanyCreditor>[] = [
     {
@@ -98,15 +98,6 @@ const columns: ColumnDef<CompanyCreditor>[] = [
 
 const ITEMS_PER_PAGE = 10;
 
-export interface CreditorListPayload {
-    limit: number;
-    offset: number;
-    filters: {
-        status: string;
-        search: string;
-    };
-}
-
 const initialCreditorListPayload: CreditorListPayload = {
     limit: 10,
     offset: 0,
@@ -130,7 +121,7 @@ const Maintenance = () => {
     const [payload, setPayload] = useState<CreditorListPayload>(initialCreditorListPayload);
 
     const query = useCreditorList(payload as CreditorListPayload);
-            const { data: creditor, isLoading } = useCreditor(selectedCreditor || '', !!selectedCreditor && isModalOpen);
+    const { data: creditor, isLoading } = useCreditor(selectedCreditor || '', !!selectedCreditor && isModalOpen);
 
     const data = query?.data?.rows || [];
     const totalRowCount = query?.data?.count || 0;
@@ -205,11 +196,11 @@ const Maintenance = () => {
 
     return (
         <div className="w-full bg-white p-4">
-            <div className="flex items-center justify-between mb-4">
+            <div className="mb-4 flex items-center justify-between">
                 <TableSearch handleSearch={handleSearch} handleClear={handleClear} />
                 <Button
                     onClick={handleAdd}
-                    className="p-2 flex items-center gap-1 bg-green-600 text-white hover:bg-green-700"
+                    className="flex items-center gap-1 bg-green-600 p-2 text-white hover:bg-green-700"
                     aria-label="Add new item"
                 >
                     <Plus className="h-5 w-5" />
@@ -220,11 +211,11 @@ const Maintenance = () => {
             <TableContent table={table} query={query} columns={columns} onRowClick={handleRowClick} />
             <TablePagination table={table} pagination={pagination} totalRowCount={totalRowCount} />
 
-            <MaintenanceModal 
-                isOpen={isModalOpen} 
-                onClose={() => setIsModalOpen(false)} 
-                creditor={isModalOpen && creditor ? creditor : null} 
-                isLoading={isLoading} 
+            <MaintenanceModal
+                isOpen={isModalOpen}
+                onClose={() => setIsModalOpen(false)}
+                creditor={isModalOpen && creditor ? creditor : null}
+                isLoading={isLoading}
             />
 
             <StickyActionBar

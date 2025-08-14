@@ -1,4 +1,4 @@
-const API_BASE_URL = 'http://localhost:3001';
+const API_BASE_URL = 'https://desktopretail.infoware.xyz';
 
 const AUTH_TOKEN_KEY = 'pos_auth_token';
 
