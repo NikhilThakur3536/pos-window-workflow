@@ -40,7 +40,7 @@ export function useCreditor(id: string, enabled = true) {
     });
 }
 
-export const createCreditorFn = async (payload: Partial<CompanyCreditor>) => {
+export const createCreditorFn = async (payload: any) => {
     return (await axiosInstance.post('/api/company/creditor/create', payload)).data;
 };
 
@@ -57,7 +57,7 @@ export const useCreateCreditorFn = () => {
     });
 };
 
-export const updateCreditorFn = async (payload: Partial<CompanyCreditor>) => {
+export const updateCreditorFn = async (payload: any) => {
     return (await axiosInstance.post('/api/company/creditor/update', payload)).data;
 };
 

@@ -17,7 +17,7 @@ interface AccountInformationFormData {
     companyRegisterNo?: string;
     taxNo?: string;
     taxStatus: TaxStatus;
-    preferredTaxRate: number;
+    preferredTaxRate: string;
     title?: string;
     initials?: string;
     idNumber?: string;
@@ -50,7 +50,7 @@ const AccountInformation = ({ debtor }: { debtor: UpdatedCompanyCreditor | null 
             companyRegisterNo: debtor?.companyRegistrationNumber || '',
             taxNo: debtor?.taxNumber || '',
             taxStatus: debtor?.taxStatus || TaxStatus.NON_VAT,
-            preferredTaxRate: debtor?.preferredTaxRate || 0,
+            preferredTaxRate: debtor?.preferredTaxRate || '0',
             title: debtor?.title || '',
             initials: debtor?.initials || '',
             idNumber: debtor?.idNumber || '',
@@ -82,7 +82,7 @@ const AccountInformation = ({ debtor }: { debtor: UpdatedCompanyCreditor | null 
             companyRegisterNo: debtor?.companyRegistrationNumber || '',
             taxNo: debtor?.taxNumber || '',
             taxStatus: debtor?.taxStatus || TaxStatus.NON_VAT,
-            preferredTaxRate: debtor?.preferredTaxRate || 0,
+            preferredTaxRate: debtor?.preferredTaxRate || '0',
             title: debtor?.title || '',
             initials: debtor?.initials || '',
             idNumber: debtor?.idNumber || '',

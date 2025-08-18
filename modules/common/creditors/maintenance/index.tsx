@@ -1,8 +1,6 @@
 import { TableContent, TableHeaderToggle, TablePagination, TableSearch } from '@/components/table';
-
 import { CreditorListPayload, useCreditor, useCreditorList } from '@/api/creditor';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { CompanyCreditor } from '@/types';
 import {
     ColumnDef,
@@ -15,33 +13,39 @@ import {
     useReactTable,
     VisibilityState,
 } from '@tanstack/react-table';
-import { Plus } from 'lucide-react';
+import { ChevronDown, Plus } from 'lucide-react';
 import { parseAsInteger, useQueryState } from 'nuqs';
 import { useMemo, useState } from 'react';
 import { StickyActionBar } from './maintenance-actions/selected-options';
 import MaintenanceModal from './maintenance-modal';
+import {
+    DropdownMenu,
+    DropdownMenuCheckboxItem,
+    DropdownMenuContent,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 
 const columns: ColumnDef<CompanyCreditor>[] = [
-    {
-        id: 'select',
-        header: ({ table }) => (
-            <Checkbox
-                checked={table.getIsAllPageRowsSelected() || (table.getIsSomePageRowsSelected() && 'indeterminate')}
-                onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
-                aria-label="Select all"
-            />
-        ),
-        cell: ({ row }) => (
-            <Checkbox
-                checked={row.getIsSelected()}
-                onCheckedChange={(value) => row.toggleSelected(!!value)}
-                aria-label="Select row"
-                onClick={(e) => e.stopPropagation()}
-            />
-        ),
-        enableSorting: false,
-        enableHiding: false,
-    },
+    // {
+    //     id: 'select',
+    //     header: ({ table }) => (
+    //         <Checkbox
+    //             checked={table.getIsAllPageRowsSelected() || (table.getIsSomePageRowsSelected() && 'indeterminate')}
+    //             onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
+    //             aria-label="Select all"
+    //         />
+    //     ),
+    //     cell: ({ row }) => (
+    //         <Checkbox
+    //             checked={row.getIsSelected()}
+    //             onCheckedChange={(value) => row.toggleSelected(!!value)}
+    //             aria-label="Select row"
+    //             onClick={(e) => e.stopPropagation()}
+    //         />
+    //     ),
+    //     enableSorting: false,
+    //     enableHiding: false,
+    // },
     { accessorKey: 'accountNumber', header: (data) => <TableHeaderToggle {...data}>Account</TableHeaderToggle> },
     { accessorKey: 'name', header: (data) => <TableHeaderToggle {...data}>Name</TableHeaderToggle> },
     { accessorKey: 'contact', header: (data) => <TableHeaderToggle {...data}>Contact</TableHeaderToggle> },
@@ -114,7 +118,8 @@ const Maintenance = () => {
     const [globalFilter, setGlobalFilter] = useState('');
     const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
     const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
-    const [rowSelection, setRowSelection] = useState({});
+    // const [rowSelection, setRowSelection] = useState({});
+
     const [selectedCreditor, setSelectedCreditor] = useState<string | null>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
 
@@ -126,7 +131,7 @@ const Maintenance = () => {
     const data = query?.data?.rows || [];
     const totalRowCount = query?.data?.count || 0;
 
-    const hasSelectedRows = Object.keys(rowSelection).length > 0;
+    // const hasSelectedRows = Object.keys(rowSelection).length > 0;
 
     const pagination = useMemo(
         () => ({
@@ -146,7 +151,7 @@ const Maintenance = () => {
         getSortedRowModel: getSortedRowModel(),
         getFilteredRowModel: getFilteredRowModel(),
         onColumnVisibilityChange: setColumnVisibility,
-        onRowSelectionChange: setRowSelection,
+        // onRowSelectionChange: setRowSelection,
         onGlobalFilterChange: setGlobalFilter,
         onPaginationChange: (updater) => {
             const newPagination = typeof updater === 'function' ? updater(pagination) : updater;
@@ -158,19 +163,19 @@ const Maintenance = () => {
             sorting,
             columnFilters,
             columnVisibility,
-            rowSelection,
+            // rowSelection,
             globalFilter,
             pagination,
         },
     });
 
-    const getSelectedRowIds = () => {
-        return Object.keys(rowSelection);
-    };
+    // const getSelectedRowIds = () => {
+    //     return Object.keys(rowSelection);
+    // };
 
-    const clearSelection = () => {
-        setRowSelection({});
-    };
+    // const clearSelection = () => {
+    //     setRowSelection({});
+    // };
 
     const handleSearch = (uiSearch: string) => {
         table.setGlobalFilter(uiSearch);
@@ -219,13 +224,16 @@ const Maintenance = () => {
             />
 
             <StickyActionBar
-                hasSelectedRows={hasSelectedRows}
-                selectedCount={Object.keys(rowSelection).length}
-                onEdit={() => {}}
+    table={table}
+onEdit={() => {}}
                 onDelete={() => {}}
                 onExport={() => {}}
                 onAdvancedSort={() => {}}
                 onGridEdit={() => {}}
+                onCopy={() => {}}
+                onFilter={() => {}}
+                onSearch={() => {}}
+                onDetails={() => {}}
             />
         </div>
     );

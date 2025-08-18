@@ -1,6 +1,5 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-import { UpdatedCompanyCreditor } from '@/types/creditor.types';
 import AccountDetails from './maintenance-actions/account-details';
 import MultipleContacts from './maintenance-actions/mutilple-contacts';
 import RecurringCharges from './maintenance-actions/recurring-charges';
@@ -15,7 +14,7 @@ interface MaintenanceModalProps {
     isLoading: boolean;
 }
 
-const creditorMaintenanceMenu = [
+const DebtorMaintenanceMenu = [
     { value: 'account', label: 'Account Details' },
     { value: 'contacts', label: 'Multiple Contacts/Delivery Addresses' },
     { value: 'recurring', label: 'Recurring Charges' },
@@ -25,7 +24,7 @@ const creditorMaintenanceMenu = [
 
 export default function MaintenanceModal({ isOpen, onClose, debtor, isLoading }: MaintenanceModalProps) {
     const isEditMode = !!debtor;
-    const title = isEditMode ? 'Creditor Maintenance' : 'Add New Creditor';
+    const title = isEditMode ? 'Debtor Maintenance' : 'Add New Debtor';
 
     return (
         <Dialog open={isOpen} onOpenChange={onClose}>
@@ -38,7 +37,7 @@ export default function MaintenanceModal({ isOpen, onClose, debtor, isLoading }:
 
                 <Tabs defaultValue="account" className="flex flex-1 flex-col px-4" >
                     <TabsList className="flex h-7 flex-none rounded-none border-b border-gray-200 bg-gray-50 p-0">
-                        {creditorMaintenanceMenu.map((tab) => (
+                        {DebtorMaintenanceMenu.map((tab) => (
                             <TabsTrigger
                                 key={tab.value}
                                 value={tab.value}
