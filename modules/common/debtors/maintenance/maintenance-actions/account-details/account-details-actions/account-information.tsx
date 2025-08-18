@@ -6,16 +6,19 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import { useEffect, useState } from 'react';
+import { TaxStatus, UpdatedCompanyCreditor } from '@/types/creditor.types';
+import { useCreateDebtorFn, useUpdateDebtorFn } from '@/api/debtor';
 
 interface AccountInformationFormData {
-    accountName: string;
+    accountNumber: string;
+    name: string;
     alternativeName?: string;
     tradingAs?: string;
     companyRegisterNo?: string;
     taxNo?: string;
-    taxStatus: 'Registered' | 'Unregistered';
-    preferredTaxRate: boolean;
-    title?: 'Mr.' | 'Ms.' | 'Mrs.' | 'Dr.' | 'Other';
+    taxStatus: TaxStatus;
+    preferredTaxRate: number;
+    title?: string;
     initials?: string;
     idNumber?: string;
     contact?: string;
@@ -35,38 +38,93 @@ interface AccountInformationFormData {
     picture?: FileList | null;
 }
 
-const AccountInformation = () => {
-    const { register, handleSubmit, control, watch } = useForm<AccountInformationFormData>({
+
+
+const AccountInformation = ({ debtor }: { debtor: UpdatedCompanyCreditor | null }) => {
+    const { register, handleSubmit, control, watch, reset } = useForm<AccountInformationFormData>({
         defaultValues: {
-            accountName: 'DEBTOR 1',
-            alternativeName: 'DEBTOR 1',
-            tradingAs: 'DEBTOR 1',
-            companyRegisterNo: 'DEBTOR 1',
-            taxNo: 'DEBTOR 1',
-            taxStatus: 'Registered',
-            preferredTaxRate: false,
-            title: 'Mr.',
-            initials: 'D',
-            idNumber: 'DEBTOR 1',
-            contact: 'DEBTOR 1',
-            birthday: '',
-            cellphoneNumber: '',
-            emailAddress: '',
-            faxNumber: '',
-            telephoneNumber1: '',
-            telephoneNumber2: '',
-            country: 'South Africa',
-            area: '',
-            postalAddress: '',
-            postalCode: '',
-            deliveryAddress: '',
-            deliveryPostalCode: '',
-            deliveryRoute: '',
+            accountNumber: debtor?.accountNumber || '',
+            name: debtor?.name || '',
+            // alternativeName: debtor?.alternativeName || '',
+            tradingAs: debtor?.tradingAs || '',
+            companyRegisterNo: debtor?.companyRegistrationNumber || '',
+            taxNo: debtor?.taxNumber || '',
+            taxStatus: debtor?.taxStatus || TaxStatus.NON_VAT,
+            preferredTaxRate: debtor?.preferredTaxRate || 0,
+            title: debtor?.title || '',
+            initials: debtor?.initials || '',
+            idNumber: debtor?.idNumber || '',
+            contact: debtor?.contact || '',
+            birthday: debtor?.birthday || '',
+            cellphoneNumber: debtor?.cellphoneNumber || '',
+            emailAddress: debtor?.emailAddress || '',
+            faxNumber: debtor?.faxNumber || '',
+            telephoneNumber1: debtor?.telephoneNumberOne || '',
+            telephoneNumber2: debtor?.telephoneNumberTwo || '',
+            country: debtor?.countryId || '',
+            area: debtor?.area || '',
+            postalAddress: debtor?.postalAddress || '',
+            postalCode: debtor?.postalCode || '',
+            deliveryAddress: debtor?.deliveryAddress || '',
+            deliveryPostalCode: debtor?.deliveryAddressPostalCode || '',
+            deliveryRoute: debtor?.deliveryAddress || '',
         },
     });
+    const { mutate: createDebtor } = useCreateDebtorFn();
+    const { mutate: updateDebtor } = useUpdateDebtorFn();
+
+    useEffect(() => {
+        reset({
+            accountNumber: debtor?.accountNumber || '',
+            name: debtor?.name || '',
+            // alternativeName: debtor?.alternativeName || '',
+            tradingAs: debtor?.tradingAs || '',
+            companyRegisterNo: debtor?.companyRegistrationNumber || '',
+            taxNo: debtor?.taxNumber || '',
+            taxStatus: debtor?.taxStatus || TaxStatus.NON_VAT,
+            preferredTaxRate: debtor?.preferredTaxRate || 0,
+            title: debtor?.title || '',
+            initials: debtor?.initials || '',
+            idNumber: debtor?.idNumber || '',
+            contact: debtor?.contact || '',
+            birthday: debtor?.birthday || '',
+            cellphoneNumber: debtor?.cellphoneNumber || '',
+            emailAddress: debtor?.emailAddress || '',
+            faxNumber: debtor?.faxNumber || '',
+            telephoneNumber1: debtor?.telephoneNumberOne || '',
+            telephoneNumber2: debtor?.telephoneNumberTwo || '',
+            country: debtor?.countryId || '',
+            area: debtor?.area || '',
+            postalAddress: debtor?.postalAddress || '',
+            postalCode: debtor?.postalCode || '',
+            deliveryAddress: debtor?.deliveryAddress || '',
+            deliveryPostalCode: debtor?.deliveryAddressPostalCode || '',
+            deliveryRoute: debtor?.deliveryAddress || '',
+        });
+    }, [debtor, reset]);
 
     const onSubmit = (data: AccountInformationFormData) => {
-        console.log('Account Information Submitted:', data);
+        if (debtor) {
+            updateDebtor({
+                debtorId: debtor?.id,
+                ...data,
+            });
+
+            console.log('🔄 Saving changes for debtor:', debtor.accountNumber);
+        } else {
+            createDebtor({
+                ...data,
+                timezone: "Africa/Johannesburg",
+            },{
+                onSuccess: () => {
+                    console.log('🔄 Creditor created successfully');
+                },
+                onError: (error:any) => {
+                    console.error('🚨 Error creating debtor:', error);
+                },
+            });
+        }
+        
         if (data.picture && data.picture.length > 0) {
             console.log('Picture:', data.picture[0].name);
         }
@@ -76,10 +134,7 @@ const AccountInformation = () => {
         console.log('Show Hints clicked for Account Information');
     };
 
-    const handleAccept = () => {
-        handleSubmit(onSubmit)();
-    };
-
+ 
     const logoFile = watch('picture');
     const [logoPreview, setLogoPreview] = useState<string | null>(null);
 
@@ -97,37 +152,39 @@ const AccountInformation = () => {
     }, [logoFile]);
 
     return (
-        <div onSubmit={handleSubmit(onSubmit)} className="flex h-full flex-col">
+        <form onSubmit={handleSubmit(onSubmit)} className="flex h-full flex-col">
             <div className="flex-1 overflow-auto">
+                
+                
                 <div className="grid grid-cols-1 gap-3 p-2 lg:grid-cols-2">
                     <Card className="flex-1 gap-0 overflow-hidden py-0 pb-2">
                         <CardHeader className="mb-2 gap-0 bg-white px-4 py-1">
-                            <CardTitle className="text-sm">Debtor Information</CardTitle>
+                            <CardTitle className="text-sm">Creditor Information</CardTitle>
                         </CardHeader>
 
                         <CardContent className="grid gap-2 p-4 py-0">
                             <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="accountName" className="text-sm">
+                                <Label htmlFor="accountNumber" className="text-sm">
                                     Account Number
                                 </Label>
-                                <Input id="accountName" {...register('accountName')} className="col-span-2 h-8" />
+                                <Input id="accountNumber" {...register('accountNumber')} className="col-span-2 h-8" />
                             </div>
                             <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="alternativeName" className="text-sm">
+                                <Label htmlFor="name" className="text-sm">
                                     Name
                                 </Label>
                                 <Input
-                                    id="alternativeName"
-                                    {...register('alternativeName')}
+                                    id="name"
+                                    {...register('name')}
                                     className="col-span-2 h-8"
                                 />
                             </div>
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="tradingAs" className="text-sm">
+                            {/* <div className="grid grid-cols-3 items-center gap-2">
+                                <Label htmlFor="alterNativeName" className="text-sm">
                                     Alternative Name
                                 </Label>
-                                <Input id="tradingAs" {...register('tradingAs')} className="col-span-2 h-8" />
-                            </div>
+                                <Input id="alterNativeName" {...register('alterNativeName')} className="col-span-2 h-8" />
+                            </div> */}
                             <div className="grid grid-cols-3 items-center gap-2">
                                 <Label htmlFor="companyRegisterNo" className="text-sm">
                                     Trading As
@@ -175,7 +232,7 @@ const AccountInformation = () => {
                                         name="preferredTaxRate"
                                         control={control}
                                         render={({ field }) => (
-                                            <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                                            <Checkbox checked={!!field.value} onCheckedChange={field.onChange} />
                                         )}
                                     />
                                     <Select>
@@ -422,9 +479,9 @@ const AccountInformation = () => {
             </div>
 
             <div className="mt-4 flex-none">
-                <AcceptHintActions onShowHints={handleShowHints} onAccept={handleAccept} />
+                <AcceptHintActions onShowHints={handleShowHints} onAccept={handleSubmit(onSubmit)} />
             </div>
-        </div>
+        </form>
     );
 };
 
