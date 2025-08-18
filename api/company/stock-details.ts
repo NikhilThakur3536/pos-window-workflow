@@ -225,7 +225,7 @@ export const useUpdateCompanyStockDetail = () => {
             queryClient.invalidateQueries({ queryKey: [queryKeys.COMPANY.STOCK_DETAILS] });
         },
         onError: (error) => {
-            handleError('Stock Details Creation Failed', error);
+            handleError('Stock Details Updation Failed', error);
         },
     });
 };

@@ -61,3 +61,52 @@ export const createStockDetaisSchema = z.object({
 });
 
 export type CreateStockDetailsSchema = z.infer<typeof createStockDetaisSchema>;
+
+export const createStockPricingSchema = z.object({
+    companyStockDetailId: z.string(),
+    pricingTypes: z.array(
+        z.object({
+            companyStockPricingTypeId: z.string().optional(),
+
+            priceExclusive: z.coerce.number().default(0),
+            priceInclusive: z.coerce.number().default(0),
+            markupPercent: z.coerce.number().default(0),
+            gpPercent: z.coerce.number().default(0),
+            markupPercentLatestCost: z.coerce.number().default(0),
+            gpPercentLatestCost: z.coerce.number().default(0),
+            markupPercentFutureCost: z.coerce.number().default(0),
+            gpPercentFutureCost: z.coerce.number().default(0),
+            enable: z.coerce.boolean().default(false),
+        }),
+    ),
+    costTypes: z
+        .object({
+            averageCost: z.coerce.number().default(0),
+            highestCost: z.coerce.number().default(0),
+            previousCost: z.coerce.number().default(0),
+            latestCost: z.coerce.number().default(0),
+            baseCost: z.coerce.number().default(0),
+            managerCost: z.coerce.number().default(0),
+            futureCost: z.coerce.number().default(0),
+        })
+        .optional(),
+    costLevels: z
+        .array(
+            z.object({
+                companyStockPricingCostLevelTypeId: z.string().optional(),
+                value: z.coerce.number().default(0),
+                enable: z.coerce.boolean().default(false),
+            }),
+        )
+        .optional(),
+    settings: z
+        .object({
+            recommendedGpPercent: z.coerce.number().default(0),
+            priceVariantGroupId: z.string().nullable().optional(),
+            unitCost: z.coerce.number().default(0),
+            futureCost: z.coerce.number().default(0),
+        })
+        .optional(),
+});
+
+export type CreateStockPricingSchema = z.infer<typeof createStockPricingSchema>;
