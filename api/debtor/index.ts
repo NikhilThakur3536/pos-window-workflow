@@ -56,7 +56,7 @@ export const useCreateDebtorFn = () => {
     });
 };
 
-            export const updateDebtorFn = async (payload: Partial<CompanyCreditor>) => {
+            export const updateDebtorFn = async (payload: any) => {
     return (await axiosInstance.post('/api/company/debtor/update', payload)).data;
 };
 

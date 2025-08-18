@@ -1,10 +1,13 @@
 import { useForm, Controller } from 'react-hook-form';
+import { useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
+import { UpdatedCompanyCreditor } from '@/types/creditor.types';
+import { useUpdateDebtorFn } from '@/api/debtor';
 
 interface PaymentSettingsFormData {
     bankName?: string;
@@ -12,9 +15,9 @@ interface PaymentSettingsFormData {
     bankSubAccount?: string;
     bankBranchCode?: string;
     bankEftNumber?: string;
-    bankAccountType: 'Cheque' | 'Savings' | 'Credit';
-    currency: 'ZAR' | 'USD' | 'EUR';
-    bankProofOfPayment: boolean;
+    bankAccountType: string;
+    currency: string;
+    bankProofOfPayment?: string;
     groupAccount?: string;
     terms?: string;
     creditLimit: number;
@@ -24,20 +27,22 @@ interface PaymentSettingsFormData {
     excludeFromInterest: boolean;
 }
 
-const PaymentSettings = () => {
-    const { register, handleSubmit, control } = useForm<PaymentSettingsFormData>({
+const PaymentSettings = ({ debtor }: { debtor: UpdatedCompanyCreditor | null }) => {
+    const { CompanyCreditorBankingInfo } = debtor || {};
+
+    const { register, handleSubmit, control, reset } = useForm<PaymentSettingsFormData>({
         defaultValues: {
-            bankName: '',
-            bankAccount: '',
-            bankSubAccount: '',
-            bankBranchCode: '',
-            bankEftNumber: '',
-            bankAccountType: 'Cheque',
-            currency: 'ZAR',
-            bankProofOfPayment: false,
-            groupAccount: 'N/A',
-            terms: 'N/A',
-            creditLimit: 5000,
+            bankName: CompanyCreditorBankingInfo?.bankName || '',
+            bankAccount: CompanyCreditorBankingInfo?.bankAccount || '',
+            bankSubAccount: CompanyCreditorBankingInfo?.bankSubAccount || '',
+            bankBranchCode: CompanyCreditorBankingInfo?.bankBranchCode || '',
+            bankEftNumber: CompanyCreditorBankingInfo?.bankEftNumber || '',
+            bankAccountType: CompanyCreditorBankingInfo?.bankAccountType || '',
+            currency: CompanyCreditorBankingInfo?.currencyId || '',
+            bankProofOfPayment: CompanyCreditorBankingInfo?.bankProofOfPayment || '',
+            groupAccount: CompanyCreditorBankingInfo?.groupAccountId || '',
+            terms: CompanyCreditorBankingInfo?.terms || '',
+            creditLimit: CompanyCreditorBankingInfo?.creditLimit || 0,
             insuredCreditLimit: 0,
             interestRiskProfile: '',
             enforceCreditLimitChecking: false,
@@ -45,8 +50,36 @@ const PaymentSettings = () => {
         },
     });
 
+    const { mutate: updateDebtorFn } = useUpdateDebtorFn();
+
+    useEffect(() => {
+        reset({
+            bankName: CompanyCreditorBankingInfo?.bankName || '',
+            bankAccount: CompanyCreditorBankingInfo?.bankAccount || '',
+            bankSubAccount: CompanyCreditorBankingInfo?.bankSubAccount || '',
+            bankBranchCode: CompanyCreditorBankingInfo?.bankBranchCode || '',
+            bankEftNumber: CompanyCreditorBankingInfo?.bankEftNumber || '',
+            bankAccountType: CompanyCreditorBankingInfo?.bankAccountType || '',
+            currency: CompanyCreditorBankingInfo?.currencyId || '',
+            bankProofOfPayment: CompanyCreditorBankingInfo?.bankProofOfPayment || '',
+            groupAccount: CompanyCreditorBankingInfo?.groupAccountId || '',
+            terms: CompanyCreditorBankingInfo?.terms || '',
+            creditLimit: CompanyCreditorBankingInfo?.creditLimit || 0,
+            insuredCreditLimit: 0,
+            interestRiskProfile: '',
+            enforceCreditLimitChecking: false,
+            excludeFromInterest: false,
+        });
+    }, [debtor, reset]);
+
     const onSubmit = (data: PaymentSettingsFormData) => {
-        console.log('Payment Settings Submitted:', data);
+        if (debtor) {
+            updateDebtorFn({
+                ...debtor,
+                debtorId: debtor.id,
+                bankingInfo: { ...data },
+            });
+        }
     };
 
     const handleShowHints = () => {
@@ -58,7 +91,7 @@ const PaymentSettings = () => {
     };
 
     return (
-        <div onSubmit={handleSubmit(onSubmit)} className="flex h-full flex-col">
+        <form onSubmit={handleSubmit(onSubmit)} className="flex h-full flex-col">
             <div className="flex-1 overflow-auto">
                 <div className="grid grid-cols-2 gap-3 p-2">
                     <Card className="flex-1 gap-0 overflow-hidden py-0 pb-2">
@@ -145,7 +178,7 @@ const PaymentSettings = () => {
                                         name="bankProofOfPayment"
                                         control={control}
                                         render={({ field }) => (
-                                            <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                                            <Checkbox checked={!!field.value} onCheckedChange={field.onChange} />
                                         )}
                                     />
                                 </div>
@@ -262,9 +295,9 @@ const PaymentSettings = () => {
             </div>
 
             <div className="mt-4 flex-none">
-                <AcceptHintActions onShowHints={handleShowHints} onAccept={handleAccept} />
+                <AcceptHintActions onShowHints={handleShowHints} onAccept={handleSubmit(onSubmit)} />
             </div>
-        </div>
+        </form>
     );
 };
 
