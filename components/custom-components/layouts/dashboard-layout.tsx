@@ -1,16 +1,16 @@
-import type React from 'react';
-import { useEffect, useRef, useState } from 'react';
-import { Menubar, MenubarMenu, MenubarTrigger } from '@/components/ui/menubar';
-import Link from 'next/link';
-import { useRouter } from 'next/router';
+import NavigationBar from '@/components/custom-components/navigation-bar';
 import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Menubar, MenubarMenu, MenubarTrigger } from '@/components/ui/menubar';
 import MENU_DATA from '@/data/menu-data';
-import NavigationBar from '@/components/custom-components/navigation-bar';
+import Link from 'next/link';
+import { useRouter } from 'next/router';
+import type React from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
     const router = useRouter();

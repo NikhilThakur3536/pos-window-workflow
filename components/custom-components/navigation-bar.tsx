@@ -1,9 +1,9 @@
+import { Button } from '@/components/ui/button';
+import { generateBreadcrumbs } from '@/utils/generate-breadcrumbs';
+import { ChevronRight as ArrowIcon, ArrowLeft, ArrowRight, Home, RotateCw } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/router';
 import { useEffect, useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { ChevronRight as ArrowIcon, ArrowRight, ArrowLeft, RotateCw, Home } from 'lucide-react';
-import Link from 'next/link';
-import { generateBreadcrumbs } from '@/utils/generate-breadcrumbs';
 
 const NavigationBar: React.FC = () => {
     const router = useRouter();

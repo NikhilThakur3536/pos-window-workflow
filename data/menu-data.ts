@@ -53,7 +53,7 @@ const MENU_DATA: {
         { id: 'processing', label: 'Processing' },
         { id: 'debtors', label: 'Debtors' },
         { id: 'creditors', label: 'Creditors' },
-        { id: 'stock', label: 'Stock', href: '/' },
+        { id: 'stock', label: 'Stock', href: '/stocks' },
         { id: 'ledger', label: 'Ledger' },
         { id: 'utilities', label: 'Utilities', href: '/' },
         { id: 'support', label: 'Support', href: '/' },
@@ -98,8 +98,8 @@ const MENU_DATA: {
             { label: 'Month End', href: '/', icon: CalendarDays },
         ],
         'stock': [
-            { label: 'View Stock', href: '/', icon: ShoppingCart },
-            { label: 'Add Stock Item', href: '/', icon: ClipboardCheck },
+            { label: 'View Stock', href: '/stocks', icon: ShoppingCart },
+            { label: 'Add Stock Item', href: '/stocks?action=true', icon: ClipboardCheck },
         ],
         'ledger': [
             { label: 'View Ledger', href: '/', icon: Book },

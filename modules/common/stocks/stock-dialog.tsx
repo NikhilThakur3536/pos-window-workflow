@@ -4,7 +4,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import StockDetailsForm from '@/modules/common/stocks/stock-detail-form';
 import StockItemSupplier from '@/modules/common/stocks/stock-item-supplier';
 import StockPricingForm from '@/modules/common/stocks/stock-pricing-form';
-import { useQueryState } from 'nuqs';
+import { parseAsBoolean, useQueryState } from 'nuqs';
+import { useMemo } from 'react';
 
 type StockDialogProps = {
     open: boolean;
@@ -33,33 +34,40 @@ const items = [
 ];
 
 export default function StockDialog({ open, onOpenChange }: StockDialogProps) {
+    const [action, setAction] = useQueryState('action', parseAsBoolean.withDefault(open));
     const [stockId, setStockId] = useQueryState('stockId', { defaultValue: '' });
-    const stockDetails = useCompanyStockDetailById(stockId);
-    const initialDataAvailable = !!stockDetails.data?.data;
+    const { data } = useCompanyStockDetailById(stockId);
+
+    const initialDataAvailable = !!data?.data;
+
+    const tabItems = useMemo(
+        () =>
+            items.map((item) => ({
+                ...item,
+                isDisabled: item.isInitialDataRequired && !initialDataAvailable,
+            })),
+        [initialDataAvailable],
+    );
+
+    function handleOpenChange(val: boolean) {
+        setStockId('');
+        setAction(!action);
+        onOpenChange(val);
+    }
 
     return (
-        <Dialog
-            open={open}
-            onOpenChange={(val) => {
-                setStockId('');
-                onOpenChange(val);
-            }}
-        >
+        <Dialog open={action} onOpenChange={handleOpenChange}>
             <DialogContent className="flex h-[95vh] w-[80vw] !max-w-none flex-col gap-2 overflow-hidden p-0">
                 <div className="size-full overflow-auto p-2">
                     <Tabs defaultValue="stock-details">
                         <TabsList>
-                            {items.map((item) => (
-                                <TabsTrigger
-                                    disabled={item.isInitialDataRequired && !initialDataAvailable}
-                                    key={item.value}
-                                    value={item.value}
-                                >
+                            {tabItems.map((item) => (
+                                <TabsTrigger key={item.value} value={item.value} disabled={item.isDisabled}>
                                     {item.label}
                                 </TabsTrigger>
                             ))}
                         </TabsList>
-                        {items.map((item) => (
+                        {tabItems.map((item) => (
                             <TabsContent key={item.value} value={item.value}>
                                 <item.Comp />
                             </TabsContent>
