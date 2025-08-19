@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { cn } from '@/lib/utils';
 import { Edit, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -100,9 +101,10 @@ function StockItemSupplierWrapper() {
                                     {suppliers.map((supplier, index) => (
                                         <TableRow
                                             key={index}
-                                            className={`cursor-pointer hover:bg-blue-50 ${
-                                                selectedSupplier?.account === supplier.account ? 'bg-blue-100' : ''
-                                            }`}
+                                            className={cn(
+                                                `cursor-pointer hover:bg-blue-50`,
+                                                selectedSupplier?.account === supplier.account ? 'bg-blue-100' : '',
+                                            )}
                                             onClick={() => setSelectedSupplier(supplier)}
                                         >
                                             <TableCell className="text-xs">{supplier.account}</TableCell>

@@ -7,6 +7,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Menubar, MenubarMenu, MenubarTrigger } from '@/components/ui/menubar';
 import MENU_DATA from '@/data/menu-data';
+import { cn } from '@/lib/utils';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import type React from 'react';
@@ -93,30 +94,50 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     {/* Main Menu */}
                     <div ref={menubarRef} className="overflow-x-auto border-b border-gray-300 bg-gray-100 px-4 py-1">
                         <Menubar className="h-auto border-0 bg-transparent p-0 py-1 shadow-none">
-                            {MENU_DATA.topMenuItems.map((item) => (
-                                <MenubarMenu key={item.id}>
-                                    <MenubarTrigger
-                                        className={`cursor-pointer border px-4 py-1 text-sm font-medium whitespace-nowrap transition-colors duration-200 ${
-                                            activeTabId === item.id
-                                                ? 'relative z-10 -mb-px rounded-t-md border-gray-300 bg-[#E0EEF9] text-blue-800'
-                                                : 'rounded-md border-transparent bg-transparent text-gray-700 hover:bg-gray-200'
-                                        } `}
-                                        onClick={() => {
-                                            if (activeTabId === item.id) {
-                                                setIsSubmenuOpen((prev) => !prev);
-                                            } else {
-                                                setActiveTabId(item.id);
-                                                setIsSubmenuOpen(true);
-                                            }
-                                            if (item.href) {
-                                                router.push(item.href);
-                                            }
-                                        }}
-                                    >
-                                        {item.label}
-                                    </MenubarTrigger>
-                                </MenubarMenu>
-                            ))}
+                            {MENU_DATA.topMenuItems.map((item) => {
+                                const handleClick = () => {
+                                    if (activeTabId === item.id) {
+                                        setIsSubmenuOpen((prev) => !prev);
+                                    } else {
+                                        setActiveTabId(item.id);
+                                        setIsSubmenuOpen(true);
+                                    }
+                                };
+                                return (
+                                    <MenubarMenu key={item.id}>
+                                        {item.href ? (
+                                            <MenubarTrigger
+                                                className={cn(
+                                                    `cursor-pointer border px-4 py-1 text-sm font-medium whitespace-nowrap transition-colors duration-200`,
+                                                    activeTabId === item.id
+                                                        ? 'relative z-10 -mb-px rounded-t-md border-gray-300 bg-[#E0EEF9] text-blue-800'
+                                                        : 'rounded-md border-transparent bg-transparent text-gray-700 hover:bg-gray-200',
+                                                )}
+                                                asChild
+                                                onClick={() => {
+                                                    handleClick();
+                                                }}
+                                            >
+                                                <Link href={item.href || '#'}>{item.label}</Link>
+                                            </MenubarTrigger>
+                                        ) : (
+                                            <MenubarTrigger
+                                                className={cn(
+                                                    `cursor-pointer border px-4 py-1 text-sm font-medium whitespace-nowrap transition-colors duration-200`,
+                                                    activeTabId === item.id
+                                                        ? 'relative z-10 -mb-px rounded-t-md border-gray-300 bg-[#E0EEF9] text-blue-800'
+                                                        : 'rounded-md border-transparent bg-transparent text-gray-700 hover:bg-gray-200',
+                                                )}
+                                                onClick={() => {
+                                                    handleClick();
+                                                }}
+                                            >
+                                                {item.label}
+                                            </MenubarTrigger>
+                                        )}
+                                    </MenubarMenu>
+                                );
+                            })}
                         </Menubar>
                     </div>
 
@@ -190,7 +211,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                                         <DropdownMenuItem key={subItem.label} asChild>
                                                             <Link
                                                                 href={subItem.href || '#'}
-                                                                className={`flex cursor-pointer items-center gap-2 ${isSubItemActive ? 'bg-blue-100 text-blue-800' : ''}`}
+                                                                className={cn(
+                                                                    `flex cursor-pointer items-center gap-2`,
+                                                                    isSubItemActive ? 'bg-blue-100 text-blue-800' : '',
+                                                                )}
                                                                 onClick={() => setIsSubmenuOpen(false)}
                                                             >
                                                                 {SubIcon && <SubIcon className="h-4 w-4" />}
