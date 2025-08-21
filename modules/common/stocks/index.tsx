@@ -3,12 +3,13 @@ import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import StockDialog from '@/modules/common/stocks/stock-dialog';
 import { PlusIcon } from 'lucide-react';
-import { useQueryState } from 'nuqs';
+import { parseAsBoolean, useQueryState } from 'nuqs';
 import { useState } from 'react';
 
 export default function StocksList() {
-    const [_stockId, setStockId] = useQueryState('stockId', { defaultValue: '' });
-    const [stockDialogOpen, setStockDialogOpen] = useState(false);
+    const [action, setAction] = useQueryState('action', parseAsBoolean.withDefault(false));
+    const [stockId, setStockId] = useState<string | null>(null);
+    // const [_stockId, setStockId] = useQueryState('stockId', { defaultValue: '' });
     const stocksList = useCompanyStockDetailsList({});
     const data = stocksList.data?.data.rows || [];
     const largestPriceListCount = data.reduce((max, item) => Math.max(max, item.CompanyStockPricing?.length || 0), 0);
@@ -16,7 +17,7 @@ export default function StocksList() {
     return (
         <div className="p-2">
             <div className="mb-3 flex justify-end">
-                <Button onClick={() => setStockDialogOpen(true)} variant="outline" className="h-auto px-6">
+                <Button onClick={() => setAction(true)} variant="outline" className="h-auto px-6">
                     <PlusIcon className="h-5 w-5" />
                     <span className="text-xs">Add</span>
                 </Button>
@@ -40,8 +41,8 @@ export default function StocksList() {
                         <TableRow
                             key={item.id}
                             onClick={() => {
-                                setStockDialogOpen(true);
                                 setStockId(item.id);
+                                setAction(true);
                             }}
                         >
                             <TableCell>{item.itemCode}</TableCell>
@@ -57,7 +58,7 @@ export default function StocksList() {
                     ))}
                 </TableBody>
             </Table>
-            <StockDialog open={stockDialogOpen} onOpenChange={setStockDialogOpen} />
+            <StockDialog open={action} stockId={stockId} setStockId={setStockId} onOpenChange={setAction} />
         </div>
     );
 }

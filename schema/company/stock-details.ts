@@ -107,6 +107,14 @@ export const createStockPricingSchema = z.object({
             futureCost: z.coerce.number().default(0),
         })
         .optional(),
+    timezone: z.string().default('Asia/Kolkata'),
 });
 
 export type CreateStockPricingSchema = z.infer<typeof createStockPricingSchema>;
+
+export const updateStockPricingSchema = z.intersection(
+    createStockPricingSchema.partial(),
+    z.object({ id: z.string() }),
+);
+
+export type UpdateStockPricingSchema = z.infer<typeof updateStockPricingSchema>;

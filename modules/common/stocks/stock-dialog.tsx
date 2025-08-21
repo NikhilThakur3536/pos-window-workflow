@@ -1,4 +1,5 @@
 import { useCompanyStockDetailById } from '@/api/company/stock-details';
+import { useCompanyStockPricingList } from '@/api/company/stock-pricing';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import StockDetailsForm from '@/modules/common/stocks/stock-detail-form';
@@ -8,6 +9,8 @@ import { parseAsBoolean, useQueryState } from 'nuqs';
 import { useMemo } from 'react';
 
 type StockDialogProps = {
+    stockId: string | null;
+    setStockId: (stockId: string | null) => void;
     open: boolean;
     onOpenChange: (open: boolean) => void;
 };
@@ -33,10 +36,12 @@ const items = [
     },
 ];
 
-export default function StockDialog({ open, onOpenChange }: StockDialogProps) {
+export default function StockDialog({ open, onOpenChange, stockId, setStockId }: StockDialogProps) {
+    // const [stockId, setStockId] = useState<string | null>(null);
     const [action, setAction] = useQueryState('action', parseAsBoolean.withDefault(open));
-    const [stockId, setStockId] = useQueryState('stockId', { defaultValue: '' });
-    const { data } = useCompanyStockDetailById(stockId);
+    // const [stockId, setStockId] = useQueryState('stockId', { defaultValue: '' });
+    void useCompanyStockPricingList(stockId!);
+    const { data, isLoading } = useCompanyStockDetailById(stockId!);
 
     const initialDataAvailable = !!data?.data;
 
@@ -67,11 +72,14 @@ export default function StockDialog({ open, onOpenChange }: StockDialogProps) {
                                 </TabsTrigger>
                             ))}
                         </TabsList>
-                        {tabItems.map((item) => (
-                            <TabsContent key={item.value} value={item.value}>
-                                <item.Comp />
-                            </TabsContent>
-                        ))}
+                        {stockId && isLoading
+                            ? null
+                            : tabItems.map((item) => (
+                                  <TabsContent key={item.value} value={item.value}>
+                                      {/* @ts-ignore */}
+                                      <item.Comp stockId={stockId} />
+                                  </TabsContent>
+                              ))}
                     </Tabs>
                 </div>
             </DialogContent>

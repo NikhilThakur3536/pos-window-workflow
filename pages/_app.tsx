@@ -1,17 +1,16 @@
-import '@/styles/globals.css';
-import type { AppProps } from 'next/app';
-import { ComponentType } from 'react';
-import { NextPageWithLayout } from '@/types/next-page.types';
 import Providers from '@/components/query-client';
 import { ThemeProvider } from '@/components/theme-provider';
-import { Toaster } from 'sonner';
-import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { cn } from '@/lib/utils';
-import NavigationBar from '@/components/custom-components/navigation-bar';
+import '@/styles/globals.css';
+import { NextPageWithLayout } from '@/types/next-page.types';
+import type { AppProps } from 'next/app';
+import { NuqsAdapter } from 'nuqs/adapters/next/app';
+import { ComponentType } from 'react';
+import { Toaster } from 'sonner';
 
 // Layouts
-import DashboardLayout from '@/components/custom-components/layouts/dashboard-layout';
 import AuthLayout from '@/components/custom-components/layouts/auth-layout';
+import DashboardLayout from '@/components/custom-components/layouts/dashboard-layout';
 
 type AppPropsWithLayout = AppProps & {
     Component: NextPageWithLayout;
@@ -29,6 +28,7 @@ export default function MyApp({ Component, pageProps }: AppPropsWithLayout) {
         <NuqsAdapter>
             <ThemeProvider>
                 <Providers>
+                    <title>Retail POS</title>
                     <div className={cn('antialiased')}>
                         {Layout ? (
                             <Layout>

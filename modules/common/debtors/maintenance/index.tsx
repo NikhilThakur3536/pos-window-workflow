@@ -1,6 +1,7 @@
 import { TableContent, TableHeaderToggle, TablePagination, TableSearch } from '@/components/table';
 
-import { CreditorListPayload, useCreditor, useCreditorList } from '@/api/creditor';
+import { CreditorListPayload } from '@/api/creditor';
+import { useDebtor, useDebtorList } from '@/api/debtor';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { CompanyCreditor } from '@/types';
@@ -18,9 +19,8 @@ import {
 import { Plus } from 'lucide-react';
 import { parseAsInteger, useQueryState } from 'nuqs';
 import { useMemo, useState } from 'react';
-import MaintenanceModal from './maintenance-modal';
 import { StickyActionBar } from '../../creditors/maintenance/maintenance-actions/selected-options';
-import { useDebtor, useDebtorList } from '@/api/debtor';
+import MaintenanceModal from './maintenance-modal';
 
 const columns: ColumnDef<CompanyCreditor>[] = [
     {

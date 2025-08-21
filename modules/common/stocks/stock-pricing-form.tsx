@@ -2,17 +2,16 @@ import {
     CompanyStockPricing,
     useCompanyStockPricingList,
     useCreateCompanyStockPricing,
+    useUpdateCompanyStockPricing,
 } from '@/api/company/stock-pricing';
-import { useCompanyStockPricingTypeList } from '@/api/company/stock-pricing-type';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Form, FormControl, FormField, FormItem, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import PricingTypeCombobox from '@/modules/common/company/pricing/pricing-type-combobox';
 import { createStockPricingSchema, CreateStockPricingSchema } from '@/schema/company/stock-details';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useQueryState } from 'nuqs';
-import { HTMLInputTypeAttribute } from 'react';
+import { HTMLInputTypeAttribute, useEffect } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
 
 const EMPTY_ROW = {
@@ -46,73 +45,75 @@ const FIELD_KEYS: FIELD_KEYS_TYPE[] = [
     { key: 'enable', label: 'Enable', type: 'checkbox' },
 ];
 
-function StockPricingWrapper({ initialData }: { initialData?: CompanyStockPricing[] }) {
-    const [stockId] = useQueryState('stockId', { defaultValue: '' });
-
+function StockPricingWrapper({ initialData, stockId }: { initialData?: CompanyStockPricing[]; stockId: string }) {
+    // const [stockId] = useQueryState('stockId', { defaultValue: '' });
     const create = useCreateCompanyStockPricing();
-    const pricingTypes = useCompanyStockPricingTypeList();
-    const pricingTypesList = pricingTypes.data?.data || [];
-
-    const defaultRows =
-        initialData && initialData.length > 0
-            ? {
-                  companyStockDetailId: stockId,
-                  pricingTypes: initialData.map((item) => ({
-                      priceExclusive: Number(item.priceExclusive),
-                      priceInclusive: Number(item.priceInclusive),
-                      markupPercent: Number(item.markupPercent),
-                      gpPercent: Number(item.gpPercent),
-                      markupPercentLatestCost: Number(item.markupPercentLatestCost),
-                      gpPercentLatestCost: Number(item.gpPercentLatestCost),
-                      markupPercentFutureCost: Number(item.markupPercentFutureCost),
-                      gpPercentFutureCost: Number(item.gpPercentFutureCost),
-                      companyStockPricingTypeId: item.companyStockPricingTypeId || '',
-                      enable: Boolean(item.enable),
-                  })),
-                  costLevels: [],
-                  costTypes: {
-                      averageCost: 0,
-                      highestCost: 0,
-                      previousCost: 0,
-                      latestCost: 0,
-                      baseCost: 0,
-                      managerCost: 0,
-                      futureCost: 0,
-                  },
-                  settings: {
-                      recommendedGpPercent: 0,
-                      priceVariantGroupId: '',
-                      unitCost: 0,
-                      futureCost: 0,
-                  },
-              }
-            : {
-                  companyStockDetailId: stockId,
-                  pricingTypes: Array.from({ length: 5 }, () => ({ ...EMPTY_ROW })),
-                  costLevels: [],
-                  costTypes: {
-                      averageCost: 0,
-                      highestCost: 0,
-                      previousCost: 0,
-                      latestCost: 0,
-                      baseCost: 0,
-                      managerCost: 0,
-                      futureCost: 0,
-                  },
-                  settings: {
-                      recommendedGpPercent: 0,
-                      priceVariantGroupId: '',
-                      unitCost: 0,
-                      futureCost: 0,
-                  },
-              };
+    const update = useUpdateCompanyStockPricing();
+    const fn = !!stockId ? update : create;
 
     const form = useForm({
         resolver: zodResolver(createStockPricingSchema),
-        defaultValues: defaultRows,
+        defaultValues: {
+            companyStockDetailId: stockId,
+            pricingTypes: Array.from({ length: 5 }, () => ({ ...EMPTY_ROW })),
+            costLevels: [],
+            costTypes: {
+                averageCost: 0,
+                highestCost: 0,
+                previousCost: 0,
+                latestCost: 0,
+                baseCost: 0,
+                managerCost: 0,
+                futureCost: 0,
+            },
+            settings: {
+                recommendedGpPercent: 0,
+                priceVariantGroupId: '',
+                unitCost: 0,
+                futureCost: 0,
+            },
+            timezone: 'Asia/Kolkata',
+        },
     });
 
-    console.log(form.formState.errors);
+    useEffect(() => {
+        if (!initialData) return;
+        form.reset({
+            companyStockDetailId: stockId,
+            pricingTypes: [
+                ...initialData.map((item) => ({
+                    priceExclusive: Number(item.priceExclusive),
+                    priceInclusive: Number(item.priceInclusive),
+                    markupPercent: Number(item.markupPercent),
+                    gpPercent: Number(item.gpPercent),
+                    markupPercentLatestCost: Number(item.markupPercentLatestCost),
+                    gpPercentLatestCost: Number(item.gpPercentLatestCost),
+                    markupPercentFutureCost: Number(item.markupPercentFutureCost),
+                    gpPercentFutureCost: Number(item.gpPercentFutureCost),
+                    companyStockPricingTypeId: item.companyStockPricingTypeId || '',
+                    enable: Boolean(item.enable),
+                })),
+                ...Array.from({ length: Math.max(0, 8 - initialData.length) }, () => ({ ...EMPTY_ROW })),
+            ],
+            costLevels: [],
+            costTypes: {
+                averageCost: 0,
+                highestCost: 0,
+                previousCost: 0,
+                latestCost: 0,
+                baseCost: 0,
+                managerCost: 0,
+                futureCost: 0,
+            },
+            settings: {
+                recommendedGpPercent: 0,
+                priceVariantGroupId: '',
+                unitCost: 0,
+                futureCost: 0,
+            },
+            timezone: 'Asia/Kolkata',
+        });
+    }, [initialData]);
 
     const { fields, append, remove } = useFieldArray({
         control: form.control,
@@ -120,16 +121,15 @@ function StockPricingWrapper({ initialData }: { initialData?: CompanyStockPricin
     });
 
     function onSubmit(data: CreateStockPricingSchema) {
-        console.log(data);
-        data.costLevels = [];
-        delete data.costLevels;
-        // data.status = 'active';
-        // data.timezone = 'Asia/Kolkata';
-        create.mutate(data, {
-            onSuccess: (t) => {
-                console.log(t);
-                // handle success
-            },
+        const payload: any = {
+            ...data,
+            costLevels: [],
+            timezone: 'Asia/Kolkata',
+        };
+        payload.pricingTypes = data.pricingTypes.filter((item) => item.companyStockPricingTypeId);
+
+        fn.mutate(payload, {
+            onSuccess: (t) => {},
         });
     }
 
@@ -155,27 +155,11 @@ function StockPricingWrapper({ initialData }: { initialData?: CompanyStockPricin
                                 <tr key={field.id} className="even:bg-gray-50">
                                     <td className="border p-2 text-center font-semibold">{idx + 1}</td>
                                     <td className="border p-2 text-center font-semibold">
-                                        <FormField
-                                            control={form.control}
-                                            name={`pricingTypes.${idx}.companyStockPricingTypeId`}
-                                            render={({ field }) => (
-                                                <Select
-                                                    {...field}
-                                                    value={field.value || ''}
-                                                    onValueChange={field.onChange}
-                                                >
-                                                    <SelectTrigger className="h-7 text-xs">
-                                                        <SelectValue placeholder="Select type" />
-                                                    </SelectTrigger>
-                                                    <SelectContent>
-                                                        {pricingTypesList.map((item) => (
-                                                            <SelectItem key={item.id} value={item.id}>
-                                                                {item.name}
-                                                            </SelectItem>
-                                                        ))}
-                                                    </SelectContent>
-                                                </Select>
-                                            )}
+                                        <PricingTypeCombobox
+                                            id={form.watch(`pricingTypes.${idx}.companyStockPricingTypeId`)}
+                                            setId={(id) =>
+                                                form.setValue(`pricingTypes.${idx}.companyStockPricingTypeId`, id || '')
+                                            }
                                         />
                                     </td>
                                     {FIELD_KEYS.map((col) => (
@@ -372,8 +356,11 @@ function StockPricingWrapper({ initialData }: { initialData?: CompanyStockPricin
     );
 }
 
-export default function StockPricingForm() {
-    const [stockId] = useQueryState('stockId', { defaultValue: '' });
+export default function StockPricingForm({ stockId }: { stockId: string }) {
+    // const [stockId] = useQueryState('stockId', { defaultValue: '' });
     const stockPricing = useCompanyStockPricingList(stockId);
-    return <StockPricingWrapper initialData={stockPricing.data?.rows} />;
+    console.log(stockId);
+    return stockPricing.isLoading ? null : (
+        <StockPricingWrapper stockId={stockId} initialData={stockPricing.data?.rows} />
+    );
 }

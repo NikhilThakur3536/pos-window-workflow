@@ -1,7 +1,8 @@
 import { axiosInstance, queryKeys } from '@/api';
-import { useQuery } from '@tanstack/react-query';
+import { CreateCompanyPricingTypeSchema } from '@/schema/company/pricing-type';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-interface CompanyStockPricingType {
+export interface CompanyStockPricingType {
     id: string;
     name: string;
     status: string;
@@ -27,3 +28,25 @@ export function useCompanyStockPricingTypeList() {
         queryFn: companyStockPricingTypeList,
     });
 }
+
+export interface CreateCompanyPricingResponse {
+    success: boolean;
+    message: string;
+    data: CompanyStockPricingType;
+}
+
+export async function createCompanyStockPricingType(
+    payload: CreateCompanyPricingTypeSchema,
+): Promise<CreateCompanyPricingResponse> {
+    return (await axiosInstance.post('/api/company/companyStockPricingTypes/create', payload)).data;
+}
+
+export const useCreateCompanyStockPricingType = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: createCompanyStockPricingType,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [queryKeys.COMPANY.STOCK_PRICING_TYPE] });
+        },
+    });
+};
