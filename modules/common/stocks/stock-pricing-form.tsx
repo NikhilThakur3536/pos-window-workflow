@@ -1,3 +1,4 @@
+import { useCompanyStockPricingLevelList } from '@/api/company/stock-level';
 import {
     CompanyStockPricing,
     useCompanyStockPricingList,
@@ -8,10 +9,12 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Form, FormControl, FormField, FormItem, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
+import PricingLevelCombobox from '@/modules/common/company/pricing/pricing-level-combobox';
 import PricingTypeCombobox from '@/modules/common/company/pricing/pricing-type-combobox';
 import { createStockPricingSchema, CreateStockPricingSchema } from '@/schema/company/stock-details';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { HTMLInputTypeAttribute, useEffect } from 'react';
+import { PlusIcon, XIcon } from 'lucide-react';
+import { Fragment, HTMLInputTypeAttribute, useEffect } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
 
 const EMPTY_ROW = {
@@ -49,6 +52,7 @@ function StockPricingWrapper({ initialData, stockId }: { initialData?: CompanySt
     // const [stockId] = useQueryState('stockId', { defaultValue: '' });
     const create = useCreateCompanyStockPricing();
     const update = useUpdateCompanyStockPricing();
+    const pricingLevels = useCompanyStockPricingLevelList({});
     const fn = !!stockId ? update : create;
 
     const form = useForm({
@@ -56,7 +60,7 @@ function StockPricingWrapper({ initialData, stockId }: { initialData?: CompanySt
         defaultValues: {
             companyStockDetailId: stockId,
             pricingTypes: Array.from({ length: 5 }, () => ({ ...EMPTY_ROW })),
-            costLevels: [],
+            costLevels: [{ companyStockPricingCostLevelTypeId: '', value: 0, enable: false }],
             costTypes: {
                 averageCost: 0,
                 highestCost: 0,
@@ -95,7 +99,7 @@ function StockPricingWrapper({ initialData, stockId }: { initialData?: CompanySt
                 })),
                 ...Array.from({ length: Math.max(0, 8 - initialData.length) }, () => ({ ...EMPTY_ROW })),
             ],
-            costLevels: [],
+            costLevels: [{ companyStockPricingCostLevelTypeId: '', value: 0, enable: false }],
             costTypes: {
                 averageCost: 0,
                 highestCost: 0,
@@ -118,6 +122,11 @@ function StockPricingWrapper({ initialData, stockId }: { initialData?: CompanySt
     const { fields, append, remove } = useFieldArray({
         control: form.control,
         name: 'pricingTypes',
+    });
+
+    const costLevel = useFieldArray({
+        control: form.control,
+        name: 'costLevels',
     });
 
     function onSubmit(data: CreateStockPricingSchema) {
@@ -208,13 +217,80 @@ function StockPricingWrapper({ initialData, stockId }: { initialData?: CompanySt
                     </table>
                 </div>
                 <div className="mt-8 flex flex-col gap-6 md:flex-row">
-                    {/* Recommended Retail Based On */}
                     <div className="bg-muted flex-1 rounded border p-4">
                         <div className="mb-2 text-sm font-semibold">Recommended Retail Based On</div>
                         <div className="text-muted-foreground mb-3 text-xs">* Recommended GP%: Not Assigned</div>
-                        <div className="grid grid-cols-3 gap-2 text-xs">
+                        <div className="grid grid-cols-2 gap-4 text-xs">
                             <div className="col-span-1 flex flex-col gap-2">
-                                {[1, 2, 3, 4, 5].map((level) => (
+                                <div className="grid grid-cols-[repeat(2,1fr)_max-content] gap-1">
+                                    <div className="mb-1 font-medium">Price Level</div>
+                                    <div className="mb-1 font-medium">Level Value</div>
+                                    <div></div>
+                                    {costLevel.fields.map((field, level) => (
+                                        <Fragment key={field.id}>
+                                            <FormField
+                                                control={form.control}
+                                                name={`costLevels.${level}.companyStockPricingCostLevelTypeId`}
+                                                render={({ field }) => (
+                                                    <FormItem className="grid grid-cols-subgrid">
+                                                        <FormControl>
+                                                            <PricingLevelCombobox
+                                                                id={field.value as string}
+                                                                setId={field.onChange}
+                                                            />
+                                                        </FormControl>
+                                                        <FormMessage />
+                                                    </FormItem>
+                                                )}
+                                            />
+                                            <FormField
+                                                key={level}
+                                                control={form.control}
+                                                name={`costLevels.${level}.value`}
+                                                render={({ field }) => (
+                                                    <FormItem className="grid grid-cols-subgrid">
+                                                        <FormControl>
+                                                            <Input
+                                                                placeholder="Level Value"
+                                                                type="number"
+                                                                step="0.01"
+                                                                className="h-7 w-full text-xs"
+                                                                {...field}
+                                                                onChange={field.onChange}
+                                                                value={(field.value || '') as string}
+                                                            />
+                                                        </FormControl>
+                                                        <FormMessage />
+                                                    </FormItem>
+                                                )}
+                                            />
+                                            <div>
+                                                <Button
+                                                    size="icon"
+                                                    onClick={() => {
+                                                        costLevel.append({
+                                                            companyStockPricingCostLevelTypeId: '',
+                                                            value: 0,
+                                                            enable: false,
+                                                        });
+                                                    }}
+                                                >
+                                                    <PlusIcon className="h-5 w-5" />
+                                                </Button>
+                                                <Button
+                                                    variant="destructive"
+                                                    size="icon"
+                                                    onClick={() => {
+                                                        costLevel.remove(level);
+                                                    }}
+                                                >
+                                                    <XIcon className="h-5 w-5" />
+                                                </Button>
+                                            </div>
+                                        </Fragment>
+                                    ))}
+                                </div>
+                                {/* {[1, 2, 3, 4, 5].map((level) => (
                                     <FormField
                                         key={level}
                                         control={form.control}
@@ -232,9 +308,9 @@ function StockPricingWrapper({ initialData, stockId }: { initialData?: CompanySt
                                             </div>
                                         )}
                                     />
-                                ))}
+                                ))} */}
                             </div>
-                            <div className="col-span-2 flex flex-col gap-2">
+                            <div className="col-span-1 flex flex-col gap-2">
                                 {[
                                     { label: 'Average Cost', key: 'averageCost' },
                                     { label: 'Latest Cost', key: 'latestCost' },
@@ -250,11 +326,11 @@ function StockPricingWrapper({ initialData, stockId }: { initialData?: CompanySt
                                         name={`costTypes.${cost.key}`}
                                         render={({ field }) => (
                                             <div className="flex items-center gap-2">
-                                                <span className="w-24">{cost.label}</span>
+                                                <span className="w-28">{cost.label}</span>
                                                 <Input
                                                     type="number"
                                                     step="0.01"
-                                                    className="h-7 w-20 text-xs"
+                                                    className="h-7 w-full text-xs"
                                                     {...field}
                                                     value={(field.value || '') as string}
                                                 />

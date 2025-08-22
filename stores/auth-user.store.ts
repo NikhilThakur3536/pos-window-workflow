@@ -1,16 +1,26 @@
 import { User } from '@/api/auth';
 import { create } from 'zustand';
+import { persist } from 'zustand/middleware';
 
-type UserStore = User & { token: string };
+interface UserStore extends User {
+    token: string;
+}
 
-type AuthUser = {
+interface AuthUser {
     user: UserStore | null;
     login: (user: UserStore) => void;
     logout: () => void;
-};
+}
 
-export const useAuthUser = create<AuthUser>((set) => ({
-    user: null,
-    login: (user: UserStore) => set({ user }),
-    logout: () => set({ user: null }),
-}));
+export const useAuthUser = create<AuthUser>()(
+    persist(
+        (set) => ({
+            user: null,
+            login: (user: UserStore) => set({ user }),
+            logout: () => set({ user: null }),
+        }),
+        {
+            name: 'retail-pos-auth-store',
+        },
+    ),
+);

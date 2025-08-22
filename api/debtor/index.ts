@@ -10,7 +10,7 @@ export interface CreditorListResponse {
 export interface DebtorListPayload {
     limit: number;
     offset: number;
-    filters: {  
+    filters: {
         status: string;
         search: string;
     };
@@ -23,7 +23,7 @@ export const debtorListFn = async (payload: DebtorListPayload): Promise<Creditor
 export const useDebtorList = (payload: DebtorListPayload) => {
     return useQuery({
         queryKey: [queryKeys.DEBTOR, payload],
-        queryFn: () => debtorListFn(payload),
+        queryFn: async () => await debtorListFn(payload),
     });
 };
 
@@ -34,7 +34,7 @@ export const getDebtorFn = async (debtorId: string) => {
 export function useDebtor(id: string, enabled = true) {
     return useQuery({
         queryKey: [queryKeys.DEBTOR, id],
-        queryFn: () => getDebtorFn(id),
+        queryFn: async () => await getDebtorFn(id),
         enabled,
     });
 }
@@ -56,7 +56,7 @@ export const useCreateDebtorFn = () => {
     });
 };
 
-            export const updateDebtorFn = async (payload: any) => {
+export const updateDebtorFn = async (payload: any) => {
     return (await axiosInstance.post('/api/company/debtor/update', payload)).data;
 };
 
