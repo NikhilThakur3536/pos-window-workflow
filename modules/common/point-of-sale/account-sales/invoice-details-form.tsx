@@ -9,7 +9,6 @@ import type { Control, UseFormRegister, UseFormSetValue, UseFormWatch } from 're
 import { Controller } from 'react-hook-form';
 import { AccountSalesFormData } from '.';
 import { STORES_LIST, WAREHOUSES_LIST, WORKSPACES_LIST } from '../../../dummy-data/cash-sales-dummy-data';
-import { DebtorMaintenanceData } from '../../debtors/maintenance';
 import {
     RepresentativeDataType,
     StoreDepartmentType,
@@ -32,7 +31,7 @@ const InvoiceDetailsForm = ({ register, control, setValue, watch }: InvoiceDetai
 
     const selectedRepValue = watch('repNumber');
 
-    const handleSelectDebtor = (debtor: DebtorMaintenanceData) => {
+    const handleSelectDebtor = (debtor: any) => {
         setValue('accountNo', debtor.account);
         setValue('nameAndAddressDetails', debtor.name);
         setValue('tel', debtor.telephone);

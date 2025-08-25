@@ -1,8 +1,5 @@
 import { TableContent, TableHeaderToggle, TablePagination, TableSearch } from '@/components/table';
-
-import { CreditorListPayload, useCreditor, useCreditorList } from '@/api/creditor';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { CompanyCreditor } from '@/types';
 import {
     ColumnDef,
@@ -18,8 +15,8 @@ import {
 import { Plus } from 'lucide-react';
 import { parseAsInteger, useQueryState } from 'nuqs';
 import { useMemo, useState } from 'react';
-import MaintenanceModal from './maintenance-modal';
 import { StickyActionBar } from '../../creditors/maintenance/maintenance-actions/selected-options';
+import MaintenanceModal from './maintenance-modal';
 import { DebtorListPayload, useDebtor, useDebtorList } from '@/api/debtor';
 
 const columns: ColumnDef<CompanyCreditor>[] = [
@@ -219,8 +216,6 @@ const Maintenance = () => {
                 debtor={isModalOpen && debtor ? debtor : null}
                 isLoading={isLoading}
             />
-
-            
 
             <StickyActionBar
                 table={table}

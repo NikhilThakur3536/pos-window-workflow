@@ -20,13 +20,13 @@ interface Supplier {
     grvCost: number;
 }
 
-export default function StockItemSupplier() {
+export default function StockItemSupplier({ stockId }: { stockId: string }) {
     //   const [stockId] = useQueryState('stockId', { defaultValue: '' });
     //   const stockDetails = useCompanyStockDetailById(stockId);
-    return <StockItemSupplierWrapper />;
+    return <StockItemSupplierWrapper stockId={stockId} />;
 }
 
-function StockItemSupplierWrapper() {
+function StockItemSupplierWrapper({ stockId }: { stockId: string }) {
     const [suppliers] = useState<Supplier[]>([
         {
             account: '822',

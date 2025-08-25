@@ -1,7 +1,7 @@
 import { axiosInstance, queryKeys } from '@/api';
 import { StockDetails } from '@/api/company/stock-details';
-import { CreateStockPricingSchema } from '@/schema/company/stock-details';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { CreateStockPricingSchema, UpdateStockPricingSchema } from '@/schema/company/stock-details';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 interface CompanyStockPricingType {
     id: string;
@@ -53,6 +53,7 @@ export const useCompanyStockPricingList = (companyStockDetailId: string) => {
     return useQuery({
         queryKey: [queryKeys.COMPANY.STOCK_PRICING, companyStockDetailId],
         queryFn: async () => await companyStockPricingList(companyStockDetailId),
+        enabled: !!companyStockDetailId,
     });
 };
 
@@ -61,7 +62,25 @@ export async function createCompanyStockPricing(data: CreateStockPricingSchema) 
 }
 
 export const useCreateCompanyStockPricing = () => {
+    const queryClient = useQueryClient();
     return useMutation({
         mutationFn: createCompanyStockPricing,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [queryKeys.COMPANY.STOCK_PRICING] });
+        },
+    });
+};
+
+export async function updateCompanyStockPricing(data: UpdateStockPricingSchema) {
+    return (await axiosInstance.post('/api/company/companyStockPricing/update', data)).data;
+}
+
+export const useUpdateCompanyStockPricing = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: updateCompanyStockPricing,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [queryKeys.COMPANY.STOCK_PRICING] });
+        },
     });
 };

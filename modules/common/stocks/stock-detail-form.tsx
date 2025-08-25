@@ -13,11 +13,10 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { CreateStockDetailsSchema, createStockDetaisSchema } from '@/schema/company/stock-details';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { useQueryState } from 'nuqs';
 import { useForm } from 'react-hook-form';
 
-function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
-    const [stockId] = useQueryState('stockId', { defaultValue: '' });
+function StockDetailsWrapper({ initialData, stockId }: { initialData?: StockDetails; stockId: string }) {
+    // const [stockId] = useQueryState('stockId', { defaultValue: '' });
     const createStock = useCreateCompanyStockDetail();
     const updateStock = useUpdateCompanyStockDetail();
     const fn = !!stockId ? updateStock : createStock;
@@ -53,7 +52,7 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
         <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-                    <Card>
+                    <Card className="gap-4">
                         <CardHeader>
                             <CardTitle className="text-sm font-medium text-gray-700">Item Information</CardTitle>
                         </CardHeader>
@@ -63,7 +62,7 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="itemCode"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Item Code</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Item Code</FormLabel>
                                         <FormControl>
                                             <Input {...field} className="h-7 text-xs" />
                                         </FormControl>
@@ -77,7 +76,7 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="description"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Description</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Description</FormLabel>
                                         <FormControl>
                                             <Input {...field} className="h-7 text-xs" />
                                         </FormControl>
@@ -91,7 +90,7 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="alternativeDescription"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Alternative Description</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Alternative Description</FormLabel>
                                         <FormControl>
                                             <Input {...field} className="h-7 text-xs" />
                                         </FormControl>
@@ -104,7 +103,7 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="barcode"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Barcode</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Barcode</FormLabel>
                                         <FormControl>
                                             <Input {...field} className="h-7 text-xs" />
                                         </FormControl>
@@ -117,10 +116,10 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="generalCode"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">General Code</FormLabel>
+                                        <FormLabel className="w-28 text-xs">General Code</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="h-7 text-xs">
+                                                <SelectTrigger className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -138,7 +137,7 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="status"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Status</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Status</FormLabel>
                                         <FormControl>
                                             <Input {...field} className="h-7 text-xs" />
                                         </FormControl>
@@ -152,10 +151,10 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="stockType"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Stock Type</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Stock Type</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="h-7 text-xs">
+                                                <SelectTrigger className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -174,10 +173,10 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="itemCategory"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Item Category</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Item Category</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="h-7 text-xs">
+                                                <SelectTrigger className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -194,7 +193,7 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                         </CardContent>
                     </Card>
 
-                    <Card>
+                    <Card className="gap-4">
                         <CardHeader>
                             <CardTitle className="text-sm font-medium text-gray-700">Item Specifications</CardTitle>
                         </CardHeader>
@@ -204,10 +203,10 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="genericType"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Generic Type</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Generic Type</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="h-7 text-xs">
+                                                <SelectTrigger className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -225,10 +224,10 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="brand"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Brand</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Brand</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="h-7 text-xs">
+                                                <SelectTrigger className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -246,10 +245,10 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="model"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Model</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Model</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="h-7 text-xs">
+                                                <SelectTrigger className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -267,10 +266,10 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="technicalSpecifications"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Technical Specifications</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Technical Specifications</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="h-7 text-xs">
+                                                <SelectTrigger className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -288,10 +287,10 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="supplierHierarchy"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Supplier Hierarchy</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Supplier Hierarchy</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="h-7 text-xs">
+                                                <SelectTrigger className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -309,10 +308,10 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="supplierDepartment"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Supplier Department</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Supplier Department</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="h-7 text-xs">
+                                                <SelectTrigger className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -330,10 +329,10 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="tariffCode"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Tariff Code</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Tariff Code</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="h-7 text-xs">
+                                                <SelectTrigger className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -351,10 +350,10 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="material"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Material</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Material</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="h-7 text-xs">
+                                                <SelectTrigger className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -372,10 +371,10 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="assemblyType"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Assembly Type</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Assembly Type</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="h-7 text-xs">
+                                                <SelectTrigger className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -393,10 +392,10 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="importType"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Import Type</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Import Type</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="h-7 text-xs">
+                                                <SelectTrigger className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -414,10 +413,10 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="colourDetailed"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Colour Detailed</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Colour Detailed</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="h-7 text-xs">
+                                                <SelectTrigger className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -436,10 +435,10 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="incoTerms"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Inco Terms</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Inco Terms</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="h-7 text-xs">
+                                                <SelectTrigger className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -457,10 +456,10 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="guaranteeTerms"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Guarantee Terms</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Guarantee Terms</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="h-7 text-xs">
+                                                <SelectTrigger className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -478,10 +477,10 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="buyer"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Buyer</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Buyer</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="h-7 text-xs">
+                                                <SelectTrigger className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -496,7 +495,7 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                         </CardContent>
                     </Card>
 
-                    <Card>
+                    <Card className="gap-4">
                         <CardHeader>
                             <CardTitle className="text-sm font-medium text-gray-700">Item Settings</CardTitle>
                         </CardHeader>
@@ -509,7 +508,9 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                         <FormControl>
                                             <Checkbox checked={field.value} onCheckedChange={field.onChange} />
                                         </FormControl>
-                                        <FormLabel className="text-xs">Under Batch Control - Tick for Yes</FormLabel>
+                                        <FormLabel className="w-28 text-xs">
+                                            Under Batch Control - Tick for Yes
+                                        </FormLabel>
                                     </FormItem>
                                 )}
                             />
@@ -522,7 +523,9 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                         <FormControl>
                                             <Checkbox checked={field.value} onCheckedChange={field.onChange} />
                                         </FormControl>
-                                        <FormLabel className="text-xs">Disallow Decimals - Tick to Disallow</FormLabel>
+                                        <FormLabel className="w-28 text-xs">
+                                            Disallow Decimals - Tick to Disallow
+                                        </FormLabel>
                                     </FormItem>
                                 )}
                             />
@@ -535,7 +538,7 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                         <FormControl>
                                             <Checkbox checked={field.value} onCheckedChange={field.onChange} />
                                         </FormControl>
-                                        <FormLabel className="text-xs">Section 7 Exempt - Tick for Yes</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Section 7 Exempt - Tick for Yes</FormLabel>
                                     </FormItem>
                                 )}
                             />
@@ -548,7 +551,7 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                         <FormControl>
                                             <Checkbox checked={field.value} onCheckedChange={field.onChange} />
                                         </FormControl>
-                                        <FormLabel className="text-xs">
+                                        <FormLabel className="w-28 text-xs">
                                             Domestic Reverse Charge - Tick for Yes
                                         </FormLabel>
                                     </FormItem>
@@ -560,10 +563,10 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="abcClassification"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">ABC Classification</FormLabel>
+                                        <FormLabel className="w-28 text-xs">ABC Classification</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="h-7 text-xs">
+                                                <SelectTrigger className="!h-fit text-xs">
                                                     <SelectValue placeholder="Not Defined" />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -587,7 +590,9 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                             <FormControl>
                                                 <Checkbox checked={field.value} onCheckedChange={field.onChange} />
                                             </FormControl>
-                                            <FormLabel className="text-xs">Override GRV Label Qty - Override</FormLabel>
+                                            <FormLabel className="w-28 text-xs">
+                                                Override GRV Label Qty - Override
+                                            </FormLabel>
                                         </FormItem>
                                     )}
                                 />
@@ -612,7 +617,7 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                         <FormControl>
                                             <Checkbox checked={field.value} onCheckedChange={field.onChange} />
                                         </FormControl>
-                                        <FormLabel className="text-xs">
+                                        <FormLabel className="w-28 text-xs">
                                             Exclude from Extra Charge Cost Allocation on GRV - Tick for Yes
                                         </FormLabel>
                                     </FormItem>
@@ -627,7 +632,7 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                         <FormControl>
                                             <Checkbox checked={field.value} onCheckedChange={field.onChange} />
                                         </FormControl>
-                                        <FormLabel className="text-xs">
+                                        <FormLabel className="w-28 text-xs">
                                             Ignore {"'Quantity Change'"} Security Override - Tick for Yes
                                         </FormLabel>
                                     </FormItem>
@@ -638,7 +643,7 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                 </div>
 
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-4">
-                    <Card>
+                    <Card className="gap-4">
                         <CardHeader>
                             <CardTitle className="text-sm font-medium text-gray-700">Item Categorisation</CardTitle>
                         </CardHeader>
@@ -648,10 +653,10 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="majorDepartment"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Major Department</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Major Department</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="h-7 text-xs">
+                                                <SelectTrigger className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -669,10 +674,10 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="minorDepartment"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Minor Department</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Minor Department</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="h-7 text-xs">
+                                                <SelectTrigger className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -690,10 +695,10 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="categories"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Categories</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Categories</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="h-7 text-xs">
+                                                <SelectTrigger className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -711,10 +716,10 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="ranges"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Ranges</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Ranges</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="h-7 text-xs">
+                                                <SelectTrigger className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -732,10 +737,10 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="cycle"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Cycle</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Cycle</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="h-7 text-xs">
+                                                <SelectTrigger className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -753,10 +758,10 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="taxRate"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Tax Rate</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Tax Rate</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="h-7 text-xs">
+                                                <SelectTrigger className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -772,7 +777,7 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                         </CardContent>
                     </Card>
 
-                    <Card>
+                    <Card className="gap-4">
                         <CardHeader>
                             <CardTitle className="text-sm font-medium text-gray-700">Item Storage</CardTitle>
                         </CardHeader>
@@ -782,7 +787,7 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="dcItemCode"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">DC Item Code</FormLabel>
+                                        <FormLabel className="w-28 text-xs">DC Item Code</FormLabel>
                                         <FormControl>
                                             <Input {...field} className="h-7 text-xs" />
                                         </FormControl>
@@ -795,7 +800,7 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="storageBinLocation"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Storage / BIN Location</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Storage / BIN Location</FormLabel>
                                         <FormControl>
                                             <Input {...field} className="h-7 text-xs" />
                                         </FormControl>
@@ -808,7 +813,7 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="packSize"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Pack Size</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Pack Size</FormLabel>
                                         <FormControl>
                                             <Input {...field} className="h-7 text-xs" />
                                         </FormControl>
@@ -821,7 +826,7 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="packDescription"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Pack Description</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Pack Description</FormLabel>
                                         <FormControl>
                                             <Input {...field} className="h-7 text-xs" />
                                         </FormControl>
@@ -834,7 +839,7 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="lifeTimeDays"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Life Time (Days)</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Life Time (Days)</FormLabel>
                                         <FormControl>
                                             <Input {...field} className="h-7 text-xs" />
                                         </FormControl>
@@ -847,10 +852,10 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="defaultLineRep"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Default Line Rep</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Default Line Rep</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="h-7 text-xs">
+                                                <SelectTrigger className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -865,7 +870,7 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                         </CardContent>
                     </Card>
 
-                    <Card>
+                    <Card className="gap-4">
                         <CardHeader>
                             <CardTitle className="text-sm font-medium text-gray-700">Volumetrics</CardTitle>
                         </CardHeader>
@@ -875,10 +880,10 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="unitOfMeasureHolding"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Unit of Measure(Holding)</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Unit of Measure (Holding)</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="h-7 text-xs">
+                                                <SelectTrigger className="!h-fit text-xs">
                                                     <SelectValue placeholder="Units" />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -897,10 +902,10 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                 name="unitOfMeasureInput"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="text-xs">Unit of Measure(Input)</FormLabel>
+                                        <FormLabel className="w-28 text-xs">Unit of Measure (Input)</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="h-7 text-xs">
+                                                <SelectTrigger className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -922,7 +927,7 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                         name="weight"
                                         render={({ field }) => (
                                             <FormItem className="item-center flex gap-2">
-                                                <FormLabel className="text-xs">Weight</FormLabel>
+                                                <FormLabel className="w-28 text-xs">Weight</FormLabel>
                                                 <FormControl>
                                                     <Input {...field} className="h-7 text-xs" />
                                                 </FormControl>
@@ -935,7 +940,7 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                         name="length"
                                         render={({ field }) => (
                                             <FormItem className="item-center flex gap-2">
-                                                <FormLabel className="text-xs">Length</FormLabel>
+                                                <FormLabel className="w-28 text-xs">Length</FormLabel>
                                                 <FormControl>
                                                     <Input {...field} className="h-7 text-xs" />
                                                 </FormControl>
@@ -948,7 +953,7 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                         name="width"
                                         render={({ field }) => (
                                             <FormItem className="item-center flex gap-2">
-                                                <FormLabel className="text-xs">Width</FormLabel>
+                                                <FormLabel className="w-28 text-xs">Width</FormLabel>
                                                 <FormControl>
                                                     <Input {...field} className="h-7 text-xs" />
                                                 </FormControl>
@@ -960,7 +965,7 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                         </CardContent>
                     </Card>
 
-                    <Card>
+                    <Card className="gap-4">
                         <CardHeader>
                             <CardTitle className="text-sm font-medium text-gray-700">Item Price Settings</CardTitle>
                         </CardHeader>
@@ -973,7 +978,7 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                         <FormControl>
                                             <Checkbox checked={field.value} onCheckedChange={field.onChange} />
                                         </FormControl>
-                                        <FormLabel className="text-xs">
+                                        <FormLabel className="w-28 text-xs">
                                             Allow Selling under cost - Tick for Yes
                                         </FormLabel>
                                     </FormItem>
@@ -988,7 +993,7 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                         <FormControl>
                                             <Checkbox checked={field.value} onCheckedChange={field.onChange} />
                                         </FormControl>
-                                        <FormLabel className="text-xs">
+                                        <FormLabel className="w-28 text-xs">
                                             Allow Selling Into Negative - Tick for Yes
                                         </FormLabel>
                                     </FormItem>
@@ -1003,7 +1008,9 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                         <FormControl>
                                             <Checkbox checked={field.value} onCheckedChange={field.onChange} />
                                         </FormControl>
-                                        <FormLabel className="text-xs">Allow Discount - Click for Options</FormLabel>
+                                        <FormLabel className="w-28 text-xs">
+                                            Allow Discount - Click for Options
+                                        </FormLabel>
                                     </FormItem>
                                 )}
                             />
@@ -1019,7 +1026,7 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                                 <FormControl>
                                                     <Checkbox checked={field.value} onCheckedChange={field.onChange} />
                                                 </FormControl>
-                                                <FormLabel className="text-xs">
+                                                <FormLabel className="w-28 text-xs">
                                                     Item on Hold - Click for Options
                                                 </FormLabel>
                                             </FormItem>
@@ -1049,7 +1056,7 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                                 <FormControl>
                                                     <Checkbox checked={field.value} onCheckedChange={field.onChange} />
                                                 </FormControl>
-                                                <FormLabel className="text-xs">
+                                                <FormLabel className="w-28 text-xs">
                                                     Store Serial Numbers - Tick for Yes
                                                 </FormLabel>
                                             </FormItem>
@@ -1064,7 +1071,9 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
                                                 <FormControl>
                                                     <Checkbox checked={field.value} onCheckedChange={field.onChange} />
                                                 </FormControl>
-                                                <FormLabel className="text-xs">Scale Item - Tick for Yes</FormLabel>
+                                                <FormLabel className="w-28 text-xs">
+                                                    Scale Item - Tick for Yes
+                                                </FormLabel>
                                             </FormItem>
                                         )}
                                     />
@@ -1087,8 +1096,9 @@ function StockDetailsWrapper({ initialData }: { initialData?: StockDetails }) {
     );
 }
 
-export default function StockDetailsForm() {
-    const [stockId] = useQueryState('stockId', { defaultValue: '' });
+export default function StockDetailsForm({ stockId }: { stockId: string }) {
+    // const [stockId] = useQueryState('stockId', { defaultValue: '' });
     const stockDetails = useCompanyStockDetailById(stockId);
-    return <StockDetailsWrapper initialData={stockDetails.data?.data} />;
+    console.log(stockId);
+    return <StockDetailsWrapper stockId={stockId} initialData={stockDetails.data?.data} />;
 }
