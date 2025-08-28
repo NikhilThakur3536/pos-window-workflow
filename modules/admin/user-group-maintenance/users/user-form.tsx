@@ -393,7 +393,7 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
                                                                 type="password"
                                                                 placeholder="Enter a secure password..."
                                                                 {...field}
-                                                                // className="max-w-72"
+                                                                className="max-w-72"
                                                             />
                                                         </FormControl>
                                                         <FormMessage className="!-mt-1 !text-xs" />
