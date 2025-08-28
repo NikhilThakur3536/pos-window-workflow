@@ -161,7 +161,18 @@ const UserGroups = () => {
                     totalRowCount={totalRowCount}
                 />
 
-                <UserGroupForm open={open} onClose={onClose} editData={editData} key={editData?.id || null} />
+                {userGroups?.data?.[0]?.companyId && (
+                    <UserGroupForm
+                        open={open}
+                        onClose={onClose}
+                        editData={editData}
+                        key={editData?.id || null}
+                        idObjs={{
+                            companyId: userGroups?.data?.[0]?.companyId,
+                            domainId: userGroups?.data?.[0]?.domainId,
+                        }}
+                    />
+                )}
 
                 <DeleteConfirmation
                     open={isDeleteOpen}

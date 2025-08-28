@@ -114,7 +114,7 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
     return (
         <Form {...form}>
             <form onSubmit={handleSubmit(onSubmit)}>
-                <div className="settings-form my-4 grid w-full gap-6 md:grid-cols-2">
+                <div className="my-4 grid w-full gap-6 md:grid-cols-2">
                     <div className="grid gap-6">
                         <Card className="gap-2 overflow-hidden pt-0 !pb-3">
                             <CardHeader className="mb-3 gap-0 border-b bg-white !px-4 !py-2">
@@ -388,7 +388,7 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
                                                                 type="password"
                                                                 placeholder="Enter a secure password..."
                                                                 {...field}
-                                                                className="max-w-72"
+                                                                // className="max-w-72"
                                                             />
                                                         </FormControl>
                                                         <FormMessage className="!-mt-1 !text-xs" />

@@ -22,11 +22,12 @@ import { Textarea } from '@/components/ui/textarea';
 
 interface UserGroupFormProps {
     open: boolean;
+    idObjs: { companyId: string; domainId: string };
     onClose: () => void;
     editData: UserGroupDetails | null;
 }
 
-const UserGroupForm = ({ open, editData, onClose }: UserGroupFormProps) => {
+const UserGroupForm = ({ open, editData, onClose, idObjs }: UserGroupFormProps) => {
     const createItemData = useCreateUserGroup();
     const updateItemData = useUpdateUserGroup();
 
@@ -38,7 +39,9 @@ const UserGroupForm = ({ open, editData, onClose }: UserGroupFormProps) => {
             name: editData?.name || '',
             groupCode: editData?.groupCode || '',
             description: editData?.description || '',
-            ...(editData ? { id: editData.id } : { timezone: moment.tz.guess() }),
+            ...(editData
+                ? { id: editData.id }
+                : { timezone: moment.tz.guess(), companyId: idObjs?.companyId, domainId: idObjs?.domainId }),
         },
     });
 

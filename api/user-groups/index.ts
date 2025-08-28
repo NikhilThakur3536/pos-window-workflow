@@ -22,6 +22,8 @@ export interface UserGroupDetails {
     name: string;
     groupCode: string;
     status: 'ACTIVE' | 'INACTIVE';
+    companyId: string;
+    domainId: string;
     description: string;
     timezone: string;
     createdAt: string;
@@ -86,7 +88,8 @@ export const UserGroupBaseSchema = z.object({
 
 export const userGroupCreateSchema = UserGroupBaseSchema.extend({
     timezone: z.string(),
-    // companyId: z.string().min(1, 'Company id is required'),
+    companyId: z.string().min(1, 'Company id is required'),
+    domainId: z.string().min(1, 'Company id is required'),
 }).refine((data) => validTimezones.includes(data.timezone), {
     path: ['timezone'],
     message: 'Invalid timezone',
