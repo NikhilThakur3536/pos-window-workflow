@@ -23,7 +23,7 @@ function StockDetailsWrapper({ initialData, stockId }: { initialData?: StockDeta
 
     const form = useForm({
         resolver: zodResolver(createStockDetaisSchema),
-        defaultValues: initialData
+        values: initialData
             ? {
                   status: initialData.status,
                   timezone: initialData.timezone,
@@ -40,7 +40,6 @@ function StockDetailsWrapper({ initialData, stockId }: { initialData?: StockDeta
 
     const onSubmit = (data: CreateStockDetailsSchema) => {
         console.log('Form submitted:', data);
-        // Handle form submission here
         fn.mutate(data, {
             onSuccess: (data) => {
                 console.log('Data:', data);

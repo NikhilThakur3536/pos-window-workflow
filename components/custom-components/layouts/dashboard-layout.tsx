@@ -8,6 +8,7 @@ import {
 import { Menubar, MenubarMenu, MenubarTrigger } from '@/components/ui/menubar';
 import MENU_DATA from '@/data/menu-data';
 import { cn } from '@/lib/utils';
+import { useAuthUser } from '@/stores/auth-user.store';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import type React from 'react';
@@ -15,12 +16,17 @@ import { useEffect, useRef, useState } from 'react';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
     const router = useRouter();
+    const isAuthenticated = useAuthUser((state) => state.user !== null);
     const isElectronApp = process.env.NEXT_PUBLIC_IS_ELECTRON_APP === 'true';
 
     const [activeTabId, setActiveTabId] = useState<string | null>(MENU_DATA.topMenuItems[0]?.id || null);
     const [isSubmenuOpen, setIsSubmenuOpen] = useState(false);
 
     const currentTabActions = activeTabId ? MENU_DATA.actionsByTabId[activeTabId] || [] : [];
+
+    useEffect(() => {
+        if (!isAuthenticated) router.push('/auth/login');
+    }, [isAuthenticated]);
 
     useEffect(() => {
         const path = router.pathname;

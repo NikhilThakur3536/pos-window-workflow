@@ -1,6 +1,6 @@
 import { API_BASE_URL } from '@/lib/constant';
 import { useAuthUser } from '@/stores/auth-user.store';
-import axios, { AxiosError, AxiosInstance } from 'axios';
+import axios, { AxiosError } from 'axios';
 import { toast } from 'sonner';
 
 export const axiosInstance = axios.create({
@@ -217,6 +217,24 @@ export const apiUrls = {
         delete: {
             url: (id: string) => `/api/company/users/delete/${id}`,
             method: 'delete',
+        },
+    },
+    goodsReceiving: {
+        list: {
+            url: '/api/company/creditorGoodsReceivingOrder/all',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/creditorGoodsReceivingOrder/create',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/creditorGoodsReceivingOrder/get',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/creditorGoodsReceivingOrder/delete/',
+            method: 'post',
         },
     },
 } as const;

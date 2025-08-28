@@ -19,8 +19,8 @@ const LoginPage: NextPageWithLayout = () => {
     const form = useForm({
         resolver: zodResolver(loginSchema),
         defaultValues: {
-            email: '',
-            password: '',
+            email: 'jon@yopmail.com',
+            password: '123456',
         },
     });
 

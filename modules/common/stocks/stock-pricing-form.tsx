@@ -14,7 +14,7 @@ import PricingTypeCombobox from '@/modules/common/company/pricing/pricing-type-c
 import { createStockPricingSchema, CreateStockPricingSchema } from '@/schema/company/stock-details';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { PlusIcon, XIcon } from 'lucide-react';
-import { Fragment, HTMLInputTypeAttribute, useEffect } from 'react';
+import { Fragment, HTMLInputTypeAttribute } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
 
 const EMPTY_ROW = {
@@ -55,71 +55,73 @@ function StockPricingWrapper({ initialData, stockId }: { initialData?: CompanySt
     const pricingLevels = useCompanyStockPricingLevelList({});
     const fn = !!stockId ? update : create;
 
+    console.log(initialData);
+
     const form = useForm({
         resolver: zodResolver(createStockPricingSchema),
-        defaultValues: {
-            companyStockDetailId: stockId,
-            pricingTypes: Array.from({ length: 5 }, () => ({ ...EMPTY_ROW })),
-            costLevels: [{ companyStockPricingCostLevelTypeId: '', value: 0, enable: false }],
-            costTypes: {
-                averageCost: 0,
-                highestCost: 0,
-                previousCost: 0,
-                latestCost: 0,
-                baseCost: 0,
-                managerCost: 0,
-                futureCost: 0,
-            },
-            settings: {
-                recommendedGpPercent: 0,
-                priceVariantGroupId: '',
-                unitCost: 0,
-                futureCost: 0,
-            },
-            timezone: 'Asia/Kolkata',
-        },
+        values: !initialData
+            ? {
+                  companyStockDetailId: stockId,
+                  pricingTypes: Array.from({ length: 5 }, () => ({ ...EMPTY_ROW })),
+                  costLevels: [{ companyStockPricingCostLevelTypeId: '', value: 0, enable: false }],
+                  costTypes: {
+                      averageCost: 0,
+                      highestCost: 0,
+                      previousCost: 0,
+                      latestCost: 0,
+                      baseCost: 0,
+                      managerCost: 0,
+                      futureCost: 0,
+                  },
+                  settings: {
+                      recommendedGpPercent: 0,
+                      priceVariantGroupId: '',
+                      unitCost: 0,
+                      futureCost: 0,
+                  },
+                  timezone: 'Asia/Kolkata',
+              }
+            : {
+                  companyStockDetailId: stockId,
+                  pricingTypes: [
+                      ...initialData.map((item) => ({
+                          priceExclusive: Number(item.priceExclusive),
+                          priceInclusive: Number(item.priceInclusive),
+                          markupPercent: Number(item.markupPercent),
+                          gpPercent: Number(item.gpPercent),
+                          markupPercentLatestCost: Number(item.markupPercentLatestCost),
+                          gpPercentLatestCost: Number(item.gpPercentLatestCost),
+                          markupPercentFutureCost: Number(item.markupPercentFutureCost),
+                          gpPercentFutureCost: Number(item.gpPercentFutureCost),
+                          companyStockPricingTypeId: item.companyStockPricingTypeId || '',
+                          enable: Boolean(item.enable),
+                      })),
+                      ...Array.from({ length: Math.max(0, 8 - initialData.length) }, () => ({ ...EMPTY_ROW })),
+                  ],
+                  costLevels: [
+                      { companyStockPricingCostLevelTypeId: '', value: 0, enable: false },
+                      ...Array.from({ length: Math.max(0, 8 - initialData.length) }, () => ({ ...EMPTY_ROW })),
+                  ],
+                  costTypes: {
+                      averageCost: 0,
+                      highestCost: 0,
+                      previousCost: 0,
+                      latestCost: 0,
+                      baseCost: 0,
+                      managerCost: 0,
+                      futureCost: 0,
+                  },
+                  settings: {
+                      recommendedGpPercent: 0,
+                      priceVariantGroupId: '',
+                      unitCost: 0,
+                      futureCost: 0,
+                  },
+                  timezone: 'Asia/Kolkata',
+              },
     });
 
-    useEffect(() => {
-        if (!initialData) return;
-        form.reset({
-            companyStockDetailId: stockId,
-            pricingTypes: [
-                ...initialData.map((item) => ({
-                    priceExclusive: Number(item.priceExclusive),
-                    priceInclusive: Number(item.priceInclusive),
-                    markupPercent: Number(item.markupPercent),
-                    gpPercent: Number(item.gpPercent),
-                    markupPercentLatestCost: Number(item.markupPercentLatestCost),
-                    gpPercentLatestCost: Number(item.gpPercentLatestCost),
-                    markupPercentFutureCost: Number(item.markupPercentFutureCost),
-                    gpPercentFutureCost: Number(item.gpPercentFutureCost),
-                    companyStockPricingTypeId: item.companyStockPricingTypeId || '',
-                    enable: Boolean(item.enable),
-                })),
-                ...Array.from({ length: Math.max(0, 8 - initialData.length) }, () => ({ ...EMPTY_ROW })),
-            ],
-            costLevels: [{ companyStockPricingCostLevelTypeId: '', value: 0, enable: false }],
-            costTypes: {
-                averageCost: 0,
-                highestCost: 0,
-                previousCost: 0,
-                latestCost: 0,
-                baseCost: 0,
-                managerCost: 0,
-                futureCost: 0,
-            },
-            settings: {
-                recommendedGpPercent: 0,
-                priceVariantGroupId: '',
-                unitCost: 0,
-                futureCost: 0,
-            },
-            timezone: 'Asia/Kolkata',
-        });
-    }, [initialData]);
-
-    const { fields, append, remove } = useFieldArray({
+    const pricingTypes = useFieldArray({
         control: form.control,
         name: 'pricingTypes',
     });
@@ -137,9 +139,9 @@ function StockPricingWrapper({ initialData, stockId }: { initialData?: CompanySt
         };
         payload.pricingTypes = data.pricingTypes.filter((item) => item.companyStockPricingTypeId);
 
-        fn.mutate(payload, {
-            onSuccess: (t) => {},
-        });
+        // fn.mutate(payload, {
+        //     onSuccess: (t) => {},
+        // });
     }
 
     return (
@@ -156,11 +158,15 @@ function StockPricingWrapper({ initialData, stockId }: { initialData?: CompanySt
                                         {col.label}
                                     </th>
                                 ))}
-                                <th className="border p-2" />
+                                <th className="border p-2">
+                                    <Button type="button" onClick={() => pricingTypes.append({ ...EMPTY_ROW })}>
+                                        Add
+                                    </Button>
+                                </th>
                             </tr>
                         </thead>
                         <tbody>
-                            {fields.map((field, idx) => (
+                            {pricingTypes.fields.map((field, idx) => (
                                 <tr key={field.id} className="even:bg-gray-50">
                                     <td className="border p-2 text-center font-semibold">{idx + 1}</td>
                                     <td className="border p-2 text-center font-semibold">
@@ -206,7 +212,7 @@ function StockPricingWrapper({ initialData, stockId }: { initialData?: CompanySt
                                             type="button"
                                             variant="destructive"
                                             className="h-7 px-3"
-                                            onClick={() => remove(idx)}
+                                            onClick={() => pricingTypes.remove(idx)}
                                         >
                                             Remove
                                         </Button>
@@ -415,14 +421,6 @@ function StockPricingWrapper({ initialData, stockId }: { initialData?: CompanySt
                 </div>
 
                 <div className="flex justify-between pt-6">
-                    <Button
-                        type="button"
-                        variant="outline"
-                        className="h-10 bg-transparent px-6"
-                        onClick={() => append({ ...EMPTY_ROW })}
-                    >
-                        Add Pricing Row
-                    </Button>
                     <Button type="submit" className="h-10 bg-green-600 px-6 hover:bg-green-700">
                         Accept
                     </Button>
@@ -435,7 +433,7 @@ function StockPricingWrapper({ initialData, stockId }: { initialData?: CompanySt
 export default function StockPricingForm({ stockId }: { stockId: string }) {
     // const [stockId] = useQueryState('stockId', { defaultValue: '' });
     const stockPricing = useCompanyStockPricingList(stockId);
-    console.log(stockId);
+    console.log(stockPricing.data);
     return stockPricing.isLoading ? null : (
         <StockPricingWrapper stockId={stockId} initialData={stockPricing.data?.rows} />
     );
