@@ -129,6 +129,8 @@ export const userCreateSchema = userBaseSchema
     .extend({
         timezone: z.string(),
         password: z.string().min(6, 'Password must be at least 6 characters long'),
+        companyId: z.string().min(1, 'Company id is required'),
+        domainId: z.string().min(1, 'Domain id is required'),
     })
     .refine((data) => validTimezones.includes(data.timezone), {
         path: ['timezone'],

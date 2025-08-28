@@ -24,6 +24,7 @@ import { useGetReportLevels } from '@/api/report-access-level';
 import { useGetLanguages } from '@/api/system/languages';
 import { useGetCharacterSets } from '@/api/system/character-sets';
 import { useGetUserGroups } from '@/api/user-groups';
+import { useAuthUser } from '@/stores/auth-user.store';
 
 interface UserFormProps {
     onClose: () => void;
@@ -33,6 +34,10 @@ interface UserFormProps {
 const UserForm = ({ editData, onClose }: UserFormProps) => {
     const createItemData = useCreateUser();
     const updateItemData = useUpdateUser();
+
+    const companyId = useAuthUser((state) => state?.user?.companyId);
+    const domainId = useAuthUser((state) => state?.user?.domainId);
+
     const userGroups = useGetUserGroups({})?.data?.data;
     const reportAccessLevels = useGetReportLevels({})?.data?.data;
     const languages = useGetLanguages({})?.data?.data;

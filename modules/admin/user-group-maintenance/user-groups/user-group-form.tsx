@@ -19,17 +19,19 @@ import {
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 import { Textarea } from '@/components/ui/textarea';
+import { useAuthUser } from '@/stores/auth-user.store';
 
 interface UserGroupFormProps {
     open: boolean;
-    idObjs: { companyId: string; domainId: string };
     onClose: () => void;
     editData: UserGroupDetails | null;
 }
 
-const UserGroupForm = ({ open, editData, onClose, idObjs }: UserGroupFormProps) => {
+const UserGroupForm = ({ open, editData, onClose }: UserGroupFormProps) => {
     const createItemData = useCreateUserGroup();
     const updateItemData = useUpdateUserGroup();
+    const companyId = useAuthUser((state) => state?.user?.companyId);
+    const domainId = useAuthUser((state) => state?.user?.domainId);
 
     const isEditing = !!editData;
 
@@ -39,9 +41,7 @@ const UserGroupForm = ({ open, editData, onClose, idObjs }: UserGroupFormProps) 
             name: editData?.name || '',
             groupCode: editData?.groupCode || '',
             description: editData?.description || '',
-            ...(editData
-                ? { id: editData.id }
-                : { timezone: moment.tz.guess(), companyId: idObjs?.companyId, domainId: idObjs?.domainId }),
+            ...(editData ? { id: editData.id } : { timezone: moment.tz.guess(), companyId, domainId }),
         },
     });
 
