@@ -15,10 +15,6 @@ axiosInstance.interceptors.request.use((config) => {
     return config;
 });
 
-export const getAxios = (): AxiosInstance => {
-    return axiosInstance;
-};
-
 export const handleError = (message: string, error: unknown) => {
     if (error instanceof Error) toast.error(message, { description: error.message });
     else if (error instanceof AxiosError) toast.error(message, { description: error.response?.data?.error });

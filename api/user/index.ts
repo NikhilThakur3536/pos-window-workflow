@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { apiUrls, getAxios } from '..';
+import { apiUrls, axiosInstance } from '..';
 import moment from 'moment-timezone';
 import { getApiKey } from '@/utils/helpers';
 
@@ -59,9 +59,8 @@ export interface GetUserResponse {
 }
 
 export async function getUsers(props: FilterProps): Promise<GetUserResponse> {
-    const axios = getAxios();
     return (
-        await axios({
+        await axiosInstance({
             url: apiUrls.users.list.url,
             method: apiUrls.users.get.method,
             data: props,
@@ -83,9 +82,8 @@ export interface GetUserByIdResponse {
 }
 
 export async function getUserById(id: string): Promise<GetUserByIdResponse> {
-    const axios = getAxios();
     return (
-        await axios({
+        await axiosInstance({
             url: apiUrls.users.get.url(id),
             method: apiUrls.users.get.method,
         })
@@ -144,9 +142,8 @@ export type MutateUserResponse = {
 };
 
 export async function createUser(data: UserCreateSchema): Promise<MutateUserResponse> {
-    const axios = getAxios();
     return (
-        await axios({
+        await axiosInstance({
             url: apiUrls.users.create.url,
             method: apiUrls.users.create.method,
             data,
@@ -171,10 +168,9 @@ export const userUpdateSchema = userBaseSchema.extend({ id: z.string() });
 export type UserUpdateSchema = z.infer<typeof userUpdateSchema>;
 
 export async function updateUser(data: UserUpdateSchema): Promise<MutateUserResponse> {
-    const axios = getAxios();
     const { id, ...payload } = data;
     return (
-        await axios({
+        await axiosInstance({
             url: apiUrls.users.update.url(id),
             method: apiUrls.users.update.method,
             data: payload,
@@ -195,10 +191,8 @@ export const useUpdateUser = () => {
 // User Delete
 
 export async function removeUser(id: string): Promise<MutateUserResponse> {
-    const axios = getAxios();
-
     return (
-        await axios({
+        await axiosInstance({
             url: apiUrls.users.delete.url(id),
             method: apiUrls.users.delete.method,
         })

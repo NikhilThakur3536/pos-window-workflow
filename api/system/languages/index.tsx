@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { apiUrls, getAxios } from '@/api';
+import { apiUrls, axiosInstance } from '@/api';
 import moment from 'moment-timezone';
 import { getApiKey } from '@/utils/helpers';
 
@@ -34,9 +34,8 @@ export interface GetLanguageResponse {
 }
 
 export async function getLanguages(props: FilterProps): Promise<GetLanguageResponse> {
-    const axios = getAxios();
     return (
-        await axios({
+        await axiosInstance({
             url: apiUrls.languages.list.url,
             method: apiUrls.languages.get.method,
             data: props,
@@ -58,9 +57,8 @@ export interface GetLanguageByIdResponse {
 }
 
 export async function getLanguageById(id: string): Promise<GetLanguageByIdResponse> {
-    const axios = getAxios();
     return (
-        await axios({
+        await axiosInstance({
             url: apiUrls.languages.get.url(id),
             method: apiUrls.languages.get.method,
         })

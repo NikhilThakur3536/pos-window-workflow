@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { apiUrls, getAxios } from '@/api';
+import { apiUrls, axiosInstance } from '@/api';
 import moment from 'moment-timezone';
 import { getApiKey } from '@/utils/helpers';
 
@@ -34,9 +34,8 @@ export interface GetCharacterSetResponse {
 }
 
 export async function getCharacterSets(props: FilterProps): Promise<GetCharacterSetResponse> {
-    const axios = getAxios();
     return (
-        await axios({
+        await axiosInstance({
             url: apiUrls.characterSets.list.url,
             method: apiUrls.characterSets.get.method,
             data: props,
@@ -58,9 +57,8 @@ export interface GetCharacterSetByIdResponse {
 }
 
 export async function getCharacterSetById(id: string): Promise<GetCharacterSetByIdResponse> {
-    const axios = getAxios();
     return (
-        await axios({
+        await axiosInstance({
             url: apiUrls.characterSets.get.url(id),
             method: apiUrls.characterSets.get.method,
         })

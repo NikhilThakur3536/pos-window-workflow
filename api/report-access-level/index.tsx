@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { apiUrls, getAxios } from '..';
+import { apiUrls, axiosInstance } from '..';
 import moment from 'moment-timezone';
 import { getApiKey } from '@/utils/helpers';
 
@@ -34,9 +34,8 @@ export interface GetReportLevelResponse {
 }
 
 export async function getReportLevels(props: FilterProps): Promise<GetReportLevelResponse> {
-    const axios = getAxios();
     return (
-        await axios({
+        await axiosInstance({
             url: apiUrls.reportAccessLevels.list.url,
             method: apiUrls.reportAccessLevels.get.method,
             data: props,

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { apiUrls, getAxios } from '..';
+import { apiUrls, axiosInstance } from '..';
 import moment from 'moment-timezone';
 import { getApiKey } from '@/utils/helpers';
 
@@ -38,9 +38,8 @@ export interface GetUserGroupResponse {
 }
 
 export async function getUserGroups(props: FilterProps): Promise<GetUserGroupResponse> {
-    const axios = getAxios();
     return (
-        await axios({
+        await axiosInstance({
             url: apiUrls.userGroups.list.url,
             method: apiUrls.userGroups.get.method,
             data: props,
@@ -62,9 +61,8 @@ export interface GetUserGroupByIdResponse {
 }
 
 export async function getUserGroupById(id: string): Promise<GetUserGroupByIdResponse> {
-    const axios = getAxios();
     return (
-        await axios({
+        await axiosInstance({
             url: apiUrls.userGroups.get.url(id),
             method: apiUrls.userGroups.get.method,
         })
@@ -102,9 +100,8 @@ export type MutateUserGroupResponse = {
 };
 
 export async function createUserGroup(data: UserGroupCreateSchema): Promise<MutateUserGroupResponse> {
-    const axios = getAxios();
     return (
-        await axios({
+        await axiosInstance({
             url: apiUrls.userGroups.create.url,
             method: apiUrls.userGroups.create.method,
             data,
@@ -129,10 +126,9 @@ export const userGroupUpdateSchema = UserGroupBaseSchema.extend({ id: z.string()
 export type UserGroupUpdateSchema = z.infer<typeof userGroupUpdateSchema>;
 
 export async function updateUserGroup(data: UserGroupUpdateSchema): Promise<MutateUserGroupResponse> {
-    const axios = getAxios();
     const { id, ...payload } = data;
     return (
-        await axios({
+        await axiosInstance({
             url: apiUrls.userGroups.update.url(id),
             method: apiUrls.userGroups.update.method,
             data: payload,
@@ -153,10 +149,8 @@ export const useUpdateUserGroup = () => {
 // User Group Delete
 
 export async function removeUserGroup(id: string): Promise<MutateUserGroupResponse> {
-    const axios = getAxios();
-
     return (
-        await axios({
+        await axiosInstance({
             url: apiUrls.userGroups.delete.url(id),
             method: apiUrls.userGroups.delete.method,
         })
