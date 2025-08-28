@@ -1,0 +1,182 @@
+import moment from 'moment-timezone';
+import { useForm } from 'react-hook-form';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Form, FormItem, FormField, FormControl, FormMessage } from '@/components/ui/form';
+
+// APIs & Types
+import {
+    UserGroupDetails,
+    UserGroupCreateSchema,
+    UserGroupUpdateSchema,
+    userGroupCreateSchema,
+    userGroupUpdateSchema,
+    useCreateUserGroup,
+    useUpdateUserGroup,
+} from '@/api/user-groups';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { toast } from 'sonner';
+import { Textarea } from '@/components/ui/textarea';
+
+interface UserGroupFormProps {
+    open: boolean;
+    onClose: () => void;
+    editData: UserGroupDetails | null;
+}
+
+const UserGroupForm = ({ open, editData, onClose }: UserGroupFormProps) => {
+    const createItemData = useCreateUserGroup();
+    const updateItemData = useUpdateUserGroup();
+
+    const isEditing = !!editData;
+
+    const form = useForm<UserGroupCreateSchema | UserGroupUpdateSchema>({
+        resolver: zodResolver(isEditing ? userGroupUpdateSchema : userGroupCreateSchema),
+        defaultValues: {
+            name: editData?.name || '',
+            groupCode: editData?.groupCode || '',
+            description: editData?.description || '',
+            ...(editData ? { id: editData.id } : { timezone: moment.tz.guess() }),
+        },
+    });
+
+    const { handleSubmit, control } = form;
+
+    function onSubmit(values: UserGroupCreateSchema | UserGroupUpdateSchema) {
+        if (editData) {
+            if (!editData.id) return toast.error('User Group ID is required');
+
+            return updateItemData.mutate(values as UserGroupUpdateSchema, {
+                onSuccess: (data) => {
+                    if (data.success) {
+                        toast.success('User Group updated successfully');
+                        form.reset();
+                        onClose();
+                    } else {
+                        toast.error('User Group updation failed');
+                    }
+                },
+                onError: (error) => {
+                    // @ts-ignore
+                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                },
+            });
+        }
+
+        createItemData.mutate(values as UserGroupCreateSchema, {
+            onSuccess: (data) => {
+                if (data.success) {
+                    toast.success('User Group created successfully');
+                    form.reset();
+                    onClose();
+                } else {
+                    toast.error('User Group creation failed');
+                }
+            },
+            onError: (error) => {
+                // @ts-ignore
+                toast.error(error?.response.data.message || 'Internal Server Error!');
+            },
+        });
+    }
+
+    function onOpenChange() {
+        form.reset();
+        onClose();
+    }
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="sm:max-w-[540px]">
+                <DialogHeader>
+                    <DialogTitle>{isEditing ? 'Edit Group' : 'Add New Group'}</DialogTitle>
+                </DialogHeader>
+
+                <Form {...form}>
+                    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+                        <div className="grid gap-6 py-4">
+                            <div className="flex items-start gap-4">
+                                <Label htmlFor="name" className="min-w-[120px] text-sm font-medium">
+                                    Group Name:
+                                </Label>
+                                <div className="flex-1">
+                                    <FormField
+                                        control={control}
+                                        name="name"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormControl>
+                                                    <Input placeholder="eg : Store Manager" {...field} />
+                                                </FormControl>
+                                                <FormMessage className="!-mt-1 !text-xs" />
+                                            </FormItem>
+                                        )}
+                                    />
+                                    <FormMessage />
+                                </div>
+                            </div>
+
+                            <div className="flex items-start gap-4">
+                                <Label htmlFor="groupCode" className="min-w-[120px] text-sm font-medium">
+                                    Group Code:
+                                </Label>
+                                <div className="flex-1">
+                                    <FormField
+                                        control={control}
+                                        name="groupCode"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormControl>
+                                                    <Input placeholder="eg : STR_MANAGER" {...field} />
+                                                </FormControl>
+                                                <FormMessage className="!-mt-1 !text-xs" />
+                                            </FormItem>
+                                        )}
+                                    />
+                                    <FormMessage />
+                                </div>
+                            </div>
+
+                            <div className="flex items-start gap-4">
+                                <Label htmlFor="groupCode" className="mt-2 min-w-[120px] text-sm font-medium">
+                                    Description :
+                                </Label>
+                                <div className="flex-1">
+                                    <FormField
+                                        control={control}
+                                        name="description"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormControl>
+                                                    <Textarea
+                                                        placeholder="Please enter Description of the group"
+                                                        rows={5}
+                                                        {...field}
+                                                    />
+                                                </FormControl>
+                                                <FormMessage />
+                                            </FormItem>
+                                        )}
+                                    />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="flex justify-end gap-3">
+                            <Button type="button" variant="outline" onClick={onClose}>
+                                Cancel
+                            </Button>
+                            <Button type="submit" className="bg-blue-600 hover:bg-blue-700">
+                                {editData ? 'Update Group' : 'Create Group'}
+                            </Button>
+                        </div>
+                    </form>
+                </Form>
+            </DialogContent>
+        </Dialog>
+    );
+};
+
+export default UserGroupForm;

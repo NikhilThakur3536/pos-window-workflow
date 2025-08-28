@@ -1,6 +1,6 @@
 import { API_BASE_URL } from '@/lib/constant';
 import { useAuthUser } from '@/stores/auth-user.store';
-import axios, { AxiosError } from 'axios';
+import axios, { AxiosError, AxiosInstance } from 'axios';
 import { toast } from 'sonner';
 
 export const axiosInstance = axios.create({
@@ -14,6 +14,10 @@ axiosInstance.interceptors.request.use((config) => {
     if (token) config.headers.Authorization = `Bearer ${token}`;
     return config;
 });
+
+export const getAxios = (): AxiosInstance => {
+    return axiosInstance;
+};
 
 export const handleError = (message: string, error: unknown) => {
     if (error instanceof Error) toast.error(message, { description: error.message });
@@ -33,6 +37,16 @@ export const queryKeys = {
 } as const;
 
 export const apiUrls = {
+    auth: {
+        company: {
+            users: {
+                login: {
+                    url: '/api/company/users/login',
+                    method: 'post',
+                },
+            },
+        },
+    },
     debtors: {
         list: {
             url: '/api/company/debtor/all',
@@ -99,14 +113,114 @@ export const apiUrls = {
             method: 'delete',
         },
     },
-    auth: {
-        company: {
-            users: {
-                login: {
-                    url: '/api/company/users/login',
-                    method: 'post',
-                },
-            },
+    reportAccessLevels: {
+        list: {
+            url: '/api/domain/reportAccessLevel/all',
+            method: 'get',
+        },
+        get: {
+            url: (id: string) => `/api/domain/reportAccessLevel/${id}`,
+            method: 'get',
+        },
+        create: {
+            url: '/api/domain/reportAccessLevel/create',
+            method: 'post',
+        },
+        update: {
+            url: (id: string) => `/api/domain/reportAccessLevel/update/${id}`,
+            method: 'put',
+        },
+        delete: {
+            url: (id: string) => `/api/domain/reportAccessLevel/delete/${id}`,
+            method: 'delete',
+        },
+    },
+    characterSets: {
+        list: {
+            url: '/api/company/character-sets/all',
+            method: 'get',
+        },
+        get: {
+            url: (id: string) => `/api/company/character-sets/${id}`,
+            method: 'get',
+        },
+        create: {
+            url: '/api/company/character-sets/create',
+            method: 'post',
+        },
+        update: {
+            url: (id: string) => `/api/company/character-sets/update/${id}`,
+            method: 'put',
+        },
+        delete: {
+            url: (id: string) => `/api/company/character-sets/delete/${id}`,
+            method: 'delete',
+        },
+    },
+    languages: {
+        list: {
+            url: '/api/company/language/all',
+            method: 'get',
+        },
+        get: {
+            url: (id: string) => `/api/company/language/${id}`,
+            method: 'get',
+        },
+        create: {
+            url: '/api/company/language/create',
+            method: 'post',
+        },
+        update: {
+            url: (id: string) => `/api/company/language/update/${id}`,
+            method: 'put',
+        },
+        delete: {
+            url: (id: string) => `/api/company/language/delete/${id}`,
+            method: 'delete',
+        },
+    },
+    userGroups: {
+        list: {
+            url: '/api/domain/group/all',
+            method: 'get',
+        },
+        get: {
+            url: (id: string) => `/api/domain/group/${id}`,
+            method: 'get',
+        },
+        create: {
+            url: '/api/domain/group/create',
+            method: 'post',
+        },
+        update: {
+            url: (id: string) => `/api/domain/group/update/${id}`,
+            method: 'put',
+        },
+        delete: {
+            url: (id: string) => `/api/domain/group/delete/${id}`,
+            method: 'delete',
+        },
+    },
+    users: {
+        list: {
+            url: '/api/company/users',
+            method: 'get',
+        },
+        get: {
+            url: (id: string) => `/api/company/users/${id}`,
+            method: 'get',
+        },
+        create: {
+            url: '/api/company/users/create',
+            method: 'post',
+        },
+        update: {
+            url: (id: string) => `/api/company/users/update/${id}`,
+            method: 'put',
+        },
+        delete: {
+            url: (id: string) => `/api/company/users/delete/${id}`,
+            method: 'delete',
         },
     },
 } as const;

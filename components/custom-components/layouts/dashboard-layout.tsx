@@ -227,7 +227,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                         </DropdownMenu>
                                     );
                                 } else if (action.href) {
-                                    console.log(action.href, 'I am here');
                                     return (
                                         <Link key={action.label} href={action.href || '#'} className={itemClasses}>
                                             {content}

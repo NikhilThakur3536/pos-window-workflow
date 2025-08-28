@@ -224,8 +224,8 @@ const Maintenance = () => {
             />
 
             <StickyActionBar
-    table={table}
-onEdit={() => {}}
+                table={table}
+                onEdit={() => {}}
                 onDelete={() => {}}
                 onExport={() => {}}
                 onAdvancedSort={() => {}}

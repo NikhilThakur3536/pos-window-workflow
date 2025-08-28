@@ -1,0 +1,173 @@
+import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Edit, Settings, Trash2, Plus } from 'lucide-react';
+import UserForm from './user-form';
+import { TableHeaderToggle, TableSearch } from '@/components/table';
+import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
+import { useGetUsers, useRemoveUser, UserDetails } from '@/api/user';
+import { PageLoader } from '@/components/custom-components/PageLoader';
+import { DataTable } from '@/components/dynamic-table/data-table';
+import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
+import { toast } from 'sonner';
+
+const Users = () => {
+    const [selectedItem, setSelectedItem] = useState<UserDetails | null>(null);
+    const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+
+    const [pagination, setPagination] = useState<PaginationState>({
+        pageIndex: 0,
+        pageSize: 10,
+    });
+    const [globalFilter, setGlobalFilter] = useState('');
+
+    const query = useGetUsers({});
+    const { data: users, isLoading } = query;
+    const totalRowCount = query?.data?.count || 0;
+
+    const columns: ColumnDef<UserDetails>[] = [
+        {
+            accessorKey: 'initials',
+            header: (data) => <TableHeaderToggle {...data}>Initials</TableHeaderToggle>,
+            cell: ({ row }) => <div>{row.getValue('initials') || 'N/A'}</div>,
+        },
+        {
+            accessorKey: 'firstName',
+            header: (data) => <TableHeaderToggle {...data}>Name</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const name = `${row.original.firstName} ${row.original.surname}`;
+                return <div>{name}</div>;
+            },
+        },
+        {
+            accessorKey: 'email',
+            header: (data) => <TableHeaderToggle {...data}>Email</TableHeaderToggle>,
+            cell: ({ row }) => <div>{row.getValue('email')}</div>,
+        },
+        {
+            accessorKey: 'cellPHone',
+            header: 'Cellphone',
+            cell: ({ row }) => <div>{row.getValue('cellPHone') || 'N/A'}</div>,
+        },
+        {
+            accessorKey: 'telephone',
+            header: 'Telephone',
+            cell: ({ row }) => <div>{row.getValue('telephone') || 'N/A'}</div>,
+        },
+        {
+            id: 'actions',
+            header: () => <div className="text-center">Actions</div>,
+            cell: ({ row }) => (
+                <div className="flex items-center justify-center gap-1">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            onEditData(row.original);
+                        }}
+                        className="h-8 w-8 p-0"
+                    >
+                        <Edit className="h-4 w-4" />
+                    </Button>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={(e) => {
+                            e.preventDefault();
+                            setSelectedItem(row.original);
+                            setIsDeleteOpen(true);
+                        }}
+                        className="h-8 w-8 p-0 text-red-600 hover:bg-red-50 hover:text-red-700"
+                    >
+                        <Trash2 className="h-4 w-4" />
+                    </Button>
+                </div>
+            ),
+        },
+    ];
+
+    const [open, setOpen] = useState(false);
+    const [editData, setEditData] = useState<UserDetails | null>(null);
+
+    const onAddData = () => {
+        setEditData(null);
+        setSelectedItem(null);
+        setOpen(true);
+    };
+
+    const onEditData = (data: UserDetails) => {
+        setEditData(data);
+        setSelectedItem(null);
+        setOpen(true);
+    };
+
+    const onClose = () => {
+        setEditData(null);
+        setSelectedItem(null);
+        setOpen(false);
+    };
+
+    const handleSearch = (searchValue: string) => {
+        setGlobalFilter(searchValue);
+    };
+
+    const handleClear = () => {
+        setGlobalFilter('');
+    };
+
+    const { mutate: removeUser } = useRemoveUser();
+
+    const handleDelete = () => {
+        if (selectedItem?.id)
+            removeUser(selectedItem?.id, {
+                onSuccess: () => {
+                    setSelectedItem(null);
+                    toast.success('User deleted successfully');
+                },
+                onError: (error) => {
+                    // @ts-ignore
+                    toast.error(error?.response.data.message || 'Internal Server Error!');
+                },
+            });
+    };
+
+    return (
+        <PageLoader isLoading={isLoading}>
+            <div className="space-y-4 px-2">
+                {open ? (
+                    <UserForm onClose={onClose} editData={editData} key={editData?.id || null} />
+                ) : (
+                    <>
+                        <div className="flex items-center justify-between">
+                            <TableSearch handleSearch={handleSearch} handleClear={handleClear} />
+
+                            <Button onClick={onAddData} className="flex items-center gap-2">
+                                <Plus className="h-4 w-4" />
+                                Add User
+                            </Button>
+                        </div>
+
+                        <DataTable
+                            query={query}
+                            data={users?.data || []}
+                            columns={columns}
+                            onRowClick={(row) => setSelectedItem(row.original)}
+                            pagination={pagination}
+                            setPagination={setPagination}
+                            totalRowCount={totalRowCount}
+                        />
+
+                        <DeleteConfirmation
+                            open={isDeleteOpen}
+                            onClose={() => setIsDeleteOpen(false)}
+                            title={`Are you sure you want to delete ${selectedItem?.firstName} ${selectedItem?.surname}`}
+                            onConfirm={handleDelete}
+                        />
+                    </>
+                )}
+            </div>
+        </PageLoader>
+    );
+};
+
+export default Users;

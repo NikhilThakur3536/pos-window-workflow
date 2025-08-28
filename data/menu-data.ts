@@ -21,7 +21,6 @@ import {
     QrCode,
     Receipt,
     RefreshCw,
-    ScrollText,
     Settings,
     ShieldCheck,
     ShoppingCart,
@@ -30,6 +29,8 @@ import {
     UserX,
     Wallet,
     Wrench,
+    ScrollText,
+    Users,
 } from 'lucide-react';
 
 export interface TopMenuItem {
@@ -55,7 +56,7 @@ const MENU_DATA: {
         { id: 'creditors', label: 'Creditors' },
         { id: 'stock', label: 'Stock', href: '/stocks' },
         { id: 'ledger', label: 'Ledger' },
-        { id: 'utilities', label: 'Utilities', href: '/' },
+        { id: 'utilities', label: 'Utilities' },
         { id: 'support', label: 'Support', href: '/' },
         { id: 'point-of-sale', label: 'Point of Sale' },
         { id: 'windows', label: 'Windows', href: '/' },
@@ -105,7 +106,19 @@ const MENU_DATA: {
             { label: 'View Ledger', href: '/', icon: Book },
             { label: 'New Entry', href: '/', icon: FileText },
         ],
-        'utilities': [{ label: 'Settings', href: '/utilities/settings', icon: Settings }],
+        'utilities': [
+            {
+                label: 'Set Up',
+                icon: Settings,
+                subMenuItems: [
+                    {
+                        label: 'User Group & Maintenance',
+                        href: '/utilities/set-up/user-group-maintenance',
+                        icon: Users,
+                    },
+                ],
+            },
+        ],
         'support': [{ label: 'Help Center', href: '/', icon: LifeBuoy }],
         'point-of-sale': [
             {

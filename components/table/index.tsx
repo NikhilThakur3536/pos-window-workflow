@@ -19,18 +19,14 @@ import { ArrowUpDown, CheckCircle, CircleAlert, SearchIcon, XCircle, XIcon } fro
 import { useQueryState } from 'nuqs';
 import { ReactNode, useState } from 'react';
 
-type TableContentProps<T> = {
-    table: TableType<T>;
-    query:
-        | UseQueryResult<T[]>
-        | UseSuspenseQueryResult<T[]>
-        | UseQueryResult<{ rows: T[]; count: number }>
-        | UseSuspenseQueryResult<{ rows: T[]; count: number }>;
-    columns: ColumnDef<T>[];
-    onRowClick?: (row: Row<T>) => void;
+type TableContentProps<TData, TQuery> = {
+    table: TableType<TData>;
+    query: UseQueryResult<TQuery> | UseSuspenseQueryResult<TQuery>;
+    columns: ColumnDef<TData>[];
+    onRowClick?: (row: Row<TData>) => void;
 };
 
-export function TableContent<T>({ table, query, columns, onRowClick }: TableContentProps<T>) {
+export function TableContent<TData, TQuery>({ table, query, columns, onRowClick }: TableContentProps<TData, TQuery>) {
     return (
         <div className="rounded-md border">
             {query.isLoading ? (
@@ -39,15 +35,13 @@ export function TableContent<T>({ table, query, columns, onRowClick }: TableCont
                         <TableHeader>
                             {table.getHeaderGroups().map((headerGroup) => (
                                 <TableRow key={headerGroup.id}>
-                                    {headerGroup.headers.map((header) => {
-                                        return (
-                                            <TableHead key={header.id}>
-                                                {header.isPlaceholder
-                                                    ? null
-                                                    : flexRender(header.column.columnDef.header, header.getContext())}
-                                            </TableHead>
-                                        );
-                                    })}
+                                    {headerGroup.headers.map((header) => (
+                                        <TableHead key={header.id} className="!text-sm">
+                                            {header.isPlaceholder
+                                                ? null
+                                                : flexRender(header.column.columnDef.header, header.getContext())}
+                                        </TableHead>
+                                    ))}
                                 </TableRow>
                             ))}
                         </TableHeader>
@@ -61,15 +55,13 @@ export function TableContent<T>({ table, query, columns, onRowClick }: TableCont
                     <TableHeader>
                         {table.getHeaderGroups().map((headerGroup) => (
                             <TableRow key={headerGroup.id}>
-                                {headerGroup.headers.map((header) => {
-                                    return (
-                                        <TableHead key={header.id}>
-                                            {header.isPlaceholder
-                                                ? null
-                                                : flexRender(header.column.columnDef.header, header.getContext())}
-                                        </TableHead>
-                                    );
-                                })}
+                                {headerGroup.headers.map((header) => (
+                                    <TableHead key={header.id} className="!text-sm">
+                                        {header.isPlaceholder
+                                            ? null
+                                            : flexRender(header.column.columnDef.header, header.getContext())}
+                                    </TableHead>
+                                ))}
                             </TableRow>
                         ))}
                     </TableHeader>
@@ -103,11 +95,7 @@ export function TableContent<T>({ table, query, columns, onRowClick }: TableCont
 }
 
 type TableErrorProps<T> = {
-    query:
-        | UseQueryResult<T[]>
-        | UseSuspenseQueryResult<T[]>
-        | UseQueryResult<{ rows: T[]; count: number }>
-        | UseSuspenseQueryResult<{ rows: T[]; count: number }>;
+    query: UseQueryResult<T> | UseSuspenseQueryResult<T>;
     message: string;
 };
 
@@ -243,7 +231,7 @@ export function TableHeaderToggle<T>({ column, children, className }: TableHeade
         <Button
             variant="reset"
             size="link"
-            className={`group ${className || ''}`} //
+            className={`group ${className || ''}`}
             onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
         >
             {children}
@@ -251,7 +239,6 @@ export function TableHeaderToggle<T>({ column, children, className }: TableHeade
         </Button>
     );
 }
-
 
 export function TableCellStatus<T extends { status: string }>({ row }: CellContext<T, unknown>) {
     const status = row.original.status.toLowerCase();
