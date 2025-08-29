@@ -12,6 +12,8 @@ export type FilterProps = {
     offset?: number;
     searchKey?: string;
     status?: string;
+    companyUserGroupId?: string;
+    moduleId?: string;
 };
 
 export interface UserGroupPermissionDetails {
@@ -44,8 +46,8 @@ export async function getUserGroupPermissions(props: FilterProps): Promise<GetUs
     return (
         await axiosInstance({
             url: apiUrls.userGroupPermissions.list.url,
-            method: apiUrls.userGroupPermissions.get.method,
-            data: props,
+            method: apiUrls.userGroupPermissions.list.method,
+            params: props,
         })
     ).data;
 }
@@ -79,6 +81,38 @@ export const useGetUserGroupPermissionById = (id: string) => {
     });
 };
 
+// User Group Modules Listing
+
+export interface UserGroupModulesDetails {
+    id: string;
+    code: string;
+    name: string;
+    parentId?: string | null;
+    children?: UserGroupModulesDetails[];
+}
+
+export interface GetUserGroupModulesResponse {
+    success: boolean;
+    message: string;
+    data: UserGroupModulesDetails[];
+}
+
+export async function getUserGroupModules(): Promise<GetUserGroupModulesResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.userGroupModules.list.url,
+            method: apiUrls.userGroupModules.list.method,
+        })
+    ).data;
+}
+
+export const useGetUserGroupModules = () => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.userGroupModules)],
+        queryFn: async () => await getUserGroupModules(),
+    });
+};
+
 // User Group Permissions Create
 
 export const UserGroupPermissionBaseSchema = z.object({
@@ -86,14 +120,13 @@ export const UserGroupPermissionBaseSchema = z.object({
     canCreate: z.boolean(),
     canUpdate: z.boolean(),
     canDelete: z.boolean(),
+    moduleId: z.string().min(1, 'Module is required'),
+    companyUserGroupId: z.string().min(1, 'User Group is required'),
+    companyId: z.string().min(1, 'Company is required'),
+    domainId: z.string().min(1, 'Domain is required'),
 });
 
-export const userGroupPermissionCreateSchema = UserGroupPermissionBaseSchema.extend({
-    moduleId: z.string().min(1, 'Company id is required'),
-    companyUserGroupId: z.string().min(1, 'Company id is required'),
-    companyId: z.string().min(1, 'Company id is required'),
-    domainId: z.string().min(1, 'Domain id is required'),
-});
+export const userGroupPermissionCreateSchema = UserGroupPermissionBaseSchema;
 
 export type UserGroupPermissionCreateSchema = z.infer<typeof userGroupPermissionCreateSchema>;
 

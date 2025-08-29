@@ -37,7 +37,7 @@ export async function getLanguages(props: FilterProps): Promise<GetLanguageRespo
     return (
         await axiosInstance({
             url: apiUrls.languages.list.url,
-            method: apiUrls.languages.get.method,
+            method: apiUrls.languages.list.method,
             data: props,
         })
     ).data;

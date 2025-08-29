@@ -14,6 +14,7 @@ import {
     useCreateUserGroupPermission,
     useUpdateUserGroupPermission,
     useGetUserGroupPermissions,
+    UserGroupModulesDetails,
 } from '@/api-queries/user-groups/user-group-permissions';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
@@ -28,17 +29,17 @@ import { JSX } from 'react';
 interface UserGroupPermissionFormProps {
     open: boolean;
     onClose: () => void;
-    selectedUser: UserGroupDetails;
-    moduleId: string;
+    selectedUserGroup: UserGroupDetails;
+    module: UserGroupModulesDetails;
 }
 
-const UserGroupPermissionForm = ({ open, onClose, selectedUser, moduleId }: UserGroupPermissionFormProps) => {
+const UserGroupPermissionForm = ({ open, onClose, selectedUserGroup, module }: UserGroupPermissionFormProps) => {
     const createItemData = useCreateUserGroupPermission();
     const updateItemData = useUpdateUserGroupPermission();
     const companyId = useAuthUser((state) => state?.user?.companyId);
     const domainId = useAuthUser((state) => state?.user?.domainId);
 
-    const { data } = useGetUserGroupPermissions({});
+    const { data } = useGetUserGroupPermissions({ companyUserGroupId: selectedUserGroup?.id, moduleId: module?.id });
     const userGroupPermissions = data?.data?.rows;
     const userGroupPermission = userGroupPermissions?.[0];
     const isUserGroupPermissionExist = userGroupPermissions?.length !== 0;
@@ -52,14 +53,16 @@ const UserGroupPermissionForm = ({ open, onClose, selectedUser, moduleId }: User
             canCreate: userGroupPermission?.canCreate || false,
             canUpdate: userGroupPermission?.canUpdate || false,
             canDelete: userGroupPermission?.canDelete || false,
+            companyUserGroupId: selectedUserGroup?.id!,
+            moduleId: module?.id!,
+            companyId: companyId!,
+            domainId: domainId!,
             ...(isUserGroupPermissionExist
-                ? { id: userGroupPermission?.id }
+                ? {
+                      id: userGroupPermission?.id,
+                  }
                 : {
                       timezone: moment.tz.guess(),
-                      companyId,
-                      domainId,
-                      companyUserGroupId: selectedUser?.id,
-                      moduleId,
                   }),
         },
     });
@@ -67,7 +70,6 @@ const UserGroupPermissionForm = ({ open, onClose, selectedUser, moduleId }: User
     const { handleSubmit, control } = form;
 
     function onSubmit(values: UserGroupPermissionCreateSchema | UserGroupPermissionUpdateSchema) {
-        console.log(values);
         if (isUserGroupPermissionExist) {
             if (!userGroupPermission?.id) return toast.error('User Group Permission Id is required');
 
@@ -86,23 +88,31 @@ const UserGroupPermissionForm = ({ open, onClose, selectedUser, moduleId }: User
                     toast.error(error?.response?.data?.message || 'Internal Server Error!');
                 },
             });
-        }
+        } else {
+            const payload = {
+                ...values,
+                companyId,
+                domainId,
+                companyUserGroupId: selectedUserGroup?.id,
+                moduleId: module?.id,
+            };
 
-        createItemData.mutate(values as UserGroupPermissionCreateSchema, {
-            onSuccess: (data) => {
-                if (data.success) {
-                    toast.success('User Group Permission created successfully');
-                    form.reset();
-                    onClose();
-                } else {
-                    toast.error('User Group Permission creation failed');
-                }
-            },
-            onError: (error) => {
-                // @ts-ignore
-                toast.error(error?.response.data.message || 'Internal Server Error!');
-            },
-        });
+            createItemData.mutate(payload as UserGroupPermissionCreateSchema, {
+                onSuccess: (data) => {
+                    if (data.success) {
+                        toast.success('User Group Permission created successfully');
+                        form.reset();
+                        onClose();
+                    } else {
+                        toast.error('User Group Permission creation failed');
+                    }
+                },
+                onError: (error) => {
+                    // @ts-ignore
+                    toast.error(error?.response.data.message || 'Internal Server Error!');
+                },
+            });
+        }
     }
 
     function onOpenChange() {
@@ -135,11 +145,11 @@ const UserGroupPermissionForm = ({ open, onClose, selectedUser, moduleId }: User
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:min-w-[420px]">
                 <DialogHeader>
-                    <DialogTitle>Permissions for {selectedUser?.name}</DialogTitle>
+                    <DialogTitle>Permissions for {selectedUserGroup?.name}</DialogTitle>
                 </DialogHeader>
 
                 <Form {...form}>
-                    <form onSubmit={handleSubmit(onSubmit, (err) => console.log(err))} className="space-y-6">
+                    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
                         <div className="grid grid-cols-2 gap-4 py-4">
                             {systemPermissions.map((perm) => (
                                 <FormField

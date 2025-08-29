@@ -1,137 +1,125 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Plus, ArrowLeft, Settings } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import UserGroupSettingsForm from './user-group-setting-form';
-import { UserGroupDetails } from '@/api-queries/user-groups';
+import type { UserGroupDetails } from '@/api-queries/user-groups';
+import {
+    useGetUserGroupModules,
+    useGetUserGroupPermissions,
+    type UserGroupModulesDetails,
+} from '@/api-queries/user-groups/user-group-permissions';
+import { PageLoader } from '@/components/custom-components/PageLoader';
+import ModuleChildrenNode, { type Crud } from './ModuleChildrenNode';
+import { SYSTEM_PERMISSIONS } from '@/lib/constant';
 
 interface UserGroupSettingsProps {
-    selectedUser: UserGroupDetails;
+    selectedUserGroup: UserGroupDetails;
     onSettingsClose: () => void;
 }
 
-type ModuleNode = {
-    id: string;
-    code: string;
-    name: string;
-    parentId: string | null;
-    children?: ModuleNode[];
-};
+const UserGroupSettings = ({ selectedUserGroup, onSettingsClose }: UserGroupSettingsProps) => {
+    const userGroupPermissionsRows = useGetUserGroupPermissions({ companyUserGroupId: selectedUserGroup?.id })?.data
+        ?.data?.rows;
 
-const modules: ModuleNode[] = [
-    {
-        id: '100000',
-        code: '100000',
-        name: 'Processing',
-        parentId: null,
-        children: [
-            {
-                id: '101000',
-                code: '101000',
-                name: 'Debtors',
-                parentId: '100000',
-                children: [
-                    {
-                        id: '101010',
-                        code: '101010',
-                        name: 'Create Debtor',
-                        parentId: '101000',
-                    },
-                    {
-                        id: '101020',
-                        code: '101020',
-                        name: 'Edit Debtor',
-                        parentId: '101000',
-                        children: [
-                            {
-                                id: '101021',
-                                code: '101021',
-                                name: 'Inline Edit',
-                                parentId: '101020',
-                            },
-                            {
-                                id: '101022',
-                                code: '101022',
-                                name: 'Advanced Editor',
-                                parentId: '101020',
-                                children: [
-                                    {
-                                        id: '101023',
-                                        code: '101023',
-                                        name: 'Audit Trail',
-                                        parentId: '101022',
-                                    },
-                                ],
-                            },
-                        ],
-                    },
-                ],
-            },
-            {
-                id: '102000',
-                code: '102000',
-                name: 'Creditors',
-                parentId: '100000',
-            },
-        ],
-    },
-    {
-        id: '200000',
-        code: '200000',
-        name: 'Reports',
-        parentId: null,
-        children: [{ id: '201000', code: '201000', name: 'User Reports', parentId: '200000' }],
-    },
-];
+    const { data: userGroupModulesRes, isLoading } = useGetUserGroupModules();
+    const userGroupModules: UserGroupModulesDetails[] = userGroupModulesRes?.data || [];
 
-const UserGroupSettings = ({ selectedUser, onSettingsClose }: UserGroupSettingsProps) => {
-    const [selectedItem, setSelectedItem] = useState<{ id: string } | null>(null);
+    const hasPermission = (moduleId: string, action: Crud) => {
+        if (!userGroupPermissionsRows) return false;
+
+        for (let i = 0; i < userGroupPermissionsRows.length; i++) {
+            const row = userGroupPermissionsRows[i];
+            if (String(row.moduleId) === String(moduleId)) {
+                const key = action as (typeof SYSTEM_PERMISSIONS)[keyof typeof SYSTEM_PERMISSIONS];
+                return Boolean((row as any)[key]);
+            }
+        }
+        return false;
+    };
+
+    const [expandedIds, setExpandedIds] = useState<string[]>([]);
+
+    const toggle = (id: string) => {
+        const newExpanded = [...expandedIds];
+        const index = newExpanded.indexOf(id);
+        if (index > -1) {
+            newExpanded.splice(index, 1);
+        } else {
+            newExpanded.push(id);
+        }
+        setExpandedIds(newExpanded);
+    };
+
+    const [selectedModule, setSelectedModule] = useState<UserGroupModulesDetails | null>(null);
     const [open, setOpen] = useState(false);
 
-    const onSelectModule = () => {
+    const onOpenSettings = (module: UserGroupModulesDetails) => {
+        setSelectedModule(module);
         setOpen(true);
-        setSelectedItem({ id: '223232323' });
     };
 
     const onClose = () => {
-        setSelectedItem(null);
+        setSelectedModule(null);
         setOpen(false);
     };
 
     return (
-        // <PageLoader isLoading={isLoading}>
-        <div className="space-y-4 px-2">
-            <div className="flex items-center justify-between">
-                <h1 className="my-2 text-2xl">Setup Permissions for {selectedUser?.name}</h1>
+        <PageLoader isLoading={isLoading}>
+            <div className="space-y-4 px-2">
+                <div className="flex items-center justify-between">
+                    <h1 className="my-2 text-2xl text-balance">Setup Permissions for {selectedUserGroup?.name}</h1>
 
-                <Button className="d-flex items-center gap-2" variant="secondary" onClick={onSettingsClose}>
-                    <ArrowLeft /> Back
-                </Button>
-            </div>
-
-            <div>
-                <div
-                    className="flex cursor-pointer items-center gap-2 text-[14.5px] font-semibold"
-                    onClick={onSelectModule}
-                >
-                    Processing <Settings className="!h-4 !w-4 shrink-0" />
+                    <Button className="d-flex items-center gap-2" variant="secondary" onClick={onSettingsClose}>
+                        <ArrowLeft /> Back
+                    </Button>
                 </div>
-                <div
-                    className="flex cursor-pointer items-center gap-2 text-[14.5px] font-semibold"
-                    onClick={onSelectModule}
-                >
-                    Debtors <Settings className="!h-4 !w-4 shrink-0" />
-                </div>
-            </div>
 
-            <UserGroupSettingsForm
-                open={open}
-                onClose={onClose}
-                moduleId="232323232"
-                selectedUser={selectedUser}
-                key={selectedItem?.id || null}
-            />
-        </div>
-        // </PageLoader>
+                <div className="rounded-md border">
+                    <div
+                        className="bg-muted/60 text-muted-foreground grid grid-cols-[1fr_80px_80px_80px_80px_80px] items-center gap-2 px-2 py-2 text-xs font-semibold"
+                        role="row"
+                    >
+                        <div>Module</div>
+
+                        <div className="text-center">Settings</div>
+
+                        <div className="text-center">CREATE</div>
+                        <div className="text-center">READ</div>
+                        <div className="text-center">UPDATE</div>
+                        <div className="text-center">DELETE</div>
+                    </div>
+
+                    <div role="rowgroup">
+                        {userGroupModules?.length ? (
+                            userGroupModules.map((root) => (
+                                <ModuleChildrenNode
+                                    key={root.id}
+                                    node={root}
+                                    depth={0}
+                                    expandedIds={expandedIds}
+                                    toggle={toggle}
+                                    hasPermission={hasPermission}
+                                    onOpenSettings={onOpenSettings}
+                                    selectedId={selectedModule?.id ?? null}
+                                />
+                            ))
+                        ) : (
+                            <div className="text-muted-foreground px-3 py-6 text-center text-sm">No modules found.</div>
+                        )}
+                    </div>
+                </div>
+
+                {selectedModule?.id && (
+                    <UserGroupSettingsForm
+                        open={open}
+                        onClose={onClose}
+                        module={selectedModule}
+                        selectedUserGroup={selectedUserGroup}
+                        key={selectedModule?.id}
+                    />
+                )}
+            </div>
+        </PageLoader>
     );
 };
 

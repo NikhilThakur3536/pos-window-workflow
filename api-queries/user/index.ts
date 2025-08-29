@@ -20,11 +20,11 @@ export type FilterProps = {
 export interface UserDetails {
     id: string;
     timezone: string;
-    staffNumber: string;
+    staffNumber: number;
     firstName: string;
     surname: string;
     initials?: string;
-    idNumber?: string;
+    idNumber?: number;
     addressOne?: string;
     addressTwo?: string;
     addressThree?: string;
@@ -62,7 +62,7 @@ export async function getUsers(props: FilterProps): Promise<GetUserResponse> {
     return (
         await axiosInstance({
             url: apiUrls.users.list.url,
-            method: apiUrls.users.get.method,
+            method: apiUrls.users.list.method,
             data: props,
         })
     ).data;

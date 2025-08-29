@@ -41,7 +41,7 @@ export async function getUserGroups(props: FilterProps): Promise<GetUserGroupRes
     return (
         await axiosInstance({
             url: apiUrls.userGroups.list.url,
-            method: apiUrls.userGroups.get.method,
+            method: apiUrls.userGroups.list.method,
             data: props,
         })
     ).data;

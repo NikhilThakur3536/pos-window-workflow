@@ -152,7 +152,7 @@ const UserGroups = () => {
                 {isSettingsOpen && selectedItem ? (
                     <UserGroupSettings
                         onSettingsClose={handleSettingsClose}
-                        selectedUser={selectedItem}
+                        selectedUserGroup={selectedItem}
                         key={selectedItem?.id}
                     />
                 ) : (

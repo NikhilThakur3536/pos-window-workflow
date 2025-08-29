@@ -37,7 +37,7 @@ export async function getReportLevels(props: FilterProps): Promise<GetReportLeve
     return (
         await axiosInstance({
             url: apiUrls.reportAccessLevels.list.url,
-            method: apiUrls.reportAccessLevels.get.method,
+            method: apiUrls.reportAccessLevels.list.method,
             data: props,
         })
     ).data;

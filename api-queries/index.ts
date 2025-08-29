@@ -211,11 +211,11 @@ export const apiUrls = {
             method: 'post',
         },
         update: {
-            url: (id: string) => `/api/company/users/update/${id}`,
+            url: (id: string) => `/api/company/users/${id}`,
             method: 'put',
         },
         delete: {
-            url: (id: string) => `/api/company/users/delete/${id}`,
+            url: (id: string) => `/api/company/users/${id}`,
             method: 'delete',
         },
     },
@@ -229,16 +229,22 @@ export const apiUrls = {
             method: 'get',
         },
         create: {
-            url: '/api/company/companyUserGroupPermissions/create',
+            url: '/api/company/companyUserGroupPermissions',
             method: 'post',
         },
         update: {
-            url: (id: string) => `/api/company/companyUserGroupPermissions/update/${id}`,
+            url: (id: string) => `/api/company/companyUserGroupPermissions/${id}`,
             method: 'put',
         },
         delete: {
-            url: (id: string) => `/api/company/companyUserGroupPermissions/delete/${id}`,
+            url: (id: string) => `/api/company/companyUserGroupPermissions/${id}`,
             method: 'delete',
+        },
+    },
+    userGroupModules: {
+        list: {
+            url: '/api/company/companyUserGroupPermissions/children',
+            method: 'get',
         },
     },
     goodsReceiving: {
