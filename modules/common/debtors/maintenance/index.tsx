@@ -18,6 +18,9 @@ import { useMemo, useState } from 'react';
 import { StickyActionBar } from '../../creditors/maintenance/maintenance-actions/selected-options';
 import MaintenanceModal from './maintenance-modal';
 import { DebtorListPayload, useDebtor, useDebtorList } from '@/api/debtor';
+import { useGetUserGroupPermissions } from '@/api/user-groups/user-group-permissions';
+import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
+import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 
 const columns: ColumnDef<CompanyCreditor>[] = [
     // {
@@ -106,6 +109,9 @@ const initialDebtorListPayload: DebtorListPayload = {
 };
 
 const Maintenance = () => {
+    const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
+    const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
+
     const [page, setPage] = useQueryState('page', parseAsInteger.withDefault(1));
     const [_, setSearch] = useQueryState('search', { defaultValue: '' });
     const [sorting, setSorting] = useState<SortingState>([]);
@@ -193,12 +199,27 @@ const Maintenance = () => {
         setIsModalOpen(true);
     };
 
+    const onClosePermissionDenied = () => {
+        setIsPermissionDeniedOpen(false);
+    };
+
     return (
         <div className="w-full bg-white p-4">
             <div className="mb-4 flex items-center justify-between">
                 <TableSearch handleSearch={handleSearch} handleClear={handleClear} />
                 <Button
-                    onClick={handleAdd}
+                    onClick={() => {
+                        if (
+                            hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS_MAINTENANCE, [
+                                SYSTEM_PERMISSIONS.CREATE,
+                            ])
+                        ) {
+                            handleAdd();
+                        } else {
+                            setIsPermissionDeniedOpen(true);
+                            return;
+                        }
+                    }}
                     className="flex items-center gap-1 bg-green-600 p-2 text-white hover:bg-green-700"
                     aria-label="Add new item"
                 >
@@ -207,7 +228,24 @@ const Maintenance = () => {
                 </Button>
             </div>
 
-            <TableContent table={table} query={query} columns={columns} onRowClick={handleRowClick} />
+            <TableContent
+                table={table}
+                query={query}
+                columns={columns}
+                onRowClick={(row) => {
+                    console.log('hello');
+                    if (
+                        hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS_MAINTENANCE, [
+                            SYSTEM_PERMISSIONS.UPDATE,
+                        ])
+                    ) {
+                        handleRowClick(row);
+                    } else {
+                        setIsPermissionDeniedOpen(true);
+                        return;
+                    }
+                }}
+            />
             <TablePagination table={table} pagination={pagination} totalRowCount={totalRowCount} />
 
             <MaintenanceModal
@@ -215,6 +253,12 @@ const Maintenance = () => {
                 onClose={() => setIsModalOpen(false)}
                 debtor={isModalOpen && debtor ? debtor : null}
                 isLoading={isLoading}
+            />
+
+            <ViewAccessDeniedDialog
+                open={isPermissionDeniedOpen}
+                onClose={onClosePermissionDenied}
+                options={{ description: "You don't have access to add/update the creditors." }}
             />
 
             <StickyActionBar
