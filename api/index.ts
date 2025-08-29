@@ -219,6 +219,28 @@ export const apiUrls = {
             method: 'delete',
         },
     },
+    userGroupPermissions: {
+        list: {
+            url: '/api/company/companyUserGroupPermissions',
+            method: 'get',
+        },
+        get: {
+            url: (id: string) => `/api/company/companyUserGroupPermissions/${id}`,
+            method: 'get',
+        },
+        create: {
+            url: '/api/company/companyUserGroupPermissions/create',
+            method: 'post',
+        },
+        update: {
+            url: (id: string) => `/api/company/companyUserGroupPermissions/update/${id}`,
+            method: 'put',
+        },
+        delete: {
+            url: (id: string) => `/api/company/companyUserGroupPermissions/delete/${id}`,
+            method: 'delete',
+        },
+    },
     goodsReceiving: {
         list: {
             url: '/api/company/creditorGoodsReceivingOrder/all',

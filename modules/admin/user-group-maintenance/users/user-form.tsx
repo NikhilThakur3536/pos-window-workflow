@@ -49,30 +49,30 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
         resolver: zodResolver(isEditing ? userUpdateSchema : userCreateSchema),
         defaultValues: {
             firstName: editData?.firstName || '',
-            surname: editData?.surname || '',
-            initials: editData?.initials || '',
+            surname: editData?.surname || undefined,
+            initials: editData?.initials || undefined,
             staffNumber: editData?.staffNumber || '',
             idNumber: editData?.idNumber || '',
-            addressOne: editData?.addressOne || '',
-            addressTwo: editData?.addressTwo || '',
-            addressThree: editData?.addressThree || '',
-            postCode: editData?.postCode || '',
+            addressOne: editData?.addressOne || undefined,
+            addressTwo: editData?.addressTwo || undefined,
+            addressThree: editData?.addressThree || undefined,
+            postCode: editData?.postCode || undefined,
             telephone: editData?.telephone || '',
             cellPhone: editData?.cellPhone || '',
             email: editData?.email || '',
-            reportAccessLevelId: editData?.reportAccessLevelId || '',
+            reportAccessLevelId: editData?.reportAccessLevelId || undefined,
             administrator: editData?.administrator || false,
             forcePasswordChangeEveryXDays: editData?.forcePasswordChangeEveryXDays
                 ? +editData?.forcePasswordChangeEveryXDays
                 : 0,
-            pinNumber: editData?.pinNumber || '',
+            pinNumber: editData?.pinNumber || undefined,
             forcePasswordChange: editData?.forcePasswordChange || 'NEXT-LOGIN',
             useClassicMenu: editData?.useClassicMenu || false,
             askForPinContinuously: editData?.askForPinContinuously || false,
             enableSystemNotifications: editData?.enableSystemNotifications || false,
-            systemLanguageId: editData?.systemLanguageId || '',
-            systemCharacterSetId: editData?.systemCharacterSetId || '',
-            ...(editData ? { id: editData.id } : { timezone: moment.tz.guess(), password: '' }),
+            systemLanguageId: editData?.systemLanguageId || undefined,
+            systemCharacterSetId: editData?.systemCharacterSetId || undefined,
+            ...(editData ? { id: editData.id } : { timezone: moment.tz.guess(), password: '', companyId, domainId }),
         },
     });
 
@@ -118,7 +118,7 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
 
     return (
         <Form {...form}>
-            <form onSubmit={handleSubmit(onSubmit)}>
+            <form onSubmit={handleSubmit(onSubmit, (err) => console.log(err))}>
                 <div className="my-4 grid w-full gap-6 md:grid-cols-2">
                     <div className="grid gap-6">
                         <Card className="gap-2 overflow-hidden pt-0 !pb-3">
