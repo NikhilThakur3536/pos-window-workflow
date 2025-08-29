@@ -4,7 +4,7 @@ import { Edit, Settings, Trash2, Plus, UserCog } from 'lucide-react';
 import UserGroupForm from './user-group-form';
 import { TableHeaderToggle, TableSearch } from '@/components/table';
 import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
-import { useGetUserGroups, useRemoveUserGroup, UserGroupDetails } from '@/api/user-groups';
+import { useGetUserGroups, useRemoveUserGroup, UserGroupDetails } from '@/api-queries/user-groups';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { DataTable } from '@/components/dynamic-table/data-table';
 import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';

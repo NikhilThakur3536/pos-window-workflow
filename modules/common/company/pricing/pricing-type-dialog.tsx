@@ -1,4 +1,7 @@
-import { CreateCompanyPricingResponse, useCreateCompanyStockPricingType } from '@/api/company/stock-pricing-type';
+import {
+    CreateCompanyPricingResponse,
+    useCreateCompanyStockPricingType,
+} from '@/api-queries/company/stock-pricing-type';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';

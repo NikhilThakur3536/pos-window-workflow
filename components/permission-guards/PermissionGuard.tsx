@@ -1,5 +1,5 @@
 import ViewAccessDenied, { hasPermission, ViewAccessDeniedOptions } from '.';
-import { useGetUserGroupPermissions } from '@/api/user-groups/user-group-permissions';
+import { useGetUserGroupPermissions } from '@/api-queries/user-groups/user-group-permissions';
 import { PageLoader } from '../custom-components/PageLoader';
 
 export interface PermissionGuardProps {

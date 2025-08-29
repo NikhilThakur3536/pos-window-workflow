@@ -1,4 +1,4 @@
-import { User } from '@/api/auth';
+import { User } from '@/api-queries/auth';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 

@@ -1,4 +1,4 @@
-import { axiosInstance, handleError } from '@/api';
+import { axiosInstance, handleError } from '@/api-queries';
 import { useMutation } from '@tanstack/react-query';
 
 type LoginFnPayload = {

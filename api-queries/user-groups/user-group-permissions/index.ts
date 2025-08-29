@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { apiUrls, axiosInstance } from '@/api';
+import { apiUrls, axiosInstance } from '@/api-queries';
 import { getApiKey } from '@/utils/helpers';
 
 // --------------------------------------- User Group Permissions ---------------------------------------

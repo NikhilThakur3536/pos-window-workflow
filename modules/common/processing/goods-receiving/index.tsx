@@ -1,4 +1,4 @@
-import { useCompanyStockDetailsList } from '@/api/company/stock-details';
+import { useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';

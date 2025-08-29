@@ -17,8 +17,8 @@ import { parseAsInteger, useQueryState } from 'nuqs';
 import { useMemo, useState } from 'react';
 import { StickyActionBar } from '../../creditors/maintenance/maintenance-actions/selected-options';
 import MaintenanceModal from './maintenance-modal';
-import { DebtorListPayload, useDebtor, useDebtorList } from '@/api/debtor';
-import { useGetUserGroupPermissions } from '@/api/user-groups/user-group-permissions';
+import { DebtorListPayload, useDebtor, useDebtorList } from '@/api-queries/debtor';
+import { useGetUserGroupPermissions } from '@/api-queries/user-groups/user-group-permissions';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 

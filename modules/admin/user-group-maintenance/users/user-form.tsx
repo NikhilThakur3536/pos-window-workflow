@@ -17,13 +17,13 @@ import {
     userUpdateSchema,
     useCreateUser,
     useUpdateUser,
-} from '@/api/user';
+} from '@/api-queries/user';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
-import { useGetReportLevels } from '@/api/report-access-level';
-import { useGetLanguages } from '@/api/system/languages';
-import { useGetCharacterSets } from '@/api/system/character-sets';
-import { useGetUserGroups } from '@/api/user-groups';
+import { useGetReportLevels } from '@/api-queries/report-access-level';
+import { useGetLanguages } from '@/api-queries/system/languages';
+import { useGetCharacterSets } from '@/api-queries/system/character-sets';
+import { useGetUserGroups } from '@/api-queries/user-groups';
 import { useAuthUser } from '@/stores/auth-user.store';
 
 interface UserFormProps {

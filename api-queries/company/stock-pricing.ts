@@ -1,5 +1,5 @@
-import { axiosInstance, queryKeys } from '@/api';
-import { StockDetails } from '@/api/company/stock-details';
+import { axiosInstance, queryKeys } from '@/api-queries';
+import { StockDetails } from '@/api-queries/company/stock-details';
 import { CreateStockPricingSchema, UpdateStockPricingSchema } from '@/schema/company/stock-details';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 

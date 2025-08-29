@@ -1,4 +1,4 @@
-import { axiosInstance, queryKeys } from '@/api';
+import { axiosInstance, queryKeys } from '@/api-queries';
 import { CreateCompanyPricingTypeSchema } from '@/schema/company/pricing-type';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 

@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import { UpdatedCompanyCreditor } from '@/types/creditor.types';
-import { useUpdateDebtorFn } from '@/api/debtor';
+import { useUpdateDebtorFn } from '@/api-queries/debtor';
 
 interface AdditionalInformationFormData {
     debtorGroup?: string;
@@ -37,7 +37,6 @@ interface AdditionalInformationFormData {
     defaultSellPrice?: string;
     normalRep?: number;
 }
-
 
 const AdditionalInformation = ({ debtor }: { debtor: any }) => {
     const { register, handleSubmit, control, reset } = useForm<AdditionalInformationFormData>({
@@ -71,7 +70,7 @@ const AdditionalInformation = ({ debtor }: { debtor: any }) => {
         },
     });
 
-    const { mutate: updateDebtorFn } = useUpdateDebtorFn()
+    const { mutate: updateDebtorFn } = useUpdateDebtorFn();
 
     // Reset form when debtor changes
     useEffect(() => {
@@ -120,7 +119,6 @@ const AdditionalInformation = ({ debtor }: { debtor: any }) => {
     const handleShowHints = () => {
         console.log('Show Hints clicked for Additional Information');
     };
-   
 
     return (
         <form onSubmit={handleSubmit(onSubmit)} className="flex h-full flex-col">
@@ -156,11 +154,7 @@ const AdditionalInformation = ({ debtor }: { debtor: any }) => {
                                 <Label htmlFor="debtorSubGroup" className="text-sm">
                                     Creditor Sub Group
                                 </Label>
-                                <Input
-                                    id="debtorSubGroup"
-                                    {...register('debtorSubGroup')}
-                                    className="col-span-2 h-8"
-                                />
+                                <Input id="debtorSubGroup" {...register('debtorSubGroup')} className="col-span-2 h-8" />
                             </div>
                             <div className="grid grid-cols-3 items-center gap-2">
                                 <Label className="text-sm">On Hold</Label>

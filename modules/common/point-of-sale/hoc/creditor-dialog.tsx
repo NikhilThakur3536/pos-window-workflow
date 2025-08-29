@@ -1,4 +1,4 @@
-import { useCreditorList } from '@/api/creditor';
+import { useCreditorList } from '@/api-queries/creditor';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { Column, ListOnlyTable } from '@/components/table/list-table';
 import { Button } from '@/components/ui/button';

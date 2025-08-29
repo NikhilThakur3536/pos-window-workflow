@@ -14,11 +14,11 @@ import {
     useCreateUserGroupPermission,
     useUpdateUserGroupPermission,
     useGetUserGroupPermissions,
-} from '@/api/user-groups/user-group-permissions';
+} from '@/api-queries/user-groups/user-group-permissions';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 import { useAuthUser } from '@/stores/auth-user.store';
-import { UserGroupDetails } from '@/api/user-groups';
+import { UserGroupDetails } from '@/api-queries/user-groups';
 import { SYSTEM_PERMISSIONS } from '@/lib/constant';
 import { Eye, Pencil, Shield, Trash2, Check } from 'lucide-react';
 import clsx from 'clsx';

@@ -1,5 +1,5 @@
 import { TableContent, TableHeaderToggle, TablePagination, TableSearch } from '@/components/table';
-import { CreditorListPayload, useCreditor, useCreditorList } from '@/api/creditor';
+import { CreditorListPayload, useCreditor, useCreditorList } from '@/api-queries/creditor';
 import { Button } from '@/components/ui/button';
 import { CompanyCreditor } from '@/types';
 import {
@@ -24,7 +24,7 @@ import {
     DropdownMenuContent,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useGetUserGroupPermissions } from '@/api/user-groups/user-group-permissions';
+import { useGetUserGroupPermissions } from '@/api-queries/user-groups/user-group-permissions';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 

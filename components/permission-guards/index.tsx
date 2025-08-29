@@ -1,4 +1,4 @@
-import { UserGroupPermissionDetails } from '@/api/user-groups/user-group-permissions';
+import { UserGroupPermissionDetails } from '@/api-queries/user-groups/user-group-permissions';
 import { AlertCircle, ShieldX } from 'lucide-react';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';

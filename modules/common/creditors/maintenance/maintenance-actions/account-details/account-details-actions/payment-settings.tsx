@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import { UpdatedCompanyCreditor } from '@/types/creditor.types';
-import { useUpdateCreditorFn } from '@/api/creditor';
+import { useUpdateCreditorFn } from '@/api-queries/creditor';
 
 interface PaymentSettingsFormData {
     bankName?: string;
@@ -52,7 +52,6 @@ const PaymentSettings = ({ creditor }: { creditor: UpdatedCompanyCreditor | null
 
     const { mutate: updateCreditorFn } = useUpdateCreditorFn();
 
-   
     useEffect(() => {
         reset({
             bankName: CompanyCreditorBankingInfo?.bankName || '',

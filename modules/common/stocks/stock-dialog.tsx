@@ -1,5 +1,5 @@
-import { useCompanyStockDetailById } from '@/api/company/stock-details';
-import { useCompanyStockPricingList } from '@/api/company/stock-pricing';
+import { useCompanyStockDetailById } from '@/api-queries/company/stock-details';
+import { useCompanyStockPricingList } from '@/api-queries/company/stock-pricing';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import StockDetailsForm from '@/modules/common/stocks/stock-detail-form';

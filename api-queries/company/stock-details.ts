@@ -1,4 +1,4 @@
-import { axiosInstance, handleError, queryKeys } from '@/api';
+import { axiosInstance, handleError, queryKeys } from '@/api-queries';
 import { CreateStockDetailsSchema } from '@/schema/company/stock-details';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 

@@ -15,7 +15,7 @@ import {
     userGroupUpdateSchema,
     useCreateUserGroup,
     useUpdateUserGroup,
-} from '@/api/user-groups';
+} from '@/api-queries/user-groups';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 import { Textarea } from '@/components/ui/textarea';

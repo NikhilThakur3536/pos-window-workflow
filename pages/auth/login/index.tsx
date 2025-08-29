@@ -1,4 +1,4 @@
-import { useUserLogin } from '@/api/auth';
+import { useUserLogin } from '@/api-queries/auth';
 import { Button } from '@/components/ui/button';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input, PasswordInput } from '@/components/ui/input';

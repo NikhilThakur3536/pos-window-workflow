@@ -1,4 +1,4 @@
-import { StockDetails, useCompanyStockDetailsList } from '@/api/company/stock-details';
+import { StockDetails, useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { Column, ListOnlyTable } from '@/components/table/list-table';
 import { Button } from '@/components/ui/button';

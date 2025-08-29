@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Plus, ArrowLeft, Settings } from 'lucide-react';
 import UserGroupSettingsForm from './user-group-setting-form';
-import { UserGroupDetails } from '@/api/user-groups';
+import { UserGroupDetails } from '@/api-queries/user-groups';
 
 interface UserGroupSettingsProps {
     selectedUser: UserGroupDetails;

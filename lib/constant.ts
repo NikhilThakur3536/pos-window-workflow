@@ -16,5 +16,5 @@ export const SYSTEM_PERMISSIONS = {
 // Modules
 export const SYSTEM_MODULES = {
     DEBTORS_MAINTENANCE: '30100',
-    CREDITORS_MAINTENANCE: '30100',
+    CREDITORS_MAINTENANCE: '301sds00',
 } as const;

@@ -7,7 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import { useEffect, useState } from 'react';
 import { TaxStatus, UpdatedCompanyCreditor } from '@/types/creditor.types';
-import { useCreateCreditorFn, useUpdateCreditorFn } from '@/api/creditor';
+import { useCreateCreditorFn, useUpdateCreditorFn } from '@/api-queries/creditor';
 
 interface AccountInformationFormData {
     accountNumber: string;
@@ -37,8 +37,6 @@ interface AccountInformationFormData {
     deliveryRoute?: string;
     picture?: FileList | null;
 }
-
-
 
 const AccountInformation = ({ creditor }: { creditor: UpdatedCompanyCreditor | null }) => {
     const { register, handleSubmit, control, watch, reset } = useForm<AccountInformationFormData>({
@@ -112,19 +110,22 @@ const AccountInformation = ({ creditor }: { creditor: UpdatedCompanyCreditor | n
 
             console.log('🔄 Saving changes for creditor:', creditor.accountNumber);
         } else {
-            createCreditor({
-                ...data,
-                timezone: "Africa/Johannesburg",
-            },{
-                onSuccess: () => {
-                    console.log('🔄 Creditor created successfully');
+            createCreditor(
+                {
+                    ...data,
+                    timezone: 'Africa/Johannesburg',
                 },
-                onError: (error) => {
-                    console.error('🚨 Error creating creditor:', error);
+                {
+                    onSuccess: () => {
+                        console.log('🔄 Creditor created successfully');
+                    },
+                    onError: (error) => {
+                        console.error('🚨 Error creating creditor:', error);
+                    },
                 },
-            });
+            );
         }
-        
+
         if (data.picture && data.picture.length > 0) {
             console.log('Picture:', data.picture[0].name);
         }
@@ -134,7 +135,6 @@ const AccountInformation = ({ creditor }: { creditor: UpdatedCompanyCreditor | n
         console.log('Show Hints clicked for Account Information');
     };
 
- 
     const logoFile = watch('picture');
     const [logoPreview, setLogoPreview] = useState<string | null>(null);
 
@@ -154,8 +154,6 @@ const AccountInformation = ({ creditor }: { creditor: UpdatedCompanyCreditor | n
     return (
         <form onSubmit={handleSubmit(onSubmit)} className="flex h-full flex-col">
             <div className="flex-1 overflow-auto">
-                
-                
                 <div className="grid grid-cols-1 gap-3 p-2 lg:grid-cols-2">
                     <Card className="flex-1 gap-0 overflow-hidden py-0 pb-2">
                         <CardHeader className="mb-2 gap-0 bg-white px-4 py-1">
@@ -173,11 +171,7 @@ const AccountInformation = ({ creditor }: { creditor: UpdatedCompanyCreditor | n
                                 <Label htmlFor="name" className="text-sm">
                                     Name
                                 </Label>
-                                <Input
-                                    id="name"
-                                    {...register('name')}
-                                    className="col-span-2 h-8"
-                                />
+                                <Input id="name" {...register('name')} className="col-span-2 h-8" />
                             </div>
                             {/* <div className="grid grid-cols-3 items-center gap-2">
                                 <Label htmlFor="alterNativeName" className="text-sm">

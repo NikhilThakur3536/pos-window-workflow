@@ -1,4 +1,4 @@
-import { axiosInstance, handleError, queryKeys } from '@/api';
+import { axiosInstance, handleError, queryKeys } from '@/api-queries';
 import { CompanyCreditor } from '@/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
