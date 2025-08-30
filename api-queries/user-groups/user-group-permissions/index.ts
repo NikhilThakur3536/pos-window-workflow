@@ -21,7 +21,7 @@ export interface UserGroupPermissionDetails {
     moduleId: string;
     moduleName: string;
     moduleCode: string;
-    companyUserGroupId: string;
+    groupId: string;
     canAccess: boolean;
     canCreate: boolean;
     canUpdate: boolean;
@@ -121,7 +121,7 @@ export const UserGroupPermissionBaseSchema = z.object({
     canUpdate: z.boolean(),
     canDelete: z.boolean(),
     moduleId: z.string().min(1, 'Module is required'),
-    companyUserGroupId: z.string().min(1, 'User Group is required'),
+    groupId: z.string().min(1, 'User Group is required'),
     companyId: z.string().min(1, 'Company is required'),
     domainId: z.string().min(1, 'Domain is required'),
 });

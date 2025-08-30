@@ -39,7 +39,7 @@ const UserGroups = () => {
                     Group Code
                 </TableHeaderToggle>
             ),
-            cell: ({ row }) => <div className="text-center">{row.getValue('groupCode')}</div>,
+            cell: ({ row }) => <div className="text-center">{row.getValue('groupCode') || 'N/A'}</div>,
         },
         {
             accessorKey: 'description',

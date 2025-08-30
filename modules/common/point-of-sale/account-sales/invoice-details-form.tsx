@@ -8,7 +8,7 @@ import { useState } from 'react';
 import type { Control, UseFormRegister, UseFormSetValue, UseFormWatch } from 'react-hook-form';
 import { Controller } from 'react-hook-form';
 import { AccountSalesFormData } from '.';
-import { STORES_LIST, WAREHOUSES_LIST, WORKSPACES_LIST } from '../../../dummy-data/cash-sales-dummy-data';
+import { STORES_LIST, WAREHOUSES_LIST } from '../../../dummy-data/cash-sales-dummy-data';
 import {
     RepresentativeDataType,
     StoreDepartmentType,
@@ -234,29 +234,6 @@ const InvoiceDetailsForm = ({ register, control, setValue, watch }: InvoiceDetai
                             id="sourceDocument"
                             {...register('sourceDocument')}
                             className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs"
-                        />
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <Label htmlFor="workspace" className="w-28 shrink-0 text-xs">
-                            Workspace
-                        </Label>
-                        <Controller
-                            name="workspace"
-                            control={control}
-                            render={({ field }) => (
-                                <Select onValueChange={field.onChange} value={field.value}>
-                                    <SelectTrigger className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs">
-                                        <SelectValue placeholder="Select a workspace" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {WORKSPACES_LIST.map((ws: WorkspaceType) => (
-                                            <SelectItem key={ws.code} value={ws.code}>
-                                                {ws.name} - {ws.code}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            )}
                         />
                     </div>
                 </div>

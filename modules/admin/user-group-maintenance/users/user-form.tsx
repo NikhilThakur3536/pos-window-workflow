@@ -51,8 +51,8 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
             firstName: editData?.firstName || '',
             surname: editData?.surname || undefined,
             initials: editData?.initials || undefined,
-            staffNumber: String(editData?.staffNumber) || '',
-            idNumber: String(editData?.idNumber) || '',
+            staffNumber: editData?.staffNumber ? String(editData?.staffNumber) : '',
+            idNumber: editData?.idNumber ? String(editData?.idNumber) : '',
             addressOne: editData?.addressOne || undefined,
             addressTwo: editData?.addressTwo || undefined,
             addressThree: editData?.addressThree || undefined,
@@ -81,6 +81,7 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
     function onSubmit(values: UserCreateSchema | UserUpdateSchema) {
         if (editData) {
             if (!editData.id) return toast.error('User ID is required');
+            console.log(values);
 
             return updateItemData.mutate(values as UserUpdateSchema, {
                 onSuccess: (data) => {

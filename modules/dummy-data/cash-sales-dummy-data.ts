@@ -261,12 +261,6 @@ export const STORES_LIST: StoreDepartmentType[] = [
     { value: 'branch1', label: 'Branch 1' },
 ];
 
-export const WORKSPACES_LIST: WorkspaceType[] = [
-    { code: 'WS001', name: 'Main Workspace' },
-    { code: 'WS002', name: 'Branch Office' },
-    { code: 'WS003', name: 'Remote Team' },
-];
-
 export const WAREHOUSES_LIST: WarehouseType[] = [
     {
         code: 'WH001',

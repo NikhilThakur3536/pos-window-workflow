@@ -240,7 +240,6 @@ const Maintenance = () => {
                 query={query}
                 columns={columns}
                 onRowClick={(row) => {
-                    console.log('hello');
                     if (
                         hasPermission(userGroupPermissions, SYSTEM_MODULES.CREDITORS_MAINTENANCE, [
                             SYSTEM_PERMISSIONS.UPDATE,

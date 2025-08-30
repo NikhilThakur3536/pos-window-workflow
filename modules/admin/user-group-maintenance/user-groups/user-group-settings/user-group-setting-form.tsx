@@ -6,7 +6,6 @@ import { Form, FormItem, FormField, FormControl, FormLabel } from '@/components/
 
 // APIs & Types
 import {
-    UserGroupPermissionDetails,
     UserGroupPermissionCreateSchema,
     UserGroupPermissionUpdateSchema,
     userGroupPermissionCreateSchema,
@@ -53,7 +52,7 @@ const UserGroupPermissionForm = ({ open, onClose, selectedUserGroup, module }: U
             canCreate: userGroupPermission?.canCreate || false,
             canUpdate: userGroupPermission?.canUpdate || false,
             canDelete: userGroupPermission?.canDelete || false,
-            companyUserGroupId: selectedUserGroup?.id!,
+            groupId: selectedUserGroup?.id!,
             moduleId: module?.id!,
             companyId: companyId!,
             domainId: domainId!,
@@ -93,7 +92,7 @@ const UserGroupPermissionForm = ({ open, onClose, selectedUserGroup, module }: U
                 ...values,
                 companyId,
                 domainId,
-                companyUserGroupId: selectedUserGroup?.id,
+                groupId: selectedUserGroup?.id,
                 moduleId: module?.id,
             };
 
