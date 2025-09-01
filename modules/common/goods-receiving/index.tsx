@@ -1,4 +1,5 @@
 import { useCompanyStockDetailsList } from '@/api/company/stock-details';
+import { GoodsReceivingSchema, goodsReceivingSchema } from '@/api/goods-receiving';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
@@ -8,7 +9,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { CreditorDialog } from '@/modules/common/point-of-sale/hoc/creditor-dialog';
 import { ItemDialog } from '@/modules/common/point-of-sale/hoc/item-dialog';
-import { GoodsReceivingSchema, goodsReceivingSchema } from '@/schema/processing/goods-receiving';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ChevronDownIcon, CirclePlus } from 'lucide-react';
 import { useState } from 'react';
@@ -88,10 +88,10 @@ function AccountDetailsForm() {
             <h3 className="text-sm font-semibold text-gray-700">Account Details</h3>
             <FormField
                 control={form.control}
-                name="accountNo"
+                name="name"
                 render={({ field }) => (
                     <FormItem className="flex items-center gap-2">
-                        <FormLabel className="w-28 shrink-0 text-xs">Account No</FormLabel>
+                        <FormLabel className="w-28 shrink-0 text-xs">Name</FormLabel>
                         <FormControl>
                             <div className="relative flex-grow">
                                 <Input
@@ -109,10 +109,10 @@ function AccountDetailsForm() {
             />
             <FormField
                 control={form.control}
-                name="nameAndAddressDetails"
+                name="address"
                 render={({ field }) => (
                     <FormItem className="flex flex-col gap-2">
-                        <FormLabel className="text-xs">Name and Address Details</FormLabel>
+                        <FormLabel className="text-xs">Address Details</FormLabel>
                         <FormControl>
                             <Textarea className="border-input h-16 rounded-md border bg-white text-xs" {...field} />
                         </FormControl>
@@ -122,7 +122,7 @@ function AccountDetailsForm() {
             />
             <FormField
                 control={form.control}
-                name="tel"
+                name="telephone"
                 render={({ field }) => (
                     <FormItem className="flex items-center gap-2">
                         <FormLabel className="w-28 shrink-0 text-xs">Tel</FormLabel>
@@ -154,7 +154,7 @@ function AccountDetailsForm() {
             />
             <FormField
                 control={form.control}
-                name="tax"
+                name="taxNumber"
                 render={({ field }) => (
                     <FormItem className="flex items-center gap-2">
                         <FormLabel className="w-28 shrink-0 text-xs">Tax</FormLabel>
@@ -170,7 +170,7 @@ function AccountDetailsForm() {
             />
             <FormField
                 control={form.control}
-                name="grvDisc"
+                name="invoiceDiscountPercentage"
                 render={({ field }) => (
                     <FormItem className="flex items-center gap-2">
                         <FormLabel className="w-28 shrink-0 text-xs">GRV Disc (%)</FormLabel>
@@ -191,9 +191,10 @@ function AccountDetailsForm() {
                 isOpen={isCreditorDialogOpne}
                 onClose={() => setIsCreditorDialogOpen(false)}
                 onSelectCreditor={(debtor) => {
-                    form.setValue('accountNo', debtor.accountNumber);
-                    form.setValue('nameAndAddressDetails', debtor.name);
-                    form.setValue('tel', debtor?.telephoneNumberOne || '');
+                    form.setValue('companyCreditorId', debtor.id);
+                    form.setValue('name', debtor.name);
+                    form.setValue('address', debtor.deliveryAddress || '');
+                    form.setValue('telephone', debtor?.telephoneNumberOne || '');
                     form.setValue('email', debtor?.emailAddress || '');
                     setIsCreditorDialogOpen(false);
                 }}

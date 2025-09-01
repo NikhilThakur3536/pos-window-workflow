@@ -1,9 +1,8 @@
 import { axiosInstance, queryKeys } from '@/api';
-import { StockDetails } from '@/api/company/stock-details';
 import { CreateStockPricingSchema, UpdateStockPricingSchema } from '@/schema/company/stock-details';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
-interface CompanyStockPricingType {
+export interface CompanyStockPricingTypeDetails {
     id: string;
     createdAt: string;
     updatedAt: string;
@@ -14,30 +13,81 @@ interface CompanyStockPricingType {
     name: string;
 }
 
-export interface CompanyStockPricing {
+export interface CompanyStockPricingType {
     id: string;
-    createdAt: string;
-    updatedAt: string;
-    timezone: string;
-    status: string;
-    domainId: string;
+    companyStockPricingTypeId: string;
+    priceExclusive: number;
+    priceInclusive: number;
+    markupPercent: number;
+    gpPercent: number;
+    markupPercentLatestCost: number;
+    gpPercentLatestCost: number;
+    markupPercentFutureCost: number;
+    gpPercentFutureCost: number;
+    enable: boolean | number;
+    type: CompanyStockPricingTypeDetails;
+}
+
+export interface CompanyStockPricing {
+    companyStockDetailId: string;
+    pricingTypes: CompanyStockPricingType[];
+    costTypes: CompanyStockCostType;
+    costLevels: CompanyStockPricingCostLevel[];
+    settings: CompanyStockPricingSettings;
+}
+
+export interface CompanyStockCostType {
+    id: string;
     companyId: string;
     companyStockDetailId: string;
-    companyStockPricingTypeId: string;
-    priceExclusive?: number;
-    priceInclusive?: number;
-    markupPercent?: number;
-    gpPercent?: number;
-    markupPercentLatestCost?: number;
-    gpPercentLatestCost?: number;
-    markupPercentFutureCost?: number;
-    gpPercentFutureCost?: number;
-    effectiveDate: string | null;
-    isFuturePrice: boolean;
-    appliedDate: string | null;
-    enable: boolean;
-    CompanyStockPricingType: CompanyStockPricingType;
-    CompanyStockDetail: StockDetails;
+    averageCost: number;
+    highestCost: number;
+    previousCost: number;
+    latestCost: number;
+    baseCost: number;
+    managerCost: number;
+    futureCost: number;
+    createdAt: string;
+    updatedAt: string;
+    status: string;
+    timezone: string;
+    domainId: string;
+}
+
+export interface CompanyStockPricingCostLevelType {
+    id: string;
+    companyId: string;
+    name: string;
+    enable: boolean | number;
+    createdAt: string;
+    updatedAt: string;
+    status: string;
+    timezone: string;
+    domainId: string;
+}
+
+export interface CompanyStockPricingCostLevel {
+    id: string;
+    companyStockPricingCostLevelTypeId: string;
+    value: number;
+    type: CompanyStockPricingCostLevelType;
+}
+
+export interface CompanyStockPricingSettings {
+    id: string;
+    companyId: string;
+    companyStockDetailId: string;
+    recommendedGpPercent: number;
+    priceVariantGroupId: string | null;
+    unitCost: number;
+    futureCost: number;
+    defaultApplyWhen: string;
+    futureEffectiveDate: string | null;
+    createdAt: string;
+    updatedAt: string;
+    status: string;
+    timezone: string;
+    domainId: string;
 }
 
 export type CompanyStockPricingListResponse = {

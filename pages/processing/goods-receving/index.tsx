@@ -1,4 +1,4 @@
-import GoodsReceiving from '@/modules/common/processing/goods-receiving';
+import GoodsReceiving from '@/modules/common/goods-receiving';
 import { NextPageWithLayout } from '@/types';
 
 const Page: NextPageWithLayout = () => <GoodsReceiving />;
