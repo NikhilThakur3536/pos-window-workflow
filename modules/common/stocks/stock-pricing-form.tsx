@@ -362,7 +362,7 @@ function StockPricingWrapper({ initialData, stockId }: { initialData?: CompanySt
                                         <select
                                             className="h-7 w-32 rounded border px-2 text-xs"
                                             {...field}
-                                            value={field.value ?? ''}
+                                            value={field.value || ''}
                                         >
                                             <option value="">Select</option>
                                             {/* TODO: Populate with actual variant groups */}
