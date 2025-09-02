@@ -49,8 +49,8 @@ export const cartItemSchema = z.object({
     companyStockDetailId: z.string().min(1, 'Product is required'),
     companyStockPricingId: z.string().min(1, 'Pricing type is required'),
     quantity: z.number().min(1, 'Quantity must be at least 1'),
-    unitPrice: z.number().positive(),
-    lineTotal: z.number().positive(),
+    unitPrice: z.number().nonnegative(),
+    lineTotal: z.number().nonnegative(),
 });
 
 export const AccountSalesBaseSchema = z.object({

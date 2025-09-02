@@ -21,6 +21,7 @@ import {
 } from '@/api-queries/point-of-sale/account-sales';
 import { StockDetails } from '@/api-queries/company/stock-details';
 import { CartItemPricingType } from '@/api-queries/point-of-sale';
+import AccountSalesInvoiceDialog from './invoice-dialog';
 
 export interface CartItem extends StockDetails {
     quantity: number;
@@ -33,6 +34,12 @@ export interface CartItem extends StockDetails {
     type: {
         name: string;
     };
+}
+
+export interface AccountSaleInvoiceType {
+    accountSales: AccountSalesCreateSchema;
+    cartItems: CartItem[];
+    accountNumber: string;
 }
 
 const AccountSales = () => {
@@ -89,6 +96,8 @@ const AccountSales = () => {
     const [isDebtorSelected, setIsDebtorSelected] = useState(false);
     const [isPriceLevelSelectionOpen, setIsPriceLevelSelectionOpen] = useState(false);
 
+    const [printData, setPrintData] = useState<AccountSaleInvoiceType | null>(null);
+
     // ----------------- Modals End -----------------
 
     const companyDebtorId = watch('companyDebtorId');
@@ -126,7 +135,7 @@ const AccountSales = () => {
             discount: 0,
             unitPrice: companyStockPrice?.priceInclusive || 0,
             lineTotal: companyStockPrice?.priceInclusive || 0,
-            companyStockPricingTypeId: companyStockPrice?.id,
+            companyStockPricingTypeId: companyStockPrice?.id || '43535-2323',
             type: companyStockPrice?.type,
         };
 
@@ -485,23 +494,30 @@ const AccountSales = () => {
     }, [cartItems, isDebtorSelected]);
 
     function onSubmit(values: AccountSalesCreateSchema) {
-        createAccountSales.mutate(values, {
-            onSuccess: (data) => {
-                if (data.success) {
-                    toast.success('Account Sales created successfully');
-                    form.reset();
-                    setIsDebtorSelected(false);
-                    setSelectedAccountNumber('');
-                    setCartItems([]);
-                } else {
-                    toast.error('Account Sales creation failed');
-                }
-            },
-            onError: (error) => {
-                // @ts-ignore
-                toast.error(error?.response?.data?.message || 'Internal Server Error!');
-            },
+        setPrintData({
+            accountSales: values,
+            cartItems,
+            accountNumber: selectedAccountNumber,
         });
+
+        // createAccountSales.mutate(values, {
+        //     onSuccess: (data) => {
+        //         if (data.success) {
+        //             toast.success('Account Sales created successfully');
+        //             setPrintData(values);
+        //             form.reset();
+        //             setIsDebtorSelected(false);
+        //             setSelectedAccountNumber('');
+        //             setCartItems([]);
+        //         } else {
+        //             toast.error('Account Sales creation failed');
+        //         }
+        //     },
+        //     onError: (error) => {
+        //         // @ts-ignore
+        //         toast.error(error?.response?.data?.message || 'Internal Server Error!');
+        //     },
+        // });
     }
 
     const handleShowHints = () => {
@@ -515,7 +531,7 @@ const AccountSales = () => {
     return (
         <div className="flex flex-col bg-gray-100">
             <Form {...form}>
-                <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col">
+                <form onSubmit={handleSubmit(onSubmit, (err) => console.log(err))} className="flex flex-col">
                     <InvoiceDetailsForm
                         control={control}
                         setValue={setValue}
@@ -550,6 +566,8 @@ const AccountSales = () => {
                 // isSerialNumberOpen={isSerialNumberModalOpen}
                 // setIsSerialNumberOpen={setIsSerialNumberModalOpen}
             />
+
+            {printData && <AccountSalesInvoiceDialog printData={printData} onClose={() => setPrintData(null)} />}
         </div>
     );
 };

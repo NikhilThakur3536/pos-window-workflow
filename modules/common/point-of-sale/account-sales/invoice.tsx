@@ -1,0 +1,91 @@
+import React from 'react';
+import { AccountSaleInvoiceType } from '.';
+
+export interface AccountSalesInvoiceProps {
+    printData: AccountSaleInvoiceType;
+}
+
+const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
+    const { accountSales, cartItems, accountNumber } = printData;
+
+    return (
+        <>
+            <div className="print-color-adjust-exact mb-4 flex w-full items-center justify-between bg-[#ED8D68] p-2 px-8 print:!bg-[#ED8D68] print:text-white">
+                <div className="flex items-center gap-2">
+                    <img src="/assets/images/logo.jpg" className="!h-8 rounded-full" />
+                    <span className="font-bold text-white" style={{ letterSpacing: '0.04rem' }}>
+                        Infooware
+                    </span>
+                </div>
+                <div className="text-sm text-white">&copy; All rights reserved</div>
+            </div>
+
+            <div className="flex-1 overflow-auto px-8 text-sm leading-relaxed print:px-8 print:py-4">
+                <div className="mb-6 grid grid-cols-2 gap-8">
+                    <div>
+                        <p className="font-bold">Invoice No: {accountSales.invoiceNumber || 'N/A'}</p>
+                        <p>Order No: {accountSales.orderNumber || 'N/A'}</p>
+                        <p>Date: {accountSales.invoiceDate || 'N/A'}</p>
+                        <p>Account No: {accountNumber || 'N/A'}</p>
+                    </div>
+                    <div className="text-right">
+                        <p className="font-bold">{accountSales.name || 'N/A'}</p>
+                        <p>{accountSales.address || 'N/A'}</p>
+                        <p>{accountSales.telephone || 'N/A'}</p>
+                        <p>{accountSales.email || 'N/A'}</p>
+                    </div>
+                </div>
+
+                <table className="w-full border-collapse text-xs">
+                    <thead>
+                        <tr className="border-b bg-gray-100">
+                            <th className="p-2 text-left">Item Code</th>
+                            <th className="p-2 text-left">Description</th>
+                            <th className="p-2 text-right">Qty</th>
+                            <th className="p-2 text-right">Unit Price</th>
+                            <th className="p-2 text-right">Discount</th>
+                            <th className="p-2 text-right">Line Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {cartItems.map((item, idx) => (
+                            <tr key={idx} className="border-b">
+                                <td className="p-2">{item.itemCode || 'N/A'}</td>
+                                <td className="p-2">{item.description || 'N/A'}</td>
+                                <td className="p-2 text-right">{item.quantity ?? 'N/A'}</td>
+                                <td className="p-2 text-right">{item.unitPrice ?? 'N/A'}</td>
+                                <td className="p-2 text-right">{item.discount ?? 'N/A'}</td>
+                                <td className="p-2 text-right">{item.lineTotal ?? 'N/A'}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+
+                <div className="mt-6 flex justify-end">
+                    <div className="w-64 space-y-1 text-sm">
+                        <div className="flex justify-between">
+                            <span>Goods Total:</span>
+                            <span>{accountSales.goodsTotal.toFixed(2) ?? Number(0).toFixed(2)}</span>
+                        </div>
+                        <div className="flex justify-between">
+                            <span>Discount:</span>
+                            <span>{accountSales.discountAmount.toFixed(2) ?? Number(0).toFixed(2)}</span>
+                        </div>
+                        <div className="flex justify-between border-t pt-2 text-lg font-bold">
+                            <span>Grand Total:</span>
+                            <span>
+                                {(
+                                    (accountSales.goodsTotal ?? 0) -
+                                    (accountSales.discountAmount ?? 0) +
+                                    (accountSales.taxAmount ?? 0)
+                                ).toFixed(2)}
+                            </span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </>
+    );
+};
+
+export default AccountSalesInvoice;

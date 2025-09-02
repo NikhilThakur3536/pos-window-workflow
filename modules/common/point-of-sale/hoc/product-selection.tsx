@@ -124,7 +124,7 @@ export function ProductSelection({
     const handleSelectAndClose = () => {
         if (!selectedProductInModal) return;
 
-        if (selectedProductInModal.itemOnHold || selectedProductInModal.itemOnHold === null) {
+        if (selectedProductInModal.itemOnHold || selectedProductInModal.itemOnHold !== null) {
             setShowItemOnHoldDialog(true);
             return;
         }
