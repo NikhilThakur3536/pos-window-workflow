@@ -78,9 +78,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 <div className="flex items-center justify-between bg-slate-600 px-4 py-2 text-white">
                     <div className="flex items-center gap-4">
                         <div className="flex items-center gap-2">
-                            <div className="flex h-6 w-6 items-center justify-center rounded-full bg-orange-500">
-                                <span className="text-xs font-bold">iQ</span>
-                            </div>
+                            <img src="/assets/images/logo.jpg" className="!h-6 rounded-full" />
+
                             <span className="font-medium">Retail - SAAS</span>
                         </div>
                     </div>

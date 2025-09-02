@@ -32,10 +32,10 @@ const Dashboard: NextPageWithLayout = () => {
                 <div className="mb-16 text-center">
                     <div className="mb-8">
                         <h1 className="mb-4 text-6xl font-bold text-white">
-                            i<span className="text-pink-500">Q</span>Retail
+                            I<span className="text-[#ED8D68]">n</span>f<span className="text-[#ED8D68]">oo</span>ware
                         </h1>
                         <div className="flex items-center justify-center gap-3 text-xl text-white">
-                            <div className="h-8 w-8 rotate-45 transform bg-pink-500"></div>
+                            <div className="h-8 w-8 rotate-45 transform bg-[#ED8D68]"></div>
                             <span>Commercial Systems Company</span>
                         </div>
                     </div>
@@ -64,17 +64,18 @@ const Dashboard: NextPageWithLayout = () => {
             <div className="absolute right-0 bottom-0 left-0 bg-slate-800/90 text-white backdrop-blur-sm">
                 <div className="flex items-center justify-between px-6 py-3">
                     <div className="space-y-1 text-xs">
-                        <div>Application: iQ Retail - SaaS Business Test 10</div>
+                        <div>Application: Infooware Retail - SaaS Business Test 10</div>
                         <div>Version: 2024.4.0.1 (23/05/2024 11:26:08)</div>
                     </div>
                     <div className="flex items-center gap-3">
                         <div className="text-right">
                             <div className="text-2xl font-bold">
-                                i<span className="text-pink-500">Q</span>Retail
+                                I<span className="text-[#ED8D68]">n</span>f<span className="text-[#ED8D68]">oo</span>
+                                ware
                             </div>
                             <div className="text-xs text-gray-300">Commercial Systems Company</div>
                         </div>
-                        <div className="h-8 w-8 rotate-45 transform bg-pink-500"></div>
+                        <div className="h-8 w-8 rotate-45 transform bg-[#ED8D68]"></div>
                         <div className="rounded px-2 py-1 text-xs font-bold text-white">SaaS</div>
                     </div>
                 </div>
