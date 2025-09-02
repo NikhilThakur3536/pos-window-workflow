@@ -16,11 +16,9 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 
 function StockDetailsWrapper({ initialData, stockId }: { initialData?: StockDetails; stockId: string }) {
-    // const [stockId] = useQueryState('stockId', { defaultValue: '' });
     const createStock = useCreateCompanyStockDetail();
     const updateStock = useUpdateCompanyStockDetail();
     const fn = !!stockId ? updateStock : createStock;
-
     const form = useForm({
         resolver: zodResolver(createStockDetaisSchema),
         values: initialData
@@ -39,7 +37,6 @@ function StockDetailsWrapper({ initialData, stockId }: { initialData?: StockDeta
     });
 
     const onSubmit = (data: CreateStockDetailsSchema) => {
-        console.log('Form submitted:', data);
         fn.mutate(data, {
             onSuccess: (data) => {
                 console.log('Data:', data);
@@ -1096,8 +1093,6 @@ function StockDetailsWrapper({ initialData, stockId }: { initialData?: StockDeta
 }
 
 export default function StockDetailsForm({ stockId }: { stockId: string }) {
-    // const [stockId] = useQueryState('stockId', { defaultValue: '' });
     const stockDetails = useCompanyStockDetailById(stockId);
-    console.log(stockId);
     return <StockDetailsWrapper stockId={stockId} initialData={stockDetails.data?.data} />;
 }

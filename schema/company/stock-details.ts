@@ -3,8 +3,8 @@ import z from 'zod';
 export const createStockDetaisSchema = z.object({
     status: z.string({ error: 'Status is required' }),
     timezone: z.string({ error: 'Timezone is required' }),
-    itemCode: z.string({ error: 'Item Code is required' }),
-    description: z.string({ error: 'Description is required' }),
+    itemCode: z.string({ error: 'Item Code is required' }).min(1, { message: 'Item Code is required' }),
+    description: z.string({ error: 'Description is required' }).min(1, { message: 'Description is required' }),
 
     alternativeDescription: z.string().optional(),
     barcode: z.string().optional(),

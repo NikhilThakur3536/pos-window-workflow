@@ -1,3 +1,5 @@
+import { StockDetails, useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
+import { CartItemPricingType, useGetStockPrices } from '@/api-queries/point-of-sale';
 import ConfirmDialog from '@/components/confirm-dialog';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { ListOnlyTable } from '@/components/list-only-table';
@@ -7,13 +9,8 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@/components/ui/input';
 import { Check, Eye, Loader2, X } from 'lucide-react';
 import { useQueryState } from 'nuqs';
-import { Dispatch, SetStateAction, useCallback, useEffect, useMemo, useState } from 'react';
-import { SerialNumber } from '../cash-sales/cash-sales-types';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ProductDetailsDialog } from '../cash-sales/product-details';
-import SerialNumberSelection from '../cash-sales/product-details/serial-number-selection';
-import { StockDetails, useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
-import { useGetStockPrices } from '@/api-queries/point-of-sale';
-import { CartItemPricingType } from '@/api-queries/point-of-sale';
 
 interface ProductSelectionProps {
     isOpen: boolean;
