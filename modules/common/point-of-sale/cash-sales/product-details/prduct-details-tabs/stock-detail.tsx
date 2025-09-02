@@ -9,7 +9,7 @@ interface StockDetailProps {
 export default function StockDetail({ product }: StockDetailProps) {
     const displayData = product
         ? {
-              itemCode: product.generalCode,
+              itemCode: product.itemCode,
               description: product.description,
               retailPrice: '$40.00',
               onhand: 'On Hand',

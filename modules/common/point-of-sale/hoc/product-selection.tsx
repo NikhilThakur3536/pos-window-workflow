@@ -68,7 +68,8 @@ export function ProductSelection({
 
     const productSelectionColumns = useMemo(
         () => [
-            { key: 'generalCode', label: 'Code', className: 'w-[80px]' },
+            { key: 'itemCode', label: 'Item Code', className: 'w-[80px]' },
+            { key: 'generalCode', label: 'General Code', className: 'w-[80px]' },
             { key: 'description', label: 'Description', className: 'max-w-[200px] truncate' },
             { key: 'barcode', label: 'Barcode', className: 'w-[100px]' },
         ],
@@ -259,7 +260,7 @@ export function ProductSelection({
                     <ConfirmDialog
                         open={showItemOnHoldDialog}
                         title="Item on Hold"
-                        description={`Item with code ${selectedProductInModal?.generalCode} is on hold. Please try different item.`}
+                        description={`Item with code ${selectedProductInModal?.itemCode} is on hold. Please try different item.`}
                         setOpen={setShowItemOnHoldDialog}
                         onConfirm={() => setShowItemOnHoldDialog(false)}
                         confirmBtnTitle="Ok"

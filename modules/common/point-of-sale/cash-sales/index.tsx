@@ -213,7 +213,7 @@ export default function POSScreen() {
     const cartColumns = useMemo(
         () => [
             {
-                key: 'generalCode',
+                key: 'itemCode',
                 label: 'Code',
                 className: 'w-[80px]',
                 render: (item: CartItem) => (
@@ -221,7 +221,7 @@ export default function POSScreen() {
                         <Tooltip>
                             <TooltipTrigger asChild>
                                 <span className="block truncate">
-                                    {item.generalCode}
+                                    {item.itemCode}
                                     {/* {item.selectedSerialNumber ? `(${item.selectedSerialNumber})` : ''} */}
                                 </span>
                             </TooltipTrigger>
@@ -407,7 +407,7 @@ export default function POSScreen() {
                             </Label>
                             <Input
                                 id="stockCode"
-                                value={formProduct?.generalCode || formProduct?.description || ''}
+                                value={formProduct?.itemCode || formProduct?.description || ''}
                                 readOnly
                                 onClick={() => setIsProductSelectionModalOpen(true)}
                                 className="flex-1 cursor-pointer"

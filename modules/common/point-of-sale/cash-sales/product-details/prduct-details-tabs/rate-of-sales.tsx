@@ -9,7 +9,7 @@ interface RateOfSalesProps {
 export default function RateOfSales({ product }: RateOfSalesProps) {
     const displayData = product
         ? {
-              itemCode: product.generalCode,
+              itemCode: product.itemCode,
               description: product.description,
               netSales30: 15,
               netPurchases30: 10,

@@ -263,7 +263,7 @@ const AccountSales = () => {
     const cartColumns = useMemo(
         () => [
             {
-                key: 'generalCode',
+                key: 'itemCode',
                 label: 'Code',
                 className: 'w-[120px]',
                 render: (item: CartItem) => {
@@ -284,7 +284,7 @@ const AccountSales = () => {
                     }
                     return (
                         <span className="block truncate">
-                            {item.generalCode} {item.selectedSerialNumber ? `(${item.selectedSerialNumber})` : ''}
+                            {item.itemCode} {item.selectedSerialNumber ? `(${item.selectedSerialNumber})` : ''}
                         </span>
                     );
                 },
