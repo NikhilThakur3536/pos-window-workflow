@@ -531,7 +531,7 @@ const AccountSales = () => {
     return (
         <div className="flex flex-col bg-gray-100">
             <Form {...form}>
-                <form onSubmit={handleSubmit(onSubmit, (err) => console.log(err))} className="flex flex-col">
+                <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col">
                     <InvoiceDetailsForm
                         control={control}
                         setValue={setValue}

@@ -16,9 +16,7 @@ const AccountSalesInvoiceDialog = ({ onClose, printData }: AccountSalesInvoiceDi
     const contentRef = useRef<HTMLDivElement>(null);
     const handlePrint = useReactToPrint({ contentRef });
 
-    const handleDownload = () => {
-        console.log('printData', printData);
-    };
+    const handleDownload = useReactToPrint({ contentRef });
 
     return (
         <Dialog open={!!printData} onOpenChange={onClose}>
