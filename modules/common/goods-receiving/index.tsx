@@ -1,5 +1,5 @@
 import { useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
-import { GoodsReceivingSchema, goodsReceivingSchema } from '@/api-queries/goods-receiving';
+import { GoodsReceivingSchema, goodsReceivingSchema, useCreateGoodsReceiving } from '@/api-queries/goods-receiving';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
@@ -61,13 +61,26 @@ const columns = [
 ];
 
 export default function GoodsReceiving() {
+    const create = useCreateGoodsReceiving();
     const form = useForm({
         resolver: zodResolver(goodsReceivingSchema),
     });
+
+    const onSubmit = (data: GoodsReceivingSchema) => {
+        create.mutate(data, {
+            onSuccess: (data) => {
+                console.log('Data:', data);
+            },
+        });
+    };
+
     return (
         <div>
             <Form {...form}>
-                <form className="grid grid-cols-2 gap-4 overflow-y-auto px-4 py-2 md:grid-cols-2 lg:grid-cols-4">
+                <form
+                    onSubmit={form.handleSubmit(onSubmit)}
+                    className="grid grid-cols-2 gap-4 overflow-y-auto px-4 py-2 md:grid-cols-2 lg:grid-cols-4"
+                >
                     <AccountDetailsForm />
                     <GRVDetialsForm />
                     <div></div>
