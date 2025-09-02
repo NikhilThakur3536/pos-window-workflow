@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import { UpdatedCompanyCreditor } from '@/types/creditor.types';
-import { useUpdateCreditorFn } from '@/api/creditor';
+import { useUpdateCreditorFn } from '@/api-queries/creditor';
 
 interface AdditionalInformationFormData {
     creditorGroup?: string;
@@ -70,7 +70,7 @@ const AdditionalInformation = ({ creditor }: { creditor: UpdatedCompanyCreditor 
         },
     });
 
-    const { mutate: updateCreditorFn } = useUpdateCreditorFn()
+    const { mutate: updateCreditorFn } = useUpdateCreditorFn();
 
     // Reset form when creditor changes
     useEffect(() => {
@@ -119,7 +119,6 @@ const AdditionalInformation = ({ creditor }: { creditor: UpdatedCompanyCreditor 
     const handleShowHints = () => {
         console.log('Show Hints clicked for Additional Information');
     };
-   
 
     return (
         <form onSubmit={handleSubmit(onSubmit)} className="flex h-full flex-col">

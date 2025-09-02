@@ -1,19 +1,11 @@
-import { DebtorMaintenanceData } from '../../debtors/maintenance';
+import { StockDetails } from '@/api-queries/company/stock-details';
+import { CompanyCreditor } from '@/types';
 
-export interface Product {
-    code: string;
-    description: string;
-    barcode: string;
-    supplierCode: string;
-    onhand: number;
-    retailPrice: number;
-    hasSerialNumber: boolean;
-    itemOnHold?: boolean;
-}
-
-export interface CartItem extends Product {
+export interface CartItem extends StockDetails {
+    companyStockPricingTypeId?: string;
     quantity: number;
     selectedSerialNumber?: string;
+    unitPrice: number;
     lineDiscount: number;
     lineTotal: number;
 }
@@ -48,17 +40,11 @@ export interface CustomerData {
 export type SuspendedSales = CustomerData & {
     id: string;
     cartItems: CartItem[];
-    selectedDebtor?: DebtorMaintenanceData;
+    selectedDebtor?: CompanyCreditor;
     selectedRep?: RepresentativeDataType;
 };
 
 // Account Sales
-
-export interface PriceLevelDataType {
-    id: string;
-    code: string;
-    name: String;
-}
 
 export interface StoreDepartmentType {
     value: string;
@@ -66,11 +52,6 @@ export interface StoreDepartmentType {
 }
 
 export interface WorkspaceType {
-    code: string;
-    name: string;
-}
-
-export interface WarehouseType {
     code: string;
     name: string;
 }

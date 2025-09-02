@@ -1,4 +1,4 @@
-import { useCompanyStockDetailsList } from '@/api/company/stock-details';
+import { useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import StockDialog from '@/modules/common/stocks/stock-dialog';

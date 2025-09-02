@@ -3,38 +3,55 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ListOnlyTable } from '@/components/list-only-table';
-import { PriceLevelDataType } from '../cash-sales/cash-sales-types';
-import { PRICE_LEVELS_LIST as priceLevels } from '../../../dummy-data/cash-sales-dummy-data';
 import { useQueryState } from 'nuqs';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
+import { useCompanyStockPricingList } from '@/api-queries/company/stock-pricing';
+import { CartItemPricingType } from '@/api-queries/point-of-sale';
 
 interface PriceLevelDialogProps {
+    companyStockDetailId: string;
     isOpen: boolean;
     onClose: () => void;
-    onSelectPriceLevel: (priceLevel: PriceLevelDataType) => void;
+    onSelectPriceLevel: (priceLevel: CartItemPricingType) => void;
 }
 
-export function PriceLevelDialog({ isOpen, onClose, onSelectPriceLevel }: PriceLevelDialogProps) {
-    const [selectedPriceLevel, setSelectedPriceLevel] = useState<PriceLevelDataType | null>(null);
+export function PriceLevelDialog({ isOpen, onClose, onSelectPriceLevel, companyStockDetailId }: PriceLevelDialogProps) {
+    const priceLevels = useCompanyStockPricingList(companyStockDetailId)?.data?.rows?.[0]?.pricingTypes;
+
+    const [selectedPriceLevel, setSelectedPriceLevel] = useState<CartItemPricingType | null>(null);
     const [search] = useQueryState('search', { defaultValue: '' });
     const [searchQuery, setSearchQuery] = useState(search);
     const [appliedSearchQuery, setAppliedSearchQuery] = useState('');
 
     const dataColumns = useMemo(
         () => [
-            { key: 'code', label: 'Code', className: 'w-[100px]' },
-            { key: 'name', label: 'Name', className: 'flex-1' },
+            {
+                key: 'idNumber',
+                label: 'ID',
+                className: '!hidden md:table-cell',
+                render: (row: CartItemPricingType) => row.id || '--',
+            },
+            {
+                key: 'name',
+                label: 'Name',
+                className: 'text-left',
+                render: (row: CartItemPricingType) => (row.type.name ? `${row.type.name}` : '--'),
+            },
+            {
+                key: 'priceExclusive',
+                label: 'Price (Exc.)',
+                className: 'text-right',
+                render: (row: CartItemPricingType) => (row.priceInclusive ? `$${row.priceExclusive}` : '--'),
+            },
+            {
+                key: 'priceInclusive',
+                label: 'Price (Inc.)',
+                className: 'text-right',
+                render: (row: CartItemPricingType) => (row.priceInclusive ? `$${row.priceInclusive}` : '--'),
+            },
         ],
         [],
     );
-
-    const filteredPriceLevel = useMemo(() => {
-        const query = appliedSearchQuery.toLowerCase().trim();
-        if (!query) return priceLevels;
-        return priceLevels.filter(
-            (item) => item.code.toLowerCase().includes(query) || item.name.toLowerCase().includes(query),
-        );
-    }, [appliedSearchQuery]);
 
     const handleSearch = () => {
         setAppliedSearchQuery(searchQuery);
@@ -87,7 +104,7 @@ export function PriceLevelDialog({ isOpen, onClose, onSelectPriceLevel }: PriceL
                 <div className="overflow-y-auto px-4">
                     <ListOnlyTable
                         columns={dataColumns}
-                        data={filteredPriceLevel}
+                        data={priceLevels || []}
                         onRowClick={setSelectedPriceLevel}
                         selectedRowKey={selectedPriceLevel?.id}
                         rowKeyExtractor={(row) => row.id}

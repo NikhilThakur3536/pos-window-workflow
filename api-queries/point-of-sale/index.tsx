@@ -1,0 +1,52 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { z } from 'zod';
+import { apiUrls, axiosInstance } from '..';
+import moment from 'moment-timezone';
+import { getApiKey } from '@/utils/helpers';
+
+const validTimezones = moment.tz.names();
+
+// --------------------------------------- Stock Prices ---------------------------------------
+
+// Stock Prices Listing
+
+export type FilterProps = {
+    companyStockDetailId?: string;
+    companyDebtorId?: string;
+};
+
+export interface CartItemPricingType {
+    id: string;
+    priceInclusive: number;
+    priceExclusive: number;
+    type: {
+        name: string;
+    };
+}
+
+export interface GetStockPriceResponse {
+    success: boolean;
+    message: string;
+    data: {
+        count: number;
+        rows: { pricingTypes: CartItemPricingType[] }[];
+    };
+}
+
+export async function getStockPrices(props: FilterProps): Promise<GetStockPriceResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.stockPrices.list.url,
+            method: apiUrls.stockPrices.list.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useGetStockPrices = (props: FilterProps, enabled?: boolean) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.stockPrices), props],
+        queryFn: async () => await getStockPrices(props),
+        enabled,
+    });
+};

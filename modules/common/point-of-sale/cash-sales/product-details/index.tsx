@@ -1,26 +1,17 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
-import StockDetails from './prduct-details-tabs/stock-details';
 import StockPerformance from './prduct-details-tabs/stock-performance';
 import TransactionHistory from './prduct-details-tabs/transaction-history';
 import RateOfSales from './prduct-details-tabs/rate-of-sales';
 import { RefreshCcwIcon, XIcon } from 'lucide-react';
-
-interface Product {
-    code: string;
-    description: string;
-    barcode: string;
-    supplierCode: string;
-    onhand: number;
-    retailPrice: number;
-    hasSerialNumber: boolean;
-}
+import StockDetail from './prduct-details-tabs/stock-detail';
+import { type StockDetails } from '@/api-queries/company/stock-details';
 
 interface ProductDetailsDialogProps {
     isOpen: boolean;
     onClose: () => void;
-    product: Product | null;
+    product: StockDetails | null;
 }
 
 const productDetailsMenu = [
@@ -53,7 +44,7 @@ export function ProductDetailsDialog({ isOpen, onClose, product }: ProductDetail
                         </TabsList>
 
                         <TabsContent value="details" className="flex-1 overflow-hidden">
-                            <StockDetails product={product} />
+                            <StockDetail product={product} />
                         </TabsContent>
 
                         <TabsContent value="performance" className="flex-1 overflow-auto">

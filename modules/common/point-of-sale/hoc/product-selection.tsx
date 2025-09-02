@@ -5,21 +5,24 @@ import MultiSelectPopover from '@/components/multi-select-popover';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Check, Eye, X } from 'lucide-react';
+import { Check, Eye, Loader2, X } from 'lucide-react';
 import { useQueryState } from 'nuqs';
 import { Dispatch, SetStateAction, useCallback, useEffect, useMemo, useState } from 'react';
-import { PRODUCTS } from '../../../dummy-data/cash-sales-dummy-data';
-import { Product, SerialNumber } from '../cash-sales/cash-sales-types';
+import { SerialNumber } from '../cash-sales/cash-sales-types';
 import { ProductDetailsDialog } from '../cash-sales/product-details';
 import SerialNumberSelection from '../cash-sales/product-details/serial-number-selection';
+import { StockDetails, useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
+import { useGetStockPrices } from '@/api-queries/point-of-sale';
+import { CartItemPricingType } from '@/api-queries/point-of-sale';
 
 interface ProductSelectionProps {
     isOpen: boolean;
     onClose: () => void;
-    onSelectProduct: (product: Product) => void;
-    onSelectSerialNumber?: (serialNumber: SerialNumber, selectedProductForSerialNumber: Product) => void;
-    isSerialNumberOpen?: boolean;
-    setIsSerialNumberOpen?: Dispatch<SetStateAction<boolean>>;
+    onSelectProduct: (product: StockDetails, companyStockPrice: CartItemPricingType) => void;
+    companyDebtorId: string | null;
+    // onSelectSerialNumber?: (serialNumber: SerialNumber, selectedProductForSerialNumber: StockDetails) => void;
+    // isSerialNumberOpen?: boolean;
+    // setIsSerialNumberOpen?: Dispatch<SetStateAction<boolean>>;
 }
 
 const categoryOptions = [
@@ -58,25 +61,19 @@ export function ProductSelection({
     isOpen,
     onClose,
     onSelectProduct,
-    isSerialNumberOpen,
-    setIsSerialNumberOpen,
-    onSelectSerialNumber,
+    companyDebtorId,
+    // isSerialNumberOpen,
+    // setIsSerialNumberOpen,
+    // onSelectSerialNumber,
 }: ProductSelectionProps) {
-    const [selectedProductInModal, setSelectedProductInModal] = useState<Product | null>(null);
+    const [isLoadingPrices, setIsLoadingPrices] = useState(false);
+    const [selectedProductInModal, setSelectedProductInModal] = useState<StockDetails | null>(null);
 
     const productSelectionColumns = useMemo(
         () => [
-            { key: 'code', label: 'Code', className: 'w-[80px]' },
+            { key: 'generalCode', label: 'Code', className: 'w-[80px]' },
             { key: 'description', label: 'Description', className: 'max-w-[200px] truncate' },
             { key: 'barcode', label: 'Barcode', className: 'w-[100px]' },
-            { key: 'supplierCode', label: 'Supplier', className: 'w-[100px] hidden md:table-cell' },
-            { key: 'onhand', label: 'On Hand', className: 'w-[80px] text-right' },
-            {
-                key: 'retailPrice',
-                label: 'Price',
-                className: 'w-[80px] text-right',
-                render: (row: Product) => `$${row.retailPrice.toFixed(2)}`,
-            },
         ],
         [],
     );
@@ -86,20 +83,9 @@ export function ProductSelection({
     const [search] = useQueryState('search', { defaultValue: '' });
     const [filters, setFilters] = useState(initialFilters);
     const [appliedFilters, setAppliedFilters] = useState(initialFilters);
-
     const [showClearButton, setShowClearButton] = useState(false);
 
-    const filteredProducts = useMemo(() => {
-        const query = appliedFilters.searchQuery.toLowerCase().trim();
-        if (!query) return PRODUCTS;
-        return PRODUCTS.filter(
-            (item) =>
-                item.code.toLowerCase().includes(query) ||
-                item.description.toLowerCase().includes(query) ||
-                item.barcode.toLowerCase().includes(query) ||
-                item.supplierCode.toLowerCase().includes(query),
-        );
-    }, [PRODUCTS, appliedFilters.searchQuery]);
+    const { data: products } = useCompanyStockDetailsList({});
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Enter') handleApplyFilters();
@@ -129,22 +115,50 @@ export function ProductSelection({
         }
     }, [isOpen]);
 
+    const { refetch } = useGetStockPrices(
+        {
+            companyStockDetailId: selectedProductInModal?.id,
+            ...(companyDebtorId ? { companyDebtorId } : {}),
+        },
+        false,
+    );
+
     const handleSelectAndClose = () => {
-        if (selectedProductInModal) {
-            if (selectedProductInModal.itemOnHold) {
-                setShowItemOnHoldDialog(true);
-                return;
-            }
-            onSelectProduct(selectedProductInModal);
-            onClose();
+        if (!selectedProductInModal) return;
+
+        if (selectedProductInModal.itemOnHold || selectedProductInModal.itemOnHold === null) {
+            setShowItemOnHoldDialog(true);
+            return;
         }
+
+        const fallbackPriceType: CartItemPricingType = {
+            id: '',
+            priceExclusive: 0,
+            priceInclusive: 0,
+            type: {
+                name: 'Default',
+            },
+        };
+
+        refetch()
+            .then((res) => {
+                const rows = res.data?.data?.rows || [];
+                const defaultPriceType =
+                    rows.length > 0 && rows[0].pricingTypes.length > 0 ? rows[0].pricingTypes[0] : fallbackPriceType;
+
+                onSelectProduct(selectedProductInModal, defaultPriceType);
+                onClose();
+            })
+            .catch(() => {
+                onSelectProduct(selectedProductInModal, fallbackPriceType);
+            });
     };
 
     // Product Details
     const [isProductDetailsModalOpen, setIsProductDetailsModalOpen] = useState(false);
-    const [productDetailsModalContent, setProductDetailsModalContent] = useState<Product | null>(null);
+    const [productDetailsModalContent, setProductDetailsModalContent] = useState<StockDetails | null>(null);
 
-    const handleOpenProductDetailsModal = useCallback((product: Product) => {
+    const handleOpenProductDetailsModal = useCallback((product: StockDetails) => {
         setProductDetailsModalContent(product);
         setIsProductDetailsModalOpen(true);
     }, []);
@@ -156,24 +170,24 @@ export function ProductSelection({
     };
 
     // Serial Number
-    const [selectedProductForSerialNumber, setSelectedProductForSerialNumber] = useState<Product | null>(null);
+    // const [selectedProductForSerialNumber, setSelectedProductForSerialNumber] = useState<StockDetails | null>(null);
 
-    const handleSelectSerialNumber = useCallback(
-        (serialNumber: SerialNumber) => {
-            if (selectedProductForSerialNumber && setIsSerialNumberOpen && onSelectSerialNumber) {
-                onSelectSerialNumber(serialNumber, selectedProductForSerialNumber);
-                setIsSerialNumberOpen(false);
-                setSelectedProductForSerialNumber(null);
-            }
-        },
-        [selectedProductForSerialNumber],
-    );
+    // const handleSelectSerialNumber = useCallback(
+    //     (serialNumber: SerialNumber) => {
+    //         if (selectedProductForSerialNumber && setIsSerialNumberOpen && onSelectSerialNumber) {
+    //             onSelectSerialNumber(serialNumber, selectedProductForSerialNumber);
+    //             setIsSerialNumberOpen(false);
+    //             setSelectedProductForSerialNumber(null);
+    //         }
+    //     },
+    //     [selectedProductForSerialNumber],
+    // );
 
-    useEffect(() => {
-        if (isSerialNumberOpen) {
-            setSelectedProductForSerialNumber(selectedProductInModal);
-        }
-    }, [isSerialNumberOpen]);
+    // useEffect(() => {
+    //     if (isSerialNumberOpen) {
+    //         setSelectedProductForSerialNumber(selectedProductInModal);
+    //     }
+    // }, [isSerialNumberOpen]);
 
     return (
         <>
@@ -211,7 +225,7 @@ export function ProductSelection({
 
                             <div className="flex items-center gap-2">
                                 <Input
-                                    placeholder="Search by code, description, barcode or supplier"
+                                    placeholder="Search by code, description, barcode"
                                     value={filters.searchQuery || ''}
                                     onChange={(e) =>
                                         setFilters((prev) => ({
@@ -236,11 +250,11 @@ export function ProductSelection({
                         <div className="h-full overflow-y-auto">
                             <ListOnlyTable
                                 columns={productSelectionColumns}
-                                data={filteredProducts}
+                                data={products?.data?.rows || []}
                                 onRowClick={setSelectedProductInModal}
                                 onRowDoubleClick={handleOpenProductDetailsModal}
-                                selectedRowKey={selectedProductInModal?.code}
-                                rowKeyExtractor={(row) => row.code}
+                                selectedRowKey={selectedProductInModal?.id}
+                                rowKeyExtractor={(row) => row.id}
                             />
                         </div>
                     </div>
@@ -248,7 +262,7 @@ export function ProductSelection({
                     <ConfirmDialog
                         open={showItemOnHoldDialog}
                         title="Item on Hold"
-                        description={`Item with code ${selectedProductInModal?.code} is on hold. Please try different item.`}
+                        description={`Item with code ${selectedProductInModal?.generalCode} is on hold. Please try different item.`}
                         setOpen={setShowItemOnHoldDialog}
                         onConfirm={() => setShowItemOnHoldDialog(false)}
                         confirmBtnTitle="Ok"
@@ -273,11 +287,20 @@ export function ProductSelection({
 
                             <Button
                                 onClick={handleSelectAndClose}
-                                disabled={!selectedProductInModal}
+                                disabled={!selectedProductInModal || isLoadingPrices}
                                 className="h-8 gap-2 px-6 text-base"
                             >
-                                <Check className="h-5 w-5" />
-                                Select Item
+                                {isLoadingPrices ? (
+                                    <>
+                                        <Loader2 className="h-5 w-5 animate-spin" />
+                                        Loading...
+                                    </>
+                                ) : (
+                                    <>
+                                        <Check className="h-5 w-5" />
+                                        Select Item
+                                    </>
+                                )}
                             </Button>
                         </div>
                     </DialogFooter>
@@ -290,13 +313,13 @@ export function ProductSelection({
                 product={productDetailsModalContent}
             />
 
-            {isSerialNumberOpen && setIsSerialNumberOpen && (
+            {/* {isSerialNumberOpen && setIsSerialNumberOpen && (
                 <SerialNumberSelection
                     isOpen={isSerialNumberOpen}
                     setIsOpen={setIsSerialNumberOpen}
                     onRowClick={handleSelectSerialNumber}
                 />
-            )}
+            )} */}
         </>
     );
 }

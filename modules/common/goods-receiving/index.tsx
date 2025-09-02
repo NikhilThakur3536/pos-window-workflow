@@ -1,5 +1,5 @@
-import { useCompanyStockDetailsList } from '@/api/company/stock-details';
-import { GoodsReceivingSchema, goodsReceivingSchema } from '@/api/goods-receiving';
+import { useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
+import { GoodsReceivingSchema, goodsReceivingSchema } from '@/api-queries/goods-receiving';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';

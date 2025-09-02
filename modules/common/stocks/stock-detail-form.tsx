@@ -3,7 +3,7 @@ import {
     useCompanyStockDetailById,
     useCreateCompanyStockDetail,
     useUpdateCompanyStockDetail,
-} from '@/api/company/stock-details';
+} from '@/api-queries/company/stock-details';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';

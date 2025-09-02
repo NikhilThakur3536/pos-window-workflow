@@ -1,10 +1,10 @@
-import { useCompanyStockPricingLevelList } from '@/api/company/stock-level';
+import { useCompanyStockPricingLevelList } from '@/api-queries/company/stock-level';
 import {
     CompanyStockPricing,
     useCompanyStockPricingList,
     useCreateCompanyStockPricing,
     useUpdateCompanyStockPricing,
-} from '@/api/company/stock-pricing';
+} from '@/api-queries/company/stock-pricing';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Form, FormControl, FormField, FormItem, FormMessage } from '@/components/ui/form';

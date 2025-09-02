@@ -4,7 +4,7 @@ import { Edit, Settings, Trash2, Plus } from 'lucide-react';
 import UserForm from './user-form';
 import { TableHeaderToggle, TableSearch } from '@/components/table';
 import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
-import { useGetUsers, useRemoveUser, UserDetails } from '@/api/user';
+import { useGetUsers, useRemoveUser, UserDetails } from '@/api-queries/user';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { DataTable } from '@/components/dynamic-table/data-table';
 import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
@@ -36,6 +36,14 @@ const Users = () => {
             cell: ({ row }) => {
                 const name = `${row.original.firstName} ${row.original.surname}`;
                 return <div>{name}</div>;
+            },
+        },
+        {
+            accessorKey: 'userGroup',
+            header: 'User Group',
+            cell: ({ row }) => {
+                const userGroup = row.original.companyUserGroups?.[0]?.group?.name;
+                return <div>{userGroup || 'N/A'}</div>;
             },
         },
         {

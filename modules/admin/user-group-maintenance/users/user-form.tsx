@@ -17,13 +17,13 @@ import {
     userUpdateSchema,
     useCreateUser,
     useUpdateUser,
-} from '@/api/user';
+} from '@/api-queries/user';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
-import { useGetReportLevels } from '@/api/report-access-level';
-import { useGetLanguages } from '@/api/system/languages';
-import { useGetCharacterSets } from '@/api/system/character-sets';
-import { useGetUserGroups } from '@/api/user-groups';
+import { useGetReportLevels } from '@/api-queries/report-access-level';
+import { useGetLanguages } from '@/api-queries/system/languages';
+import { useGetCharacterSets } from '@/api-queries/system/character-sets';
+import { useGetUserGroups } from '@/api-queries/user-groups';
 import { useAuthUser } from '@/stores/auth-user.store';
 
 interface UserFormProps {
@@ -49,30 +49,30 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
         resolver: zodResolver(isEditing ? userUpdateSchema : userCreateSchema),
         defaultValues: {
             firstName: editData?.firstName || '',
-            surname: editData?.surname || '',
-            initials: editData?.initials || '',
-            staffNumber: editData?.staffNumber || '',
-            idNumber: editData?.idNumber || '',
-            addressOne: editData?.addressOne || '',
-            addressTwo: editData?.addressTwo || '',
-            addressThree: editData?.addressThree || '',
-            postCode: editData?.postCode || '',
+            surname: editData?.surname || undefined,
+            initials: editData?.initials || undefined,
+            staffNumber: editData?.staffNumber ? String(editData?.staffNumber) : '',
+            idNumber: editData?.idNumber ? String(editData?.idNumber) : '',
+            addressOne: editData?.addressOne || undefined,
+            addressTwo: editData?.addressTwo || undefined,
+            addressThree: editData?.addressThree || undefined,
+            postCode: editData?.postCode || undefined,
             telephone: editData?.telephone || '',
             cellPhone: editData?.cellPhone || '',
             email: editData?.email || '',
-            reportAccessLevelId: editData?.reportAccessLevelId || '',
+            reportAccessLevelId: editData?.reportAccessLevelId || undefined,
             administrator: editData?.administrator || false,
             forcePasswordChangeEveryXDays: editData?.forcePasswordChangeEveryXDays
                 ? +editData?.forcePasswordChangeEveryXDays
                 : 0,
-            pinNumber: editData?.pinNumber || '',
+            pinNumber: editData?.pinNumber || undefined,
             forcePasswordChange: editData?.forcePasswordChange || 'NEXT-LOGIN',
             useClassicMenu: editData?.useClassicMenu || false,
             askForPinContinuously: editData?.askForPinContinuously || false,
             enableSystemNotifications: editData?.enableSystemNotifications || false,
-            systemLanguageId: editData?.systemLanguageId || '',
-            systemCharacterSetId: editData?.systemCharacterSetId || '',
-            ...(editData ? { id: editData.id } : { timezone: moment.tz.guess(), password: '' }),
+            systemLanguageId: editData?.systemLanguageId || undefined,
+            systemCharacterSetId: editData?.systemCharacterSetId || undefined,
+            ...(editData ? { id: editData.id } : { timezone: moment.tz.guess(), password: '', companyId, domainId }),
         },
     });
 
@@ -81,6 +81,7 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
     function onSubmit(values: UserCreateSchema | UserUpdateSchema) {
         if (editData) {
             if (!editData.id) return toast.error('User ID is required');
+            console.log(values);
 
             return updateItemData.mutate(values as UserUpdateSchema, {
                 onSuccess: (data) => {
@@ -118,7 +119,7 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
 
     return (
         <Form {...form}>
-            <form onSubmit={handleSubmit(onSubmit)}>
+            <form onSubmit={handleSubmit(onSubmit, (err) => console.log(err))}>
                 <div className="my-4 grid w-full gap-6 md:grid-cols-2">
                     <div className="grid gap-6">
                         <Card className="gap-2 overflow-hidden pt-0 !pb-3">
@@ -393,7 +394,7 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
                                                                 type="password"
                                                                 placeholder="Enter a secure password..."
                                                                 {...field}
-                                                                // className="max-w-72"
+                                                                className="max-w-72"
                                                             />
                                                         </FormControl>
                                                         <FormMessage className="!-mt-1 !text-xs" />

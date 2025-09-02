@@ -1,19 +1,19 @@
 import { useState, useCallback, Dispatch, SetStateAction } from 'react';
 import { Button } from '@/components/ui/button';
-import { type DebtorMaintenanceData } from '../../debtors/maintenance';
+import { type CompanyCreditor } from '@/types';
 import { ChevronDownIcon, UserIcon, XIcon } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 import { DebtorDialog } from '../hoc/debtor-dialog';
 
 interface DebtorSelectionProps {
-    selectedDebtor: DebtorMaintenanceData | null;
-    onSelectDebtor: Dispatch<SetStateAction<DebtorMaintenanceData | null>>;
+    selectedDebtor: CompanyCreditor | null;
+    onSelectDebtor: Dispatch<SetStateAction<CompanyCreditor | null>>;
 }
 
 export function DebtorSelection({ selectedDebtor, onSelectDebtor }: DebtorSelectionProps) {
     const [isDialogOpen, setIsDialogOpen] = useState(false);
 
-    const handleSelectDebtor = (debtor: DebtorMaintenanceData) => {
+    const handleSelectDebtor = (debtor: CompanyCreditor) => {
         onSelectDebtor(debtor);
     };
 
@@ -43,7 +43,7 @@ export function DebtorSelection({ selectedDebtor, onSelectDebtor }: DebtorSelect
             >
                 <span className="flex-1 truncate">
                     {selectedDebtor
-                        ? `${selectedDebtor.account} ${selectedDebtor.name ? ':' : ''} ${selectedDebtor.name}`
+                        ? `${selectedDebtor.accountNumber} ${selectedDebtor.name ? ':' : ''} ${selectedDebtor.name}`
                         : 'None Selected'}
                 </span>
                 {selectedDebtor ? (

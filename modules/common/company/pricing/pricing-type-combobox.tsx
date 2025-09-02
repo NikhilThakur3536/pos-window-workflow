@@ -1,4 +1,4 @@
-import { useCompanyStockPricingTypeList } from '@/api/company/stock-pricing-type';
+import { useCompanyStockPricingTypeList } from '@/api-queries/company/stock-pricing-type';
 import { Button } from '@/components/ui/button';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';

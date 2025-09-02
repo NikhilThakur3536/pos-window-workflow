@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Edit, Settings, Trash2, Plus } from 'lucide-react';
+import { Edit, Trash2, Plus, UserCog } from 'lucide-react';
 import UserGroupForm from './user-group-form';
 import { TableHeaderToggle, TableSearch } from '@/components/table';
 import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
-import { useGetUserGroups, useRemoveUserGroup, UserGroupDetails } from '@/api/user-groups';
+import { useGetUserGroups, useRemoveUserGroup, UserGroupDetails } from '@/api-queries/user-groups';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { DataTable } from '@/components/dynamic-table/data-table';
 import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
 import { toast } from 'sonner';
+import UserGroupSettings from './user-group-settings';
 
 const UserGroups = () => {
     const [selectedItem, setSelectedItem] = useState<UserGroupDetails | null>(null);
@@ -38,7 +39,7 @@ const UserGroups = () => {
                     Group Code
                 </TableHeaderToggle>
             ),
-            cell: ({ row }) => <div className="text-center">{row.getValue('groupCode')}</div>,
+            cell: ({ row }) => <div className="text-center">{row.getValue('groupCode') || 'N/A'}</div>,
         },
         {
             accessorKey: 'description',
@@ -69,8 +70,9 @@ const UserGroups = () => {
                             handleSettings(row.original);
                         }}
                         className="h-8 w-8 p-0"
+                        title="Assign Module & Permissions"
                     >
-                        <Settings className="h-4 w-4" />
+                        <UserCog className="h-4 w-4" />
                     </Button>
                     <Button
                         variant="ghost"
@@ -115,6 +117,11 @@ const UserGroups = () => {
         setIsSettingsOpen(true);
     };
 
+    const handleSettingsClose = () => {
+        setSelectedItem(null);
+        setIsSettingsOpen(false);
+    };
+
     const handleSearch = (searchValue: string) => {
         setGlobalFilter(searchValue);
     };
@@ -142,33 +149,43 @@ const UserGroups = () => {
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-4 px-2">
-                <div className="flex items-center justify-between">
-                    <TableSearch handleSearch={handleSearch} handleClear={handleClear} />
+                {isSettingsOpen && selectedItem ? (
+                    <UserGroupSettings
+                        onSettingsClose={handleSettingsClose}
+                        selectedUserGroup={selectedItem}
+                        key={selectedItem?.id}
+                    />
+                ) : (
+                    <>
+                        <div className="flex items-center justify-between">
+                            <TableSearch handleSearch={handleSearch} handleClear={handleClear} />
 
-                    <Button onClick={onAddData} className="flex items-center gap-2">
-                        <Plus className="h-4 w-4" />
-                        Add Group
-                    </Button>
-                </div>
+                            <Button onClick={onAddData} className="flex items-center gap-2">
+                                <Plus className="h-4 w-4" />
+                                Add Group
+                            </Button>
+                        </div>
 
-                <DataTable
-                    query={query}
-                    data={userGroups?.data || []}
-                    columns={columns}
-                    onRowClick={(row) => setSelectedItem(row.original)}
-                    pagination={pagination}
-                    setPagination={setPagination}
-                    totalRowCount={totalRowCount}
-                />
+                        <DataTable
+                            query={query}
+                            data={userGroups?.data || []}
+                            columns={columns}
+                            onRowClick={(row) => setSelectedItem(row.original)}
+                            pagination={pagination}
+                            setPagination={setPagination}
+                            totalRowCount={totalRowCount}
+                        />
 
-                <UserGroupForm open={open} onClose={onClose} editData={editData} key={editData?.id || null} />
+                        <UserGroupForm open={open} onClose={onClose} editData={editData} key={editData?.id || null} />
 
-                <DeleteConfirmation
-                    open={isDeleteOpen}
-                    onClose={() => setIsDeleteOpen(false)}
-                    title={`Are you sure you want to delete ${selectedItem?.name}`}
-                    onConfirm={handleDelete}
-                />
+                        <DeleteConfirmation
+                            open={isDeleteOpen}
+                            onClose={() => setIsDeleteOpen(false)}
+                            title={`Are you sure you want to delete ${selectedItem?.name}`}
+                            onConfirm={handleDelete}
+                        />
+                    </>
+                )}
             </div>
         </PageLoader>
     );

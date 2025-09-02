@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import { UpdatedCompanyCreditor } from '@/types/creditor.types';
-import { useUpdateDebtorFn } from '@/api/debtor';
+import { useUpdateDebtorFn } from '@/api-queries/debtor';
 
 interface PaymentSettingsFormData {
     bankName?: string;
