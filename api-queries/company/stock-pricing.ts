@@ -111,7 +111,7 @@ export interface CompanyStockPricingDetails {
     domainId: string;
 }
 
-export type CompanyStockPricingTypeDetails = CompanyStockPricingDetails['pricingTypes'][number];
+// export type CompanyStockPricingTypeDetails = CompanyStockPricingDetails['pricingTypes'][number];
 
 export type CompanyStockPricingListResponse = {
     count: number;
