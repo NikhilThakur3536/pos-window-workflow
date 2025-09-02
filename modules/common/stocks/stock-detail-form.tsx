@@ -57,13 +57,17 @@ function StockDetailsWrapper({ initialData, stockId }: { initialData?: StockDeta
                                 control={form.control}
                                 name="itemCode"
                                 render={({ field }) => (
-                                    <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="w-28 text-xs">Item Code</FormLabel>
-                                        <FormControl>
-                                            <Input {...field} className="h-7 text-xs" />
-                                        </FormControl>
+                                    <div className="grid grid-cols-1">
+                                        <FormItem className="item-center flex gap-2">
+                                            <FormLabel className="w-28 text-xs">
+                                                Item Code <span className="text-red-500">*</span>
+                                            </FormLabel>
+                                            <FormControl>
+                                                <Input {...field} className="h-7 text-xs" />
+                                            </FormControl>
+                                        </FormItem>
                                         <FormMessage />
-                                    </FormItem>
+                                    </div>
                                 )}
                             />
 
@@ -71,13 +75,18 @@ function StockDetailsWrapper({ initialData, stockId }: { initialData?: StockDeta
                                 control={form.control}
                                 name="description"
                                 render={({ field }) => (
-                                    <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="w-28 text-xs">Description</FormLabel>
-                                        <FormControl>
-                                            <Input {...field} className="h-7 text-xs" />
-                                        </FormControl>
+                                    <div className="grid grid-cols-1">
+                                        <FormItem className="item-center flex gap-2">
+                                            <FormLabel className="w-28 text-xs">
+                                                Description
+                                                <span className="text-red-500">*</span>
+                                            </FormLabel>
+                                            <FormControl>
+                                                <Input {...field} className="h-7 text-xs" />
+                                            </FormControl>
+                                        </FormItem>
                                         <FormMessage />
-                                    </FormItem>
+                                    </div>
                                 )}
                             />
 

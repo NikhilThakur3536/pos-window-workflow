@@ -9,7 +9,6 @@ import { useState } from 'react';
 export default function StocksList() {
     const [action, setAction] = useQueryState('action', parseAsBoolean.withDefault(false));
     const [stockId, setStockId] = useState<string | null>(null);
-    // const [_stockId, setStockId] = useQueryState('stockId', { defaultValue: '' });
     const stocksList = useCompanyStockDetailsList({});
     const data = stocksList.data?.data.rows || [];
     const largestPriceListCount = data.reduce((max, item) => Math.max(max, item.CompanyStockPricing?.length || 0), 0);

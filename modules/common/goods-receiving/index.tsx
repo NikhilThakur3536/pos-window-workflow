@@ -12,7 +12,7 @@ import { ProductSelection } from '@/modules/common/point-of-sale/hoc/product-sel
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ChevronDownIcon, CirclePlus } from 'lucide-react';
 import { Dispatch, SetStateAction, useState } from 'react';
-import { useForm, useFormContext } from 'react-hook-form';
+import { useForm, useFormContext, UseFormReturn } from 'react-hook-form';
 
 type GRVItemsList = {
     code: string;
@@ -74,7 +74,7 @@ export default function GoodsReceiving() {
                     <TotalsForm />
                 </form>
             </Form>
-            <ItemsTable />
+            <ItemsTable form={form} />
         </div>
     );
 }
@@ -225,9 +225,9 @@ function GRVDetialsForm() {
                     </FormItem>
                 )}
             />
-            <FormField
+            {/* <FormField
                 control={form.control}
-                name="orgDocumentDate"
+                name="deliveryNoteDate"
                 render={({ field }) => (
                     <FormItem className="flex items-center gap-2">
                         <FormLabel className="w-28 shrink-0 text-xs">Org. Document Date</FormLabel>
@@ -241,8 +241,8 @@ function GRVDetialsForm() {
                         <FormMessage />
                     </FormItem>
                 )}
-            />
-            <FormField
+            /> */}
+            {/* <FormField
                 control={form.control}
                 name="grvNumber"
                 render={({ field }) => (
@@ -259,7 +259,7 @@ function GRVDetialsForm() {
                         <FormMessage />
                     </FormItem>
                 )}
-            />
+            /> */}
             <FormField
                 control={form.control}
                 name="deliveryMethod"
@@ -324,7 +324,7 @@ function GRVDetialsForm() {
                     </FormItem>
                 )}
             />
-            <FormField
+            {/* <FormField
                 control={form.control}
                 name="deliveryNoteNo"
                 render={({ field }) => (
@@ -339,7 +339,7 @@ function GRVDetialsForm() {
                         <FormMessage />
                     </FormItem>
                 )}
-            />
+            /> */}
         </div>
     );
 }
@@ -352,14 +352,14 @@ function TotalsForm() {
             <div className="rounded bg-white p-1">
                 <FormField
                     control={form.control}
-                    name="grvInclusive"
+                    name="invoiceInclusive"
                     render={({ field }) => (
                         <FormItem className="flex flex-col gap-2">
                             <FormLabel className="w-28 shrink-0 text-xs">GRV Inclusive</FormLabel>
                             <FormControl>
                                 <RadioGroup
                                     onValueChange={field.onChange}
-                                    defaultValue={field.value}
+                                    defaultValue={String(field.value)}
                                     className="grid grid-cols-2"
                                 >
                                     <FormItem className="flex items-center gap-3">
@@ -402,7 +402,7 @@ function TotalsForm() {
             />
             <FormField
                 control={form.control}
-                name="discountAmnt"
+                name="discountAmount"
                 render={({ field }) => (
                     <FormItem className="flex items-center gap-2">
                         <FormLabel className="w-28 shrink-0 text-xs">Discount Amnt</FormLabel>
@@ -440,17 +440,16 @@ function TotalsForm() {
     );
 }
 
-function ItemsTable() {
-    const form = useFormContext<GoodsReceivingSchema>();
+function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
     const [items, setItems] = useState<GRVItemsList[]>([]);
     const [isItemDialogOpen, setIsItemDialogOpen] = useState(false);
-    const [collectionFee, setCollectionFee] = useState(0.0);
-    const [deliveryFee, setDeliveryFee] = useState(0.0);
-    const stockDetails = useCompanyStockDetailsList({
+    const [collectionFee, _setCollectionFee] = useState(0.0);
+    const [deliveryFee, _setDeliveryFee] = useState(0.0);
+    void useCompanyStockDetailsList({
         limit: 1000,
         offset: 0,
     });
-    const companyCreditorId = '';
+    const companyCreditorId = form.watch('companyCreditorId') || '';
 
     const itemsWithTotal = items.map((item) => ({
         ...item,
