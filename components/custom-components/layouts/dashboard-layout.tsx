@@ -16,8 +16,18 @@ import { useEffect, useRef, useState } from 'react';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
     const router = useRouter();
-    const isAuthenticated = useAuthUser((state) => state.user !== null);
+    const isAuthenticated = useAuthUser((state) => state.isLoggedIn);
     const isElectronApp = process.env.NEXT_PUBLIC_IS_ELECTRON_APP === 'true';
+
+    const [hasMounted, setHasMounted] = useState(false);
+    useEffect(() => {
+        setHasMounted(true);
+    }, []);
+
+    useEffect(() => {
+        if (!hasMounted) return;
+        if (!isAuthenticated) router.push('/auth/login');
+    }, [isAuthenticated, hasMounted, router]);
 
     const [activeTabId, setActiveTabId] = useState<string | null>(MENU_DATA.topMenuItems[0]?.id || null);
     const [isSubmenuOpen, setIsSubmenuOpen] = useState(false);
@@ -25,30 +35,17 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     const currentTabActions = activeTabId ? MENU_DATA.actionsByTabId[activeTabId] || [] : [];
 
     useEffect(() => {
-        if (!isAuthenticated) router.push('/auth/login');
-    }, [isAuthenticated]);
-
-    useEffect(() => {
         const path = router.pathname;
-
         for (const tabId in MENU_DATA.actionsByTabId) {
             const actions = MENU_DATA.actionsByTabId[tabId];
             for (const action of actions) {
-                if (action.href === path) {
-                    setActiveTabId(tabId);
-                    return;
-                }
-
+                if (action.href === path) return setActiveTabId(tabId);
                 if (action.subMenuItems) {
                     const matchedSubItem = action.subMenuItems.find((subItem) => subItem.href === path);
-                    if (matchedSubItem) {
-                        setActiveTabId(tabId);
-                        return;
-                    }
+                    if (matchedSubItem) return setActiveTabId(tabId);
                 }
             }
         }
-
         setIsSubmenuOpen(false);
         setActiveTabId(null);
     }, [router.pathname]);
@@ -59,18 +56,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
             const target = event.target as Node;
-
-            if ((target as HTMLElement).closest('a')) {
-                return;
-            }
-
+            if ((target as HTMLElement).closest('a')) return;
             const clickedInside =
                 (menubarRef.current && menubarRef.current.contains(target)) ||
                 Array.from(dropdownContentRefs.current).some((el) => el.contains(target));
 
-            if (!clickedInside) {
-                setIsSubmenuOpen(false);
-            }
+            if (!clickedInside) setIsSubmenuOpen(false);
         };
 
         document.addEventListener('mousedown', handleClickOutside);
@@ -79,10 +70,11 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         };
     }, []);
 
+    if (!hasMounted) return null;
+
     return (
         <div className="min-h-screen bg-gray-100">
             <div className="border-b border-gray-300 bg-white">
-                {/* Top Bar */}
                 <div className="flex items-center justify-between bg-slate-600 px-4 py-2 text-white">
                     <div className="flex items-center gap-4">
                         <div className="flex items-center gap-2">
@@ -93,11 +85,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         </div>
                     </div>
                 </div>
-
                 {isElectronApp && <NavigationBar />}
-
                 <div className="relative">
-                    {/* Main Menu */}
                     <div ref={menubarRef} className="overflow-x-auto border-b border-gray-300 bg-gray-100 px-4 py-1">
                         <Menubar className="h-auto border-0 bg-transparent p-0 py-1 shadow-none">
                             {MENU_DATA.topMenuItems.map((item) => {
@@ -120,9 +109,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                                         : 'rounded-md border-transparent bg-transparent text-gray-700 hover:bg-gray-200',
                                                 )}
                                                 asChild
-                                                onClick={() => {
-                                                    handleClick();
-                                                }}
+                                                onClick={handleClick}
                                             >
                                                 <Link href={item.href || '#'}>{item.label}</Link>
                                             </MenubarTrigger>
@@ -134,9 +121,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                                         ? 'relative z-10 -mb-px rounded-t-md border-gray-300 bg-[#E0EEF9] text-blue-800'
                                                         : 'rounded-md border-transparent bg-transparent text-gray-700 hover:bg-gray-200',
                                                 )}
-                                                onClick={() => {
-                                                    handleClick();
-                                                }}
+                                                onClick={handleClick}
                                             >
                                                 {item.label}
                                             </MenubarTrigger>
@@ -146,8 +131,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                             })}
                         </Menubar>
                     </div>
-
-                    {/* Submenu */}
                     {isSubmenuOpen && activeTabId && (
                         <div className="absolute top-12 right-0 left-0 z-30 flex items-start space-x-2 bg-[#E0EEF9] px-4 py-1 shadow-inner">
                             {currentTabActions.map((action) => {
@@ -189,9 +172,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                     </>
                                 );
 
-                                const itemClasses = `flex w-[80px] flex-shrink-0 cursor-pointer flex-col items-center justify-start rounded-md p-1.5 transition-colors duration-150 ${
-                                    isActive ? 'bg-blue-600' : 'hover:bg-blue-200'
-                                }`;
+                                const itemClasses = cn(
+                                    'flex w-[80px] flex-shrink-0 cursor-pointer flex-col items-center justify-start rounded-md p-1.5 transition-colors duration-150',
+                                    isActive ? 'bg-blue-600' : 'hover:bg-blue-200',
+                                );
 
                                 if (action.subMenuItems) {
                                     return (
@@ -199,7 +183,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                             <DropdownMenuTrigger asChild>
                                                 <div className={itemClasses}>{content}</div>
                                             </DropdownMenuTrigger>
-
                                             <DropdownMenuContent
                                                 ref={(node) => {
                                                     if (node) {
@@ -245,7 +228,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     )}
                 </div>
             </div>
-
             {children}
         </div>
     );
