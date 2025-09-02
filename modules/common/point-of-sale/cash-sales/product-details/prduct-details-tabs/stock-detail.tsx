@@ -1,18 +1,18 @@
 import { Button } from '@/components/ui/button';
 import { DUMMY_STOCK_DETAILS } from '../../../../../dummy-data/product-details-dummy-data';
-import type { Product } from '../../cash-sales-types';
+import { StockDetails } from '@/api-queries/company/stock-details';
 
-interface StockDetailsProps {
-    product: Product | null;
+interface StockDetailProps {
+    product: StockDetails | null;
 }
 
-export default function StockDetails({ product }: StockDetailsProps) {
+export default function StockDetail({ product }: StockDetailProps) {
     const displayData = product
         ? {
-              itemCode: product.code,
+              itemCode: product.generalCode,
               description: product.description,
-              retailPrice: product.retailPrice,
-              onhand: product.onhand,
+              retailPrice: '$40.00',
+              onhand: 'On Hand',
               packSize: '1',
               packDescription: 'Single Unit',
               department: '001',
@@ -20,8 +20,8 @@ export default function StockDetails({ product }: StockDetailsProps) {
               salesOrders: 0,
               purchaseOrders: 0,
               deliveriesCollections: 0,
-              currentStock: product.onhand,
-              wholesalePrice: product.retailPrice * 0.9,
+              currentStock: 'Current Stock',
+              wholesalePrice: '$36.00',
               alternativePrice1: 0.0,
               alternativePrice2: 0.0,
               alternativePrice3: 0.0,
@@ -48,8 +48,8 @@ export default function StockDetails({ product }: StockDetailsProps) {
                 {renderField('Description', displayData.description)}
                 {renderField('Pack Size', displayData.packSize)}
                 {renderField('Pack Description', displayData.packDescription)}
-                {renderField('Retail Price', displayData.retailPrice.toFixed(2))}
-                {renderField('Wholesale Price', displayData.wholesalePrice.toFixed(2))}
+                {renderField('Retail Price', displayData.retailPrice)}
+                {renderField('Wholesale Price', displayData.wholesalePrice)}
                 {renderField('Department', displayData.department)}
                 {renderField('Group Code', displayData.groupCode)}
                 {renderField('Alternative Price 1', displayData.alternativePrice1.toFixed(2))}

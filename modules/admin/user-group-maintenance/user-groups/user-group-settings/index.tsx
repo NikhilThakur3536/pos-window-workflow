@@ -109,7 +109,7 @@ const UserGroupSettings = ({ selectedUserGroup, onSettingsClose }: UserGroupSett
                     </div>
                 </div>
 
-                {selectedModule?.id && (
+                {selectedModule && selectedUserGroup && (
                     <UserGroupSettingsForm
                         open={open}
                         onClose={onClose}

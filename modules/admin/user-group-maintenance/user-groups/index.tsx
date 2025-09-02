@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Edit, Settings, Trash2, Plus, UserCog } from 'lucide-react';
+import { Edit, Trash2, Plus, UserCog } from 'lucide-react';
 import UserGroupForm from './user-group-form';
 import { TableHeaderToggle, TableSearch } from '@/components/table';
 import { type ColumnDef, type PaginationState } from '@tanstack/react-table';

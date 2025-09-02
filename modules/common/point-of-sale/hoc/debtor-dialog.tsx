@@ -1,52 +1,58 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ListOnlyTable } from '@/components/list-only-table';
-import { type DebtorMaintenanceData } from '../../debtors/maintenance';
-import { listData as debtors } from '../../debtors/maintenance';
 import { useQueryState } from 'nuqs';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
+import { useDebtorList } from '@/api-queries/debtor';
+import { CompanyCreditor } from '@/types';
 
 interface DebtorDialogProps {
     isOpen: boolean;
     onClose: () => void;
-    onSelectDebtor: (debtor: DebtorMaintenanceData) => void;
+    onSelectDebtor: (debtor: CompanyCreditor) => void;
 }
 
 export function DebtorDialog({ isOpen, onClose, onSelectDebtor }: DebtorDialogProps) {
-    const [selectedDebtorInModal, setSelectedDebtorInModal] = useState<DebtorMaintenanceData | null>(null);
+    const [selectedDebtorInModal, setSelectedDebtorInModal] = useState<CompanyCreditor | null>(null);
     const [search] = useQueryState('search', { defaultValue: '' });
     const [searchQuery, setSearchQuery] = useState(search);
     const [appliedSearchQuery, setAppliedSearchQuery] = useState('');
 
-    const debtorColumns = useMemo(
-        () => [
-            { key: 'account', label: 'Account', className: 'w-[100px]' },
-            { key: 'name', label: 'Name', className: 'flex-1' },
-            { key: 'telephone', label: 'Telephone', className: 'w-[120px] hidden md:table-cell' },
-            { key: 'cellphone', label: 'Cellphone', className: 'w-[120px] hidden md:table-cell' },
-            {
-                key: 'balance',
-                label: 'Balance',
-                className: 'w-[100px] text-right',
-                render: (row: DebtorMaintenanceData) => `$${row.balance.toFixed(2)}`,
-            },
-        ],
-        [],
-    );
+    const debtors = useDebtorList({ search: appliedSearchQuery })?.data?.rows;
 
-    const filteredDebtors = useMemo(() => {
-        const query = appliedSearchQuery.toLowerCase().trim();
-        if (!query) return debtors;
-        return debtors.filter(
-            (item) =>
-                item.account.toLowerCase().includes(query) ||
-                item.name.toLowerCase().includes(query) ||
-                item.cellphone.toLowerCase().includes(query) ||
-                item.telephone.toLowerCase().includes(query),
-        );
-    }, [appliedSearchQuery]);
+    const debtorColumns = [
+        {
+            key: 'idNumber',
+            label: 'ID',
+            className: 'hidden md:table-cell',
+            render: (row: CompanyCreditor) => row.idNumber || '--',
+        },
+        {
+            key: 'accountNumber',
+            label: 'Account',
+            render: (row: CompanyCreditor) => row.accountNumber || '--',
+        },
+        {
+            key: 'name',
+            label: 'Name',
+            className: 'flex-1',
+            render: (row: CompanyCreditor) => row.name || '--',
+        },
+        {
+            key: 'telephoneNumberOne',
+            label: 'Telephone',
+            className: 'w-[120px] hidden md:table-cell',
+            render: (row: CompanyCreditor) => row.telephoneNumberOne || '--',
+        },
+        {
+            key: 'cellphoneNumber',
+            label: 'Cellphone',
+            className: 'w-[120px] hidden md:table-cell',
+            render: (row: CompanyCreditor) => row.cellphoneNumber || '--',
+        },
+    ];
 
     const handleSearch = () => {
         setAppliedSearchQuery(searchQuery);
@@ -99,10 +105,10 @@ export function DebtorDialog({ isOpen, onClose, onSelectDebtor }: DebtorDialogPr
                     <div className="h-full overflow-y-auto">
                         <ListOnlyTable
                             columns={debtorColumns}
-                            data={filteredDebtors}
+                            data={debtors || []}
                             onRowClick={setSelectedDebtorInModal}
-                            selectedRowKey={selectedDebtorInModal?.account}
-                            rowKeyExtractor={(row) => row.account}
+                            selectedRowKey={selectedDebtorInModal?.id}
+                            rowKeyExtractor={(row) => row.id}
                         />
                     </div>
                 </div>

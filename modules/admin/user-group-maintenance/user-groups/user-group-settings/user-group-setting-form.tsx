@@ -144,7 +144,9 @@ const UserGroupPermissionForm = ({ open, onClose, selectedUserGroup, module }: U
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:min-w-[420px]">
                 <DialogHeader>
-                    <DialogTitle>Permissions for {selectedUserGroup?.name}</DialogTitle>
+                    <DialogTitle>
+                        Permissions of {module?.name} for {selectedUserGroup?.name}
+                    </DialogTitle>
                 </DialogHeader>
 
                 <Form {...form}>

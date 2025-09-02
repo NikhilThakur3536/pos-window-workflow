@@ -4,43 +4,50 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { ChevronDown } from 'lucide-react';
-import { useState } from 'react';
-import type { Control, UseFormRegister, UseFormSetValue, UseFormWatch } from 'react-hook-form';
-import { Controller } from 'react-hook-form';
-import { AccountSalesFormData } from '.';
-import { STORES_LIST, WAREHOUSES_LIST } from '../../../dummy-data/cash-sales-dummy-data';
-import {
-    RepresentativeDataType,
-    StoreDepartmentType,
-    WarehouseType,
-    WorkspaceType,
-} from '../cash-sales/cash-sales-types';
+import { Dispatch, SetStateAction, useState } from 'react';
+import { Control } from 'react-hook-form';
+import { FormField, FormItem, FormControl, FormMessage } from '@/components/ui/form';
+import { AccountSalesCreateSchema } from '@/api-queries/point-of-sale/account-sales';
+import { STORES_LIST } from '../../../dummy-data/cash-sales-dummy-data';
+import { RepresentativeDataType, StoreDepartmentType } from '../cash-sales/cash-sales-types';
 import { DebtorDialog } from '../hoc/debtor-dialog';
 import { RepDialog } from '../hoc/rep-dialog';
+import { CompanyCreditor } from '@/types';
+import { useGetWarehouses, WarehouseDetails } from '@/api-queries/warehouse';
 
 interface InvoiceDetailsFormProps {
-    register: UseFormRegister<AccountSalesFormData>;
-    control: Control<AccountSalesFormData>;
-    setValue: UseFormSetValue<AccountSalesFormData>;
-    watch: UseFormWatch<AccountSalesFormData>;
+    control: Control<AccountSalesCreateSchema>;
+    setValue: (name: keyof AccountSalesCreateSchema, value: any) => void;
+    selectedAccountNumber: string;
+    setSelectedAccountNumber: Dispatch<SetStateAction<string>>;
 }
 
-const InvoiceDetailsForm = ({ register, control, setValue, watch }: InvoiceDetailsFormProps) => {
+const InvoiceDetailsForm = ({
+    control,
+    setValue,
+    selectedAccountNumber,
+    setSelectedAccountNumber,
+}: InvoiceDetailsFormProps) => {
+    const warehouses = useGetWarehouses({})?.data?.data;
+
     const [isDebtorDialogOpen, setIsDebtorDialogOpen] = useState(false);
     const [isRepDialogOpen, setIsRepDialogOpen] = useState(false);
 
-    const selectedRepValue = watch('repNumber');
+    const handleSelectDebtor = (debtor: CompanyCreditor) => {
+        setValue('companyDebtorId', debtor.id);
+        setSelectedAccountNumber(debtor.accountNumber || '');
 
-    const handleSelectDebtor = (debtor: any) => {
-        setValue('accountNo', debtor.account);
-        setValue('nameAndAddressDetails', debtor.name);
-        setValue('tel', debtor.telephone);
-        setValue('email', debtor.email);
+        setValue('name', debtor.name || '');
+        setValue('address', debtor.deliveryAddress || '');
+        setValue('telephone', debtor.cellphoneNumber || '');
+        setValue('email', debtor?.emailAddress || '');
+        setValue('taxNumber', debtor?.preferredTaxRate || 0);
+
         setIsDebtorDialogOpen(false);
     };
 
     const handleSelectRep = (rep: RepresentativeDataType) => {
-        setValue('repNumber', `${rep.name} - ${rep.repCode}`);
+        setValue('repId', `${rep.name} - ${rep.repCode}`);
         setIsRepDialogOpen(false);
     };
 
@@ -49,316 +56,593 @@ const InvoiceDetailsForm = ({ register, control, setValue, watch }: InvoiceDetai
             <div className="grid grid-cols-2 gap-4 overflow-y-auto px-4 py-2 md:grid-cols-2 lg:grid-cols-4">
                 <div className="space-y-1">
                     <h3 className="text-sm font-semibold text-gray-700">Document Details</h3>
+
                     <div className="flex items-center gap-2">
-                        <Label htmlFor="accountNo" className="w-28 shrink-0 text-xs">
+                        <Label htmlFor="companyDebtorId" className="w-28 shrink-0 text-xs">
                             Account No
                         </Label>
                         <div className="relative flex-grow">
-                            <Input
-                                id="accountNo"
-                                {...register('accountNo')}
-                                className="border-input h-7 w-full cursor-pointer rounded-md border bg-white px-2 py-1 pr-8 text-xs"
-                                readOnly
-                                onClick={() => setIsDebtorDialogOpen(true)}
+                            <FormField
+                                control={control}
+                                name="companyDebtorId"
+                                render={({ field }) => (
+                                    <FormItem>
+                                        <div className="relative">
+                                            <FormControl>
+                                                <Input
+                                                    {...field}
+                                                    value={selectedAccountNumber}
+                                                    className="border-input h-7 w-full cursor-pointer rounded-md border bg-white px-2 py-1 pr-8 text-xs"
+                                                    readOnly
+                                                    onClick={() => setIsDebtorDialogOpen(true)}
+                                                />
+                                            </FormControl>
+                                            <ChevronDown className="pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 text-gray-500" />
+                                        </div>
+                                        <FormMessage className="!-mt-2 !text-xs" />
+                                    </FormItem>
+                                )}
                             />
-                            <ChevronDown className="pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 text-gray-500" />
                         </div>
                     </div>
-                    <div className="space-y-2">
-                        <Label htmlFor="nameAndAddressDetails" className="text-xs">
-                            Name and Address Details
+
+                    <div className="flex items-center gap-2">
+                        <Label htmlFor="name" className="w-28 shrink-0 text-xs">
+                            Name
                         </Label>
-                        <Textarea
-                            id="nameAndAddressDetails"
-                            {...register('nameAndAddressDetails')}
-                            className="border-input h-16 rounded-md border bg-white text-xs"
-                            readOnly
+                        <FormField
+                            control={control}
+                            name="name"
+                            render={({ field }) => (
+                                <FormItem className="flex-grow">
+                                    <FormControl>
+                                        <Input
+                                            {...field}
+                                            readOnly
+                                            className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                        />
+                                    </FormControl>
+                                    <FormMessage className="!-mt-2 !text-xs" />
+                                </FormItem>
+                            )}
                         />
                     </div>
+
+                    <div className="space-y-2">
+                        <Label htmlFor="address" className="text-xs">
+                            Address Details
+                        </Label>
+                        <FormField
+                            control={control}
+                            name="address"
+                            render={({ field }) => (
+                                <FormItem>
+                                    <FormControl>
+                                        <Textarea
+                                            {...field}
+                                            className="border-input h-12 rounded-md border bg-white text-xs"
+                                        />
+                                    </FormControl>
+                                    <FormMessage className="!-mt-2 !text-xs" />
+                                </FormItem>
+                            )}
+                        />
+                    </div>
+
                     <div className="flex items-center gap-2">
-                        <Label htmlFor="tel" className="w-28 shrink-0 text-xs">
+                        <Label htmlFor="telephone" className="w-28 shrink-0 text-xs">
                             Tel
                         </Label>
-                        <Input
-                            id="tel"
-                            {...register('tel')}
-                            className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs"
+                        <FormField
+                            control={control}
+                            name="telephone"
+                            render={({ field }) => (
+                                <FormItem className="flex-grow">
+                                    <FormControl>
+                                        <Input
+                                            {...field}
+                                            className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                        />
+                                    </FormControl>
+                                    <FormMessage className="!-mt-2 !text-xs" />
+                                </FormItem>
+                            )}
                         />
                     </div>
+
                     <div className="flex items-center gap-2">
                         <Label htmlFor="email" className="w-28 shrink-0 text-xs">
                             Email
                         </Label>
-                        <Input
-                            id="email"
-                            {...register('email')}
-                            type="email"
-                            className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs"
+                        <FormField
+                            control={control}
+                            name="email"
+                            render={({ field }) => (
+                                <FormItem className="flex-grow">
+                                    <FormControl>
+                                        <Input
+                                            {...field}
+                                            type="email"
+                                            className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                        />
+                                    </FormControl>
+                                    <FormMessage className="!-mt-2 !text-xs" />
+                                </FormItem>
+                            )}
                         />
                     </div>
+
                     <div className="flex items-center gap-2">
-                        <Label htmlFor="tax" className="w-28 shrink-0 text-xs">
+                        <Label htmlFor="taxNumber" className="w-28 shrink-0 text-xs">
                             Tax
                         </Label>
-                        <Input
-                            id="tax"
-                            {...register('tax')}
-                            className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs"
+                        <FormField
+                            control={control}
+                            name="taxNumber"
+                            render={({ field }) => (
+                                <FormItem className="flex-grow">
+                                    <FormControl>
+                                        <Input
+                                            {...field}
+                                            className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                        />
+                                    </FormControl>
+                                    <FormMessage className="!-mt-2 !text-xs" />
+                                </FormItem>
+                            )}
                         />
                     </div>
+
                     <div className="flex items-center gap-2">
-                        <Label htmlFor="invoiceDisc" className="w-28 shrink-0 text-xs">
+                        <Label htmlFor="invoiceDiscountPercentage" className="w-28 shrink-0 text-xs">
                             Invoice Disc %
                         </Label>
-                        <Input
-                            id="invoiceDisc"
-                            {...register('invoiceDisc', { valueAsNumber: true })}
-                            type="number"
-                            step="0.01"
-                            className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs"
+                        <FormField
+                            control={control}
+                            name="invoiceDiscountPercentage"
+                            render={({ field }) => (
+                                <FormItem className="flex-grow">
+                                    <FormControl>
+                                        <Input
+                                            {...field}
+                                            type="number"
+                                            step="0.01"
+                                            onChange={(e) => field.onChange(parseFloat(e.target.value) || 0)}
+                                            className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                        />
+                                    </FormControl>
+                                    <FormMessage className="!-mt-2 !text-xs" />
+                                </FormItem>
+                            )}
                         />
                     </div>
                 </div>
 
                 <div className="space-y-1">
                     <h3 className="text-sm font-semibold text-gray-700">Invoice Details</h3>
+
                     <div className="flex items-center gap-2">
                         <Label htmlFor="invoiceDate" className="w-28 shrink-0 text-xs">
                             Invoice Date
                         </Label>
-                        <Input
-                            id="invoiceDate"
-                            {...register('invoiceDate')}
-                            readOnly
-                            type="date"
-                            className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs"
+                        <FormField
+                            control={control}
+                            name="invoiceDate"
+                            render={({ field }) => (
+                                <FormItem className="flex-grow">
+                                    <FormControl>
+                                        <Input
+                                            {...field}
+                                            type="date"
+                                            className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                        />
+                                    </FormControl>
+                                    <FormMessage className="!-mt-2 !text-xs" />
+                                </FormItem>
+                            )}
                         />
                     </div>
+
                     <div className="flex items-center gap-2">
                         <Label htmlFor="deliveryMethod" className="w-28 shrink-0 text-xs">
                             Delivery Method
                         </Label>
-                        <Input
-                            id="deliveryMethod"
-                            {...register('deliveryMethod')}
-                            className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs"
+                        <FormField
+                            control={control}
+                            name="deliveryMethod"
+                            render={({ field }) => (
+                                <FormItem className="flex-grow">
+                                    <FormControl>
+                                        <Input
+                                            {...field}
+                                            className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                        />
+                                    </FormControl>
+                                    <FormMessage className="!-mt-2 !text-xs" />
+                                </FormItem>
+                            )}
                         />
                     </div>
+
                     <div className="flex items-center gap-2">
                         <Label htmlFor="invoiceNumber" className="w-28 shrink-0 text-xs">
                             Invoice Number
                         </Label>
-                        <Input
-                            id="invoiceNumber"
-                            {...register('invoiceNumber')}
-                            className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs"
+                        <FormField
+                            control={control}
+                            name="invoiceNumber"
+                            render={({ field }) => (
+                                <FormItem className="flex-grow">
+                                    <FormControl>
+                                        <Input
+                                            {...field}
+                                            className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                        />
+                                    </FormControl>
+                                    <FormMessage className="!-mt-2 !text-xs" />
+                                </FormItem>
+                            )}
                         />
                     </div>
+
+                    <div className="my-2 flex items-center gap-2">
+                        <Label className="w-28 shrink-0 text-xs">Invoice Inclusive</Label>
+                        <FormField
+                            control={control}
+                            name="invoiceInclusive"
+                            render={({ field }) => (
+                                <FormItem>
+                                    <FormControl>
+                                        <RadioGroup
+                                            onValueChange={field.onChange}
+                                            value={field.value}
+                                            className="flex space-x-4"
+                                        >
+                                            <div className="flex items-center space-x-1">
+                                                <RadioGroupItem
+                                                    value="Yes"
+                                                    id="invoiceInclusiveYes"
+                                                    className="h-4 w-4"
+                                                />
+                                                <Label htmlFor="invoiceInclusiveYes" className="text-xs">
+                                                    Yes
+                                                </Label>
+                                            </div>
+                                            <div className="flex items-center space-x-1">
+                                                <RadioGroupItem
+                                                    value="No"
+                                                    id="invoiceInclusiveNo"
+                                                    className="h-4 w-4"
+                                                />
+                                                <Label htmlFor="invoiceInclusiveNo" className="text-xs">
+                                                    No
+                                                </Label>
+                                            </div>
+                                        </RadioGroup>
+                                    </FormControl>
+                                    <FormMessage className="!-mt-2 !text-xs" />
+                                </FormItem>
+                            )}
+                        />
+                    </div>
+
                     <div className="flex items-center gap-2">
                         <Label htmlFor="orderNumber" className="w-28 shrink-0 text-xs">
                             Order Number
                         </Label>
-                        <Input
-                            id="orderNumber"
-                            {...register('orderNumber')}
-                            className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs"
+                        <FormField
+                            control={control}
+                            name="orderNumber"
+                            render={({ field }) => (
+                                <FormItem className="flex-grow">
+                                    <FormControl>
+                                        <Input
+                                            {...field}
+                                            className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                        />
+                                    </FormControl>
+                                    <FormMessage className="!-mt-2 !text-xs" />
+                                </FormItem>
+                            )}
                         />
                     </div>
+
                     <div className="flex items-center gap-2">
-                        <Label htmlFor="repNumber" className="w-28 shrink-0 text-xs">
+                        <Label htmlFor="internalOrderNo" className="w-28 shrink-0 text-xs">
+                            Internal Order No
+                        </Label>
+                        <FormField
+                            control={control}
+                            name="internalOrderNo"
+                            render={({ field }) => (
+                                <FormItem className="flex-grow">
+                                    <FormControl>
+                                        <Input
+                                            {...field}
+                                            className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                        />
+                                    </FormControl>
+                                    <FormMessage className="!-mt-2 !text-xs" />
+                                </FormItem>
+                            )}
+                        />
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                        <Label htmlFor="repId" className="w-28 shrink-0 text-xs">
                             Rep Number
                         </Label>
-                        <div className="relative flex-grow">
-                            <Input
-                                id="repNumber"
-                                value={selectedRepValue}
-                                className="border-input h-7 w-full cursor-pointer rounded-md border bg-white px-2 py-1 pr-8 text-xs"
-                                readOnly
-                                onClick={() => setIsRepDialogOpen(true)}
+                        <div className="flex-grow">
+                            <FormField
+                                control={control}
+                                name="repId"
+                                render={({ field }) => (
+                                    <FormItem>
+                                        <div className="relative">
+                                            <FormControl>
+                                                <Input
+                                                    {...field}
+                                                    className="border-input h-7 w-full cursor-pointer rounded-md border bg-white px-2 py-1 pr-8 text-xs"
+                                                    readOnly
+                                                    onClick={() => setIsRepDialogOpen(true)}
+                                                />
+                                            </FormControl>
+                                            <ChevronDown className="pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 text-gray-500" />
+                                        </div>
+                                        <FormMessage className="!-mt-2 !text-xs" />
+                                    </FormItem>
+                                )}
                             />
-                            <ChevronDown className="pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 text-gray-500" />
                         </div>
                     </div>
+
                     <div className="flex items-center gap-2">
                         <Label htmlFor="invoiceMemo" className="w-28 shrink-0 text-xs">
                             Invoice Memo
                         </Label>
-                        <Input
-                            id="invoiceMemo"
-                            {...register('invoiceMemo')}
-                            className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs"
+                        <FormField
+                            control={control}
+                            name="invoiceMemo"
+                            render={({ field }) => (
+                                <FormItem className="flex-grow">
+                                    <FormControl>
+                                        <Input
+                                            {...field}
+                                            className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                        />
+                                    </FormControl>
+                                    <FormMessage className="!-mt-2 !text-xs" />
+                                </FormItem>
+                            )}
                         />
                     </div>
+
                     <div className="flex items-center gap-2">
-                        <Label htmlFor="deliveryNoteNo" className="w-28 shrink-0 text-xs">
+                        <Label htmlFor="deliveryNoteNumber" className="w-28 shrink-0 text-xs">
                             Delivery Note No
                         </Label>
-                        <Input
-                            id="deliveryNoteNo"
-                            {...register('deliveryNoteNo')}
-                            className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs"
+                        <FormField
+                            control={control}
+                            name="deliveryNoteNumber"
+                            render={({ field }) => (
+                                <FormItem className="flex-grow">
+                                    <FormControl>
+                                        <Input
+                                            {...field}
+                                            className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                        />
+                                    </FormControl>
+                                    <FormMessage className="!-mt-2 !text-xs" />
+                                </FormItem>
+                            )}
                         />
                     </div>
                 </div>
 
                 <div className="space-y-1">
                     <h3 className="text-sm font-semibold text-gray-700">Additional Details</h3>
+
                     <div className="flex items-center gap-2">
-                        <Label htmlFor="storeDepartment" className="w-28 shrink-0 text-xs">
+                        <Label htmlFor="storeDepartmentId" className="w-28 shrink-0 text-xs">
                             Store Department
                         </Label>
-                        <Controller
-                            name="storeDepartment"
+                        <FormField
                             control={control}
+                            name="storeDepartmentId"
                             render={({ field }) => (
-                                <Select onValueChange={field.onChange} value={field.value}>
-                                    <SelectTrigger className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs">
-                                        <SelectValue placeholder="Select a store" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {STORES_LIST.map((store: StoreDepartmentType) => (
-                                            <SelectItem key={store.value} value={store.value}>
-                                                {store.label}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                                <FormItem className="flex-grow">
+                                    <FormControl>
+                                        <Select onValueChange={field.onChange} value={field.value}>
+                                            <SelectTrigger className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs">
+                                                <SelectValue placeholder="Select a store" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {STORES_LIST.map((store: StoreDepartmentType) => (
+                                                    <SelectItem key={store.value} value={store.value}>
+                                                        {store.label}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    </FormControl>
+                                    <FormMessage className="!-mt-2 !text-xs" />
+                                </FormItem>
                             )}
                         />
                     </div>
+
                     <div className="flex items-center gap-2">
                         <Label htmlFor="sourceDocument" className="w-28 shrink-0 text-xs">
                             Source Document
                         </Label>
-                        <Input
-                            id="sourceDocument"
-                            {...register('sourceDocument')}
-                            className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs"
+                        <FormField
+                            control={control}
+                            name="sourceDocument"
+                            render={({ field }) => (
+                                <FormItem className="flex-grow">
+                                    <FormControl>
+                                        <Input
+                                            {...field}
+                                            className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                        />
+                                    </FormControl>
+                                    <FormMessage className="!-mt-2 !text-xs" />
+                                </FormItem>
+                            )}
+                        />
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                        <Label htmlFor="warehouseId" className="w-28 shrink-0 text-xs">
+                            Warehouse
+                        </Label>
+                        <FormField
+                            control={control}
+                            name="warehouseId"
+                            render={({ field }) => (
+                                <FormItem className="flex-grow">
+                                    <FormControl>
+                                        <Select onValueChange={field.onChange} value={field.value}>
+                                            <SelectTrigger className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs">
+                                                <SelectValue placeholder="Select a warehouse" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {warehouses &&
+                                                    warehouses.map((ws: WarehouseDetails) => (
+                                                        <SelectItem key={ws.id} value={ws.id}>
+                                                            {ws.warehouse}
+                                                        </SelectItem>
+                                                    ))}
+                                            </SelectContent>
+                                        </Select>
+                                    </FormControl>
+                                    <FormMessage className="!-mt-2 !text-xs" />
+                                </FormItem>
+                            )}
+                        />
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                        <Label htmlFor="documentGpPercentage" className="w-28 shrink-0 text-xs">
+                            Document GP %
+                        </Label>
+                        <FormField
+                            control={control}
+                            name="documentGpPercentage"
+                            render={({ field }) => (
+                                <FormItem className="flex-grow">
+                                    <FormControl>
+                                        <Input
+                                            {...field}
+                                            type="number"
+                                            step="0.01"
+                                            onChange={(e) => field.onChange(parseFloat(e.target.value) || 0)}
+                                            className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
+                                        />
+                                    </FormControl>
+                                    <FormMessage className="!-mt-2 !text-xs" />
+                                </FormItem>
+                            )}
                         />
                     </div>
                 </div>
 
                 <div className="space-y-1">
                     <h3 className="text-sm font-semibold text-gray-700">Totals</h3>
-                    <div className="flex items-center gap-2">
-                        <Label className="w-28 shrink-0 text-xs">Invoice Inclusive</Label>
-                        <Controller
-                            name="invoiceInclusive"
-                            control={control}
-                            render={({ field }) => (
-                                <RadioGroup
-                                    onValueChange={field.onChange}
-                                    value={field.value}
-                                    className="flex space-x-4"
-                                >
-                                    <div className="flex items-center space-x-1">
-                                        <RadioGroupItem value="Yes" id="invoiceInclusiveYes" className="h-4 w-4" />
-                                        <Label htmlFor="invoiceInclusiveYes" className="text-xs">
-                                            Yes
-                                        </Label>
-                                    </div>
-                                    <div className="flex items-center space-x-1">
-                                        <RadioGroupItem value="No" id="invoiceInclusiveNo" className="h-4 w-4" />
-                                        <Label htmlFor="invoiceInclusiveNo" className="text-xs">
-                                            No
-                                        </Label>
-                                    </div>
-                                </RadioGroup>
-                            )}
-                        />
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <Label htmlFor="warehouse" className="w-28 shrink-0 text-xs">
-                            Warehouse
-                        </Label>
 
-                        <Controller
-                            name="warehouse"
-                            control={control}
-                            render={({ field }) => (
-                                <Select onValueChange={field.onChange} value={field.value}>
-                                    <SelectTrigger className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs">
-                                        <SelectValue placeholder="Select a warehouse" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {WAREHOUSES_LIST.map((ws: WarehouseType) => (
-                                            <SelectItem key={ws.code} value={ws.code}>
-                                                {ws.name} - {ws.code}
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
-                            )}
-                        />
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <Label htmlFor="internalOrderNo" className="w-28 shrink-0 text-xs">
-                            Internal Order No
-                        </Label>
-                        <Input
-                            id="internalOrderNo"
-                            {...register('internalOrderNo')}
-                            className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs"
-                        />
-                    </div>
-                    <div className="flex items-center gap-2">
-                        <Label htmlFor="documentGP" className="w-28 shrink-0 text-xs">
-                            Document GP %
-                        </Label>
-                        <Input
-                            id="documentGP"
-                            {...register('documentGP', { valueAsNumber: true })}
-                            type="number"
-                            step="0.01"
-                            className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-right text-xs"
-                        />
-                    </div>
                     <div className="flex items-center gap-2">
                         <Label htmlFor="goodsTotal" className="w-28 shrink-0 text-xs">
                             Goods Total
                         </Label>
-                        <Input
-                            id="goodsTotal"
-                            {...register('goodsTotal', { valueAsNumber: true })}
-                            type="number"
-                            step="0.01"
-                            className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-right text-xs"
+                        <FormField
+                            control={control}
+                            name="goodsTotal"
+                            render={({ field }) => (
+                                <FormItem className="flex-grow">
+                                    <FormControl>
+                                        <Input
+                                            {...field}
+                                            type="number"
+                                            step="0.01"
+                                            readOnly
+                                            className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
+                                        />
+                                    </FormControl>
+                                    <FormMessage className="!-mt-2 !text-xs" />
+                                </FormItem>
+                            )}
                         />
                     </div>
+
                     <div className="flex items-center gap-2">
-                        <Label htmlFor="discountAmnt" className="w-28 shrink-0 text-xs">
+                        <Label htmlFor="discountAmount" className="w-28 shrink-0 text-xs">
                             Discount Amnt
                         </Label>
-                        <Input
-                            id="discountAmnt"
-                            {...register('discountAmnt', { valueAsNumber: true })}
-                            type="number"
-                            step="0.01"
-                            className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-right text-xs"
+                        <FormField
+                            control={control}
+                            name="discountAmount"
+                            render={({ field }) => (
+                                <FormItem className="flex-grow">
+                                    <FormControl>
+                                        <Input
+                                            {...field}
+                                            type="number"
+                                            step="0.01"
+                                            readOnly
+                                            className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
+                                        />
+                                    </FormControl>
+                                    <FormMessage className="!-mt-2 !text-xs" />
+                                </FormItem>
+                            )}
                         />
                     </div>
+
                     <div className="flex items-center gap-2">
                         <Label htmlFor="taxAmount" className="w-28 shrink-0 text-xs">
                             Tax Amount
                         </Label>
-                        <Input
-                            id="taxAmount"
-                            {...register('taxAmount', { valueAsNumber: true })}
-                            type="number"
-                            step="0.01"
-                            className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-right text-xs"
+                        <FormField
+                            control={control}
+                            name="taxAmount"
+                            render={({ field }) => (
+                                <FormItem className="flex-grow">
+                                    <FormControl>
+                                        <Input
+                                            {...field}
+                                            type="number"
+                                            step="0.01"
+                                            readOnly
+                                            className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
+                                        />
+                                    </FormControl>
+                                    <FormMessage className="!-mt-2 !text-xs" />
+                                </FormItem>
+                            )}
                         />
                     </div>
+
                     <div className="flex items-center gap-2">
                         <Label htmlFor="totalQuantity" className="w-28 shrink-0 text-xs">
                             Total Quantity
                         </Label>
-                        <Input
-                            id="totalQuantity"
-                            {...register('totalQuantity', { valueAsNumber: true })}
-                            type="number"
-                            step="0.01"
-                            className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-right text-xs"
+                        <FormField
+                            control={control}
+                            name="totalQuantity"
+                            render={({ field }) => (
+                                <FormItem className="flex-grow">
+                                    <FormControl>
+                                        <Input
+                                            {...field}
+                                            type="number"
+                                            step="0.01"
+                                            readOnly
+                                            className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
+                                        />
+                                    </FormControl>
+                                    <FormMessage className="!-mt-2 !text-xs" />
+                                </FormItem>
+                            )}
                         />
                     </div>
                 </div>

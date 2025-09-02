@@ -2,82 +2,81 @@ import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import InvoiceDetailsForm from './invoice-details-form';
 import { useForm } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { ListOnlyTable } from '@/components/list-only-table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Form } from '@/components/ui/form';
 import { ChevronDown, MinusIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 import { ProductSelection } from '../hoc/product-selection';
-import { PriceLevelDataType, Product, SerialNumber } from '../cash-sales/cash-sales-types';
-import { PRODUCTS } from '../../../dummy-data/cash-sales-dummy-data';
+// import { SerialNumber } from '../cash-sales/cash-sales-types';
 import { PriceLevelDialog } from '../hoc/price-level-dialog';
 import { toast } from 'sonner';
+import moment from 'moment-timezone';
+import {
+    AccountSalesCreateSchema,
+    accountSalesCreateSchema,
+    CartItemReponse,
+    useCreateAccountSales,
+} from '@/api-queries/point-of-sale/account-sales';
+import { StockDetails } from '@/api-queries/company/stock-details';
+import { CartItemPricingType } from '@/api-queries/point-of-sale';
 
-export interface AccountSalesFormData {
-    accountNo: string;
-    nameAndAddressDetails: string;
-    tel: string;
-    email: string;
-    tax: string;
-    invoiceDisc: number;
-    invoiceDate: string;
-    deliveryMethod: string;
-    invoiceNumber: string;
-    orderNumber: string;
-    repNumber: string;
-    invoiceMemo: string;
-    deliveryNoteNo: string;
-    storeDepartment: string;
-    sourceDocument: string;
-    invoiceInclusive: 'Yes' | 'No';
-    warehouse: string;
-    internalOrderNo: string;
-    documentGP: number;
-    goodsTotal: number;
-    discountAmnt: number;
-    taxAmount: number;
-    totalQuantity: number;
-    workspace: string;
-}
-
-export interface CartItem extends Product {
+export interface CartItem extends StockDetails {
     quantity: number;
     selectedSerialNumber?: string;
     discount: number;
     lineTotal: number;
+    unitPrice: number;
     isNewRow?: boolean;
-    lineComment?: string;
-    priceLevel?: string;
+    companyStockPricingTypeId?: string;
+    type: {
+        name: string;
+    };
 }
 
 const AccountSales = () => {
-    const { register, handleSubmit, setValue, reset, watch, control } = useForm<AccountSalesFormData>({
+    const createAccountSales = useCreateAccountSales();
+
+    const form = useForm<AccountSalesCreateSchema>({
+        resolver: zodResolver(accountSalesCreateSchema),
         defaultValues: {
-            accountNo: '',
-            nameAndAddressDetails: '',
-            tel: '',
+            companyDebtorId: '',
+            name: '',
+            address: '',
+            telephone: '',
             email: '',
-            tax: '0.00',
-            invoiceDisc: 0.0,
+            taxNumber: 0,
+            invoiceDiscountPercentage: 0.0,
             invoiceDate: new Date().toISOString().split('T')[0],
             deliveryMethod: '',
             invoiceNumber: '',
             orderNumber: '',
-            repNumber: '',
+            repId: '',
             invoiceMemo: '',
-            deliveryNoteNo: '',
-            storeDepartment: 'main',
-            sourceDocument: 'Not Applicable',
+            deliveryNoteNumber: '',
+            storeDepartmentId: '',
+            sourceDocument: '',
             invoiceInclusive: 'Yes',
-            warehouse: '001',
+            warehouseId: '',
             internalOrderNo: '',
-            documentGP: 0.0,
+            documentGpPercentage: 0.0,
             goodsTotal: 0.0,
-            discountAmnt: 0.0,
+            discountAmount: 0.0,
             taxAmount: 0.0,
             totalQuantity: 0.0,
-            workspace: '',
+            timezone: moment.tz.guess(),
+            items: [],
         },
     });
+
+    const {
+        handleSubmit,
+        control,
+        setValue,
+        watch,
+        formState: { errors },
+    } = form;
 
     const [cartItems, setCartItems] = useState<CartItem[]>([]);
 
@@ -86,67 +85,92 @@ const AccountSales = () => {
     const [isProductSelectionOpen, setIsProductSelectionOpen] = useState(false);
     const [isSerialNumberModalOpen, setIsSerialNumberModalOpen] = useState(false);
 
-    const [isRepAndDebtorSelected, setIsRepAndDebtorSelected] = useState(false);
+    const [selectedAccountNumber, setSelectedAccountNumber] = useState('');
+    const [isDebtorSelected, setIsDebtorSelected] = useState(false);
     const [isPriceLevelSelectionOpen, setIsPriceLevelSelectionOpen] = useState(false);
 
     // ----------------- Modals End -----------------
 
-    const accountNo = watch('accountNo');
-    const repNumber = watch('repNumber');
+    const companyDebtorId = watch('companyDebtorId');
 
     useEffect(() => {
-        setIsRepAndDebtorSelected(!!accountNo && !!repNumber);
-    }, [accountNo, repNumber]);
-
-    const calculateLineTotal = (item: CartItem) => {
-        return item.retailPrice * item.quantity - item.discount;
-    };
-
-    const handleSelectProduct = (product: Product) => {
-        if (product.hasSerialNumber) {
-            setIsSerialNumberModalOpen(true);
-        } else {
-            const newCartItem: CartItem = {
-                ...product,
-                quantity: 1,
-                discount: 0,
-                lineTotal: product.retailPrice * 1 - 0,
-                priceLevel: '',
-            };
-            setCartItems((prevItems) => [...prevItems, newCartItem]);
-            setIsProductSelectionOpen(false);
-        }
-    };
-
-    const handleSelectSerialNumber = useCallback(
-        (serialNumber: SerialNumber, selectedProductForSerialNumber: Product) => {
-            if (selectedProductForSerialNumber) {
-                const newCartItem: CartItem = {
-                    ...selectedProductForSerialNumber,
-                    quantity: 1,
-                    selectedSerialNumber: serialNumber.serial,
-                    discount: 0,
-                    lineTotal: selectedProductForSerialNumber.retailPrice - 0,
-                    priceLevel: '',
-                };
-                setCartItems((prevItems) => [...prevItems, newCartItem]);
-            }
-        },
-        [],
-    );
-
-    // Price Level
+        setIsDebtorSelected(!!companyDebtorId);
+    }, [companyDebtorId]);
 
     const [editingPriceLevelItem, setEditingPriceLevelItem] = useState<string>('');
 
-    const handleSelectPriceLevel = (priceLevel: PriceLevelDataType) => {
+    useEffect(() => {
+        const formattedCartItems: CartItemReponse[] = cartItems.map((item) => ({
+            companyStockDetailId: item.id,
+            companyStockPricingId: item?.companyStockPricingTypeId || '',
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            lineTotal: item.lineTotal,
+        }));
+
+        setValue('items', formattedCartItems);
+    }, [cartItems, setValue, editingPriceLevelItem]);
+
+    const calculateLineTotal = (item: CartItem) => {
+        return item.unitPrice * item.quantity - item.discount;
+    };
+
+    const handleSelectProduct = (product: StockDetails, companyStockPrice: CartItemPricingType) => {
+        // if (product.hasSerialNumber) {
+        //     setIsSerialNumberModalOpen(true);
+        // } else {
+
+        const newCartItem: CartItem = {
+            ...product,
+            quantity: 1,
+            discount: 0,
+            unitPrice: companyStockPrice?.priceInclusive || 0,
+            lineTotal: companyStockPrice?.priceInclusive || 0,
+            companyStockPricingTypeId: companyStockPrice?.id,
+            type: companyStockPrice?.type,
+        };
+
+        setCartItems((prevItems) => [...prevItems, newCartItem]);
+        setIsProductSelectionOpen(false);
+        // }
+    };
+
+    // const handleSelectSerialNumber = useCallback(
+    //     (serialNumber: SerialNumber, selectedProductForSerialNumber: StockDetails) => {
+    //         if (selectedProductForSerialNumber) {
+    //             const newCartItem: CartItem = {
+    //                 ...selectedProductForSerialNumber,
+    //                 quantity: 1,
+    //                 selectedSerialNumber: serialNumber.serial,
+    //                 discount: 0,
+    //                 lineTotal: selectedProductForSerialNumber.unitPrice - 0,
+    //                 companyStockPricingTypeId: '',
+    //             };
+    //             setCartItems((prevItems) => [...prevItems, newCartItem]);
+    //         }
+    //     },
+    //     [],
+    // );
+
+    // Price Level
+
+    const handleSelectPriceLevel = (priceType: CartItemPricingType) => {
         if (editingPriceLevelItem) {
             setCartItems((prevItems) =>
                 prevItems.map((item) => {
-                    if (item.code === editingPriceLevelItem) {
+                    if (item.id === editingPriceLevelItem) {
+                        const newUnitPrice = priceType.priceInclusive || 0;
                         return {
                             ...item,
-                            priceLevel: priceLevel.code,
+                            companyStockPricingTypeId: priceType.id,
+                            unitPrice: newUnitPrice,
+                            lineTotal: calculateLineTotal({
+                                ...item,
+                                unitPrice: newUnitPrice,
+                                quantity: item.quantity,
+                                discount: item.discount,
+                            }),
+                            type: priceType.type,
                         };
                     }
                     return item;
@@ -159,10 +183,10 @@ const AccountSales = () => {
 
     // Cart and Discounts
 
-    const handleCartQuantityChange = (code: string, delta: number, selectedSerialNumber?: string) => {
+    const handleCartQuantityChange = (companyStockDetailId: string, delta: number, selectedSerialNumber?: string) => {
         setCartItems((prevItems) =>
             prevItems.map((item) => {
-                if (item.code === code && item.selectedSerialNumber === selectedSerialNumber) {
+                if (item.id === companyStockDetailId && item.selectedSerialNumber === selectedSerialNumber) {
                     const newQuantity = Math.max(1, item.quantity + delta);
                     return {
                         ...item,
@@ -170,7 +194,7 @@ const AccountSales = () => {
                         lineTotal: calculateLineTotal({
                             ...item,
                             quantity: newQuantity,
-                            retailPrice: item.retailPrice,
+                            unitPrice: item?.unitPrice || 0,
                             discount: item.discount,
                         }),
                     };
@@ -180,10 +204,14 @@ const AccountSales = () => {
         );
     };
 
-    const handleUpdateLineDiscount = (code: string, newDiscount: number, selectedSerialNumber?: string) => {
+    const handleUpdateLineDiscount = (
+        companyStockDetailId: string,
+        newDiscount: number,
+        selectedSerialNumber?: string,
+    ) => {
         setCartItems((prevItems) =>
             prevItems.map((item) => {
-                if (item.code === code && item.selectedSerialNumber === selectedSerialNumber) {
+                if (item.id === companyStockDetailId && item.selectedSerialNumber === selectedSerialNumber) {
                     const discount = Math.max(0, newDiscount);
                     return {
                         ...item,
@@ -192,7 +220,7 @@ const AccountSales = () => {
                             ...item,
                             discount: discount,
                             quantity: item.quantity,
-                            retailPrice: item.retailPrice,
+                            unitPrice: item.unitPrice || 0,
                         }),
                     };
                 }
@@ -205,31 +233,37 @@ const AccountSales = () => {
         setIsPriceLevelSelectionOpen(true);
     };
 
-    const handleRemoveFromCart = (code: string, selectedSerialNumber?: string) => {
+    const handleRemoveFromCart = (companyStockDetailId: string, selectedSerialNumber?: string) => {
         setCartItems((prevItems) =>
-            prevItems.filter((item) => !(item.code === code && item.selectedSerialNumber === selectedSerialNumber)),
+            prevItems.filter(
+                (item) => !(item.id === companyStockDetailId && item.selectedSerialNumber === selectedSerialNumber),
+            ),
         );
     };
 
     const goodsTotal = useMemo(
-        () => cartItems.reduce((sum, item) => sum + item.retailPrice * item.quantity, 0),
+        () => cartItems.reduce((sum, item) => sum + (item.unitPrice || 0) * item.quantity, 0),
         [cartItems],
     );
-    const discountAmnt = useMemo(() => cartItems.reduce((sum, item) => sum + item.discount, 0), [cartItems]);
+    const discountAmount = useMemo(() => cartItems.reduce((sum, item) => sum + item.discount, 0), [cartItems]);
+    const totalUnitProductAmount = useMemo(
+        () => cartItems.reduce((sum, item) => sum + (item.unitPrice || 0), 0),
+        [cartItems],
+    );
     const taxAmount = useMemo(() => 0, [cartItems]);
     const totalQuantity = useMemo(() => cartItems.reduce((sum, item) => sum + item.quantity, 0), [cartItems]);
 
     useEffect(() => {
-        setValue('goodsTotal', +(goodsTotal - discountAmnt).toFixed(2));
-        setValue('discountAmnt', discountAmnt);
+        setValue('goodsTotal', +(goodsTotal - discountAmount).toFixed(2));
+        setValue('discountAmount', discountAmount);
         setValue('taxAmount', taxAmount);
         setValue('totalQuantity', totalQuantity);
-    }, [goodsTotal, discountAmnt, taxAmount, totalQuantity, setValue]);
+    }, [goodsTotal, discountAmount, taxAmount, totalQuantity, setValue]);
 
     const cartColumns = useMemo(
         () => [
             {
-                key: 'code',
+                key: 'generalCode',
                 label: 'Code',
                 className: 'w-[120px]',
                 render: (item: CartItem) => {
@@ -239,7 +273,10 @@ const AccountSales = () => {
                                 variant="ghost"
                                 size="sm"
                                 className="h-6 w-full justify-start px-2 text-xs"
-                                onClick={() => setIsProductSelectionOpen(true)}
+                                onClick={(e) => {
+                                    e.preventDefault();
+                                    setIsProductSelectionOpen(true);
+                                }}
                             >
                                 <PlusIcon /> Select Product
                             </Button>
@@ -247,7 +284,7 @@ const AccountSales = () => {
                     }
                     return (
                         <span className="block truncate">
-                            {item.code} {item.selectedSerialNumber ? `(${item.selectedSerialNumber})` : ''}
+                            {item.generalCode} {item.selectedSerialNumber ? `(${item.selectedSerialNumber})` : ''}
                         </span>
                     );
                 },
@@ -259,17 +296,56 @@ const AccountSales = () => {
                 render: (item: CartItem) => item.description,
             },
             {
+                key: 'companyStockPricingTypeId',
+                label: 'Price Type',
+                className: 'w-[100px] text-right',
+                render: (item: CartItem) =>
+                    item.isNewRow ? null : (
+                        <>
+                            <div className="relative flex-grow">
+                                <Input
+                                    value={
+                                        cartItems.find((cartItem) => cartItem.id === item.id)?.companyStockPricingTypeId
+                                            ? cartItems.find((cartItem) => cartItem.id === item.id)?.type?.name ||
+                                              'Unknown'
+                                            : item.type?.name || 'No Price Type'
+                                    }
+                                    className="border-input h-7 w-full cursor-pointer rounded-md border bg-white px-2 py-1 pr-8 text-xs"
+                                    readOnly
+                                    onClick={() => {
+                                        setEditingPriceLevelItem(item.id);
+                                        setIsPriceLevelSelectionOpen(true);
+                                    }}
+                                />
+                                <ChevronDown className="pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 text-gray-500" />
+                            </div>
+
+                            <PriceLevelDialog
+                                isOpen={isPriceLevelSelectionOpen}
+                                onClose={() => setIsPriceLevelSelectionOpen(false)}
+                                onSelectPriceLevel={handleSelectPriceLevel}
+                                companyStockDetailId={item.id}
+                            />
+                        </>
+                    ),
+            },
+            {
                 key: 'quantity',
                 label: 'Qty',
                 className: 'w-[100px] text-center',
                 render: (item: CartItem) =>
-                    item.isNewRow ? null : (
+                    item.isNewRow ? (
+                        <span className="h-6 w-full text-sm font-semibold">{watch('totalQuantity')}</span>
+                    ) : (
                         <div className="flex items-center justify-center gap-1">
                             <Button
                                 variant="outline"
                                 size="icon"
                                 className="h-6 w-6 bg-transparent"
-                                onClick={() => handleCartQuantityChange(item.code, -1, item.selectedSerialNumber)}
+                                onClick={(e) => {
+                                    e.preventDefault();
+                                    handleCartQuantityChange(item.id, -1, item.selectedSerialNumber);
+                                }}
                             >
                                 <MinusIcon className="h-3 w-3" />
                                 <span className="sr-only">Decrease quantity</span>
@@ -284,7 +360,10 @@ const AccountSales = () => {
                                 variant="outline"
                                 size="icon"
                                 className="h-6 w-6 bg-transparent"
-                                onClick={() => handleCartQuantityChange(item.code, 1, item.selectedSerialNumber)}
+                                onClick={(e) => {
+                                    e.preventDefault();
+                                    handleCartQuantityChange(item.id, 1, item.selectedSerialNumber);
+                                }}
                             >
                                 <PlusIcon className="h-3 w-3" />
                                 <span className="sr-only">Increase quantity</span>
@@ -293,34 +372,18 @@ const AccountSales = () => {
                     ),
             },
             {
-                key: 'priceLevel',
-                label: 'Price Level',
-                className: 'w-[100px] text-right',
-                render: (item: CartItem) =>
-                    item.isNewRow ? null : (
-                        <div className="relative flex-grow">
-                            <Input
-                                value={item.priceLevel || ''}
-                                className="border-input h-7 w-full cursor-pointer rounded-md border bg-white px-2 py-1 pr-8 text-xs"
-                                readOnly
-                                onClick={() => {
-                                    setEditingPriceLevelItem(item.code);
-                                    setIsPriceLevelSelectionOpen(true);
-                                }}
-                            />
-                            <ChevronDown className="pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 text-gray-500" />
-                        </div>
-                    ),
-            },
-            {
-                key: 'retailPrice',
+                key: 'unitPrice',
                 label: 'Product Price',
                 className: 'w-[80px] text-right',
                 render: (item: CartItem) =>
-                    item.isNewRow ? null : (
+                    item.isNewRow ? (
+                        <span className="h-6 w-full justify-end text-sm font-semibold">
+                            ${totalUnitProductAmount.toFixed(2)}
+                        </span>
+                    ) : (
                         <Input
                             type="number"
-                            value={item.retailPrice.toFixed(2)}
+                            value={item?.unitPrice ? item?.unitPrice?.toFixed(2) : 0.0}
                             readOnly
                             className="h-6 w-full p-0 text-right text-xs"
                         />
@@ -331,7 +394,12 @@ const AccountSales = () => {
                 label: 'Disc.',
                 className: 'w-[80px] text-right',
                 render: (item: CartItem) => {
-                    if (item.isNewRow) return null;
+                    if (item.isNewRow)
+                        return (
+                            <span className="h-6 w-full justify-end text-sm font-semibold">
+                                ${discountAmount.toFixed(2)}
+                            </span>
+                        );
 
                     return (
                         <Input
@@ -340,7 +408,7 @@ const AccountSales = () => {
                             onBlur={(e) => {
                                 const parsed = parseFloat(e.target.value);
                                 if (!isNaN(parsed)) {
-                                    handleUpdateLineDiscount(item.code, parsed, item.selectedSerialNumber);
+                                    handleUpdateLineDiscount(item.id, parsed, item.selectedSerialNumber);
                                 }
                             }}
                             step="0.01"
@@ -353,7 +421,14 @@ const AccountSales = () => {
                 key: 'lineTotal',
                 label: 'Total',
                 className: 'w-[80px] text-right font-semibold',
-                render: (item: CartItem) => (item.isNewRow ? null : `$${item.lineTotal.toFixed(2)}`),
+                render: (item: CartItem) =>
+                    item.isNewRow ? (
+                        <span className="h-6 w-full justify-end text-sm font-semibold">
+                            ${watch('goodsTotal')?.toFixed(2) || '0.00'}
+                        </span>
+                    ) : (
+                        `${item.lineTotal.toFixed(2)}`
+                    ),
             },
             {
                 key: 'delete',
@@ -365,7 +440,10 @@ const AccountSales = () => {
                             variant="ghost"
                             size="icon"
                             className="h-6 w-6 text-red-500 hover:text-red-700"
-                            onClick={() => handleRemoveFromCart(item.code, item.selectedSerialNumber)}
+                            onClick={(e) => {
+                                e.preventDefault();
+                                handleRemoveFromCart(item.id, item.selectedSerialNumber);
+                            }}
                         >
                             <Trash2Icon className="h-4 w-4" />
                             <span className="sr-only">Remove item</span>
@@ -373,20 +451,28 @@ const AccountSales = () => {
                     ),
             },
         ],
-        [handleCartQuantityChange, handleRemoveFromCart, handleUpdateLineDiscount, handleUpdatePriceLevel],
+        [
+            handleCartQuantityChange,
+            handleRemoveFromCart,
+            handleUpdateLineDiscount,
+            handleUpdatePriceLevel,
+            watch,
+            totalUnitProductAmount,
+            discountAmount,
+        ],
     );
 
     const displayCartItems = useMemo(() => {
-        if (isRepAndDebtorSelected) {
+        if (isDebtorSelected) {
             return [
                 ...cartItems,
                 {
-                    code: '',
+                    id: '',
                     description: '',
                     barcode: '',
                     supplierCode: '',
                     onhand: 0,
-                    retailPrice: 0,
+                    unitPrice: 0,
                     hasSerialNumber: false,
                     quantity: 0,
                     discount: 0,
@@ -396,11 +482,27 @@ const AccountSales = () => {
             ];
         }
         return cartItems;
-    }, [cartItems, isRepAndDebtorSelected, isSerialNumberModalOpen]);
+    }, [cartItems, isDebtorSelected]);
 
-    const onSubmit = (data: AccountSalesFormData) => {
-        console.log('Account Sales data submitted:', data);
-    };
+    function onSubmit(values: AccountSalesCreateSchema) {
+        createAccountSales.mutate(values, {
+            onSuccess: (data) => {
+                if (data.success) {
+                    toast.success('Account Sales created successfully');
+                    form.reset();
+                    setIsDebtorSelected(false);
+                    setSelectedAccountNumber('');
+                    setCartItems([]);
+                } else {
+                    toast.error('Account Sales creation failed');
+                }
+            },
+            onError: (error) => {
+                // @ts-ignore
+                toast.error(error?.response?.data?.message || 'Internal Server Error!');
+            },
+        });
+    }
 
     const handleShowHints = () => {
         console.log('Show Hints clicked for account sales');
@@ -408,43 +510,45 @@ const AccountSales = () => {
 
     const handleAccept = () => {
         handleSubmit(onSubmit)();
-        reset();
-        setCartItems([]);
-        toast.success('Account Sales successful');
     };
 
     return (
         <div className="flex flex-col bg-gray-100">
-            <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col">
-                <InvoiceDetailsForm register={register} control={control} watch={watch} setValue={setValue} />
+            <Form {...form}>
+                <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col">
+                    <InvoiceDetailsForm
+                        control={control}
+                        setValue={setValue}
+                        selectedAccountNumber={selectedAccountNumber}
+                        setSelectedAccountNumber={setSelectedAccountNumber}
+                    />
 
-                <div className="mt-4 flex-1 overflow-hidden">
-                    <div className="h-full overflow-y-auto">
-                        <ListOnlyTable
-                            columns={cartColumns}
-                            data={displayCartItems}
-                            showLineComments={true}
-                            lineCommentExtractor={(item) => item.lineComment}
-                        />
+                    <div className="mt-4 flex-1 overflow-hidden">
+                        <div className="h-full overflow-y-auto">
+                            <ListOnlyTable columns={cartColumns} data={displayCartItems} />
+                        </div>
+
+                        {/* Display cart items validation error */}
+                        {errors.items && (
+                            <div className="px-4 py-2">
+                                <p className="text-xs text-red-500">{errors.items.message}</p>
+                            </div>
+                        )}
                     </div>
-                </div>
 
-                <AcceptHintActions onShowHints={handleShowHints} onAccept={handleAccept} />
-            </form>
-
-            <PriceLevelDialog
-                isOpen={isPriceLevelSelectionOpen}
-                onClose={() => setIsPriceLevelSelectionOpen(false)}
-                onSelectPriceLevel={handleSelectPriceLevel}
-            />
+                    <AcceptHintActions onShowHints={handleShowHints} onAccept={handleAccept} />
+                </form>
+            </Form>
 
             <ProductSelection
                 isOpen={isProductSelectionOpen}
                 onClose={() => setIsProductSelectionOpen(false)}
                 onSelectProduct={handleSelectProduct}
-                onSelectSerialNumber={handleSelectSerialNumber}
-                isSerialNumberOpen={isSerialNumberModalOpen}
-                setIsSerialNumberOpen={setIsSerialNumberModalOpen}
+                companyDebtorId={companyDebtorId}
+                key={companyDebtorId || ''}
+                // onSelectSerialNumber={handleSelectSerialNumber}
+                // isSerialNumberOpen={isSerialNumberModalOpen}
+                // setIsSerialNumberOpen={setIsSerialNumberModalOpen}
             />
         </div>
     );

@@ -122,12 +122,14 @@ const MENU_DATA: {
         'support': [{ label: 'Help Center', href: '/', icon: LifeBuoy }],
         'point-of-sale': [
             {
-                label: 'Cash Sale',
+                label: 'Cash Sales',
+                href: '/point-of-sale/cash-sales',
                 icon: ShoppingCart,
-                subMenuItems: [
-                    { label: 'Cash Sales', href: '/point-of-sale/cash-sales', icon: ShoppingCart },
-                    { label: 'Account Sales', href: '/point-of-sale/account-sales', icon: CreditCard },
-                ],
+            },
+            {
+                label: 'Account Sales',
+                href: '/point-of-sale/account-sales',
+                icon: CreditCard,
             },
             {
                 label: 'POS Set Up',

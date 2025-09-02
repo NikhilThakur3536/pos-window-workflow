@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { apiUrls, axiosInstance } from '..';
 import moment from 'moment-timezone';
 import { getApiKey } from '@/utils/helpers';
+import { UserGroupDetails } from '../user-groups';
 
 const validTimezones = moment.tz.names();
 
@@ -49,6 +50,7 @@ export interface UserDetails {
     companyId?: string;
     createdAt?: string;
     updatedAt?: string;
+    companyUserGroups: { gropuId: string; group: UserGroupDetails }[];
 }
 
 export interface GetUserResponse {

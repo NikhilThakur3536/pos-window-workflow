@@ -38,11 +38,18 @@ export interface CompanyStockPricing {
     enable: boolean;
     CompanyStockPricingType: CompanyStockPricingType;
     CompanyStockDetail: StockDetails;
+    type: CompanyStockPricingType;
 }
+
+export interface CompanyStockPricingDetails {
+    pricingTypes: CompanyStockPricing[];
+}
+
+export type CompanyStockPricingTypeDetails = CompanyStockPricingDetails['pricingTypes'][number];
 
 export type CompanyStockPricingListResponse = {
     count: number;
-    rows: CompanyStockPricing[];
+    rows: CompanyStockPricingDetails[];
 };
 
 export async function companyStockPricingList(companyStockDetailId: string): Promise<CompanyStockPricingListResponse> {

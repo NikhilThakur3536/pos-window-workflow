@@ -39,6 +39,14 @@ const Users = () => {
             },
         },
         {
+            accessorKey: 'userGroup',
+            header: 'User Group',
+            cell: ({ row }) => {
+                const userGroup = row.original.companyUserGroups?.[0]?.group?.name;
+                return <div>{userGroup || 'N/A'}</div>;
+            },
+        },
+        {
             accessorKey: 'email',
             header: (data) => <TableHeaderToggle {...data}>Email</TableHeaderToggle>,
             cell: ({ row }) => <div>{row.getValue('email')}</div>,

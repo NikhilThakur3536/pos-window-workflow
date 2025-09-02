@@ -1,15 +1,15 @@
 import { DUMMY_RATE_OF_SALES } from '../../../../../dummy-data/product-details-dummy-data';
-import type { Product } from '../../cash-sales-types';
 import { RateOfSalesData } from '../../../../../dummy-data/product-details-dummy-data';
+import { StockDetails } from '@/api-queries/company/stock-details';
 
 interface RateOfSalesProps {
-    product: Product | null;
+    product: StockDetails | null;
 }
 
 export default function RateOfSales({ product }: RateOfSalesProps) {
     const displayData = product
         ? {
-              itemCode: product.code,
+              itemCode: product.generalCode,
               description: product.description,
               netSales30: 15,
               netPurchases30: 10,

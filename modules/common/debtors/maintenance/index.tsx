@@ -17,7 +17,7 @@ import { parseAsInteger, useQueryState } from 'nuqs';
 import { useMemo, useState } from 'react';
 import { StickyActionBar } from '../../creditors/maintenance/maintenance-actions/selected-options';
 import MaintenanceModal from './maintenance-modal';
-import { DebtorListPayload, useDebtor, useDebtorList } from '@/api-queries/debtor';
+import { FilterProps, useDebtor, useDebtorList } from '@/api-queries/debtor';
 import { useGetUserGroupPermissions } from '@/api-queries/user-groups/user-group-permissions';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
@@ -99,13 +99,11 @@ const columns: ColumnDef<CompanyCreditor>[] = [
 
 const ITEMS_PER_PAGE = 10;
 
-const initialDebtorListPayload: DebtorListPayload = {
+const initialDebtorListPayload: FilterProps = {
     limit: 10,
     offset: 0,
-    filters: {
-        status: '',
-        search: '',
-    },
+    status: '',
+    search: '',
 };
 
 const Maintenance = () => {
@@ -122,9 +120,9 @@ const Maintenance = () => {
     const [selectedDebtor, setSelectedDebtor] = useState<string | null>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
 
-    const [payload, setPayload] = useState<DebtorListPayload>(initialDebtorListPayload);
+    const [payload, setPayload] = useState<FilterProps>(initialDebtorListPayload);
 
-    const query = useDebtorList(payload as DebtorListPayload);
+    const query = useDebtorList(payload as FilterProps);
 
     const { data: debtor, isLoading } = useDebtor(selectedDebtor || '', !!selectedDebtor && isModalOpen);
 

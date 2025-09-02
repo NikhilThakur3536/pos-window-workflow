@@ -9,14 +9,12 @@ import { ProductSelection } from '../hoc/product-selection';
 import { TooltipProvider, Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import type {
     CartItem,
-    Product,
-    SerialNumber,
+    // SerialNumber,
     CustomerDetailsFormData,
     RepresentativeDataType,
     CustomerData,
     SuspendedSales,
 } from './cash-sales-types';
-import type { DebtorMaintenanceData } from '../../debtors/maintenance';
 import { DebtorSelection } from './debtor-selection';
 import VoidSale from './actions/void-sale';
 import CustomerInfo from './actions/customer-info';
@@ -25,6 +23,9 @@ import CreditCharge from './actions/credit-charge';
 import PaymentScreen from './actions/payment-screen';
 import { RepSelection } from './actions/rep-selection';
 import SuspendedCashSales from './suspended';
+import { StockDetails } from '@/api-queries/company/stock-details';
+import { CompanyCreditor } from '@/types';
+import { CartItemPricingType } from '@/api-queries/point-of-sale';
 
 export default function POSScreen() {
     const screenHeight = 'h-[82vh]';
@@ -36,12 +37,13 @@ export default function POSScreen() {
     const [isProductSelectionModalOpen, setIsProductSelectionModalOpen] = useState(false);
     const [isSerialNumberModalOpen, setIsSerialNumberModalOpen] = useState(false);
 
-    const [selectedDebtor, setSelectedDebtor] = useState<DebtorMaintenanceData | null>(null);
+    const [selectedDebtor, setSelectedDebtor] = useState<CompanyCreditor | null>(null);
     const [selectedRep, setSelectedRep] = useState<RepresentativeDataType | null>(null);
 
     // ----------------- Modals End -----------------
 
-    const [formProduct, setFormProduct] = useState<Product | null>(null);
+    const [formProduct, setFormProduct] = useState<StockDetails | null>(null);
+    const [formPrice, setFormPrice] = useState<number>(0);
     const [formQuantity, setFormQuantity] = useState<number>(1);
     const [formDiscount, setFormDiscount] = useState<number>(0);
     const [formLineComment, setFormLineComment] = useState<string>('');
@@ -50,25 +52,27 @@ export default function POSScreen() {
 
     const calculateLineTotal = useCallback(() => {
         if (!formProduct) return 0;
-        const price = formProduct.retailPrice;
+        const price = formPrice;
         const quantity = formQuantity;
         const discount = formDiscount;
         return Math.max(0, price * quantity - discount);
     }, [formProduct, formQuantity, formDiscount]);
 
-    const lineTotal = useMemo(() => calculateLineTotal(), [calculateLineTotal]);
+    const lineTotal = useMemo(() => calculateLineTotal(), [calculateLineTotal, formPrice]);
 
     useEffect(() => {
         if (formProduct === null) {
             setFormQuantity(1);
+            setFormPrice(0);
             setFormDiscount(0);
             setFormComment('');
+            setFormTaxRate(0);
             setFormLineComment('');
         }
     }, [formProduct]);
 
     const calculateTotals = useCallback(() => {
-        const subTotal = cartItems.reduce((sum, item) => sum + item.retailPrice * item.quantity, 0);
+        const subTotal = cartItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
         const totalDiscount = cartItems.reduce((sum, item) => sum + item.lineDiscount, 0);
         const total = cartItems.reduce((sum, item) => sum + item.lineTotal, 0);
         return { subTotal, totalDiscount, total };
@@ -76,9 +80,10 @@ export default function POSScreen() {
 
     const { subTotal, totalDiscount, total } = useMemo(() => calculateTotals(), [calculateTotals]);
 
-    const handleSelectProductForForm = useCallback((product: Product) => {
+    const handleSelectProductForForm = useCallback((product: StockDetails, companyStockPrice: CartItemPricingType) => {
         setFormProduct(product);
         setFormQuantity(1);
+        setFormPrice(+companyStockPrice?.priceInclusive);
         setFormDiscount(0);
         setFormComment('');
         setFormLineComment('');
@@ -93,73 +98,75 @@ export default function POSScreen() {
 
         const quantityToAdd = Math.max(1, formQuantity);
 
-        if (formProduct.hasSerialNumber) {
-            setIsSerialNumberModalOpen(true);
-        } else {
-            setCartItems((prevItems) => {
-                const existingItemIndex = prevItems.findIndex(
-                    (item) => item.code === formProduct.code && !item.selectedSerialNumber,
-                );
-                if (existingItemIndex > -1) {
-                    const updatedItems = [...prevItems];
-                    const existingItem = updatedItems[existingItemIndex];
-                    updatedItems[existingItemIndex] = {
-                        ...existingItem,
-                        quantity: existingItem.quantity + quantityToAdd,
-                        lineDiscount: existingItem.lineDiscount + formDiscount,
-                        lineTotal: existingItem.lineTotal + lineTotal,
-                    };
-                    return updatedItems;
-                } else {
-                    return [
-                        ...prevItems,
-                        {
-                            ...formProduct,
-                            quantity: quantityToAdd,
-                            lineDiscount: formDiscount,
-                            lineTotal: lineTotal,
-                            lineComment: formLineComment,
-                        },
-                    ];
-                }
-            });
-            setFormProduct(null);
-        }
+        // if (formProduct.hasSerialNumber) {
+        //     setIsSerialNumberModalOpen(true);
+        // } else {
+        setCartItems((prevItems) => {
+            const existingItemIndex = prevItems.findIndex(
+                (item) => item.id === formProduct.id && !item.selectedSerialNumber,
+            );
+            if (existingItemIndex > -1) {
+                const updatedItems = [...prevItems];
+                const existingItem = updatedItems[existingItemIndex];
+                updatedItems[existingItemIndex] = {
+                    ...existingItem,
+                    unitPrice: existingItem.unitPrice + formPrice,
+                    quantity: existingItem.quantity + quantityToAdd,
+                    lineDiscount: existingItem.lineDiscount + formDiscount,
+                    lineTotal: existingItem.lineTotal + lineTotal,
+                };
+                return updatedItems;
+            } else {
+                return [
+                    ...prevItems,
+                    {
+                        ...formProduct,
+                        quantity: quantityToAdd,
+                        lineDiscount: formDiscount,
+                        unitPrice: formPrice,
+                        lineTotal: lineTotal,
+                        lineComment: formLineComment,
+                    },
+                ];
+            }
+        });
+        setFormProduct(null);
+        // }
     }, [formProduct, formQuantity, formDiscount, lineTotal, formLineComment]);
 
-    const handleSelectSerialNumber = useCallback(
-        (serialNumber: SerialNumber, selectedProductForSerialNumber: Product) => {
-            if (selectedProductForSerialNumber) {
-                setCartItems((prevItems) => {
-                    return [
-                        ...prevItems,
-                        {
-                            ...selectedProductForSerialNumber,
-                            quantity: 1,
-                            selectedSerialNumber: serialNumber.serial,
-                            lineDiscount: formDiscount,
-                            lineTotal: selectedProductForSerialNumber.retailPrice - formDiscount,
-                            lineComment: formLineComment,
-                        },
-                    ];
-                });
-                setFormProduct(null);
-            }
-        },
-        [formDiscount, formLineComment],
-    );
+    // const handleSelectSerialNumber = useCallback(
+    //     (serialNumber: SerialNumber, selectedProductForSerialNumber: Product) => {
+    //         if (selectedProductForSerialNumber) {
+    //             setCartItems((prevItems) => {
+    //                 return [
+    //                     ...prevItems,
+    //                     {
+    //                         ...selectedProductForSerialNumber,
+    //                         quantity: 1,
+    //                         selectedSerialNumber: serialNumber.serial,
+    //                         lineDiscount: formDiscount,
+    //                         lineTotal: selectedProductForSerialNumber.unitPrice - formDiscount,
+    //                         lineComment: formLineComment,
+    //                     },
+    //                 ];
+    //             });
+    //             setFormProduct(null);
+    //         }
+    //     },
+    //     [formDiscount, formLineComment],
+    // );
 
-    const handleCartQuantityChange = useCallback((itemCode: string, change: number, serialNumber?: string) => {
+    const handleCartQuantityChange = useCallback((itemId: string, change: number, serialNumber?: string) => {
         setCartItems((prevItems) => {
             return prevItems
                 .map((item) => {
                     const isMatch =
-                        item.code === itemCode &&
+                        item.id === itemId &&
                         (serialNumber ? item.selectedSerialNumber === serialNumber : !item.selectedSerialNumber);
                     if (isMatch) {
                         const newQuantity = item.quantity + change;
                         if (newQuantity <= 0) return null;
-                        const newLineTotal = item.retailPrice * newQuantity - item.lineDiscount;
+                        const newLineTotal = (item?.unitPrice || 0) * newQuantity - item.lineDiscount;
                         return { ...item, quantity: newQuantity, lineTotal: newLineTotal };
                     }
                     return item;
@@ -168,12 +175,11 @@ export default function POSScreen() {
         });
     }, []);
 
-    const handleRemoveFromCart = useCallback((itemCode: string, serialNumber?: string) => {
+    const handleRemoveFromCart = useCallback((itemId: string, serialNumber?: string) => {
         setCartItems((prevItems) => {
             return prevItems.filter((item) => {
-                const isMatch =
-                    item.code === itemCode &&
-                    (serialNumber ? item.selectedSerialNumber === serialNumber : !item.selectedSerialNumber);
+                const isMatch = item.id === itemId;
+                // && (serialNumber ? item.selectedSerialNumber === serialNumber : !item.selectedSerialNumber);
                 return !isMatch;
             });
         });
@@ -207,7 +213,7 @@ export default function POSScreen() {
     const cartColumns = useMemo(
         () => [
             {
-                key: 'code',
+                key: 'generalCode',
                 label: 'Code',
                 className: 'w-[80px]',
                 render: (item: CartItem) => (
@@ -215,7 +221,8 @@ export default function POSScreen() {
                         <Tooltip>
                             <TooltipTrigger asChild>
                                 <span className="block truncate">
-                                    {item.code} {item.selectedSerialNumber ? `(${item.selectedSerialNumber})` : ''}
+                                    {item.generalCode}
+                                    {/* {item.selectedSerialNumber ? `(${item.selectedSerialNumber})` : ''} */}
                                 </span>
                             </TooltipTrigger>
                             <TooltipContent className="max-w-xs">
@@ -238,7 +245,7 @@ export default function POSScreen() {
                             variant="outline"
                             size="icon"
                             className="h-6 w-6 bg-transparent"
-                            onClick={() => handleCartQuantityChange(item.code, -1, item.selectedSerialNumber)}
+                            onClick={() => handleCartQuantityChange(item.id, -1, item.selectedSerialNumber)}
                         >
                             <MinusIcon className="h-3 w-3" />
                             <span className="sr-only">Decrease quantity</span>
@@ -253,7 +260,7 @@ export default function POSScreen() {
                             variant="outline"
                             size="icon"
                             className="h-6 w-6 bg-transparent"
-                            onClick={() => handleCartQuantityChange(item.code, 1, item.selectedSerialNumber)}
+                            onClick={() => handleCartQuantityChange(item.id, 1, item.selectedSerialNumber)}
                         >
                             <PlusIcon className="h-3 w-3" />
                             <span className="sr-only">Increase quantity</span>
@@ -265,7 +272,7 @@ export default function POSScreen() {
                 key: 'price',
                 label: 'Price',
                 className: 'w-[80px] text-right',
-                render: (item: CartItem) => `$${item.retailPrice.toFixed(2)}`,
+                render: (item: CartItem) => `$${(item?.unitPrice || 0.0).toFixed(2)}`,
             },
             {
                 key: 'lineDiscount',
@@ -288,7 +295,8 @@ export default function POSScreen() {
                         variant="ghost"
                         size="icon"
                         className="h-6 w-6 text-red-500 hover:text-red-700"
-                        onClick={() => handleRemoveFromCart(item.code, item.selectedSerialNumber)}
+                        // onClick={() => handleRemoveFromCart(item.id, item.selectedSerialNumber)}
+                        onClick={() => handleRemoveFromCart(item.id)}
                     >
                         <Trash2Icon className="h-4 w-4" />
                         <span className="sr-only">Remove item</span>
@@ -375,10 +383,7 @@ export default function POSScreen() {
                         <DebtorSelection selectedDebtor={selectedDebtor} onSelectDebtor={setSelectedDebtor} />
 
                         {selectedDebtor && (
-                            <CreditCharge
-                                onConfirmClick={handleConfirmCreditCharge}
-                                key={selectedDebtor.account || null}
-                            />
+                            <CreditCharge onConfirmClick={handleConfirmCreditCharge} key={selectedDebtor.id || null} />
                         )}
                     </div>
                 </div>
@@ -402,7 +407,7 @@ export default function POSScreen() {
                             </Label>
                             <Input
                                 id="stockCode"
-                                value={formProduct?.code || ''}
+                                value={formProduct?.generalCode || formProduct?.description || ''}
                                 readOnly
                                 onClick={() => setIsProductSelectionModalOpen(true)}
                                 className="flex-1 cursor-pointer"
@@ -413,12 +418,7 @@ export default function POSScreen() {
                             <Label htmlFor="unitPrice" className="w-24 text-right">
                                 Unit Price:
                             </Label>
-                            <Input
-                                id="unitPrice"
-                                value={formProduct?.retailPrice.toFixed(2) || ''}
-                                readOnly
-                                className="flex-1"
-                            />
+                            <Input id="unitPrice" value={formPrice.toFixed(2) || ''} readOnly className="flex-1" />
                         </div>
 
                         <div className="flex items-center gap-2">
@@ -556,9 +556,10 @@ export default function POSScreen() {
                 isOpen={isProductSelectionModalOpen}
                 onClose={() => setIsProductSelectionModalOpen(false)}
                 onSelectProduct={handleSelectProductForForm}
-                onSelectSerialNumber={handleSelectSerialNumber}
-                isSerialNumberOpen={isSerialNumberModalOpen}
-                setIsSerialNumberOpen={setIsSerialNumberModalOpen}
+                companyDebtorId={selectedDebtor?.id || null}
+                // onSelectSerialNumber={handleSelectSerialNumber}
+                // isSerialNumberOpen={isSerialNumberModalOpen}
+                // setIsSerialNumberOpen={setIsSerialNumberModalOpen}
             />
         </div>
     );

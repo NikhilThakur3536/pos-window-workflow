@@ -87,6 +87,28 @@ export const apiUrls = {
             method: 'post',
         },
     },
+    warehouses: {
+        list: {
+            url: '/api/company/companyStockWareHouse/all',
+            method: 'get',
+        },
+        get: {
+            url: (id: string) => `/api/company/companyStockWareHouse/${id}`,
+            method: 'get',
+        },
+        create: {
+            url: '/api/company/companyStockWareHouse/create',
+            method: 'post',
+        },
+        update: {
+            url: (id: string) => `/api/company/companyStockWareHouse/update/${id}`,
+            method: 'put',
+        },
+        delete: {
+            url: (id: string) => `/api/company/companyStockWareHouse/delete/${id}`,
+            method: 'delete',
+        },
+    },
     stocks: {
         list: {
             url: '/api/company/companyStockDetails',
@@ -262,6 +284,18 @@ export const apiUrls = {
         },
         delete: {
             url: '/api/company/creditorGoodsReceivingOrder/delete/',
+            method: 'post',
+        },
+    },
+    accountSales: {
+        create: {
+            url: '/api/company/debtorInvoicingOrder/create',
+            method: 'post',
+        },
+    },
+    stockPrices: {
+        list: {
+            url: '/api/company/companyStockDetails/defaultPrice',
             method: 'post',
         },
     },
