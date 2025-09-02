@@ -16,11 +16,9 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 
 function StockDetailsWrapper({ initialData, stockId }: { initialData?: StockDetails; stockId: string }) {
-    // const [stockId] = useQueryState('stockId', { defaultValue: '' });
     const createStock = useCreateCompanyStockDetail();
     const updateStock = useUpdateCompanyStockDetail();
     const fn = !!stockId ? updateStock : createStock;
-
     const form = useForm({
         resolver: zodResolver(createStockDetaisSchema),
         values: initialData
@@ -39,7 +37,6 @@ function StockDetailsWrapper({ initialData, stockId }: { initialData?: StockDeta
     });
 
     const onSubmit = (data: CreateStockDetailsSchema) => {
-        console.log('Form submitted:', data);
         fn.mutate(data, {
             onSuccess: (data) => {
                 console.log('Data:', data);
@@ -60,13 +57,17 @@ function StockDetailsWrapper({ initialData, stockId }: { initialData?: StockDeta
                                 control={form.control}
                                 name="itemCode"
                                 render={({ field }) => (
-                                    <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="w-28 text-xs">Item Code</FormLabel>
-                                        <FormControl>
-                                            <Input {...field} className="h-7 text-xs" />
-                                        </FormControl>
+                                    <div className="grid grid-cols-1">
+                                        <FormItem className="item-center flex gap-2">
+                                            <FormLabel className="w-28 text-xs">
+                                                Item Code <span className="text-red-500">*</span>
+                                            </FormLabel>
+                                            <FormControl>
+                                                <Input {...field} className="h-7 text-xs" />
+                                            </FormControl>
+                                        </FormItem>
                                         <FormMessage />
-                                    </FormItem>
+                                    </div>
                                 )}
                             />
 
@@ -74,13 +75,18 @@ function StockDetailsWrapper({ initialData, stockId }: { initialData?: StockDeta
                                 control={form.control}
                                 name="description"
                                 render={({ field }) => (
-                                    <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="w-28 text-xs">Description</FormLabel>
-                                        <FormControl>
-                                            <Input {...field} className="h-7 text-xs" />
-                                        </FormControl>
+                                    <div className="grid grid-cols-1">
+                                        <FormItem className="item-center flex gap-2">
+                                            <FormLabel className="w-28 text-xs">
+                                                Description
+                                                <span className="text-red-500">*</span>
+                                            </FormLabel>
+                                            <FormControl>
+                                                <Input {...field} className="h-7 text-xs" />
+                                            </FormControl>
+                                        </FormItem>
                                         <FormMessage />
-                                    </FormItem>
+                                    </div>
                                 )}
                             />
 
@@ -1096,8 +1102,6 @@ function StockDetailsWrapper({ initialData, stockId }: { initialData?: StockDeta
 }
 
 export default function StockDetailsForm({ stockId }: { stockId: string }) {
-    // const [stockId] = useQueryState('stockId', { defaultValue: '' });
     const stockDetails = useCompanyStockDetailById(stockId);
-    console.log(stockId);
     return <StockDetailsWrapper stockId={stockId} initialData={stockDetails.data?.data} />;
 }

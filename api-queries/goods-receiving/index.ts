@@ -9,7 +9,7 @@ const validTimezones = moment.tz.names();
 // --------------------------------------- Goods Receiving ---------------------------------------
 
 export const goodsReceivingBaseSchema = z.object({
-    companyCreditorId: z.string(),
+    companyCreditorId: z.string().uuid(),
     name: z.string().min(1, 'Supplier name is required'),
     transactionType: z.string().min(1, 'Transaction type is required'),
     address: z.string().min(1, 'Address is required'),
@@ -25,28 +25,30 @@ export const goodsReceivingBaseSchema = z.object({
     deliveryNoteNumber: z.string().optional(),
     sourceDocument: z.string().min(1, 'Source document is required'),
     invoiceInclusive: z.boolean(),
-    warehouseId: z.string(),
+    warehouseId: z.string().uuid().optional(),
     internalOrderNo: z.string().optional(),
     documentGpPercentage: z.number().min(0).max(100),
     goodsTotal: z.number().min(0),
     discountAmount: z.number().min(0),
     taxAmount: z.number().min(0),
     totalQuantity: z.number().min(0),
-    items: z.array(
-        z.object({
-            companyStockDetailId: z.string(),
-            description: z.string().min(1, 'Description is required'),
-            priceType: z.string().min(1, 'Price type is required'),
-            unitPrice: z.number().min(0),
-            quantity: z.number().min(0),
-            discountPercentage: z.number().min(0).max(100),
-            gp: z.number().min(0).max(100),
-            markup: z.number().min(0).max(100),
-            lineTotal: z.number().min(0),
-            companyStockPricingId: z.string(),
-            companyStockPricingTypeId: z.string(),
-        }),
-    ),
+    items: z
+        .array(
+            z.object({
+                companyStockDetailId: z.string().uuid(),
+                description: z.string().min(1, 'Description is required'),
+                priceType: z.string().min(1, 'Price type is required'),
+                unitPrice: z.number().min(0),
+                quantity: z.number().min(0),
+                discountPercentage: z.number().min(0).max(100),
+                gp: z.number().min(0).max(100),
+                markup: z.number().min(0).max(100),
+                lineTotal: z.number().min(0),
+                companyStockPricingId: z.string().uuid(),
+                companyStockPricingTypeId: z.string().uuid(),
+            }),
+        )
+        .min(1, 'At least one item is required'),
 });
 
 export const goodsReceivingSchema = goodsReceivingBaseSchema

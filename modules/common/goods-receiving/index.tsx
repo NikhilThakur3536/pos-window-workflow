@@ -1,5 +1,5 @@
 import { useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
-import { GoodsReceivingSchema, goodsReceivingSchema } from '@/api-queries/goods-receiving';
+import { GoodsReceivingSchema, goodsReceivingSchema, useCreateGoodsReceiving } from '@/api-queries/goods-receiving';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
@@ -8,11 +8,11 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
 import { CreditorDialog } from '@/modules/common/point-of-sale/hoc/creditor-dialog';
-import { ItemDialog } from '@/modules/common/point-of-sale/hoc/item-dialog';
+import { ProductSelection } from '@/modules/common/point-of-sale/hoc/product-selection';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ChevronDownIcon, CirclePlus } from 'lucide-react';
-import { useState } from 'react';
-import { useForm, useFormContext } from 'react-hook-form';
+import { Dispatch, SetStateAction, useState } from 'react';
+import { useForm, useFormContext, UseFormReturn } from 'react-hook-form';
 
 type GRVItemsList = {
     code: string;
@@ -61,20 +61,33 @@ const columns = [
 ];
 
 export default function GoodsReceiving() {
+    const create = useCreateGoodsReceiving();
     const form = useForm({
         resolver: zodResolver(goodsReceivingSchema),
     });
+
+    const onSubmit = (data: GoodsReceivingSchema) => {
+        create.mutate(data, {
+            onSuccess: (data) => {
+                console.log('Data:', data);
+            },
+        });
+    };
+
     return (
         <div>
             <Form {...form}>
-                <form className="grid grid-cols-2 gap-4 overflow-y-auto px-4 py-2 md:grid-cols-2 lg:grid-cols-4">
+                <form
+                    onSubmit={form.handleSubmit(onSubmit)}
+                    className="grid grid-cols-2 gap-4 overflow-y-auto px-4 py-2 md:grid-cols-2 lg:grid-cols-4"
+                >
                     <AccountDetailsForm />
                     <GRVDetialsForm />
                     <div></div>
                     <TotalsForm />
                 </form>
             </Form>
-            <ItemsTable />
+            <ItemsTable form={form} />
         </div>
     );
 }
@@ -225,9 +238,9 @@ function GRVDetialsForm() {
                     </FormItem>
                 )}
             />
-            <FormField
+            {/* <FormField
                 control={form.control}
-                name="orgDocumentDate"
+                name="deliveryNoteDate"
                 render={({ field }) => (
                     <FormItem className="flex items-center gap-2">
                         <FormLabel className="w-28 shrink-0 text-xs">Org. Document Date</FormLabel>
@@ -241,8 +254,8 @@ function GRVDetialsForm() {
                         <FormMessage />
                     </FormItem>
                 )}
-            />
-            <FormField
+            /> */}
+            {/* <FormField
                 control={form.control}
                 name="grvNumber"
                 render={({ field }) => (
@@ -259,7 +272,7 @@ function GRVDetialsForm() {
                         <FormMessage />
                     </FormItem>
                 )}
-            />
+            /> */}
             <FormField
                 control={form.control}
                 name="deliveryMethod"
@@ -324,7 +337,7 @@ function GRVDetialsForm() {
                     </FormItem>
                 )}
             />
-            <FormField
+            {/* <FormField
                 control={form.control}
                 name="deliveryNoteNo"
                 render={({ field }) => (
@@ -339,7 +352,7 @@ function GRVDetialsForm() {
                         <FormMessage />
                     </FormItem>
                 )}
-            />
+            /> */}
         </div>
     );
 }
@@ -352,14 +365,14 @@ function TotalsForm() {
             <div className="rounded bg-white p-1">
                 <FormField
                     control={form.control}
-                    name="grvInclusive"
+                    name="invoiceInclusive"
                     render={({ field }) => (
                         <FormItem className="flex flex-col gap-2">
                             <FormLabel className="w-28 shrink-0 text-xs">GRV Inclusive</FormLabel>
                             <FormControl>
                                 <RadioGroup
                                     onValueChange={field.onChange}
-                                    defaultValue={field.value}
+                                    defaultValue={String(field.value)}
                                     className="grid grid-cols-2"
                                 >
                                     <FormItem className="flex items-center gap-3">
@@ -402,7 +415,7 @@ function TotalsForm() {
             />
             <FormField
                 control={form.control}
-                name="discountAmnt"
+                name="discountAmount"
                 render={({ field }) => (
                     <FormItem className="flex items-center gap-2">
                         <FormLabel className="w-28 shrink-0 text-xs">Discount Amnt</FormLabel>
@@ -440,15 +453,16 @@ function TotalsForm() {
     );
 }
 
-function ItemsTable() {
+function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
     const [items, setItems] = useState<GRVItemsList[]>([]);
     const [isItemDialogOpen, setIsItemDialogOpen] = useState(false);
-    const [collectionFee, setCollectionFee] = useState(0.0);
-    const [deliveryFee, setDeliveryFee] = useState(0.0);
-    const stockDetails = useCompanyStockDetailsList({
+    const [collectionFee, _setCollectionFee] = useState(0.0);
+    const [deliveryFee, _setDeliveryFee] = useState(0.0);
+    void useCompanyStockDetailsList({
         limit: 1000,
         offset: 0,
     });
+    const companyCreditorId = form.watch('companyCreditorId') || '';
 
     const itemsWithTotal = items.map((item) => ({
         ...item,
@@ -475,49 +489,7 @@ function ItemsTable() {
                     </TableHeader>
                     <TableBody>
                         {items.map((item) => {
-                            const total = item.quantity * item.unitPrice * (1 - item.discount / 100);
-                            return (
-                                <TableRow key={item.code}>
-                                    <TableCell key={item.code}>{item.code}</TableCell>
-                                    <TableCell>{item.description}</TableCell>
-                                    <TableCell>{item.type}</TableCell>
-                                    <TableCell>{item.unitPrice}</TableCell>
-                                    <TableCell>{item.additionalCost}</TableCell>
-                                    <TableCell>
-                                        <Input
-                                            type="number"
-                                            defaultValue={item.quantity}
-                                            onBlur={(e) =>
-                                                setItems((prev) =>
-                                                    prev.map((item) =>
-                                                        item.code === item.code
-                                                            ? { ...item, quantity: Number(e.target.value) }
-                                                            : item,
-                                                    ),
-                                                )
-                                            }
-                                            className="h-6 w-10 p-0 text-right text-xs"
-                                        />
-                                    </TableCell>
-                                    <TableCell>
-                                        <Input
-                                            type="number"
-                                            defaultValue={item.discount}
-                                            onBlur={(e) =>
-                                                setItems((prev) =>
-                                                    prev.map((item) =>
-                                                        item.code === item.code
-                                                            ? { ...item, discount: Number(e.target.value) }
-                                                            : item,
-                                                    ),
-                                                )
-                                            }
-                                            className="h-6 w-10 p-0 text-right text-xs"
-                                        />
-                                    </TableCell>
-                                    <TableCell>{total}</TableCell>
-                                </TableRow>
-                            );
+                            return <ProductList key={item.code} item={item} setItems={setItems} />;
                         })}
                     </TableBody>
                 </Table>
@@ -555,7 +527,7 @@ function ItemsTable() {
                     </div>
                 </div>
             </Card>
-            <ItemDialog
+            {/* <ItemDialog
                 isOpen={isItemDialogOpen}
                 onClose={() => setIsItemDialogOpen(false)}
                 onSelectItem={(data) => {
@@ -573,7 +545,73 @@ function ItemsTable() {
                         },
                     ]);
                 }}
+            /> */}
+            <ProductSelection
+                isOpen={isItemDialogOpen}
+                onClose={() => setIsItemDialogOpen(false)}
+                onSelectProduct={(product, companyStockPrice) => {
+                    setItems((prev) => [
+                        ...prev,
+                        {
+                            code: product.itemCode,
+                            description: product.description,
+                            type: companyStockPrice.type.name,
+                            unitPrice: companyStockPrice.priceInclusive,
+                            additionalCost: 0,
+                            quantity: 1,
+                            discount: 0,
+                            total: companyStockPrice.priceInclusive,
+                        },
+                    ]);
+                }}
+                companyDebtorId={companyCreditorId}
+                key={companyCreditorId}
+                // onSelectSerialNumber={handleSelectSerialNumber}
+                // isSerialNumberOpen={isSerialNumberModalOpen}
+                // setIsSerialNumberOpen={setIsSerialNumberModalOpen}
             />
         </div>
+    );
+}
+
+function ProductList({ item, setItems }: { item: GRVItemsList; setItems: Dispatch<SetStateAction<GRVItemsList[]>> }) {
+    const total = item.quantity * item.unitPrice * (1 - item.discount / 100);
+    return (
+        <TableRow key={item.code}>
+            <TableCell key={item.code}>{item.code}</TableCell>
+            <TableCell>{item.description}</TableCell>
+            <TableCell>{item.type}</TableCell>
+            <TableCell>{item.unitPrice}</TableCell>
+            <TableCell>{item.additionalCost}</TableCell>
+            <TableCell>
+                <Input
+                    type="number"
+                    defaultValue={item.quantity}
+                    onChange={(e) =>
+                        setItems((prev) =>
+                            prev.map((item) =>
+                                item.code === item.code ? { ...item, quantity: Number(e.target.value) } : item,
+                            ),
+                        )
+                    }
+                    className="h-6 w-10 p-0 text-right text-xs"
+                />
+            </TableCell>
+            <TableCell>
+                <Input
+                    type="number"
+                    defaultValue={item.discount}
+                    onChange={(e) =>
+                        setItems((prev) =>
+                            prev.map((item) =>
+                                item.code === item.code ? { ...item, discount: Number(e.target.value) } : item,
+                            ),
+                        )
+                    }
+                    className="h-6 w-10 p-0 text-right text-xs"
+                />
+            </TableCell>
+            <TableCell>{total}</TableCell>
+        </TableRow>
     );
 }
