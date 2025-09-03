@@ -50,7 +50,7 @@ export interface UserDetails {
     companyId?: string;
     createdAt?: string;
     updatedAt?: string;
-    companyUserGroups: { gropuId: string; group: UserGroupDetails }[];
+    companyUserGroups: { groupId: string; group: UserGroupDetails }[];
 }
 
 export interface GetUserResponse {

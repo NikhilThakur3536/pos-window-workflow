@@ -9,15 +9,20 @@ import { Menubar, MenubarMenu, MenubarTrigger } from '@/components/ui/menubar';
 import MENU_DATA from '@/data/menu-data';
 import { cn } from '@/lib/utils';
 import { useAuthUser } from '@/stores/auth-user.store';
+import { PowerIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
+import ConfirmDialog from '@/components/confirm-dialog';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
     const router = useRouter();
+    const authStore = useAuthUser();
     const isAuthenticated = useAuthUser((state) => state.isLoggedIn);
     const isElectronApp = process.env.NEXT_PUBLIC_IS_ELECTRON_APP === 'true';
+
+    const [logoutConfirmModal, setLogoutConfirmModal] = useState(false);
 
     const [hasMounted, setHasMounted] = useState(false);
     useEffect(() => {
@@ -72,162 +77,188 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
     if (!hasMounted) return null;
 
+    function handleLogout() {
+        authStore.logout();
+    }
+
     return (
-        <div className="min-h-screen bg-gray-100">
-            <div className="border-b border-gray-300 bg-white">
-                <div className="flex items-center justify-between bg-slate-600 px-4 py-2 text-white">
-                    <div className="flex items-center gap-4">
-                        <div className="flex items-center gap-2">
-                            <img src="/assets/images/logo.jpg" className="!h-6 rounded-full" />
+        <>
+            <div className="min-h-screen bg-gray-100">
+                <div className="border-b border-gray-300 bg-white">
+                    <div className="flex items-center justify-between bg-slate-600 px-4 py-2 text-white">
+                        <div className="jus flex items-center gap-4">
+                            <div className="flex items-center gap-2">
+                                <img src="/assets/images/logo.jpg" className="!h-6 rounded-full" />
 
-                            <span className="font-medium">Retail - SAAS</span>
+                                <span className="font-medium">Retail - SAAS</span>
+                            </div>
+                        </div>
+
+                        <div onClick={() => setLogoutConfirmModal(true)} title="Logout">
+                            <PowerIcon className="cursor-pointer" />
                         </div>
                     </div>
-                </div>
-                {isElectronApp && <NavigationBar />}
-                <div className="relative">
-                    <div ref={menubarRef} className="overflow-x-auto border-b border-gray-300 bg-gray-100 px-4 py-1">
-                        <Menubar className="h-auto border-0 bg-transparent p-0 py-1 shadow-none">
-                            {MENU_DATA.topMenuItems.map((item) => {
-                                const handleClick = () => {
-                                    if (activeTabId === item.id) {
-                                        setIsSubmenuOpen((prev) => !prev);
-                                    } else {
-                                        setActiveTabId(item.id);
-                                        setIsSubmenuOpen(true);
-                                    }
-                                };
-                                return (
-                                    <MenubarMenu key={item.id}>
-                                        {item.href ? (
-                                            <MenubarTrigger
-                                                className={cn(
-                                                    `cursor-pointer border px-4 py-1 text-sm font-medium whitespace-nowrap transition-colors duration-200`,
-                                                    activeTabId === item.id
-                                                        ? 'relative z-10 -mb-px rounded-t-md border-gray-300 bg-[#E0EEF9] text-blue-800'
-                                                        : 'rounded-md border-transparent bg-transparent text-gray-700 hover:bg-gray-200',
-                                                )}
-                                                asChild
-                                                onClick={handleClick}
-                                            >
-                                                <Link href={item.href || '#'}>{item.label}</Link>
-                                            </MenubarTrigger>
-                                        ) : (
-                                            <MenubarTrigger
-                                                className={cn(
-                                                    `cursor-pointer border px-4 py-1 text-sm font-medium whitespace-nowrap transition-colors duration-200`,
-                                                    activeTabId === item.id
-                                                        ? 'relative z-10 -mb-px rounded-t-md border-gray-300 bg-[#E0EEF9] text-blue-800'
-                                                        : 'rounded-md border-transparent bg-transparent text-gray-700 hover:bg-gray-200',
-                                                )}
-                                                onClick={handleClick}
-                                            >
-                                                {item.label}
-                                            </MenubarTrigger>
-                                        )}
-                                    </MenubarMenu>
-                                );
-                            })}
-                        </Menubar>
-                    </div>
-                    {isSubmenuOpen && activeTabId && (
-                        <div className="absolute top-12 right-0 left-0 z-30 flex items-start space-x-2 bg-[#E0EEF9] px-4 py-1 shadow-inner">
-                            {currentTabActions.map((action) => {
-                                const Icon = action.icon;
-                                const isActive =
-                                    (action.href && router.pathname === action.href) ||
-                                    (action.subMenuItems &&
-                                        action.subMenuItems.some((subItem) => router.pathname === subItem.href));
+                    {isElectronApp && <NavigationBar />}
+                    <div className="relative">
+                        <div
+                            ref={menubarRef}
+                            className="overflow-x-auto border-b border-gray-300 bg-gray-100 px-4 py-1"
+                        >
+                            <Menubar className="h-auto border-0 bg-transparent p-0 py-1 shadow-none">
+                                {MENU_DATA.topMenuItems.map((item) => {
+                                    const handleClick = () => {
+                                        if (activeTabId === item.id) {
+                                            setIsSubmenuOpen((prev) => !prev);
+                                        } else {
+                                            setActiveTabId(item.id);
+                                            setIsSubmenuOpen(true);
+                                        }
+                                    };
+                                    return (
+                                        <MenubarMenu key={item.id}>
+                                            {item.href ? (
+                                                <MenubarTrigger
+                                                    className={cn(
+                                                        `cursor-pointer border px-4 py-1 text-sm font-medium whitespace-nowrap transition-colors duration-200`,
+                                                        activeTabId === item.id
+                                                            ? 'relative z-10 -mb-px rounded-t-md border-gray-300 bg-[#E0EEF9] text-blue-800'
+                                                            : 'rounded-md border-transparent bg-transparent text-gray-700 hover:bg-gray-200',
+                                                    )}
+                                                    asChild
+                                                    onClick={handleClick}
+                                                >
+                                                    <Link href={item.href || '#'}>{item.label}</Link>
+                                                </MenubarTrigger>
+                                            ) : (
+                                                <MenubarTrigger
+                                                    className={cn(
+                                                        `cursor-pointer border px-4 py-1 text-sm font-medium whitespace-nowrap transition-colors duration-200`,
+                                                        activeTabId === item.id
+                                                            ? 'relative z-10 -mb-px rounded-t-md border-gray-300 bg-[#E0EEF9] text-blue-800'
+                                                            : 'rounded-md border-transparent bg-transparent text-gray-700 hover:bg-gray-200',
+                                                    )}
+                                                    onClick={handleClick}
+                                                >
+                                                    {item.label}
+                                                </MenubarTrigger>
+                                            )}
+                                        </MenubarMenu>
+                                    );
+                                })}
+                            </Menubar>
+                        </div>
+                        {isSubmenuOpen && activeTabId && (
+                            <div className="absolute top-12 right-0 left-0 z-30 flex items-start space-x-2 bg-[#E0EEF9] px-4 py-1 shadow-inner">
+                                {currentTabActions.map((action) => {
+                                    const Icon = action.icon;
+                                    const isActive =
+                                        (action.href && router.pathname === action.href) ||
+                                        (action.subMenuItems &&
+                                            action.subMenuItems.some((subItem) => router.pathname === subItem.href));
 
-                                const content = (
-                                    <>
-                                        {Icon && (
-                                            <Icon
-                                                className={`h-6 w-6 flex-shrink-0 ${isActive ? 'text-white' : 'text-blue-800'}`}
-                                            />
-                                        )}
-                                        <span
-                                            key={action.label}
-                                            className={`mt-0.5 w-full text-center text-[11px] leading-tight font-bold ${
-                                                isActive ? 'text-white' : 'text-blue-800'
-                                            }`}
-                                        >
-                                            {action.label}
-                                        </span>
-                                        {action.subMenuItems && (
+                                    const content = (
+                                        <>
+                                            {Icon && (
+                                                <Icon
+                                                    className={`h-6 w-6 flex-shrink-0 ${isActive ? 'text-white' : 'text-blue-800'}`}
+                                                />
+                                            )}
                                             <span
-                                                className={`mt-1 ml-1 inline-block ${
-                                                    isActive ? 'border-t-white' : 'border-t-blue-800'
+                                                key={action.label}
+                                                className={`mt-0.5 w-full text-center text-[11px] leading-tight font-bold ${
+                                                    isActive ? 'text-white' : 'text-blue-800'
                                                 }`}
-                                                style={{
-                                                    width: 0,
-                                                    height: 0,
-                                                    borderLeft: '6px solid transparent',
-                                                    borderRight: '6px solid transparent',
-                                                    borderTopWidth: '6px',
-                                                }}
-                                            ></span>
-                                        )}
-                                    </>
-                                );
-
-                                const itemClasses = cn(
-                                    'flex w-[80px] flex-shrink-0 cursor-pointer flex-col items-center justify-start rounded-md p-1.5 transition-colors duration-150',
-                                    isActive ? 'bg-blue-600' : 'hover:bg-blue-200',
-                                );
-
-                                if (action.subMenuItems) {
-                                    return (
-                                        <DropdownMenu key={action.label}>
-                                            <DropdownMenuTrigger asChild>
-                                                <div className={itemClasses}>{content}</div>
-                                            </DropdownMenuTrigger>
-                                            <DropdownMenuContent
-                                                ref={(node) => {
-                                                    if (node) {
-                                                        dropdownContentRefs.current.add(node);
-                                                    }
-                                                }}
-                                                className="min-w-[150px]"
-                                                align="start"
-                                                sideOffset={5}
                                             >
-                                                {action.subMenuItems.map((subItem) => {
-                                                    const SubIcon = subItem.icon;
-                                                    const isSubItemActive = router.pathname === subItem.href;
-                                                    return (
-                                                        <DropdownMenuItem key={subItem.label} asChild>
-                                                            <Link
-                                                                href={subItem.href || '#'}
-                                                                className={cn(
-                                                                    `flex cursor-pointer items-center gap-2`,
-                                                                    isSubItemActive ? 'bg-blue-100 text-blue-800' : '',
-                                                                )}
-                                                                onClick={() => setIsSubmenuOpen(false)}
-                                                            >
-                                                                {SubIcon && <SubIcon className="h-4 w-4" />}
-                                                                {subItem.label}
-                                                            </Link>
-                                                        </DropdownMenuItem>
-                                                    );
-                                                })}
-                                            </DropdownMenuContent>
-                                        </DropdownMenu>
+                                                {action.label}
+                                            </span>
+                                            {action.subMenuItems && (
+                                                <span
+                                                    className={`mt-1 ml-1 inline-block ${
+                                                        isActive ? 'border-t-white' : 'border-t-blue-800'
+                                                    }`}
+                                                    style={{
+                                                        width: 0,
+                                                        height: 0,
+                                                        borderLeft: '6px solid transparent',
+                                                        borderRight: '6px solid transparent',
+                                                        borderTopWidth: '6px',
+                                                    }}
+                                                ></span>
+                                            )}
+                                        </>
                                     );
-                                } else if (action.href) {
-                                    return (
-                                        <Link key={action.label} href={action.href || '#'} className={itemClasses}>
-                                            {content}
-                                        </Link>
+
+                                    const itemClasses = cn(
+                                        'flex w-[80px] flex-shrink-0 cursor-pointer flex-col items-center justify-start rounded-md p-1.5 transition-colors duration-150',
+                                        isActive ? 'bg-blue-600' : 'hover:bg-blue-200',
                                     );
-                                }
-                                return null;
-                            })}
-                        </div>
-                    )}
+
+                                    if (action.subMenuItems) {
+                                        return (
+                                            <DropdownMenu key={action.label}>
+                                                <DropdownMenuTrigger asChild>
+                                                    <div className={itemClasses}>{content}</div>
+                                                </DropdownMenuTrigger>
+                                                <DropdownMenuContent
+                                                    ref={(node) => {
+                                                        if (node) {
+                                                            dropdownContentRefs.current.add(node);
+                                                        }
+                                                    }}
+                                                    className="min-w-[150px]"
+                                                    align="start"
+                                                    sideOffset={5}
+                                                >
+                                                    {action.subMenuItems.map((subItem) => {
+                                                        const SubIcon = subItem.icon;
+                                                        const isSubItemActive = router.pathname === subItem.href;
+                                                        return (
+                                                            <DropdownMenuItem key={subItem.label} asChild>
+                                                                <Link
+                                                                    href={subItem.href || '#'}
+                                                                    className={cn(
+                                                                        `flex cursor-pointer items-center gap-2`,
+                                                                        isSubItemActive
+                                                                            ? 'bg-blue-100 text-blue-800'
+                                                                            : '',
+                                                                    )}
+                                                                    onClick={() => setIsSubmenuOpen(false)}
+                                                                >
+                                                                    {SubIcon && <SubIcon className="h-4 w-4" />}
+                                                                    {subItem.label}
+                                                                </Link>
+                                                            </DropdownMenuItem>
+                                                        );
+                                                    })}
+                                                </DropdownMenuContent>
+                                            </DropdownMenu>
+                                        );
+                                    } else if (action.href) {
+                                        return (
+                                            <Link key={action.label} href={action.href || '#'} className={itemClasses}>
+                                                {content}
+                                            </Link>
+                                        );
+                                    }
+                                    return null;
+                                })}
+                            </div>
+                        )}
+                    </div>
                 </div>
+                {children}
             </div>
-            {children}
-        </div>
+
+            {logoutConfirmModal && (
+                <ConfirmDialog
+                    open={logoutConfirmModal}
+                    setOpen={setLogoutConfirmModal}
+                    description="Are you sure you want to logout? You have to login again."
+                    onConfirm={handleLogout}
+                    confirmBtnTitle="Logout"
+                    variant="destructive"
+                />
+            )}
+        </>
     );
 }

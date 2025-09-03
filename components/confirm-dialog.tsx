@@ -75,7 +75,9 @@ export default function ConfirmDialog(props: ConfirmProps) {
                 </AlertDialogHeader>
                 <AlertDialogFooter>
                     {hideCancel ? null : <AlertDialogCancel>Cancel</AlertDialogCancel>}
-                    <AlertDialogAction onClick={onConfirm}>{confirmBtnTitle || 'Confirm'}</AlertDialogAction>
+                    <AlertDialogAction variant={variant} onClick={onConfirm}>
+                        {confirmBtnTitle || 'Confirm'}
+                    </AlertDialogAction>
                 </AlertDialogFooter>
             </AlertDialogContent>
         </AlertDialog>

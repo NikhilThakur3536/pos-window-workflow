@@ -1,5 +1,6 @@
 import { axiosInstance, handleError } from '@/api-queries';
 import { useMutation } from '@tanstack/react-query';
+import { UserGroupDetails } from '../user-groups';
 
 type LoginFnPayload = {
     email: string;
@@ -36,6 +37,7 @@ export interface User {
     companyId: string;
     createdAt: string;
     updatedAt: string;
+    companyUserGroups: { groupId: string; group: UserGroupDetails }[];
 }
 
 export interface UserLoginResponse {
