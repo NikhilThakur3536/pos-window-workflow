@@ -123,15 +123,7 @@ function StockDetailsWrapper({ initialData, stockId }: { initialData?: StockDeta
                                     <FormItem className="item-center flex gap-2">
                                         <FormLabel className="w-28 text-xs">General Code</FormLabel>
                                         <FormControl>
-                                            <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="!h-fit text-xs">
-                                                    <SelectValue />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    <SelectItem value="active">Active</SelectItem>
-                                                    <SelectItem value="inactive">Inactive</SelectItem>
-                                                </SelectContent>
-                                            </Select>
+                                            <Input {...field} className="h-7 text-xs" />
                                         </FormControl>
                                     </FormItem>
                                 )}

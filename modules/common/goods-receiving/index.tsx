@@ -456,8 +456,8 @@ function TotalsForm() {
 function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
     const [items, setItems] = useState<GRVItemsList[]>([]);
     const [isItemDialogOpen, setIsItemDialogOpen] = useState(false);
-    const [collectionFee, _setCollectionFee] = useState(0.0);
-    const [deliveryFee, _setDeliveryFee] = useState(0.0);
+    const [collectionFee] = useState(0.0);
+    const [deliveryFee] = useState(0.0);
     void useCompanyStockDetailsList({
         limit: 1000,
         offset: 0,
