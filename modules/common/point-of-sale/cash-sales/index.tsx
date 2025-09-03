@@ -60,6 +60,7 @@ export interface CashSaleInvoiceType {
     cartItems: CartItem[];
     paymentMethod: TenderDetails;
     appliedDiscount: AppliedDiscountType;
+    debtor: CompanyCreditor | null;
 }
 
 export default function POSScreen() {
@@ -317,6 +318,7 @@ export default function POSScreen() {
                             cartItems,
                             paymentMethod: selectedPaymentMethod,
                             appliedDiscount,
+                            debtor: selectedDebtor,
                         });
 
                         toast.success('Payment confirmed! Sale successful.');

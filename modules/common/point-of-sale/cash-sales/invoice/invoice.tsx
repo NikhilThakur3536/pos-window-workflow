@@ -6,17 +6,180 @@ export interface CashSaleInvoiceProps {
 }
 
 const CashSaleInvoice = ({ printData }: CashSaleInvoiceProps) => {
-    const { cashSales, cartItems, paymentMethod } = printData;
+    const { cashSales, cartItems, paymentMethod, appliedDiscount, debtor } = printData;
+
+    const formatCurrency = (amount: number) => {
+        return `$${amount.toFixed(2)}`;
+    };
+
+    const formatLine = (text: string, maxLength: number = 32) => {
+        return text.length > maxLength ? text.substring(0, maxLength - 3) + '...' : text;
+    };
+
+    const createDashedLine = (length: number = 32) => {
+        return '-'.repeat(length);
+    };
 
     return (
-        <>
-            <div className="print-color-adjust-exact mb-4 flex w-full items-center justify-between bg-[#ED8D68] p-2 px-8 print:!bg-[#ED8D68] print:text-white">
-                <div className="flex items-center gap-2">
-                    <img src="/assets/images/logo.jpg" className="!h-8 rounded-full" />
+        <div
+            className="mx-auto flex w-[300px] items-center justify-center border-1 border-black bg-white p-4"
+            style={{
+                fontFamily: 'Courier New, monospace',
+                fontSize: '12px',
+                lineHeight: '1.2',
+            }}
+        >
+            <div className="w-full">
+                <div className="text-center">
+                    <div style={{ fontSize: '14px', fontWeight: 'bold', marginBottom: '8px' }}>
+                        ***** CASH SLIP *****
+                    </div>
+                    <div style={{ fontSize: '10px' }}>{new Date().toLocaleString()}</div>
+                    <div style={{ marginTop: '4px' }} className="text-center">
+                        {createDashedLine()}
+                    </div>
                 </div>
-                <div className="text-xs text-white">&copy; All rights reserved</div>
+
+                {debtor && (
+                    <div style={{ marginBottom: '8px' }}>
+                        <div>Customer: {debtor.name}</div>
+                        {debtor.cellphoneNumber && <div>Phone: {debtor.cellphoneNumber}</div>}
+                        <div className="text-center">{createDashedLine()}</div>
+                    </div>
+                )}
+
+                <div style={{ marginBottom: '8px' }}>
+                    <div>
+                        <div className="mb-2 flex justify-between">
+                            <div>
+                                <div className="font-bold">Item</div>
+                                <div className="text-[11px] font-bold">Qty.</div>
+                            </div>
+
+                            <div className="flex flex-col items-end justify-end">
+                                <div className="font-bold">Code</div>
+                                <div className="text-[11px] font-bold">Price</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div className="mb-2 text-center">{createDashedLine()}</div>
+
+                    {cartItems.map((item) => (
+                        <div key={item.id} style={{ marginBottom: '6px' }}>
+                            <div className="flex justify-between">
+                                <div>{item.description}</div>
+                                <div>{item.itemCode}</div>
+                            </div>
+
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px' }}>
+                                <span>
+                                    {item.quantity} x {formatCurrency(item.unitPrice)}
+                                </span>
+                                <span>{item.lineDiscount > 0 ? `-${formatCurrency(item.lineDiscount)}` : ''}</span>
+                                <span style={{ fontWeight: 'bold' }}>{formatCurrency(item.lineTotal)}</span>
+                            </div>
+
+                            {item.lineComment && (
+                                <div style={{ fontSize: '11px', fontStyle: 'italic', marginTop: '3px' }}>
+                                    Comment: {formatLine(item.lineComment, 28)}
+                                </div>
+                            )}
+                        </div>
+                    ))}
+
+                    <div style={{ marginTop: '8px' }} className="text-center">
+                        {createDashedLine()}
+                    </div>
+                </div>
+
+                <div style={{ marginBottom: '8px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <span>Subtotal:</span>
+                        <span>
+                            {formatCurrency(
+                                cartItems.reduce((sum, item) => sum + item.lineTotal + item.lineDiscount, 0),
+                            )}
+                        </span>
+                    </div>
+
+                    {cashSales.manualDiscount && cashSales.manualDiscount > 0 && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                            <span>Manual Discount:</span>
+                            <span>-{formatCurrency(cashSales.manualDiscount)}</span>
+                        </div>
+                    )}
+
+                    {cashSales.couponAmount && cashSales.couponAmount > 0 && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                            <span>{appliedDiscount.description}:</span>
+                            <span>-{formatCurrency(cashSales.couponAmount)}</span>
+                        </div>
+                    )}
+
+                    {cashSales.voucherAmount && cashSales.voucherAmount > 0 && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                            <span>Voucher Discount:</span>
+                            <span>-{formatCurrency(cashSales.voucherAmount)}</span>
+                        </div>
+                    )}
+
+                    <div style={{ marginTop: '6px', paddingTop: '6px', borderTop: '1px solid #000' }}>
+                        <div
+                            style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                fontWeight: 'bold',
+                                fontSize: '14px',
+                            }}
+                        >
+                            <span>TOTAL:</span>
+                            <span>{formatCurrency(cashSales.tenderValue)}</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div style={{ marginBottom: '8px' }}>
+                    <div className="text-center">{createDashedLine()}</div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '4px' }}>
+                        <span>Payment Method:</span>
+                        <span>{paymentMethod.description}</span>
+                    </div>
+
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <span>Amount Paid:</span>
+                        <span>{formatCurrency(cashSales.tenderValue)}</span>
+                    </div>
+
+                    {cashSales.changeDue && cashSales.changeDue > 0 && (
+                        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}>
+                            <span>Change Due:</span>
+                            <span>{formatCurrency(cashSales.changeDue)}</span>
+                        </div>
+                    )}
+
+                    {cashSales.reference && (
+                        <div style={{ fontSize: '10px', marginTop: '4px' }}>Ref: {cashSales.reference}</div>
+                    )}
+                </div>
+
+                <div className="text-center" style={{ fontSize: '10px', marginTop: '12px' }}>
+                    <div className="text-center" style={{ fontSize: '12px' }}>
+                        {createDashedLine()}
+                    </div>
+                    <div style={{ marginTop: '4px' }}>Thank you for your business!</div>
+                    <div style={{ marginTop: '4px' }}>© All rights reserved</div>
+                </div>
+
+                <div className="pointer-events-none mt-2 flex items-center justify-center">
+                    <img
+                        src="/assets/images/logo.jpg"
+                        alt="Watermark"
+                        className="max-h-[150px] max-w-[150px] rounded-full object-contain"
+                    />
+                </div>
             </div>
-        </>
+        </div>
     );
 };
 

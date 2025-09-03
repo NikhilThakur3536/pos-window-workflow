@@ -31,7 +31,7 @@ const CashSaleInvoiceDialog = ({ onClose, printData }: CashSaleInvoiceDialogProp
                     </div>
                 </DialogHeader>
 
-                <div ref={contentRef}>
+                <div ref={contentRef} className="!my-4 overflow-y-auto">
                     <CashSaleInvoice printData={printData} />
                 </div>
             </DialogContent>
