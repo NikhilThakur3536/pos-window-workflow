@@ -57,20 +57,6 @@ export interface RateOfSalesData {
     netPurchases180: number;
 }
 
-export interface CouponVoucherBase {
-    id: number;
-    code: string;
-    description: string;
-    discountType: 'percentage' | 'fixed';
-    discountValue: number;
-    minCartAmount?: number;
-    maxDiscount?: number;
-}
-
-export interface CouponsDataType extends CouponVoucherBase {}
-
-export interface VouchersDataType extends CouponVoucherBase {}
-
 export const DUMMY_STOCK_DETAILS: StockDetailsData = {
     itemCode: '101',
     description: 'Test Item',
@@ -166,47 +152,3 @@ export const DUMMY_RATE_OF_SALES: RateOfSalesData = {
     netSales180: 90,
     netPurchases180: 85,
 };
-
-export const COUPONS_DATA: CouponsDataType[] = [
-    {
-        id: 1,
-        code: 'SAVE10',
-        description: '10% off all items',
-        discountType: 'percentage',
-        discountValue: 10,
-        minCartAmount: 50,
-        maxDiscount: 20,
-    },
-    { id: 2, code: 'FIXED5', description: '$5 off any purchase', discountType: 'fixed', discountValue: 5 },
-    {
-        id: 3,
-        code: 'BIGSAVE',
-        description: '20% off over $100',
-        discountType: 'percentage',
-        discountValue: 20,
-        minCartAmount: 100,
-        maxDiscount: 50,
-    },
-    { id: 4, code: 'FREESHIP', description: '$2 off for any purchase', discountType: 'fixed', discountValue: 2 },
-];
-
-export const VOUCHERS_DATA: VouchersDataType[] = [
-    { id: 101, code: 'GIFT25', description: '$25 Gift Voucher', discountType: 'fixed', discountValue: 25 },
-    {
-        id: 102,
-        code: 'GIFT50',
-        description: '$50 Gift Voucher',
-        discountType: 'fixed',
-        discountValue: 50,
-        minCartAmount: 75,
-    },
-    {
-        id: 103,
-        code: 'BIRTHDAY',
-        description: '$10 Birthday Voucher',
-        discountType: 'fixed',
-        discountValue: 10,
-        minCartAmount: 20,
-    },
-    { id: 104, code: 'HOLIDAY', description: '$15 Holiday Voucher', discountType: 'fixed', discountValue: 15 },
-];

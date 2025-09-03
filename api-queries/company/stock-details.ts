@@ -160,16 +160,11 @@ type CompanyStockDetailsListResponse = {
 
 export const companyStockDetailsList = async (payload: StockDetailsQuery): Promise<CompanyStockDetailsListResponse> => {
     const query: any = {};
-    const { limit = 10, offset = 0 } = payload;
     if (payload.status) query.status = payload.status;
     if (payload.search) query.search = payload.search;
     return (
         await axiosInstance.get('/api/company/companyStockDetails', {
-            params: {
-                limit,
-                offset,
-                ...payload,
-            },
+            params: payload,
         })
     ).data;
 };

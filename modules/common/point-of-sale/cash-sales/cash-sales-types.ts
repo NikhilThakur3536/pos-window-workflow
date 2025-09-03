@@ -1,13 +1,17 @@
 import { StockDetails } from '@/api-queries/company/stock-details';
 import { CompanyCreditor } from '@/types';
+import { CartItem as CashSalesCartItem } from '.';
 
 export interface CartItem extends StockDetails {
+    companyStockDetailId: string;
     companyStockPricingTypeId?: string;
     quantity: number;
     selectedSerialNumber?: string;
     unitPrice: number;
     lineDiscount: number;
     lineTotal: number;
+    comment?: string;
+    lineComment?: string;
 }
 
 export interface SerialNumber {
@@ -39,7 +43,7 @@ export interface CustomerData {
 
 export type SuspendedSales = CustomerData & {
     id: string;
-    cartItems: CartItem[];
+    cartItems: CashSalesCartItem[];
     selectedDebtor?: CompanyCreditor;
     selectedRep?: RepresentativeDataType;
 };

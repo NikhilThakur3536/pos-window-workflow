@@ -8,7 +8,6 @@ import { Label } from '@/components/ui/label';
 import { ProductSelection } from '../hoc/product-selection';
 import { TooltipProvider, Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import type {
-    CartItem,
     // SerialNumber,
     CustomerDetailsFormData,
     RepresentativeDataType,
@@ -20,17 +19,55 @@ import VoidSale from './actions/void-sale';
 import CustomerInfo from './actions/customer-info';
 import SuspendSale from './actions/suspend-sale';
 import CreditCharge from './actions/credit-charge';
-import PaymentScreen from './actions/payment-screen';
+import PaymentScreen, { AppliedDiscountType } from './actions/payment-screen';
 import { RepSelection } from './actions/rep-selection';
 import SuspendedCashSales from './suspended';
 import { StockDetails } from '@/api-queries/company/stock-details';
 import { CompanyCreditor } from '@/types';
 import { CartItemPricingType } from '@/api-queries/point-of-sale';
+import { TenderDetails } from '@/api-queries/point-of-sale/tenders';
+import { CashSaleCreateSchema, useCreateCashSales } from '@/api-queries/point-of-sale/cash-sales';
+import CashSaleInvoiceDialog from './invoice/invoice-dialog';
+import { TENDER_TYPES } from '@/lib/constant';
+import moment from 'moment-timezone';
+
+export interface CartItem extends StockDetails {
+    id: string;
+    companyStockPricingTypeId?: string;
+    quantity: number;
+    selectedSerialNumber?: string;
+    unitPrice: number;
+    lineDiscount: number;
+    lineTotal: number;
+    comment?: string;
+    lineComment?: string;
+}
+
+export interface PaymentSuccessType {
+    netAmountToPay: number;
+    manualDiscount: number;
+    selectedPaymentMethod: TenderDetails;
+    changeDue: number;
+    bankAccountNumber: string;
+    chequeReference: string;
+    cardNumber: string;
+    cardExpiryDate: string;
+    appliedDiscount: AppliedDiscountType;
+}
+
+export interface CashSaleInvoiceType {
+    cashSales: CashSaleCreateSchema;
+    cartItems: CartItem[];
+    paymentMethod: TenderDetails;
+    appliedDiscount: AppliedDiscountType;
+}
 
 export default function POSScreen() {
     const screenHeight = 'h-[82vh]';
     const [cartItems, setCartItems] = useState<CartItem[]>([]);
     const [showPaymentScreen, setShowPaymentScreen] = useState(false);
+
+    const createCashSales = useCreateCashSales();
 
     // ----------------- Modals Start -----------------
 
@@ -40,6 +77,8 @@ export default function POSScreen() {
     const [selectedDebtor, setSelectedDebtor] = useState<CompanyCreditor | null>(null);
     const [selectedRep, setSelectedRep] = useState<RepresentativeDataType | null>(null);
 
+    const [printData, setPrintData] = useState<CashSaleInvoiceType | null>(null);
+
     // ----------------- Modals End -----------------
 
     const [formProduct, setFormProduct] = useState<StockDetails | null>(null);
@@ -48,7 +87,7 @@ export default function POSScreen() {
     const [formDiscount, setFormDiscount] = useState<number>(0);
     const [formLineComment, setFormLineComment] = useState<string>('');
     const [formComment, setFormComment] = useState<string>('');
-    const [formTaxRate, setFormTaxRate] = useState<number>(0.05);
+    const [formTaxRate, setFormTaxRate] = useState<number>(0);
 
     const calculateLineTotal = useCallback(() => {
         if (!formProduct) return 0;
@@ -81,9 +120,13 @@ export default function POSScreen() {
     const { subTotal, totalDiscount, total } = useMemo(() => calculateTotals(), [calculateTotals]);
 
     const handleSelectProductForForm = useCallback((product: StockDetails, companyStockPrice: CartItemPricingType) => {
+        const { priceInclusive, priceExclusive } = companyStockPrice;
+        const taxRate = ((priceInclusive - priceExclusive) / priceExclusive) * 100;
+
         setFormProduct(product);
         setFormQuantity(1);
-        setFormPrice(+companyStockPrice?.priceInclusive);
+        setFormPrice(+priceInclusive);
+        setFormTaxRate(taxRate);
         setFormDiscount(0);
         setFormComment('');
         setFormLineComment('');
@@ -101,6 +144,7 @@ export default function POSScreen() {
         // if (formProduct.hasSerialNumber) {
         //     setIsSerialNumberModalOpen(true);
         // } else {
+
         setCartItems((prevItems) => {
             const existingItemIndex = prevItems.findIndex(
                 (item) => item.id === formProduct.id && !item.selectedSerialNumber,
@@ -112,8 +156,10 @@ export default function POSScreen() {
                     ...existingItem,
                     unitPrice: existingItem.unitPrice + formPrice,
                     quantity: existingItem.quantity + quantityToAdd,
+                    comment: formComment,
                     lineDiscount: existingItem.lineDiscount + formDiscount,
                     lineTotal: existingItem.lineTotal + lineTotal,
+                    lineComment: formLineComment,
                 };
                 return updatedItems;
             } else {
@@ -125,11 +171,13 @@ export default function POSScreen() {
                         lineDiscount: formDiscount,
                         unitPrice: formPrice,
                         lineTotal: lineTotal,
+                        comment: formComment,
                         lineComment: formLineComment,
                     },
                 ];
             }
         });
+
         setFormProduct(null);
         // }
     }, [formProduct, formQuantity, formDiscount, lineTotal, formLineComment]);
@@ -201,9 +249,90 @@ export default function POSScreen() {
         setShowPaymentScreen(false);
     }, []);
 
-    const handlePaymentSuccess = useCallback(() => {
-        handleResetAllSaleState();
-    }, []);
+    const handlePaymentSuccess = useCallback(
+        ({
+            netAmountToPay,
+            changeDue,
+            selectedPaymentMethod,
+            bankAccountNumber,
+            chequeReference,
+            cardNumber,
+            cardExpiryDate,
+            manualDiscount,
+            appliedDiscount,
+        }: PaymentSuccessType) => {
+            const payload: CashSaleCreateSchema = {
+                ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
+                totalPrice: total,
+                tenderTypeId: selectedPaymentMethod?.id,
+                tenderType: selectedPaymentMethod?.type,
+                tenderValue: netAmountToPay,
+                timezone: moment.tz.guess(),
+                ...(manualDiscount ? { manualDiscount } : {}),
+                ...(selectedPaymentMethod?.type === TENDER_TYPES?.CASH
+                    ? {
+                          ...(changeDue ? { changeDue } : {}),
+                      }
+                    : selectedPaymentMethod?.type === TENDER_TYPES?.CHEQUE
+                      ? {
+                            bankAccountNumber,
+                            reference: chequeReference,
+                        }
+                      : selectedPaymentMethod?.type === TENDER_TYPES?.CREDIT_CARD
+                        ? {
+                              cardNumber,
+                              cardExpiryDate,
+                          }
+                        : {}),
+                ...(appliedDiscount?.type === TENDER_TYPES?.COUPON
+                    ? {
+                          couponId: appliedDiscount?.id,
+                          couponAmount: appliedDiscount.value,
+                      }
+                    : appliedDiscount?.type === TENDER_TYPES?.VOUCHER
+                      ? {
+                            voucherId: appliedDiscount?.id,
+                            voucherAmount: appliedDiscount.value,
+                        }
+                      : {}),
+                items: cartItems.map((item) => ({
+                    companyStockDetailId: item.id,
+                    quantity: item.quantity,
+                    unitPrice: item.unitPrice,
+                    lineTotal: item.lineTotal,
+                    discount: item.lineDiscount,
+                    comment: item.comment,
+                    lineComment: item.lineComment,
+                    lineDiscount: item.lineDiscount,
+                })),
+            };
+
+            createCashSales.mutate(payload, {
+                onSuccess: (data) => {
+                    if (data.success) {
+                        toast.success('Account Sales created successfully');
+
+                        setPrintData({
+                            cashSales: payload,
+                            cartItems,
+                            paymentMethod: selectedPaymentMethod,
+                            appliedDiscount,
+                        });
+
+                        toast.success('Payment confirmed! Sale successful.');
+                        handleResetAllSaleState();
+                    } else {
+                        toast.error('Account Sales creation failed');
+                    }
+                },
+                onError: (error) => {
+                    // @ts-ignore
+                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                },
+            });
+        },
+        [cartItems],
+    );
 
     const handleVoidSale = useCallback(() => {
         toast.success(`Sale Void Successful!`);
@@ -314,7 +443,7 @@ export default function POSScreen() {
     const handleConfirmCreditCharge = (orderNumber: string) => {
         console.log('credit charge', orderNumber);
         toast.success(`Credit charge Successful for ${selectedDebtor?.name}!`);
-        handleResetAllSaleState();
+        // handleResetAllSaleState();
     };
 
     // Suspended Sales Logic
@@ -471,12 +600,7 @@ export default function POSScreen() {
                             <Label htmlFor="taxRate" className="w-24 text-right">
                                 Tax Rate:
                             </Label>
-                            <Input
-                                id="taxRate"
-                                value={`${(formTaxRate * 100).toFixed(0)}%`}
-                                readOnly
-                                className="flex-1"
-                            />
+                            <Input id="taxRate" value={`${formTaxRate.toFixed(2)}%`} readOnly className="flex-1" />
                         </div>
 
                         <RepSelection selectedRep={selectedRep} onSelectRep={setSelectedRep} />
@@ -561,6 +685,8 @@ export default function POSScreen() {
                 // isSerialNumberOpen={isSerialNumberModalOpen}
                 // setIsSerialNumberOpen={setIsSerialNumberModalOpen}
             />
+
+            {printData && <CashSaleInvoiceDialog printData={printData} onClose={() => setPrintData(null)} />}
         </div>
     );
 }

@@ -18,3 +18,18 @@ export const SYSTEM_MODULES = {
     DEBTORS_MAINTENANCE: '30100',
     CREDITORS_MAINTENANCE: '301sds00',
 } as const;
+
+// Tenders Type
+
+export const TENDER_TYPES = {
+    CASH: 'CASH',
+    CREDIT_CARD: 'CREDIT_CARD',
+    CHEQUE: 'CHEQUE',
+    COUPON: 'COUPON',
+    VOUCHER: 'VOUCHER',
+};
+
+export const DISCOUNT_TYPES = {
+    FIXED: 'FIXED_AMOUNT',
+    PERCENTAGE: 'PERCENTAGE',
+};

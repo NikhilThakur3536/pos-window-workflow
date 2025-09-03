@@ -1,6 +1,5 @@
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
-import Image from 'next/image';
 import { AccountSaleInvoiceType } from '.';
 import AccountSalesInvoice from './invoice';
 import { useRef } from 'react';

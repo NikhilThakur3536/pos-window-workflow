@@ -494,30 +494,28 @@ const AccountSales = () => {
     }, [cartItems, isDebtorSelected]);
 
     function onSubmit(values: AccountSalesCreateSchema) {
-        setPrintData({
-            accountSales: values,
-            cartItems,
-            accountNumber: selectedAccountNumber,
+        createAccountSales.mutate(values, {
+            onSuccess: (data) => {
+                if (data.success) {
+                    toast.success('Account Sales created successfully');
+                    setPrintData({
+                        accountSales: values,
+                        cartItems,
+                        accountNumber: selectedAccountNumber,
+                    });
+                    form.reset();
+                    setIsDebtorSelected(false);
+                    setSelectedAccountNumber('');
+                    setCartItems([]);
+                } else {
+                    toast.error('Account Sales creation failed');
+                }
+            },
+            onError: (error) => {
+                // @ts-ignore
+                toast.error(error?.response?.data?.message || 'Internal Server Error!');
+            },
         });
-
-        // createAccountSales.mutate(values, {
-        //     onSuccess: (data) => {
-        //         if (data.success) {
-        //             toast.success('Account Sales created successfully');
-        //             setPrintData(values);
-        //             form.reset();
-        //             setIsDebtorSelected(false);
-        //             setSelectedAccountNumber('');
-        //             setCartItems([]);
-        //         } else {
-        //             toast.error('Account Sales creation failed');
-        //         }
-        //     },
-        //     onError: (error) => {
-        //         // @ts-ignore
-        //         toast.error(error?.response?.data?.message || 'Internal Server Error!');
-        //     },
-        // });
     }
 
     const handleShowHints = () => {

@@ -287,16 +287,46 @@ export const apiUrls = {
             method: 'post',
         },
     },
+
+    // Point of sale
     accountSales: {
         create: {
             url: '/api/company/debtorInvoicingOrder/create',
             method: 'post',
         },
     },
-    stockPrices: {
+    cashSales: {
+        create: {
+            url: '/api/company/posCashSaleOrder/create',
+            method: 'post',
+        },
+    },
+    stockDefaultPrice: {
         list: {
             url: '/api/company/companyStockDetails/defaultPrice',
             method: 'post',
+        },
+    },
+    tenders: {
+        list: {
+            url: '/api/company/posTenderType/all',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/posTenderType',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/posTenderType/create',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/posTenderType/update',
+            method: 'put',
+        },
+        delete: {
+            url: '/api/company/posTenderType/delete',
+            method: 'delete',
         },
     },
 } as const;

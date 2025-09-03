@@ -1,12 +1,24 @@
+'use client';
+
+import * as React from 'react';
+import { ColumnDef, getCoreRowModel, getPaginationRowModel, useReactTable, flexRender } from '@tanstack/react-table';
+
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import type * as React from 'react';
+import { Button } from '@/components/ui/button';
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
+import DataTablePagination from './data-table-pagination';
 
 interface Column {
     key: string;
     label: string;
     className?: string;
     render?: (row: any, index: number) => React.ReactNode;
+}
+
+interface PaginationState {
+    pageIndex: number;
+    pageSize: number;
 }
 
 interface ListOnlyTableProps {
@@ -18,6 +30,9 @@ interface ListOnlyTableProps {
     rowKeyExtractor?: (row: any) => string | number;
     showLineComments?: boolean;
     lineCommentExtractor?: (row: any) => string;
+    totalCount?: number;
+    pagination?: PaginationState;
+    setPagination?: React.Dispatch<React.SetStateAction<PaginationState>>;
 }
 
 export function ListOnlyTable({
@@ -29,74 +44,113 @@ export function ListOnlyTable({
     rowKeyExtractor = (row) => row.code,
     showLineComments = false,
     lineCommentExtractor = (row) => row.lineComment,
+    totalCount,
+    pagination,
+    setPagination,
 }: ListOnlyTableProps) {
+    const columnDefs = React.useMemo<ColumnDef<any, any>[]>(() => {
+        return columns.map((col) => ({
+            accessorKey: col.key,
+            header: () => <span className={`text-xs font-semibold ${col.className || ''}`}>{col.label}</span>,
+            cell: ({ row }) => {
+                const value = row.original[col.key];
+                const index = row.index;
+
+                if (col.key === 'description' && typeof value === 'string') {
+                    return (
+                        <TooltipProvider>
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <span className="block truncate">{value}</span>
+                                </TooltipTrigger>
+                                <TooltipContent className="max-w-xs">
+                                    <p>{value}</p>
+                                </TooltipContent>
+                            </Tooltip>
+                        </TooltipProvider>
+                    );
+                }
+
+                return col.render ? col.render(row.original, index) : (value ?? '').toString();
+            },
+            meta: col.className,
+        }));
+    }, [columns]);
+
+    const table = useReactTable({
+        data,
+        columns: columnDefs,
+        state: {
+            pagination: pagination ?? { pageIndex: 0, pageSize: 10 },
+        },
+        onPaginationChange: setPagination,
+        getCoreRowModel: getCoreRowModel(),
+        getPaginationRowModel: getPaginationRowModel(),
+        manualPagination: !!totalCount,
+        pageCount: totalCount ? Math.ceil(totalCount / (pagination?.pageSize || 10)) : -1,
+    });
+
     return (
-        <div className="overflow-hidden rounded-md border bg-white">
-            <Table>
-                <TableHeader>
-                    <TableRow>
-                        {columns.map((col) => (
-                            <TableHead key={col.key} className={`text-xs font-semibold ${col.className || ''}`}>
-                                {col.label}
-                            </TableHead>
+        <div className="space-y-4">
+            <div className="overflow-hidden rounded-md border bg-white">
+                <Table>
+                    <TableHeader>
+                        {table.getHeaderGroups().map((headerGroup) => (
+                            <TableRow key={headerGroup.id}>
+                                {headerGroup.headers.map((header) => (
+                                    <TableHead key={header.id} className={header.column.columnDef.meta as string}>
+                                        {flexRender(header.column.columnDef.header, header.getContext())}
+                                    </TableHead>
+                                ))}
+                            </TableRow>
                         ))}
-                    </TableRow>
-                </TableHeader>
+                    </TableHeader>
 
-                <TableBody>
-                    {data.map((row, index) => {
-                        const rowKey = rowKeyExtractor(row);
-                        const isSelected = selectedRowKey !== undefined && rowKey === selectedRowKey;
-                        const lineComment = showLineComments ? lineCommentExtractor(row) : null;
+                    <TableBody>
+                        {table.getRowModel().rows.map((row) => {
+                            const rowKey = rowKeyExtractor(row.original);
+                            const isSelected = selectedRowKey !== undefined && rowKey === selectedRowKey;
+                            const lineComment = showLineComments ? lineCommentExtractor(row.original) : null;
 
-                        return (
-                            <>
-                                <TableRow
-                                    key={rowKey}
-                                    className={`cursor-pointer text-xs hover:bg-gray-50 ${isSelected ? 'bg-blue-50 hover:bg-blue-100' : ''} ${lineComment ? 'border-b-0 pb-0' : ''}`}
-                                    onClick={(e) => {
-                                        if (e.detail === 1) {
-                                            onRowClick?.(row, index);
-                                        }
-                                    }}
-                                    onDoubleClick={(e) => {
-                                        onRowDoubleClick?.(row, index);
-                                    }}
-                                >
-                                    {columns.map((col) => (
-                                        <TableCell key={col.key} className={col.className || ''}>
-                                            {col.key === 'description' && typeof row[col.key] === 'string' ? (
-                                                <TooltipProvider>
-                                                    <Tooltip>
-                                                        <TooltipTrigger asChild>
-                                                            <span className="block truncate">{row[col.key]}</span>
-                                                        </TooltipTrigger>
-                                                        <TooltipContent className="max-w-xs">
-                                                            <p>{row[col.key]}</p>
-                                                        </TooltipContent>
-                                                    </Tooltip>
-                                                </TooltipProvider>
-                                            ) : col.render ? (
-                                                col.render(row, index)
-                                            ) : (
-                                                (row[col.key] ?? '').toString()
-                                            )}
-                                        </TableCell>
-                                    ))}
-                                </TableRow>
-
-                                {lineComment && (
-                                    <TableRow key={`${rowKey}-comment`}>
-                                        <TableCell colSpan={columns.length} className="py-0 text-sm font-semibold">
-                                            {lineComment}
-                                        </TableCell>
+                            return (
+                                <React.Fragment key={row.id}>
+                                    <TableRow
+                                        className={`cursor-pointer text-xs hover:bg-gray-50 ${
+                                            isSelected ? 'bg-blue-50 hover:bg-blue-100' : ''
+                                        } ${lineComment ? 'border-b-0 pb-0' : ''}`}
+                                        onClick={(e) => {
+                                            if (e.detail === 1) {
+                                                onRowClick?.(row.original, row.index);
+                                            }
+                                        }}
+                                        onDoubleClick={() => {
+                                            onRowDoubleClick?.(row.original, row.index);
+                                        }}
+                                    >
+                                        {row.getVisibleCells().map((cell) => (
+                                            <TableCell key={cell.id} className={cell.column.columnDef.meta as string}>
+                                                {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                                            </TableCell>
+                                        ))}
                                     </TableRow>
-                                )}
-                            </>
-                        );
-                    })}
-                </TableBody>
-            </Table>
+
+                                    {lineComment && (
+                                        <TableRow key={`${row.id}-comment`}>
+                                            <TableCell
+                                                colSpan={columns.length}
+                                                className="py-0 pb-2 text-sm font-semibold"
+                                            >
+                                                {lineComment}
+                                            </TableCell>
+                                        </TableRow>
+                                    )}
+                                </React.Fragment>
+                            );
+                        })}
+                    </TableBody>
+                </Table>
+            </div>
+            {totalCount != null && pagination && setPagination && <DataTablePagination table={table} />}
         </div>
     );
 }

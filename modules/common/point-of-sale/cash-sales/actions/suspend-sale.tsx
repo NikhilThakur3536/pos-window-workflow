@@ -11,9 +11,9 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import React, { useState } from 'react';
-import { CartItem } from '../cash-sales-types';
 import { toast } from 'sonner';
 import { CustomerData } from '../cash-sales-types';
+import { CartItem } from '..';
 
 interface SuspendSaleProps {
     onClick: (customerData: CustomerData) => void;

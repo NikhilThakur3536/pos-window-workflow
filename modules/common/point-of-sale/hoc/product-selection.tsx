@@ -1,9 +1,9 @@
-import { StockDetails, useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
+import { StockDetails, StockDetailsQuery, useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
 import { CartItemPricingType, useGetStockPrices } from '@/api-queries/point-of-sale';
 import ConfirmDialog from '@/components/confirm-dialog';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { ListOnlyTable } from '@/components/list-only-table';
-import MultiSelectPopover from '@/components/multi-select-popover';
+// import MultiSelectPopover from '@/components/multi-select-popover';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -11,6 +11,7 @@ import { Check, Eye, Loader2, X } from 'lucide-react';
 import { useQueryState } from 'nuqs';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ProductDetailsDialog } from '../cash-sales/product-details';
+import useTableFilters from '@/components/list-only-table/use-table-filters';
 
 interface ProductSelectionProps {
     isOpen: boolean;
@@ -49,9 +50,9 @@ const subcategoryOptions = [
 ];
 
 const initialFilters = {
-    searchQuery: '',
-    selectedCategories: [] as string[],
-    selectedSubcategories: [] as string[],
+    search: '',
+    // selectedCategories: [] as string[],
+    // selectedSubcategories: [] as string[],
 };
 
 export function ProductSelection({
@@ -63,8 +64,18 @@ export function ProductSelection({
     // setIsSerialNumberOpen,
     // onSelectSerialNumber,
 }: ProductSelectionProps) {
-    const [isLoadingPrices, setIsLoadingPrices] = useState(false);
     const [selectedProductInModal, setSelectedProductInModal] = useState<StockDetails | null>(null);
+
+    const {
+        filters,
+        setFilters,
+        handleFilters,
+        clearFilters,
+        appliedFilters,
+        showClearButton,
+        pagination,
+        setPagination,
+    } = useTableFilters<StockDetailsQuery>(initialFilters);
 
     const productSelectionColumns = useMemo(
         () => [
@@ -78,38 +89,27 @@ export function ProductSelection({
 
     const [showItemOnHoldDialog, setShowItemOnHoldDialog] = useState(false);
 
-    const [search] = useQueryState('search', { defaultValue: '' });
-    const [filters, setFilters] = useState(initialFilters);
-    const [appliedFilters, setAppliedFilters] = useState(initialFilters);
-    const [showClearButton, setShowClearButton] = useState(false);
-
-    const { data: products } = useCompanyStockDetailsList({});
+    const { data: products } = useCompanyStockDetailsList({
+        limit: pagination.pageSize,
+        offset: pagination.pageIndex * pagination.pageSize,
+        ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+    });
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Enter') handleApplyFilters();
     };
 
     const handleClearSearch = () => {
-        setShowClearButton(false);
-        setFilters(initialFilters);
-        setAppliedFilters(initialFilters);
+        clearFilters();
     };
 
     const handleApplyFilters = () => {
-        setShowClearButton(true);
-        setAppliedFilters(filters);
-        console.log('Applied Filters:', {
-            searchQuery: filters.searchQuery,
-            categories: filters.selectedCategories,
-            subcategories: filters.selectedSubcategories,
-        });
+        handleFilters(filters);
     };
 
     useEffect(() => {
         if (isOpen) {
-            setFilters(initialFilters);
-            setAppliedFilters(initialFilters);
-            setShowClearButton(false);
+            clearFilters();
         }
     }, [isOpen]);
 
@@ -124,7 +124,7 @@ export function ProductSelection({
     const handleSelectAndClose = () => {
         if (!selectedProductInModal) return;
 
-        if (selectedProductInModal.itemOnHold || selectedProductInModal.itemOnHold !== null) {
+        if (selectedProductInModal.itemOnHold) {
             setShowItemOnHoldDialog(true);
             return;
         }
@@ -196,41 +196,36 @@ export function ProductSelection({
 
                         <div className="mt-2 space-y-2">
                             <div className="flex items-center gap-2">
-                                <MultiSelectPopover
+                                {/* <MultiSelectPopover
                                     title="Select Categories"
                                     options={categoryOptions}
-                                    selectedValue={filters.selectedCategories}
+                                    selectedValue={filters?.selectedCategories}
                                     onSelect={(value) =>
                                         setFilters((prev) => ({
                                             ...prev,
                                             selectedCategories: value,
                                         }))
                                     }
-                                />
+                                /> */}
 
-                                <MultiSelectPopover
+                                {/* <MultiSelectPopover
                                     title="Select Subcategories"
                                     options={subcategoryOptions}
-                                    selectedValue={filters.selectedSubcategories}
+                                    selectedValue={filters?.selectedSubcategories}
                                     onSelect={(value) =>
                                         setFilters((prev) => ({
                                             ...prev,
                                             selectedSubcategories: value,
                                         }))
                                     }
-                                />
+                                /> */}
                             </div>
 
                             <div className="flex items-center gap-2">
                                 <Input
                                     placeholder="Search by code, description, barcode"
-                                    value={filters.searchQuery || ''}
-                                    onChange={(e) =>
-                                        setFilters((prev) => ({
-                                            ...prev,
-                                            searchQuery: String(e.target.value),
-                                        }))
-                                    }
+                                    value={filters.search || ''}
+                                    onChange={(e) => setFilters({ ...filters, search: e.target.value })}
                                     onKeyDown={handleKeyDown}
                                     className="max-w-sm"
                                 />
@@ -253,6 +248,9 @@ export function ProductSelection({
                                 onRowDoubleClick={handleOpenProductDetailsModal}
                                 selectedRowKey={selectedProductInModal?.id}
                                 rowKeyExtractor={(row) => row.id}
+                                pagination={pagination}
+                                setPagination={setPagination}
+                                totalCount={products?.data?.count}
                             />
                         </div>
                     </div>
@@ -285,20 +283,11 @@ export function ProductSelection({
 
                             <Button
                                 onClick={handleSelectAndClose}
-                                disabled={!selectedProductInModal || isLoadingPrices}
+                                disabled={!selectedProductInModal}
                                 className="h-8 gap-2 px-6 text-base"
                             >
-                                {isLoadingPrices ? (
-                                    <>
-                                        <Loader2 className="h-5 w-5 animate-spin" />
-                                        Loading...
-                                    </>
-                                ) : (
-                                    <>
-                                        <Check className="h-5 w-5" />
-                                        Select Item
-                                    </>
-                                )}
+                                <Check className="h-5 w-5" />
+                                Select Item
                             </Button>
                         </div>
                     </DialogFooter>

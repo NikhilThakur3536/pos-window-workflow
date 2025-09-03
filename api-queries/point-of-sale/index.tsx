@@ -36,8 +36,8 @@ export interface GetStockPriceResponse {
 export async function getStockPrices(props: FilterProps): Promise<GetStockPriceResponse> {
     return (
         await axiosInstance({
-            url: apiUrls.stockPrices.list.url,
-            method: apiUrls.stockPrices.list.method,
+            url: apiUrls.stockDefaultPrice.list.url,
+            method: apiUrls.stockDefaultPrice.list.method,
             data: props,
         })
     ).data;
@@ -45,7 +45,7 @@ export async function getStockPrices(props: FilterProps): Promise<GetStockPriceR
 
 export const useGetStockPrices = (props: FilterProps, enabled?: boolean) => {
     return useQuery({
-        queryKey: [getApiKey(apiUrls.stockPrices), props],
+        queryKey: [getApiKey(apiUrls.stockDefaultPrice), props],
         queryFn: async () => await getStockPrices(props),
         enabled,
     });

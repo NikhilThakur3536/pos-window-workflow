@@ -5,139 +5,126 @@ import { Input } from '@/components/ui/input';
 import { ListOnlyTable } from '@/components/list-only-table';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Label } from '@/components/ui/label';
-import {
-    CouponsDataType,
-    VouchersDataType,
-    COUPONS_DATA,
-    VOUCHERS_DATA,
-    CouponVoucherBase,
-} from '../../../../../dummy-data/product-details-dummy-data';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
+import { TenderDetails, useGetTenders } from '@/api-queries/point-of-sale/tenders';
+import { FilterProps } from '@/api-queries/point-of-sale/tenders';
+import useTableFilters from '@/components/list-only-table/use-table-filters';
+import { DISCOUNT_TYPES, TENDER_TYPES } from '@/lib/constant';
 
 interface CouponVoucherSelectionProps {
     isOpen: boolean;
     onClose: () => void;
-    onSelectCoupon: (coupon: CouponsDataType | VouchersDataType) => void;
-    cartTotal: number;
+    onSelectCoupon: (coupon: TenderDetails) => void;
+    discounts: TenderDetails[];
 }
 
-export function CouponVoucherSelection({ isOpen, onClose, onSelectCoupon, cartTotal }: CouponVoucherSelectionProps) {
-    const [selectedItemInModal, setSelectedItemInModal] = useState<CouponsDataType | VouchersDataType | null>(null);
-    const [selectionType, setSelectionType] = useState<'coupon' | 'voucher'>('coupon');
-    const [searchQuery, setSearchQuery] = useState('');
-    const [appliedSearchQuery, setAppliedSearchQuery] = useState('');
+export function CouponVoucherSelection({ isOpen, onClose, onSelectCoupon, discounts }: CouponVoucherSelectionProps) {
+    const initialFilters = {
+        search: '',
+    };
 
-    const currentData = useMemo(() => {
-        return selectionType === 'coupon' ? COUPONS_DATA : VOUCHERS_DATA;
-    }, [selectionType]);
+    const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton } =
+        useTableFilters<FilterProps>(initialFilters);
+
+    const [selectedParentTender, setSelectedParentTender] = useState<TenderDetails | null>(discounts?.[0]);
+    const selectedType = selectedParentTender?.code === TENDER_TYPES.VOUCHER;
+
+    const { data: discountList } = useGetTenders({
+        ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        ...(selectedParentTender?.id ? { parentTenderId: selectedParentTender.id } : {}),
+    });
+
+    const [selectedTender, setSelectedTender] = useState<TenderDetails | null>(null);
 
     const itemColumns = useMemo(
         () => [
             { key: 'code', label: 'Code', className: 'w-[100px]' },
             { key: 'description', label: 'Description', className: 'flex-1' },
             {
-                key: 'discountValue',
+                key: 'fixedDiscountType',
+                label: 'Type',
+                className: 'w-[120px] text-right',
+                render: (row: TenderDetails) =>
+                    row.fixedDiscountType === DISCOUNT_TYPES?.PERCENTAGE ? 'Percentage' : 'Fixed Amount',
+            },
+            {
+                key: 'fixedDiscountValue',
                 label: 'Value',
                 className: 'w-[120px] text-right',
-                render: (row: CouponVoucherBase) => {
-                    if (row.discountType === 'percentage') {
-                        return `${row.discountValue}%`;
-                    }
-                    return `$${row.discountValue.toFixed(2)}`;
-                },
-            },
-            {
-                key: 'minCartAmount',
-                label: 'Min Cart',
-                className: 'w-[100px] text-right hidden md:table-cell',
-                render: (row: CouponVoucherBase) => (row.minCartAmount ? `$${row.minCartAmount.toFixed(2)}` : 'N/A'),
-            },
-            {
-                key: 'maxDiscount',
-                label: 'Max Disc.',
-                className: 'w-[100px] text-right hidden md:table-cell',
-                render: (row: CouponVoucherBase) => (row.maxDiscount ? `$${row.maxDiscount.toFixed(2)}` : 'N/A'),
+                render: (row: TenderDetails) =>
+                    row.fixedDiscountType === DISCOUNT_TYPES?.PERCENTAGE
+                        ? `${row.fixedDiscountValue}%`
+                        : `$${parseFloat(row.fixedDiscountValue).toFixed(2)}`,
             },
         ],
         [],
     );
-
-    const filteredItems = useMemo(() => {
-        const query = appliedSearchQuery.toLowerCase().trim();
-        if (!query) return currentData;
-        return currentData.filter(
-            (item) => item.code.toLowerCase().includes(query) || item.description.toLowerCase().includes(query),
-        );
-    }, [appliedSearchQuery, currentData]);
-
-    const handleSearch = () => {
-        setAppliedSearchQuery(searchQuery);
+    const handleApplyFilters = () => {
+        handleFilters(filters);
     };
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === 'Enter') handleSearch();
-    };
-
-    const handleClearSearch = () => {
-        setSearchQuery('');
-        setAppliedSearchQuery('');
+        if (e.key === 'Enter') handleApplyFilters();
     };
 
     useEffect(() => {
         if (isOpen) {
-            handleClearSearch();
-            setSelectedItemInModal(null);
+            clearFilters();
+            setSelectedTender(null);
         }
     }, [isOpen]);
 
     const handleSelectAndClose = useCallback(() => {
-        if (selectedItemInModal) {
-            onSelectCoupon(selectedItemInModal);
+        if (selectedTender) {
+            onSelectCoupon(selectedTender);
             onClose();
         }
-    }, [selectedItemInModal, onSelectCoupon, onClose]);
+    }, [selectedTender, onSelectCoupon, onClose]);
 
     const searchPlaceholder = useMemo(() => {
-        return selectionType === 'coupon'
-            ? 'Search coupons by code or description'
-            : 'Search vouchers by code or description';
-    }, [selectionType]);
+        if (!selectedParentTender) return 'Search by code or description';
+        return `Search ${selectedType ? 'vouchers' : 'coupons'} by code or description`;
+    }, [selectedParentTender]);
 
     return (
         <Dialog open={isOpen} onOpenChange={onClose}>
             <DialogContent className="flex h-[95vh] w-[80vw] !max-w-none flex-col gap-2 overflow-hidden p-0">
                 <DialogHeader className="mb-4 p-4 pb-0">
-                    <DialogTitle>Select {selectionType === 'coupon' ? 'Coupon' : 'Voucher'}</DialogTitle>
+                    <DialogTitle>Select {selectedType ? 'Voucher' : 'Coupon'}</DialogTitle>
                     <div className="mt-2 flex items-center justify-between gap-2">
                         <RadioGroup
-                            value={selectionType}
-                            onValueChange={(value: 'coupon' | 'voucher') => {
-                                setSelectionType(value);
-                                handleClearSearch();
+                            value={selectedParentTender?.id || ''}
+                            onValueChange={(id) => {
+                                const tender = discounts.find((t) => t.id === id);
+                                if (tender) {
+                                    setSelectedParentTender(tender);
+                                    clearFilters();
+                                }
                             }}
                             className="flex gap-4"
                         >
-                            <div className="flex items-center space-x-2">
-                                <RadioGroupItem value="coupon" id="coupon" />
-                                <Label htmlFor="coupon">Coupons</Label>
-                            </div>
-                            <div className="flex items-center space-x-2">
-                                <RadioGroupItem value="voucher" id="voucher" />
-                                <Label htmlFor="voucher">Gift Vouchers</Label>
-                            </div>
+                            {discounts
+                                ?.filter((t) => t.status === 'ACTIVE' && t.isDiscountParent)
+                                .map((tender) => (
+                                    <div key={tender.id} className="flex items-center space-x-2">
+                                        <RadioGroupItem value={tender.id} id={tender.id} />
+                                        <Label htmlFor={tender.id}>{tender.description}</Label>
+                                    </div>
+                                ))}
                         </RadioGroup>
+
                         <div className="flex items-center gap-2">
                             <Input
                                 placeholder={searchPlaceholder}
-                                value={searchQuery || ''}
-                                onChange={(e) => setSearchQuery(String(e.target.value))}
+                                value={filters.search || ''}
+                                onChange={(e) => setFilters({ search: e.target.value })}
                                 onKeyDown={handleKeyDown}
                                 className="w-[30vw] p-1"
                             />
                             <FilterActionButtons
-                                onApplyFilters={handleSearch}
-                                onClearClick={handleClearSearch}
-                                showClearButton={!!searchQuery}
+                                onApplyFilters={handleApplyFilters}
+                                onClearClick={clearFilters}
+                                showClearButton={showClearButton}
                             />
                         </div>
                     </div>
@@ -146,9 +133,9 @@ export function CouponVoucherSelection({ isOpen, onClose, onSelectCoupon, cartTo
                     <div className="h-full overflow-y-auto">
                         <ListOnlyTable
                             columns={itemColumns}
-                            data={filteredItems}
-                            onRowClick={setSelectedItemInModal}
-                            selectedRowKey={selectedItemInModal?.code}
+                            data={discountList?.data?.rows || []}
+                            onRowClick={setSelectedTender}
+                            selectedRowKey={selectedTender?.code}
                             rowKeyExtractor={(row) => row.code}
                         />
                     </div>
@@ -157,8 +144,8 @@ export function CouponVoucherSelection({ isOpen, onClose, onSelectCoupon, cartTo
                     <Button variant="outline" onClick={onClose}>
                         Cancel
                     </Button>
-                    <Button onClick={handleSelectAndClose} disabled={!selectedItemInModal}>
-                        Select {selectionType === 'coupon' ? 'Coupon' : 'Voucher'}
+                    <Button onClick={handleSelectAndClose} disabled={!selectedTender}>
+                        Select {selectedType ? 'Voucher' : 'Coupon'}
                     </Button>
                 </DialogFooter>
             </DialogContent>
