@@ -57,7 +57,7 @@ export default function StocksList() {
                             </TableHead>
                         ))}
                         <TableHead className="text-right">On Hand</TableHead>
-                        <TableHead className="text-right">OnHold</TableHead>
+                        <TableHead className="text-right">On Hold?</TableHead>
                     </TableRow>
                 </TableHeader>
                 <TableBody>

@@ -57,10 +57,10 @@ export const SYSTEM_MODULES = {
             MODULE_PARAMETERS: {
                 code: '60200',
                 USER_GROUP_AND_MAINTENANCE: {
-                    code: '60500',
-                    USER_GROUPS: { code: '60550' },
-                    USERS: { code: '60600' },
-                    USERS_GROUP_SETTINGS: { code: '60650' },
+                    code: '60600',
+                    USER_GROUPS: { code: '60650' },
+                    USERS: { code: '60700' },
+                    USER_GROUP_SETTINGS: { code: '60750' },
                 },
             },
         },

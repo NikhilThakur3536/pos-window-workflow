@@ -93,7 +93,7 @@ const UserGroups = () => {
                                 hasPermission(
                                     userGroupPermissions,
                                     SYSTEM_MODULES.UTILITIES.SETUP.MODULE_PARAMETERS.USER_GROUP_AND_MAINTENANCE
-                                        .USERS_GROUP_SETTINGS.code,
+                                        .USER_GROUP_SETTINGS.code,
                                     [SYSTEM_PERMISSIONS.READ, SYSTEM_PERMISSIONS.CREATE],
                                     true,
                                     authUser?.toLowerCase() === 'admin',
