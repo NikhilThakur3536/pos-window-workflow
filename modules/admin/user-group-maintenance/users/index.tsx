@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Edit, Settings, Trash2, Plus } from 'lucide-react';
+import { Edit, Trash2, Plus } from 'lucide-react';
 import UserForm from './user-form';
 import { TableHeaderToggle, TableSearch } from '@/components/table';
 import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
@@ -9,8 +9,14 @@ import { PageLoader } from '@/components/custom-components/PageLoader';
 import { DataTable } from '@/components/dynamic-table/data-table';
 import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
 import { toast } from 'sonner';
+import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
+import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
+import { useGetUserGroupPermissions } from '@/api-queries/user-groups/user-group-permissions';
 
 const Users = () => {
+    const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
+    const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
+
     const [selectedItem, setSelectedItem] = useState<UserDetails | null>(null);
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 
@@ -70,8 +76,20 @@ const Users = () => {
                         variant="ghost"
                         size="sm"
                         onClick={(e) => {
-                            e.stopPropagation();
-                            onEditData(row.original);
+                            if (
+                                hasPermission(
+                                    userGroupPermissions,
+                                    SYSTEM_MODULES.UTILITIES.SETUP.MODULE_PARAMETERS.USER_GROUP_AND_MAINTENANCE.USERS
+                                        .code,
+                                    [SYSTEM_PERMISSIONS.UPDATE],
+                                )
+                            ) {
+                                e.stopPropagation();
+                                onEditData(row.original);
+                            } else {
+                                setIsPermissionDeniedOpen(true);
+                                return;
+                            }
                         }}
                         className="h-8 w-8 p-0"
                     >
@@ -81,9 +99,21 @@ const Users = () => {
                         variant="ghost"
                         size="sm"
                         onClick={(e) => {
-                            e.preventDefault();
-                            setSelectedItem(row.original);
-                            setIsDeleteOpen(true);
+                            if (
+                                hasPermission(
+                                    userGroupPermissions,
+                                    SYSTEM_MODULES.UTILITIES.SETUP.MODULE_PARAMETERS.USER_GROUP_AND_MAINTENANCE.USERS
+                                        .code,
+                                    [SYSTEM_PERMISSIONS.DELETE],
+                                )
+                            ) {
+                                e.preventDefault();
+                                setSelectedItem(row.original);
+                                setIsDeleteOpen(true);
+                            } else {
+                                setIsPermissionDeniedOpen(true);
+                                return;
+                            }
                         }}
                         className="h-8 w-8 p-0 text-red-600 hover:bg-red-50 hover:text-red-700"
                     >
@@ -139,6 +169,10 @@ const Users = () => {
             });
     };
 
+    const onClosePermissionDenied = () => {
+        setIsPermissionDeniedOpen(false);
+    };
+
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-4 px-2">
@@ -149,7 +183,24 @@ const Users = () => {
                         <div className="flex items-center justify-between">
                             <TableSearch handleSearch={handleSearch} handleClear={handleClear} />
 
-                            <Button onClick={onAddData} className="flex items-center gap-2">
+                            <Button
+                                onClick={() => {
+                                    if (
+                                        hasPermission(
+                                            userGroupPermissions,
+                                            SYSTEM_MODULES.UTILITIES.SETUP.MODULE_PARAMETERS.USER_GROUP_AND_MAINTENANCE
+                                                .USERS.code,
+                                            [SYSTEM_PERMISSIONS.CREATE],
+                                        )
+                                    ) {
+                                        onAddData();
+                                    } else {
+                                        setIsPermissionDeniedOpen(true);
+                                        return;
+                                    }
+                                }}
+                                className="flex items-center gap-2"
+                            >
                                 <Plus className="h-4 w-4" />
                                 Add User
                             </Button>
@@ -174,6 +225,12 @@ const Users = () => {
                     </>
                 )}
             </div>
+
+            <ViewAccessDeniedDialog
+                open={isPermissionDeniedOpen}
+                onClose={onClosePermissionDenied}
+                options={{ description: "You don't have access to add/update the user." }}
+            />
         </PageLoader>
     );
 };

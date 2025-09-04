@@ -5,18 +5,43 @@ import StockDialog from '@/modules/common/stocks/stock-dialog';
 import { PlusIcon } from 'lucide-react';
 import { parseAsBoolean, useQueryState } from 'nuqs';
 import { useState } from 'react';
+import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
+import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
+import { useGetUserGroupPermissions } from '@/api-queries/user-groups/user-group-permissions';
 
 export default function StocksList() {
+    const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
+    const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
+
     const [action, setAction] = useQueryState('action', parseAsBoolean.withDefault(false));
     const [stockId, setStockId] = useState<string | null>(null);
     const stocksList = useCompanyStockDetailsList({});
     const data = stocksList.data?.data.rows || [];
     const largestPriceListCount = data.reduce((max, item) => Math.max(max, item.CompanyStockPricing?.length || 0), 0);
 
+    const onClosePermissionDenied = () => {
+        setIsPermissionDeniedOpen(false);
+    };
+
     return (
         <div className="p-2">
             <div className="mb-3 flex justify-end">
-                <Button onClick={() => setAction(true)} variant="outline" className="h-auto px-6">
+                <Button
+                    onClick={() => {
+                        if (
+                            hasPermission(userGroupPermissions, SYSTEM_MODULES.STOCK.MAINTENANCE.code, [
+                                SYSTEM_PERMISSIONS.CREATE,
+                            ])
+                        ) {
+                            setAction(true);
+                        } else {
+                            setIsPermissionDeniedOpen(true);
+                            return;
+                        }
+                    }}
+                    variant="outline"
+                    className="h-auto px-6"
+                >
                     <PlusIcon className="h-5 w-5" />
                     <span className="text-xs">Add</span>
                 </Button>
@@ -40,8 +65,17 @@ export default function StocksList() {
                         <TableRow
                             key={item.id}
                             onClick={() => {
-                                setStockId(item.id);
-                                setAction(true);
+                                if (
+                                    hasPermission(userGroupPermissions, SYSTEM_MODULES.STOCK.MAINTENANCE.code, [
+                                        SYSTEM_PERMISSIONS.UPDATE,
+                                    ])
+                                ) {
+                                    setStockId(item.id);
+                                    setAction(true);
+                                } else {
+                                    setIsPermissionDeniedOpen(true);
+                                    return;
+                                }
                             }}
                         >
                             <TableCell>{item.itemCode}</TableCell>
@@ -58,6 +92,12 @@ export default function StocksList() {
                 </TableBody>
             </Table>
             <StockDialog open={action} stockId={stockId} setStockId={setStockId} onOpenChange={setAction} />
+
+            <ViewAccessDeniedDialog
+                open={isPermissionDeniedOpen}
+                onClose={onClosePermissionDenied}
+                options={{ description: "You don't have access to add/update the stock." }}
+            />
         </div>
     );
 }

@@ -14,6 +14,7 @@ import { DebtorDialog } from '../hoc/debtor-dialog';
 import { RepDialog } from '../hoc/rep-dialog';
 import { CompanyCreditor } from '@/types';
 import { useGetWarehouses, WarehouseDetails } from '@/api-queries/warehouse';
+import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 
 interface InvoiceDetailsFormProps {
     control: Control<AccountSalesCreateSchema>;
@@ -59,7 +60,7 @@ const InvoiceDetailsForm = ({
 
                     <div className="flex items-center gap-2">
                         <Label htmlFor="companyDebtorId" className="w-28 shrink-0 text-xs">
-                            Account No
+                            Account No <MandatoryField />
                         </Label>
                         <div className="relative flex-grow">
                             <FormField
@@ -88,7 +89,7 @@ const InvoiceDetailsForm = ({
 
                     <div className="flex items-center gap-2">
                         <Label htmlFor="name" className="w-28 shrink-0 text-xs">
-                            Name
+                            Name <MandatoryField />
                         </Label>
                         <FormField
                             control={control}
@@ -110,7 +111,7 @@ const InvoiceDetailsForm = ({
 
                     <div className="space-y-2">
                         <Label htmlFor="address" className="text-xs">
-                            Address Details
+                            Address Details <MandatoryField />
                         </Label>
                         <FormField
                             control={control}
@@ -266,7 +267,7 @@ const InvoiceDetailsForm = ({
 
                     <div className="flex items-center gap-2">
                         <Label htmlFor="invoiceNumber" className="w-28 shrink-0 text-xs">
-                            Invoice Number
+                            Invoice Number <MandatoryField />
                         </Label>
                         <FormField
                             control={control}

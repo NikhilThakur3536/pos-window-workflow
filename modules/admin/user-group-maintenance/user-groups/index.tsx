@@ -10,8 +10,17 @@ import { DataTable } from '@/components/dynamic-table/data-table';
 import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
 import { toast } from 'sonner';
 import UserGroupSettings from './user-group-settings';
+import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
+import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
+import { useGetUserGroupPermissions } from '@/api-queries/user-groups/user-group-permissions';
+import { useAuthUser } from '@/stores/auth-user.store';
 
 const UserGroups = () => {
+    const authUser = useAuthUser((state) => state.user?.companyUserGroups?.[0]?.group?.name);
+
+    const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
+    const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
+
     const [selectedItem, setSelectedItem] = useState<UserGroupDetails | null>(null);
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
@@ -55,8 +64,22 @@ const UserGroups = () => {
                         variant="ghost"
                         size="sm"
                         onClick={(e) => {
-                            e.stopPropagation();
-                            onEditData(row.original);
+                            if (
+                                hasPermission(
+                                    userGroupPermissions,
+                                    SYSTEM_MODULES.UTILITIES.SETUP.MODULE_PARAMETERS.USER_GROUP_AND_MAINTENANCE
+                                        .USER_GROUPS.code,
+                                    [SYSTEM_PERMISSIONS.UPDATE],
+                                    false,
+                                    authUser?.toLowerCase() === 'admin',
+                                )
+                            ) {
+                                e.stopPropagation();
+                                onEditData(row.original);
+                            } else {
+                                setIsPermissionDeniedOpen(true);
+                                return;
+                            }
                         }}
                         className="h-8 w-8 p-0"
                     >
@@ -66,8 +89,22 @@ const UserGroups = () => {
                         variant="ghost"
                         size="sm"
                         onClick={(e) => {
-                            e.stopPropagation();
-                            handleSettings(row.original);
+                            if (
+                                hasPermission(
+                                    userGroupPermissions,
+                                    SYSTEM_MODULES.UTILITIES.SETUP.MODULE_PARAMETERS.USER_GROUP_AND_MAINTENANCE
+                                        .USERS_GROUP_SETTINGS.code,
+                                    [SYSTEM_PERMISSIONS.READ, SYSTEM_PERMISSIONS.CREATE],
+                                    true,
+                                    authUser?.toLowerCase() === 'admin',
+                                )
+                            ) {
+                                e.stopPropagation();
+                                handleSettings(row.original);
+                            } else {
+                                setIsPermissionDeniedOpen(true);
+                                return;
+                            }
                         }}
                         className="h-8 w-8 p-0"
                         title="Assign Module & Permissions"
@@ -78,9 +115,23 @@ const UserGroups = () => {
                         variant="ghost"
                         size="sm"
                         onClick={(e) => {
-                            e.preventDefault();
-                            setSelectedItem(row.original);
-                            setIsDeleteOpen(true);
+                            if (
+                                hasPermission(
+                                    userGroupPermissions,
+                                    SYSTEM_MODULES.UTILITIES.SETUP.MODULE_PARAMETERS.USER_GROUP_AND_MAINTENANCE
+                                        .USER_GROUPS.code,
+                                    [SYSTEM_PERMISSIONS.DELETE],
+                                    false,
+                                    authUser?.toLowerCase() === 'admin',
+                                )
+                            ) {
+                                e.preventDefault();
+                                setSelectedItem(row.original);
+                                setIsDeleteOpen(true);
+                            } else {
+                                setIsPermissionDeniedOpen(true);
+                                return;
+                            }
                         }}
                         className="h-8 w-8 p-0 text-red-600 hover:bg-red-50 hover:text-red-700"
                     >
@@ -146,6 +197,10 @@ const UserGroups = () => {
             });
     };
 
+    const onClosePermissionDenied = () => {
+        setIsPermissionDeniedOpen(false);
+    };
+
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-4 px-2">
@@ -160,7 +215,26 @@ const UserGroups = () => {
                         <div className="flex items-center justify-between">
                             <TableSearch handleSearch={handleSearch} handleClear={handleClear} />
 
-                            <Button onClick={onAddData} className="flex items-center gap-2">
+                            <Button
+                                onClick={() => {
+                                    if (
+                                        hasPermission(
+                                            userGroupPermissions,
+                                            SYSTEM_MODULES.UTILITIES.SETUP.MODULE_PARAMETERS.USER_GROUP_AND_MAINTENANCE
+                                                .USER_GROUPS.code,
+                                            [SYSTEM_PERMISSIONS.CREATE],
+                                            false,
+                                            authUser?.toLowerCase() === 'admin',
+                                        )
+                                    ) {
+                                        onAddData();
+                                    } else {
+                                        setIsPermissionDeniedOpen(true);
+                                        return;
+                                    }
+                                }}
+                                className="flex items-center gap-2"
+                            >
                                 <Plus className="h-4 w-4" />
                                 Add Group
                             </Button>
@@ -187,6 +261,12 @@ const UserGroups = () => {
                     </>
                 )}
             </div>
+
+            <ViewAccessDeniedDialog
+                open={isPermissionDeniedOpen}
+                onClose={onClosePermissionDenied}
+                options={{ description: "You don't have access to add/update the user group." }}
+            />
         </PageLoader>
     );
 };

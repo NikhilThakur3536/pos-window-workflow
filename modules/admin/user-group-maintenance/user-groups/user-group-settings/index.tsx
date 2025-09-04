@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
-import UserGroupSettingsForm from './user-group-setting-form';
 import type { UserGroupDetails } from '@/api-queries/user-groups';
 import {
     useGetUserGroupModules,
@@ -11,6 +10,7 @@ import {
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import ModuleChildrenNode, { type Crud } from './ModuleChildrenNode';
 import { SYSTEM_PERMISSIONS } from '@/lib/constant';
+import UserGroupPermissionDialog from './user-group-setting-dialog';
 
 interface UserGroupSettingsProps {
     selectedUserGroup: UserGroupDetails;
@@ -110,7 +110,7 @@ const UserGroupSettings = ({ selectedUserGroup, onSettingsClose }: UserGroupSett
                 </div>
 
                 {selectedModule && selectedUserGroup && (
-                    <UserGroupSettingsForm
+                    <UserGroupPermissionDialog
                         open={open}
                         onClose={onClose}
                         module={selectedModule}

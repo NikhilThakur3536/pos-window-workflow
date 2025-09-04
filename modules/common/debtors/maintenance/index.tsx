@@ -208,7 +208,7 @@ const Maintenance = () => {
                 <Button
                     onClick={() => {
                         if (
-                            hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS_MAINTENANCE, [
+                            hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS.MAINTENANCE.code, [
                                 SYSTEM_PERMISSIONS.CREATE,
                             ])
                         ) {
@@ -233,7 +233,7 @@ const Maintenance = () => {
                 onRowClick={(row) => {
                     console.log('hello');
                     if (
-                        hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS_MAINTENANCE, [
+                        hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS.MAINTENANCE.code, [
                             SYSTEM_PERMISSIONS.UPDATE,
                         ])
                     ) {
@@ -256,7 +256,7 @@ const Maintenance = () => {
             <ViewAccessDeniedDialog
                 open={isPermissionDeniedOpen}
                 onClose={onClosePermissionDenied}
-                options={{ description: "You don't have access to add/update the creditors." }}
+                options={{ description: "You don't have access to add/update the debtors." }}
             />
 
             <StickyActionBar

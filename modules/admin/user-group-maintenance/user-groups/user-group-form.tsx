@@ -20,6 +20,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuthUser } from '@/stores/auth-user.store';
+import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 
 interface UserGroupFormProps {
     open: boolean;
@@ -102,7 +103,7 @@ const UserGroupForm = ({ open, editData, onClose }: UserGroupFormProps) => {
                         <div className="grid gap-6 py-4">
                             <div className="flex items-start gap-4">
                                 <Label htmlFor="name" className="min-w-[120px] text-sm font-medium">
-                                    Group Name:
+                                    Group Name <MandatoryField />
                                 </Label>
                                 <div className="flex-1">
                                     <FormField
@@ -123,7 +124,7 @@ const UserGroupForm = ({ open, editData, onClose }: UserGroupFormProps) => {
 
                             <div className="flex items-start gap-4">
                                 <Label htmlFor="groupCode" className="min-w-[120px] text-sm font-medium">
-                                    Group Code:
+                                    Group Code <MandatoryField />
                                 </Label>
                                 <div className="flex-1">
                                     <FormField

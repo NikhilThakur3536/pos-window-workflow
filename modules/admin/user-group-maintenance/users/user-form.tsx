@@ -25,6 +25,7 @@ import { useGetLanguages } from '@/api-queries/system/languages';
 import { useGetCharacterSets } from '@/api-queries/system/character-sets';
 import { useGetUserGroups } from '@/api-queries/user-groups';
 import { useAuthUser } from '@/stores/auth-user.store';
+import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 
 interface UserFormProps {
     onClose: () => void;
@@ -130,7 +131,7 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
                             <div className="space-y-2 px-4">
                                 <div className="flex items-start gap-4">
                                     <Label htmlFor="staffNumber" className="min-w-[120px] text-sm font-medium">
-                                        Staff Number:
+                                        Staff Number <MandatoryField />
                                     </Label>
                                     <div className="flex-1">
                                         <FormField
@@ -150,7 +151,7 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
 
                                 <div className="flex items-start gap-4">
                                     <Label htmlFor="firstName" className="min-w-[120px] text-sm font-medium">
-                                        First name:
+                                        First name <MandatoryField />
                                     </Label>
                                     <div className="flex-1">
                                         <FormField
@@ -210,7 +211,7 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
 
                                 <div className="flex items-start gap-4">
                                     <Label htmlFor="idNumber" className="min-w-[120px] text-sm font-medium">
-                                        Id Number:
+                                        Id Number <MandatoryField />
                                     </Label>
                                     <div className="flex-1">
                                         <FormField
@@ -350,7 +351,7 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
 
                                 <div className="flex items-start gap-4">
                                     <Label htmlFor="email" className="min-w-[120px] text-sm font-medium">
-                                        E-Mail:
+                                        E-Mail <MandatoryField />
                                     </Label>
                                     <div className="flex-1">
                                         <FormField
@@ -381,7 +382,7 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
                                 {!isEditing && (
                                     <div className="flex items-start gap-4">
                                         <Label htmlFor="password" className="min-w-[120px] text-sm font-medium">
-                                            Password:
+                                            Password <MandatoryField />
                                         </Label>
                                         <div className="flex-1">
                                             <FormField

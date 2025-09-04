@@ -217,7 +217,7 @@ const Maintenance = () => {
                 <Button
                     onClick={() => {
                         if (
-                            hasPermission(userGroupPermissions, SYSTEM_MODULES.CREDITORS_MAINTENANCE, [
+                            hasPermission(userGroupPermissions, SYSTEM_MODULES.CREDITORS.MAINTENANCE.code, [
                                 SYSTEM_PERMISSIONS.CREATE,
                             ])
                         ) {
@@ -241,7 +241,7 @@ const Maintenance = () => {
                 columns={columns}
                 onRowClick={(row) => {
                     if (
-                        hasPermission(userGroupPermissions, SYSTEM_MODULES.CREDITORS_MAINTENANCE, [
+                        hasPermission(userGroupPermissions, SYSTEM_MODULES.CREDITORS.MAINTENANCE.code, [
                             SYSTEM_PERMISSIONS.UPDATE,
                         ])
                     ) {

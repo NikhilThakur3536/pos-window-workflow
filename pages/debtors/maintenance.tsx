@@ -6,7 +6,7 @@ import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 
 const MaintenancePage: NextPageWithLayout = () => {
     return (
-        <PermissionGuard module={SYSTEM_MODULES?.DEBTORS_MAINTENANCE} permission={[SYSTEM_PERMISSIONS?.READ]}>
+        <PermissionGuard module={SYSTEM_MODULES?.DEBTORS.MAINTENANCE.code} permission={[SYSTEM_PERMISSIONS?.READ]}>
             <Maintenance />
         </PermissionGuard>
     );

@@ -8,8 +8,9 @@ export const hasPermission = (
     moduleCode: string,
     permissions: string[],
     isAnd: boolean = false,
+    isAllowedCondition: boolean = false,
 ): boolean => {
-    if (modulePermissions === null) {
+    if (modulePermissions === null || isAllowedCondition) {
         return true;
     }
 

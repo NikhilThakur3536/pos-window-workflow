@@ -38,7 +38,7 @@ export async function getCharacterSets(props: FilterProps): Promise<GetCharacter
         await axiosInstance({
             url: apiUrls.characterSets.list.url,
             method: apiUrls.characterSets.list.method,
-            data: props,
+            params: props,
         })
     ).data;
 }

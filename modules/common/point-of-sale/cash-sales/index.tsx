@@ -127,7 +127,7 @@ export default function POSScreen() {
         setFormProduct(product);
         setFormQuantity(1);
         setFormPrice(+priceInclusive);
-        setFormTaxRate(taxRate);
+        setFormTaxRate(taxRate || +'0.00');
         setFormDiscount(0);
         setFormComment('');
         setFormLineComment('');

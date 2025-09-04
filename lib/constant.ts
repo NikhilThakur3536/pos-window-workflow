@@ -4,21 +4,6 @@ const AUTH_TOKEN_KEY = 'pos_auth_token';
 
 export { API_BASE_URL, AUTH_TOKEN_KEY };
 
-// Permissions
-
-export const SYSTEM_PERMISSIONS = {
-    CREATE: 'canCreate',
-    READ: 'canAccess',
-    UPDATE: 'canUpdate',
-    DELETE: 'canDelete',
-} as const;
-
-// Modules
-export const SYSTEM_MODULES = {
-    DEBTORS_MAINTENANCE: '30100',
-    CREDITORS_MAINTENANCE: '301sds00',
-} as const;
-
 // Tenders Type
 
 export const TENDER_TYPES = {
@@ -33,3 +18,71 @@ export const DISCOUNT_TYPES = {
     FIXED: 'FIXED_AMOUNT',
     PERCENTAGE: 'PERCENTAGE',
 };
+
+// Permissions
+
+export const SYSTEM_PERMISSIONS = {
+    CREATE: 'canCreate',
+    READ: 'canAccess',
+    UPDATE: 'canUpdate',
+    DELETE: 'canDelete',
+} as const;
+
+// Modules
+export const SYSTEM_MODULES = {
+    CASHIER: {
+        code: '50500',
+        GOODS_RECEIVING: { code: '50503' },
+        MAINTENANCE: { code: '50501' },
+        RECEIPTS: { code: '50504' },
+    },
+    POINT_OF_SALE: {
+        code: '80000',
+        ACCOUNT_SALES: { code: '50600' },
+        CASH_SALE: { code: '80200' },
+        POS_SETUP: {
+            code: '120000',
+            SLIP_DETAILS_AND_LAYBYE_CONTRACTS: { code: '82700' },
+            DEFAULT_SCAN_CODES: { code: '83000' },
+            DEFAULT_SETTINGS: { code: '82800' },
+        },
+    },
+    UTILITIES: {
+        code: '11000',
+        SETUP: {
+            code: '40000',
+            TENDER_SETUP: { code: '60500' },
+            COMPANY_DETAILS: { code: '60100' },
+            MENU_ACCESS_AND_SECURITY: { code: '90000' },
+            MODULE_PARAMETERS: {
+                code: '60200',
+                USER_GROUP_AND_MAINTENANCE: {
+                    code: '60500',
+                    USER_GROUPS: { code: '60550' },
+                    USERS: { code: '60600' },
+                    USERS_GROUP_SETTINGS: { code: '60650' },
+                },
+            },
+        },
+    },
+    STOCK: {
+        code: '30000',
+        CONTRACT_PRICE_MAINTENANCE: { code: '31800' },
+        CONTRACT: { code: '31801' },
+        MAINTENANCE: { code: '30100' },
+        PRICE_MAINTENANCE: { code: '30200' },
+    },
+    CREDITORS: {
+        code: '20000',
+        MAINTENANCE: { code: '20100' },
+        ALLOCATIONS: { code: '20500' },
+        PAYMENTS: { code: '20200' },
+        PAYMENT_RUN_AND_RECONCILIATION: { code: '21200' },
+    },
+    DEBTORS: {
+        code: '10000',
+        MAINTENANCE: { code: '10100' },
+        RECEIPTS: { code: '10200' },
+        ALLOCATIONS: { code: '10300' },
+    },
+} as const;

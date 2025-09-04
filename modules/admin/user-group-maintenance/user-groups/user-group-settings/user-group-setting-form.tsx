@@ -1,7 +1,6 @@
 import moment from 'moment-timezone';
 import { useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Form, FormItem, FormField, FormControl, FormLabel } from '@/components/ui/form';
 
 // APIs & Types
@@ -12,8 +11,8 @@ import {
     userGroupPermissionUpdateSchema,
     useCreateUserGroupPermission,
     useUpdateUserGroupPermission,
-    useGetUserGroupPermissions,
     UserGroupModulesDetails,
+    UserGroupPermissionDetails,
 } from '@/api-queries/user-groups/user-group-permissions';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
@@ -26,20 +25,23 @@ import { Card } from '@/components/ui/card';
 import { JSX } from 'react';
 
 interface UserGroupPermissionFormProps {
-    open: boolean;
     onClose: () => void;
+    userGroupPermissions: UserGroupPermissionDetails[];
     selectedUserGroup: UserGroupDetails;
     module: UserGroupModulesDetails;
 }
 
-const UserGroupPermissionForm = ({ open, onClose, selectedUserGroup, module }: UserGroupPermissionFormProps) => {
+const UserGroupPermissionForm = ({
+    userGroupPermissions,
+    onClose,
+    selectedUserGroup,
+    module,
+}: UserGroupPermissionFormProps) => {
     const createItemData = useCreateUserGroupPermission();
     const updateItemData = useUpdateUserGroupPermission();
     const companyId = useAuthUser((state) => state?.user?.companyId);
     const domainId = useAuthUser((state) => state?.user?.domainId);
 
-    const { data } = useGetUserGroupPermissions({ companyUserGroupId: selectedUserGroup?.id, moduleId: module?.id });
-    const userGroupPermissions = data?.data?.rows;
     const userGroupPermission = userGroupPermissions?.[0];
     const isUserGroupPermissionExist = userGroupPermissions?.length !== 0;
 
@@ -72,7 +74,11 @@ const UserGroupPermissionForm = ({ open, onClose, selectedUserGroup, module }: U
         if (isUserGroupPermissionExist) {
             if (!userGroupPermission?.id) return toast.error('User Group Permission Id is required');
 
-            return updateItemData.mutate(values as UserGroupPermissionUpdateSchema, {
+            const payload = {
+                ...values,
+                id: userGroupPermission?.id,
+            };
+            return updateItemData.mutate(payload as UserGroupPermissionUpdateSchema, {
                 onSuccess: (data) => {
                     if (data.success) {
                         toast.success('User Group Permission updated successfully');
@@ -141,61 +147,51 @@ const UserGroupPermissionForm = ({ open, onClose, selectedUserGroup, module }: U
     ];
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:min-w-[420px]">
-                <DialogHeader>
-                    <DialogTitle>
-                        Permissions of {module?.name} for {selectedUserGroup?.name}
-                    </DialogTitle>
-                </DialogHeader>
+        <Form {...form}>
+            <form onSubmit={handleSubmit(onSubmit, (err) => console.log(err))} className="space-y-6">
+                <div className="grid grid-cols-2 gap-4 py-4">
+                    {systemPermissions.map((perm) => (
+                        <FormField
+                            key={perm.value}
+                            control={control}
+                            name={perm.value}
+                            render={({ field }) => (
+                                <FormItem>
+                                    <FormControl>
+                                        <Card
+                                            onClick={() => field.onChange(!field.value)}
+                                            className={clsx(
+                                                'flex cursor-pointer items-center justify-between gap-3 rounded-xl border p-4 transition select-none',
+                                                field.value
+                                                    ? 'border-green-700 bg-green-50 shadow-md'
+                                                    : 'hover:border-gray-400',
+                                            )}
+                                        >
+                                            <div className="flex items-center gap-2">
+                                                {permissionIcons[perm.label]}
+                                                <FormLabel className="cursor-pointer font-medium">
+                                                    {perm.label}
+                                                </FormLabel>
+                                                {field.value && <Check className="!h-5 !w-5 text-green-700" />}
+                                            </div>
+                                        </Card>
+                                    </FormControl>
+                                </FormItem>
+                            )}
+                        />
+                    ))}
+                </div>
 
-                <Form {...form}>
-                    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-                        <div className="grid grid-cols-2 gap-4 py-4">
-                            {systemPermissions.map((perm) => (
-                                <FormField
-                                    key={perm.value}
-                                    control={control}
-                                    name={perm.value}
-                                    render={({ field }) => (
-                                        <FormItem>
-                                            <FormControl>
-                                                <Card
-                                                    onClick={() => field.onChange(!field.value)}
-                                                    className={clsx(
-                                                        'flex cursor-pointer items-center justify-between gap-3 rounded-xl border p-4 transition select-none',
-                                                        field.value
-                                                            ? 'border-green-700 bg-green-50 shadow-md'
-                                                            : 'hover:border-gray-400',
-                                                    )}
-                                                >
-                                                    <div className="flex items-center gap-2">
-                                                        {permissionIcons[perm.label]}
-                                                        <FormLabel className="cursor-pointer font-medium">
-                                                            {perm.label}
-                                                        </FormLabel>
-                                                        {field.value && <Check className="!h-5 !w-5 text-green-700" />}
-                                                    </div>
-                                                </Card>
-                                            </FormControl>
-                                        </FormItem>
-                                    )}
-                                />
-                            ))}
-                        </div>
-
-                        <div className="flex justify-end gap-3">
-                            <Button type="button" variant="outline" onClick={onClose}>
-                                Cancel
-                            </Button>
-                            <Button type="submit" className="bg-blue-600 hover:bg-blue-700">
-                                Save Permissions
-                            </Button>
-                        </div>
-                    </form>
-                </Form>
-            </DialogContent>
-        </Dialog>
+                <div className="flex justify-end gap-3">
+                    <Button type="button" variant="outline" onClick={onClose}>
+                        Cancel
+                    </Button>
+                    <Button type="submit" className="bg-blue-600 hover:bg-blue-700">
+                        Save Permissions
+                    </Button>
+                </div>
+            </form>
+        </Form>
     );
 };
 
