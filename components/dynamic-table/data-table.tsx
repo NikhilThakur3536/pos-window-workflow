@@ -9,6 +9,7 @@ import {
 } from '@tanstack/react-table';
 import { TableContent, TablePagination } from '@/components/table';
 import { UseQueryResult, UseSuspenseQueryResult } from '@tanstack/react-query';
+import DataTablePagination from '../list-only-table/data-table-pagination';
 
 interface DataTableProps<TData, TQuery> {
     data?: TData[];
@@ -45,6 +46,8 @@ export function DataTable<TData, TQuery>({
         getPaginationRowModel: getPaginationRowModel(),
         getFilteredRowModel: getFilteredRowModel(),
         onPaginationChange: setPagination,
+        manualPagination: !!totalRowCount,
+        pageCount: totalRowCount ? Math.ceil(totalRowCount / (pagination?.pageSize || 10)) : -1,
         state: {
             pagination,
         },
@@ -53,7 +56,11 @@ export function DataTable<TData, TQuery>({
     return (
         <>
             <TableContent table={table} query={query} columns={columns} onRowClick={onRowClick} />
-            <TablePagination table={table} pagination={pagination} totalRowCount={totalRowCount} />
+            {totalRowCount != null && pagination && (
+                <div className="pb-4">
+                    <DataTablePagination table={table} />
+                </div>
+            )}
         </>
     );
 }

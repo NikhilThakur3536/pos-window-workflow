@@ -10,6 +10,7 @@ import { TenderDetails, useGetTenders } from '@/api-queries/point-of-sale/tender
 import { FilterProps } from '@/api-queries/point-of-sale/tenders';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { DISCOUNT_TYPES, TENDER_TYPES } from '@/lib/constant';
+import { useAuthUser } from '@/stores/auth-user.store';
 
 interface CouponVoucherSelectionProps {
     isOpen: boolean;
@@ -19,6 +20,8 @@ interface CouponVoucherSelectionProps {
 }
 
 export function CouponVoucherSelection({ isOpen, onClose, onSelectCoupon, discounts }: CouponVoucherSelectionProps) {
+    const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
+
     const initialFilters = {
         search: '',
     };
@@ -54,7 +57,7 @@ export function CouponVoucherSelection({ isOpen, onClose, onSelectCoupon, discou
                 render: (row: TenderDetails) =>
                     row.fixedDiscountType === DISCOUNT_TYPES?.PERCENTAGE
                         ? `${row.fixedDiscountValue}%`
-                        : `$${parseFloat(row.fixedDiscountValue).toFixed(2)}`,
+                        : `${currencySymbol} ${parseFloat(row.fixedDiscountValue).toFixed(2)}`,
             },
         ],
         [],

@@ -7,6 +7,7 @@ import { useQueryState } from 'nuqs';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { useCompanyStockPricingList } from '@/api-queries/company/stock-pricing';
 import { CartItemPricingType } from '@/api-queries/point-of-sale';
+import { useAuthUser } from '@/stores/auth-user.store';
 
 interface PriceLevelDialogProps {
     companyStockDetailId: string;
@@ -16,6 +17,7 @@ interface PriceLevelDialogProps {
 }
 
 export function PriceLevelDialog({ isOpen, onClose, onSelectPriceLevel, companyStockDetailId }: PriceLevelDialogProps) {
+    const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
     const priceLevels = useCompanyStockPricingList(companyStockDetailId)?.data?.rows?.[0]?.pricingTypes;
 
     const [selectedPriceLevel, setSelectedPriceLevel] = useState<CartItemPricingType | null>(null);
@@ -41,13 +43,15 @@ export function PriceLevelDialog({ isOpen, onClose, onSelectPriceLevel, companyS
                 key: 'priceExclusive',
                 label: 'Price (Exc.)',
                 className: 'text-right',
-                render: (row: CartItemPricingType) => (row.priceInclusive ? `$${row.priceExclusive}` : '--'),
+                render: (row: CartItemPricingType) =>
+                    row.priceInclusive ? `${currencySymbol} ${row.priceExclusive}` : '--',
             },
             {
                 key: 'priceInclusive',
                 label: 'Price (Inc.)',
                 className: 'text-right',
-                render: (row: CartItemPricingType) => (row.priceInclusive ? `$${row.priceInclusive}` : '--'),
+                render: (row: CartItemPricingType) =>
+                    row.priceInclusive ? `${currencySymbol} ${row.priceInclusive}` : '--',
             },
         ],
         [],

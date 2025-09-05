@@ -28,10 +28,13 @@ const LoginPage: NextPageWithLayout = () => {
         loginFn.mutate(data, {
             onSuccess: (data) => {
                 localStorage.setItem(AUTH_TOKEN_KEY, data.data.token);
-                authStore.login({
-                    ...data.data.user,
-                    token: data.data.token,
-                });
+                authStore.login(
+                    {
+                        ...data.data.user,
+                        token: data.data.token,
+                    },
+                    data.data.user.currency,
+                );
                 router.push('/');
             },
         });

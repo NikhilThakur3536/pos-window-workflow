@@ -19,24 +19,24 @@ import { toast } from 'sonner';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { UserGroupDetails } from '@/api-queries/user-groups';
 import { SYSTEM_PERMISSIONS } from '@/lib/constant';
-import { Eye, Pencil, Shield, Trash2, Check } from 'lucide-react';
+import { Eye, Pencil, Shield, Trash2, Check, X } from 'lucide-react';
 import clsx from 'clsx';
 import { Card } from '@/components/ui/card';
 import { JSX } from 'react';
 
-interface UserGroupPermissionFormProps {
+interface UserGroupSettingsFormProps {
     onClose: () => void;
     userGroupPermissions: UserGroupPermissionDetails[];
     selectedUserGroup: UserGroupDetails;
     module: UserGroupModulesDetails;
 }
 
-const UserGroupPermissionForm = ({
+const UserGroupSettingsForm = ({
     userGroupPermissions,
     onClose,
     selectedUserGroup,
     module,
-}: UserGroupPermissionFormProps) => {
+}: UserGroupSettingsFormProps) => {
     const createItemData = useCreateUserGroupPermission();
     const updateItemData = useUpdateUserGroupPermission();
     const companyId = useAuthUser((state) => state?.user?.companyId);
@@ -120,11 +120,6 @@ const UserGroupPermissionForm = ({
         }
     }
 
-    function onOpenChange() {
-        form.reset();
-        onClose();
-    }
-
     const permissionIcons: Record<string, JSX.Element> = {
         CREATE: <Shield className="h-5 w-5 text-green-600" />,
         READ: <Eye className="h-5 w-5 text-blue-600" />,
@@ -146,10 +141,18 @@ const UserGroupPermissionForm = ({
         { value: SYSTEM_PERMISSIONS.DELETE, label: 'DELETE' },
     ];
 
+    function onSelectAll() {
+        const allSelected = systemPermissions.every((perm) => form.getValues(perm.value));
+
+        systemPermissions.forEach((perm) => {
+            form.setValue(perm.value, !allSelected, { shouldDirty: true });
+        });
+    }
+
     return (
         <Form {...form}>
-            <form onSubmit={handleSubmit(onSubmit, (err) => console.log(err))} className="space-y-6">
-                <div className="grid grid-cols-2 gap-4 py-4">
+            <form onSubmit={handleSubmit(onSubmit, (err) => console.log(err))} className="space-y-6 pt-1 pb-2">
+                <div className="grid grid-cols-2 gap-4">
                     {systemPermissions.map((perm) => (
                         <FormField
                             key={perm.value}
@@ -161,7 +164,7 @@ const UserGroupPermissionForm = ({
                                         <Card
                                             onClick={() => field.onChange(!field.value)}
                                             className={clsx(
-                                                'flex cursor-pointer items-center justify-between gap-3 rounded-xl border p-4 transition select-none',
+                                                'flex cursor-pointer items-center justify-between gap-3 rounded-xl border p-2 transition select-none',
                                                 field.value
                                                     ? 'border-green-700 bg-green-50 shadow-md'
                                                     : 'hover:border-gray-400',
@@ -172,7 +175,11 @@ const UserGroupPermissionForm = ({
                                                 <FormLabel className="cursor-pointer font-medium">
                                                     {perm.label}
                                                 </FormLabel>
-                                                {field.value && <Check className="!h-5 !w-5 text-green-700" />}
+                                                {field.value ? (
+                                                    <Check className="!h-5 !w-5 text-green-700" />
+                                                ) : (
+                                                    <X className="!h-5 !w-5 text-red-700" />
+                                                )}
                                             </div>
                                         </Card>
                                     </FormControl>
@@ -183,11 +190,14 @@ const UserGroupPermissionForm = ({
                 </div>
 
                 <div className="flex justify-end gap-3">
-                    <Button type="button" variant="outline" onClick={onClose}>
+                    <Button type="button" variant="outline" onClick={onSelectAll}>
+                        Select All
+                    </Button>
+                    <Button type="button" variant="destructive" onClick={onClose}>
                         Cancel
                     </Button>
                     <Button type="submit" className="bg-blue-600 hover:bg-blue-700">
-                        Save Permissions
+                        Save
                     </Button>
                 </div>
             </form>
@@ -195,4 +205,4 @@ const UserGroupPermissionForm = ({
     );
 };
 
-export default UserGroupPermissionForm;
+export default UserGroupSettingsForm;

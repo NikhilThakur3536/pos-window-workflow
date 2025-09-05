@@ -1,15 +1,17 @@
 import React from 'react';
 import { CashSaleInvoiceType } from '..';
+import { useAuthUser } from '@/stores/auth-user.store';
 
 export interface CashSaleInvoiceProps {
     printData: CashSaleInvoiceType;
 }
 
 const CashSaleInvoice = ({ printData }: CashSaleInvoiceProps) => {
+    const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
     const { cashSales, cartItems, paymentMethod, appliedDiscount, debtor } = printData;
 
     const formatCurrency = (amount: number) => {
-        return `$${amount.toFixed(2)}`;
+        return `${currencySymbol} ${amount.toFixed(2)}`;
     };
 
     const formatLine = (text: string, maxLength: number = 32) => {

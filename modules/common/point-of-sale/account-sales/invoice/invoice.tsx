@@ -1,12 +1,17 @@
 import React from 'react';
-import { AccountSaleInvoiceType } from '.';
+import { AccountSaleInvoiceType } from '@/api-queries/point-of-sale/account-sales';
+import { useAuthUser } from '@/stores/auth-user.store';
 
 export interface AccountSalesInvoiceProps {
     printData: AccountSaleInvoiceType;
 }
 
 const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
+    const companyDetails = useAuthUser((state) => state?.user?.company);
+    const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
     const { accountSales, cartItems, accountNumber } = printData;
+
+    console.log(companyDetails);
 
     return (
         <>
@@ -21,13 +26,21 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
             </div>
 
             <div className="flex-1 overflow-auto px-8 text-sm leading-relaxed print:px-8 print:py-4">
-                <div className="mb-6 grid grid-cols-2 gap-8">
+                <div className="mb-6 flex items-center justify-between">
                     <div>
                         <p className="font-bold">Invoice No: {accountSales.invoiceNumber || 'N/A'}</p>
                         <p>Order No: {accountSales.orderNumber || 'N/A'}</p>
                         <p>Date: {accountSales.invoiceDate || 'N/A'}</p>
                         <p>Account No: {accountNumber || 'N/A'}</p>
                     </div>
+
+                    <div className="text-center">
+                        <p className="font-bold">{companyDetails?.companyName || 'N/A'}</p>
+                        <p>{companyDetails?.addressLineOne || 'N/A'}</p>
+                        <p>{companyDetails?.telephone || 'N/A'}</p>
+                        <p>{companyDetails?.emailAddress || 'N/A'}</p>
+                    </div>
+
                     <div className="text-right">
                         <p className="font-bold">{accountSales.name || 'N/A'}</p>
                         <p>{accountSales.address || 'N/A'}</p>
@@ -42,20 +55,20 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
                             <th className="p-2 text-left">Item Code</th>
                             <th className="p-2 text-left">Description</th>
                             <th className="p-2 text-right">Qty</th>
-                            <th className="p-2 text-right">Unit Price</th>
-                            <th className="p-2 text-right">Discount</th>
-                            <th className="p-2 text-right">Line Total</th>
+                            <th className="p-2 text-right">Unit Price (in {currencySymbol})</th>
+                            <th className="p-2 text-right">Discount (in {currencySymbol})</th>
+                            <th className="p-2 text-right">Line Total (in {currencySymbol})</th>
                         </tr>
                     </thead>
                     <tbody>
                         {cartItems.map((item, idx) => (
                             <tr key={idx} className="border-b">
-                                <td className="p-2">{item.itemCode || 'N/A'}</td>
-                                <td className="p-2">{item.description || 'N/A'}</td>
-                                <td className="p-2 text-right">{item.quantity ?? 'N/A'}</td>
-                                <td className="p-2 text-right">{item.unitPrice ?? 'N/A'}</td>
-                                <td className="p-2 text-right">{item.discount ?? 'N/A'}</td>
-                                <td className="p-2 text-right">{item.lineTotal ?? 'N/A'}</td>
+                                <td className="p-2">{item.CompanyStockDetail.itemCode || 'N/A'}</td>
+                                <td className="p-2">{item.CompanyStockDetail.description || 'N/A'}</td>
+                                <td className="p-2 text-right">{item.quantity ?? '1'}</td>
+                                <td className="p-2 text-right">{item.unitPrice?.toFixed(2) ?? '0.00'}</td>
+                                <td className="p-2 text-right">{item.discount?.toFixed(2) ?? '0.00'}</td>
+                                <td className="p-2 text-right">{item.lineTotal?.toFixed(2) ?? '0.00'}</td>
                             </tr>
                         ))}
                     </tbody>
@@ -65,15 +78,20 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
                     <div className="w-64 space-y-1 text-sm">
                         <div className="flex justify-between">
                             <span>Goods Total:</span>
-                            <span>{accountSales.goodsTotal.toFixed(2) ?? Number(0).toFixed(2)}</span>
+                            <span>
+                                {currencySymbol} {accountSales.goodsTotal.toFixed(2) ?? Number(0).toFixed(2)}
+                            </span>
                         </div>
                         <div className="flex justify-between">
                             <span>Discount:</span>
-                            <span>{accountSales.discountAmount.toFixed(2) ?? Number(0).toFixed(2)}</span>
+                            <span>
+                                {currencySymbol} {accountSales.discountAmount.toFixed(2) ?? Number(0).toFixed(2)}
+                            </span>
                         </div>
                         <div className="flex justify-between border-t pt-2 text-lg font-bold">
                             <span>Grand Total:</span>
                             <span>
+                                {currencySymbol}{' '}
                                 {(
                                     (accountSales.goodsTotal ?? 0) -
                                     (accountSales.discountAmount ?? 0) +

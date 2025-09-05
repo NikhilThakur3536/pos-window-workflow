@@ -16,33 +16,19 @@ import moment from 'moment-timezone';
 import {
     AccountSalesCreateSchema,
     accountSalesCreateSchema,
-    CartItemReponse,
+    AccountSaleCartItem,
     useCreateAccountSales,
+    AccountSaleInvoiceType,
+    CartItemReponse,
 } from '@/api-queries/point-of-sale/account-sales';
 import { StockDetails } from '@/api-queries/company/stock-details';
 import { CartItemPricingType } from '@/api-queries/point-of-sale';
-import AccountSalesInvoiceDialog from './invoice-dialog';
-
-export interface CartItem extends StockDetails {
-    quantity: number;
-    selectedSerialNumber?: string;
-    discount: number;
-    lineTotal: number;
-    unitPrice: number;
-    isNewRow?: boolean;
-    companyStockPricingTypeId?: string;
-    type: {
-        name: string;
-    };
-}
-
-export interface AccountSaleInvoiceType {
-    accountSales: AccountSalesCreateSchema;
-    cartItems: CartItem[];
-    accountNumber: string;
-}
+import AccountSalesInvoiceDialog from './invoice/invoice-dialog';
+import { useAuthUser } from '@/stores/auth-user.store';
 
 const AccountSales = () => {
+    const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
+
     const createAccountSales = useCreateAccountSales();
 
     const form = useForm<AccountSalesCreateSchema>({
@@ -85,7 +71,7 @@ const AccountSales = () => {
         formState: { errors },
     } = form;
 
-    const [cartItems, setCartItems] = useState<CartItem[]>([]);
+    const [cartItems, setCartItems] = useState<AccountSaleCartItem[]>([]);
 
     // ----------------- Modals Start -----------------
 
@@ -120,7 +106,7 @@ const AccountSales = () => {
         setValue('items', formattedCartItems);
     }, [cartItems, setValue, editingPriceLevelItem]);
 
-    const calculateLineTotal = (item: CartItem) => {
+    const calculateLineTotal = (item: AccountSaleCartItem) => {
         return item.unitPrice * item.quantity - item.discount;
     };
 
@@ -129,7 +115,7 @@ const AccountSales = () => {
         //     setIsSerialNumberModalOpen(true);
         // } else {
 
-        const newCartItem: CartItem = {
+        const newCartItem: AccountSaleCartItem = {
             ...product,
             quantity: 1,
             discount: 0,
@@ -147,7 +133,7 @@ const AccountSales = () => {
     // const handleSelectSerialNumber = useCallback(
     //     (serialNumber: SerialNumber, selectedProductForSerialNumber: StockDetails) => {
     //         if (selectedProductForSerialNumber) {
-    //             const newCartItem: CartItem = {
+    //             const newCartItem: AccountSaleCartItem = {
     //                 ...selectedProductForSerialNumber,
     //                 quantity: 1,
     //                 selectedSerialNumber: serialNumber.serial,
@@ -275,7 +261,7 @@ const AccountSales = () => {
                 key: 'itemCode',
                 label: 'Code',
                 className: 'w-[120px]',
-                render: (item: CartItem) => {
+                render: (item: AccountSaleCartItem) => {
                     if (item.isNewRow) {
                         return (
                             <Button
@@ -302,13 +288,13 @@ const AccountSales = () => {
                 key: 'description',
                 label: 'Description',
                 className: 'max-w-[200px] truncate',
-                render: (item: CartItem) => item.description,
+                render: (item: AccountSaleCartItem) => item.description,
             },
             {
                 key: 'companyStockPricingTypeId',
                 label: 'Price Type',
                 className: 'w-[100px] text-right',
-                render: (item: CartItem) =>
+                render: (item: AccountSaleCartItem) =>
                     item.isNewRow ? null : (
                         <>
                             <div className="relative flex-grow">
@@ -342,7 +328,7 @@ const AccountSales = () => {
                 key: 'quantity',
                 label: 'Qty',
                 className: 'w-[100px] text-center',
-                render: (item: CartItem) =>
+                render: (item: AccountSaleCartItem) =>
                     item.isNewRow ? (
                         <span className="h-6 w-full text-sm font-semibold">{watch('totalQuantity')}</span>
                     ) : (
@@ -384,10 +370,10 @@ const AccountSales = () => {
                 key: 'unitPrice',
                 label: 'Product Price',
                 className: 'w-[80px] text-right',
-                render: (item: CartItem) =>
+                render: (item: AccountSaleCartItem) =>
                     item.isNewRow ? (
                         <span className="h-6 w-full justify-end text-sm font-semibold">
-                            ${totalUnitProductAmount.toFixed(2)}
+                            {currencySymbol} {totalUnitProductAmount.toFixed(2)}
                         </span>
                     ) : (
                         <Input
@@ -402,11 +388,11 @@ const AccountSales = () => {
                 key: 'discount',
                 label: 'Disc.',
                 className: 'w-[80px] text-right',
-                render: (item: CartItem) => {
+                render: (item: AccountSaleCartItem) => {
                     if (item.isNewRow)
                         return (
                             <span className="h-6 w-full justify-end text-sm font-semibold">
-                                ${discountAmount.toFixed(2)}
+                                {currencySymbol} {discountAmount.toFixed(2)}
                             </span>
                         );
 
@@ -430,10 +416,10 @@ const AccountSales = () => {
                 key: 'lineTotal',
                 label: 'Total',
                 className: 'w-[80px] text-right font-semibold',
-                render: (item: CartItem) =>
+                render: (item: AccountSaleCartItem) =>
                     item.isNewRow ? (
                         <span className="h-6 w-full justify-end text-sm font-semibold">
-                            ${watch('goodsTotal')?.toFixed(2) || '0.00'}
+                            {currencySymbol} {watch('goodsTotal')?.toFixed(2) || '0.00'}
                         </span>
                     ) : (
                         `${item.lineTotal.toFixed(2)}`
@@ -443,7 +429,7 @@ const AccountSales = () => {
                 key: 'delete',
                 label: 'Delete',
                 className: 'w-[60px] text-center',
-                render: (item: CartItem) =>
+                render: (item: AccountSaleCartItem) =>
                     item.isNewRow ? null : (
                         <Button
                             variant="ghost"
@@ -499,9 +485,9 @@ const AccountSales = () => {
                 if (data.success) {
                     toast.success('Account Sales created successfully');
                     setPrintData({
-                        accountSales: values,
-                        cartItems,
-                        accountNumber: selectedAccountNumber,
+                        accountSales: data.data,
+                        cartItems: data.data.DebtorInvoicingOrderItems,
+                        accountNumber: data.data.CompanyDebtor.accountNumber,
                     });
                     form.reset();
                     setIsDebtorSelected(false);

@@ -4,10 +4,12 @@ import {
     type TransactionHistoryData,
     DUMMY_TRANSACTION_HISTORY,
 } from '../../../../../dummy-data/product-details-dummy-data';
+import { useAuthUser } from '@/stores/auth-user.store';
 
 type TransactionHistoryProps = {};
 
 export default function TransactionHistory({}: TransactionHistoryProps) {
+    const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
     const transactionColumns = useMemo(
         () => [
             { key: 'date', label: 'Date', className: 'w-[100px]' },
@@ -19,13 +21,13 @@ export default function TransactionHistory({}: TransactionHistoryProps) {
                 key: 'priceInc',
                 label: 'Price(Inc)',
                 className: 'w-[80px] text-right',
-                render: (row: TransactionHistoryData) => `$${row.priceInc.toFixed(2)}`,
+                render: (row: TransactionHistoryData) => `${currencySymbol} ${row.priceInc.toFixed(2)}`,
             },
             {
                 key: 'priceExc',
                 label: 'Price(Exc)',
                 className: 'w-[80px] text-right',
-                render: (row: TransactionHistoryData) => `$${row.priceExc.toFixed(2)}`,
+                render: (row: TransactionHistoryData) => `${currencySymbol} ${row.priceExc.toFixed(2)}`,
             },
             { key: 'quantity', label: 'Quantity', className: 'w-[70px] text-right' },
             {

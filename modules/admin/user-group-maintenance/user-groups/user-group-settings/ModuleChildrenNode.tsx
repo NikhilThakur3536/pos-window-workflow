@@ -1,16 +1,16 @@
 import { Button } from '@/components/ui/button';
-import { Plus, Minus, Settings, CheckCircle2, XCircle } from 'lucide-react';
+import { Plus, Minus, Settings, Check, X } from 'lucide-react';
 import { UserGroupModulesDetails } from '@/api-queries/user-groups/user-group-permissions';
 import { SYSTEM_PERMISSIONS } from '@/lib/constant';
 
 function IconCell({ permitted }: { permitted: boolean }) {
     return permitted ? (
         <div className="flex items-center justify-center text-green-600">
-            <CheckCircle2 size={18} aria-label="Allowed" />
+            <Check size={18} aria-label="Allowed" />
         </div>
     ) : (
         <div className="flex items-center justify-center text-red-500">
-            <XCircle size={18} aria-label="Not allowed" />
+            <X size={18} aria-label="Not allowed" />
         </div>
     );
 }

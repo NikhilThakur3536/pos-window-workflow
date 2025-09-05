@@ -11,7 +11,7 @@ export default function StockDetail({ product }: StockDetailProps) {
         ? {
               itemCode: product.itemCode,
               description: product.description,
-              retailPrice: '$40.00',
+              retailPrice: 'R 40.00',
               onhand: 'On Hand',
               packSize: '1',
               packDescription: 'Single Unit',
@@ -21,7 +21,7 @@ export default function StockDetail({ product }: StockDetailProps) {
               purchaseOrders: 0,
               deliveriesCollections: 0,
               currentStock: 'Current Stock',
-              wholesalePrice: '$36.00',
+              wholesalePrice: 'R 36.00',
               alternativePrice1: 0.0,
               alternativePrice2: 0.0,
               alternativePrice3: 0.0,

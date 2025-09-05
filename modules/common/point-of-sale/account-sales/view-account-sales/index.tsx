@@ -1,0 +1,214 @@
+import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { CreditCard, Eye, Mail, Phone, User } from 'lucide-react';
+import { TableHeaderToggle } from '@/components/table';
+import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
+import { PageLoader } from '@/components/custom-components/PageLoader';
+import { DataTable } from '@/components/dynamic-table/data-table';
+import { AccountSalesDetails, useGetAccountSales, FilterProps } from '@/api-queries/point-of-sale/account-sales';
+import useTableFilters from '@/components/list-only-table/use-table-filters';
+import { Input } from '@/components/ui/input';
+import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
+import { useAuthUser } from '@/stores/auth-user.store';
+import moment from 'moment';
+import { Separator } from '@/components/ui/separator';
+import AccountSalesInvoiceDialog from '../invoice/invoice-dialog';
+import { AccountSaleInvoiceType } from '@/api-queries/point-of-sale/account-sales';
+
+const Users = () => {
+    const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
+
+    const initialFilters = {
+        search: '',
+    };
+
+    const [pagination, setPagination] = useState<PaginationState>({
+        pageIndex: 0,
+        pageSize: 10,
+    });
+
+    const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton } =
+        useTableFilters<FilterProps>(initialFilters);
+
+    const query = useGetAccountSales({
+        limit: pagination.pageSize,
+        offset: pagination.pageIndex * pagination.pageSize,
+        // ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+    });
+
+    const { data: accountSales, isLoading } = query;
+    const totalRowCount = query?.data?.data?.count || 0;
+
+    const columns: ColumnDef<AccountSalesDetails>[] = [
+        {
+            accessorKey: 'invoiceNumber',
+            header: (data) => <TableHeaderToggle {...data}>Invoice No.</TableHeaderToggle>,
+            cell: ({ row }) => <div>{row.getValue('invoiceNumber') || 'N/A'}</div>,
+        },
+        {
+            accessorKey: 'invoiceDate',
+            header: (data) => <TableHeaderToggle {...data}>Date</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const invoiceDate = row.original.invoiceDate;
+                return <div>{invoiceDate ? moment(invoiceDate).format('Do MMM, YY') : 'N/A'}</div>;
+            },
+        },
+        {
+            accessorKey: 'orderNumber',
+            header: (data) => <TableHeaderToggle {...data}>Order No.</TableHeaderToggle>,
+            cell: ({ row }) => <div>{row.getValue('orderNumber') || 'N/A'}</div>,
+        },
+        {
+            accessorKey: 'name',
+            header: (data) => <TableHeaderToggle {...data}>Customer Details</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const name = `${row.original.name}`;
+                const email = `${row.original.email}`;
+                const address = `${row.original.address}`;
+                return (
+                    <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                            <User className="!h-4 !w-4" />
+                            {name}
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <Mail className="!h-4 !w-4" /> {email}
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <Phone className="!h-4 !w-4" /> {address}
+                        </div>
+                    </div>
+                );
+            },
+        },
+        {
+            accessorKey: 'accountNumber',
+            header: (data) => <TableHeaderToggle {...data}>Account Number</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const accountNo = `${row.original.CompanyDebtor.accountNumber}`;
+                return (
+                    <div className="flex items-center gap-2">
+                        <CreditCard className="!h-4 !w-4" />
+                        {accountNo}
+                    </div>
+                );
+            },
+        },
+        {
+            accessorKey: 'totals',
+            header: 'Sale Amount',
+            cell: ({ row }) => {
+                const discount = row.original?.discountAmount;
+                const goodsTotal = `${row.original.goodsTotal}`;
+
+                return (
+                    <div className="space-y-1">
+                        <div className="flex w-full items-center justify-between gap-2">
+                            <div>Sub Total:</div>
+                            <div>
+                                {currencySymbol} {+goodsTotal + discount}
+                            </div>
+                        </div>
+                        <div className="flex w-full items-center justify-between gap-2">
+                            <div>Discount:</div>
+                            <div>
+                                {currencySymbol} {discount}
+                            </div>
+                        </div>
+                        <Separator />
+                        <div className="flex w-full items-center justify-between text-[13px] font-bold">
+                            <div>Total:</div>{' '}
+                            <div>
+                                {currencySymbol} {goodsTotal}
+                            </div>
+                        </div>
+                    </div>
+                );
+            },
+        },
+        {
+            id: 'view',
+            header: () => <div className="text-center">View</div>,
+            cell: ({ row }) => (
+                <div className="flex items-center justify-center gap-1">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={(e) => onViewInvoice(row.original)}
+                        className="h-8 w-8 p-0"
+                        title="View Invoice"
+                    >
+                        <Eye className="h-4 w-4" />
+                    </Button>
+                </div>
+            ),
+        },
+    ];
+
+    const [printData, setPrintData] = useState<AccountSaleInvoiceType | null>(null);
+
+    const onViewInvoice = (data: AccountSalesDetails) => {
+        setPrintData({
+            accountSales: data,
+            cartItems: data.DebtorInvoicingOrderItems,
+            accountNumber: data.CompanyDebtor.accountNumber,
+        });
+    };
+
+    const onClose = () => {
+        setPrintData(null);
+    };
+
+    const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === 'Enter') handleApplyFilters();
+    };
+
+    const handleClearSearch = () => {
+        clearFilters();
+    };
+
+    const handleApplyFilters = () => {
+        handleFilters(filters);
+    };
+
+    return (
+        <PageLoader isLoading={isLoading}>
+            <div className="space-y-4 px-2">
+                <div className="flex items-center justify-between"></div>
+
+                <div className="item-center my-2 flex w-full justify-between space-y-2">
+                    <div className="text-lg font-bold">Account Sales</div>
+
+                    <div className="flex items-center gap-2">
+                        <Input
+                            placeholder="Search by order or invoice number"
+                            value={filters.search || ''}
+                            onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+                            onKeyDown={handleKeyDown}
+                            className="w-[320px]"
+                        />
+
+                        <FilterActionButtons
+                            onApplyFilters={handleApplyFilters}
+                            onClearClick={handleClearSearch}
+                            showClearButton={showClearButton}
+                        />
+                    </div>
+                </div>
+
+                <DataTable
+                    query={query}
+                    data={accountSales?.data?.rows || []}
+                    columns={columns}
+                    pagination={pagination}
+                    setPagination={setPagination}
+                    totalRowCount={totalRowCount}
+                />
+
+                {printData && <AccountSalesInvoiceDialog printData={printData} onClose={() => setPrintData(null)} />}
+            </div>
+        </PageLoader>
+    );
+};
+
+export default Users;

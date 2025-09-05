@@ -4,7 +4,7 @@ const isElectron = process.env.NEXT_PUBLIC_IS_ELECTRON_APP === 'true';
 
 const nextConfig: NextConfig = {
     output: 'export',
-    ...(isElectron && { assetPrefix: './' }),
+    ...(isElectron && { trailingSlash: true }),
     images: {
         unoptimized: true,
     },

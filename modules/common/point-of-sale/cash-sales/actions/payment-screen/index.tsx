@@ -15,6 +15,7 @@ import { TenderDetails, useGetTenders } from '@/api-queries/point-of-sale/tender
 import { DISCOUNT_TYPES, TENDER_TYPES } from '@/lib/constant';
 import { PaymentSuccessType } from '../..';
 import moment from 'moment';
+import { useAuthUser } from '@/stores/auth-user.store';
 
 interface PaymentScreenProps {
     cartTotal: number;
@@ -31,6 +32,8 @@ export interface AppliedDiscountType {
 }
 
 export default function PaymentScreen({ cartTotal, onBack, onPaymentSuccess, screenHeight }: PaymentScreenProps) {
+    const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
+
     const tenders = useGetTenders({ isParentNull: true, isDiscountParent: false })?.data?.data?.rows;
     const discounts = useGetTenders({ isParentNull: true, isDiscountParent: true })?.data?.data?.rows;
 
@@ -131,7 +134,7 @@ export default function PaymentScreen({ cartTotal, onBack, onPaymentSuccess, scr
                 const cashPaid = parseFloat(cashAmountTendered);
                 if (isNaN(cashPaid) || cashPaid < netAmountToPay) {
                     toast.error(
-                        `Remaining amount of $${(netAmountToPay - (isNaN(cashPaid) ? 0 : cashPaid)).toFixed(2)} is still due.`,
+                        `Remaining amount of ${currencySymbol} ${(netAmountToPay - (isNaN(cashPaid) ? 0 : cashPaid)).toFixed(2)} is still due.`,
                     );
                     paymentValid = false;
                 }
@@ -346,7 +349,7 @@ export default function PaymentScreen({ cartTotal, onBack, onPaymentSuccess, scr
                             </Label>
                             <Input
                                 id="amountToPay"
-                                value={`$${netAmountToPay.toFixed(2)}`}
+                                value={`${currencySymbol} ${netAmountToPay.toFixed(2)}`}
                                 readOnly
                                 className="h-auto p-2 text-right text-2xl font-bold"
                             />
@@ -357,7 +360,7 @@ export default function PaymentScreen({ cartTotal, onBack, onPaymentSuccess, scr
                             </Label>
                             <Input
                                 id="changeDue"
-                                value={`$${changeDue.toFixed(2)}`}
+                                value={`${currencySymbol} ${changeDue.toFixed(2)}`}
                                 readOnly
                                 className="h-auto p-2 text-right text-2xl font-bold"
                             />

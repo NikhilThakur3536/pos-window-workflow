@@ -3,8 +3,21 @@ import { z } from 'zod';
 import { apiUrls, axiosInstance } from '..';
 import moment from 'moment-timezone';
 import { getApiKey } from '@/utils/helpers';
+import { CompanyCreditor } from '@/types';
+import { StockDetails } from '../company/stock-details';
 
 const validTimezones = moment.tz.names();
+
+// --------------------------------------- ACCOUNT SALES ---------------------------------------
+
+// Account Sales Listing
+
+export type FilterProps = {
+    limit?: number;
+    offset?: number;
+    search?: string;
+    status?: string;
+};
 
 export interface CartItemReponse {
     companyStockDetailId: string;
@@ -14,36 +27,84 @@ export interface CartItemReponse {
     lineTotal: number;
 }
 
-export interface AccountSalesDetails {
+export interface AccountSaleCartItemBase {
+    quantity: number;
+    selectedSerialNumber?: string;
+    discount: number;
+    lineTotal: number;
+    unitPrice: number;
+    isNewRow?: boolean;
+    companyStockPricingTypeId?: string;
+    type: {
+        name: string;
+    };
+}
+
+export type AccountSaleCartItem = AccountSaleCartItemBase & StockDetails;
+
+export type AccountSaleInvoiceCartItem = (AccountSaleCartItemBase & { CompanyStockDetail: StockDetails })[];
+
+export interface AccountSaleInvoiceType {
+    accountSales: AccountSalesCreateSchema;
+    cartItems: AccountSaleInvoiceCartItem;
+    accountNumber: string;
+}
+
+export interface AccountSalesDetails extends AccountSalesCreateSchema {
     id: string;
-    timezone: string;
+    CompanyDebtor: CompanyCreditor;
+    DebtorInvoicingOrderItems: AccountSaleInvoiceCartItem;
     createdAt: string;
     updatedAt: string;
-    accountNo: string;
-    nameAndAddressDetails: string;
-    tel: string;
-    email: string;
-    tax: string;
-    invoiceDisc: number;
-    invoiceDate: string;
-    deliveryMethod: string;
-    invoiceNumber: string;
-    orderNumber: string;
-    repNumber: string;
-    invoiceMemo: string;
-    deliveryNoteNo: string;
-    storeDepartment: string;
-    sourceDocument: string;
-    invoiceInclusive: 'Yes' | 'No';
-    warehouse: string;
-    internalOrderNo: string;
-    documentGP: number;
-    goodsTotal: number;
-    discountAmnt: number;
-    taxAmount: number;
-    totalQuantity: number;
-    items: CartItemReponse[];
 }
+
+export interface GetAccountSaleResponse {
+    success: boolean;
+    message: string;
+    data: { count: number; rows: AccountSalesDetails[] };
+}
+
+export async function getAccountSales(props: FilterProps): Promise<GetAccountSaleResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.accountSales.list.url,
+            method: apiUrls.accountSales.list.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useGetAccountSales = (props: FilterProps) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.accountSales), props],
+        queryFn: async () => await getAccountSales(props),
+    });
+};
+
+// Account Sale Get By Id
+export interface GetAccountSaleByIdResponse {
+    success: boolean;
+    data: AccountSalesDetails;
+}
+
+export async function getAccountSaleById(id: string): Promise<GetAccountSaleByIdResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.accountSales.get.url,
+            method: apiUrls.accountSales.get.method,
+            data: { id },
+        })
+    ).data;
+}
+
+export const useGetAccountSaleById = (id: string) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.accountSales), id],
+        queryFn: async () => await getAccountSaleById(id),
+    });
+};
+
+// Account Sale Create
 
 export const cartItemSchema = z.object({
     companyStockDetailId: z.string().min(1, 'Product is required'),
@@ -99,6 +160,7 @@ export type AccountSalesCreateSchema = z.infer<typeof accountSalesCreateSchema>;
 
 export type MutateAccountSalesResponse = {
     success: boolean;
+    data: AccountSalesDetails;
 };
 
 export async function createAccountSales(data: AccountSalesCreateSchema): Promise<MutateAccountSalesResponse> {

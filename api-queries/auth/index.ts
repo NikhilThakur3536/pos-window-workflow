@@ -1,6 +1,7 @@
 import { axiosInstance, handleError } from '@/api-queries';
 import { useMutation } from '@tanstack/react-query';
 import { UserGroupDetails } from '../user-groups';
+import { Company } from '../company/stock-details';
 
 type LoginFnPayload = {
     email: string;
@@ -22,8 +23,10 @@ export interface User {
     telephone: string;
     cellPHone: string;
     email: string;
+    company: Company;
     reportAccessLevelId: string;
     administrator: boolean;
+    currency: { code: string; symbol: string };
     pinNumber: string;
     forcePasswordChange: string;
     forcePasswordChangeEveryXDays: number;

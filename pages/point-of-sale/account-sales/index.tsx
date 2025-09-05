@@ -4,7 +4,7 @@ import AccountSales from '@/modules/common/point-of-sale/account-sales';
 import PermissionGuard from '@/components/permission-guards/PermissionGuard';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 
-const CashSalePage: NextPageWithLayout = () => {
+const AccountSalePage: NextPageWithLayout = () => {
     return (
         <PermissionGuard
             module={SYSTEM_MODULES?.POINT_OF_SALE.ACCOUNT_SALES.code}
@@ -15,6 +15,6 @@ const CashSalePage: NextPageWithLayout = () => {
     );
 };
 
-CashSalePage.layoutType = 'dashboard';
+AccountSalePage.layoutType = 'dashboard';
 
-export default CashSalePage;
+export default AccountSalePage;

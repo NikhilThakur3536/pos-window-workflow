@@ -290,8 +290,16 @@ export const apiUrls = {
 
     // Point of sale
     accountSales: {
+        list: {
+            url: '/api/company/debtorInvoicingOrder/all',
+            method: 'post',
+        },
         create: {
             url: '/api/company/debtorInvoicingOrder/create',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/debtorInvoicingOrder/get',
             method: 'post',
         },
     },

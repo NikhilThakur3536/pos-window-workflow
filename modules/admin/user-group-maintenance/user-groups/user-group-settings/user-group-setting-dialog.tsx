@@ -3,8 +3,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 // APIs & Types
 import { useGetUserGroupPermissions, UserGroupModulesDetails } from '@/api-queries/user-groups/user-group-permissions';
 import { UserGroupDetails } from '@/api-queries/user-groups';
-import UserGroupSettings from '.';
-import UserGroupPermissionForm from './user-group-setting-form';
+import { PageLoader } from '@/components/custom-components/PageLoader';
+import UserGroupSettingsForm from './user-group-setting-form';
+import { DialogDescription } from '@radix-ui/react-dialog';
 
 interface UserGroupPermissionDialogProps {
     open: boolean;
@@ -14,28 +15,34 @@ interface UserGroupPermissionDialogProps {
 }
 
 const UserGroupPermissionDialog = ({ open, onClose, selectedUserGroup, module }: UserGroupPermissionDialogProps) => {
-    const { data } = useGetUserGroupPermissions({ companyUserGroupId: selectedUserGroup?.id, moduleId: module?.id });
+    const { data, isLoading } = useGetUserGroupPermissions({
+        companyUserGroupId: selectedUserGroup?.id,
+        moduleId: module?.id,
+    });
     const userGroupPermissions = data?.data?.rows;
 
     return (
-        <Dialog open={open} onOpenChange={onClose}>
-            <DialogContent className="sm:min-w-[420px]">
-                <DialogHeader>
-                    <DialogTitle>
-                        Permissions of {module?.name} for {selectedUserGroup?.name}
-                    </DialogTitle>
-                </DialogHeader>
+        <PageLoader isLoading={isLoading}>
+            <Dialog open={open} onOpenChange={onClose}>
+                <DialogContent className="w-[372px]">
+                    <DialogHeader>
+                        <DialogTitle>Permissions Set Up</DialogTitle>
+                        <DialogDescription className="text-sm font-[500]">
+                            {module?.name} for {selectedUserGroup?.name}
+                        </DialogDescription>
+                    </DialogHeader>
 
-                {userGroupPermissions && selectedUserGroup && module && (
-                    <UserGroupPermissionForm
-                        onClose={onClose}
-                        module={module}
-                        selectedUserGroup={selectedUserGroup}
-                        userGroupPermissions={userGroupPermissions}
-                    />
-                )}
-            </DialogContent>
-        </Dialog>
+                    {userGroupPermissions && selectedUserGroup && module && (
+                        <UserGroupSettingsForm
+                            onClose={onClose}
+                            module={module}
+                            selectedUserGroup={selectedUserGroup}
+                            userGroupPermissions={userGroupPermissions}
+                        />
+                    )}
+                </DialogContent>
+            </Dialog>
+        </PageLoader>
     );
 };
 

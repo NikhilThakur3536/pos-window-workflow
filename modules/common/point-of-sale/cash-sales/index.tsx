@@ -30,6 +30,7 @@ import { CashSaleCreateSchema, useCreateCashSales } from '@/api-queries/point-of
 import CashSaleInvoiceDialog from './invoice/invoice-dialog';
 import { TENDER_TYPES } from '@/lib/constant';
 import moment from 'moment-timezone';
+import { useAuthUser } from '@/stores/auth-user.store';
 
 export interface CartItem extends StockDetails {
     id: string;
@@ -64,6 +65,8 @@ export interface CashSaleInvoiceType {
 }
 
 export default function POSScreen() {
+    const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
+
     const screenHeight = 'h-[82vh]';
     const [cartItems, setCartItems] = useState<CartItem[]>([]);
     const [showPaymentScreen, setShowPaymentScreen] = useState(false);
@@ -403,19 +406,19 @@ export default function POSScreen() {
                 key: 'price',
                 label: 'Price',
                 className: 'w-[80px] text-right',
-                render: (item: CartItem) => `$${(item?.unitPrice || 0.0).toFixed(2)}`,
+                render: (item: CartItem) => `${currencySymbol} ${(item?.unitPrice || 0.0).toFixed(2)}`,
             },
             {
                 key: 'lineDiscount',
                 label: 'Disc.',
                 className: 'w-[60px] text-right',
-                render: (item: CartItem) => `$${item.lineDiscount.toFixed(2)}`,
+                render: (item: CartItem) => `${currencySymbol} ${item.lineDiscount.toFixed(2)}`,
             },
             {
                 key: 'lineTotal',
                 label: 'Total',
                 className: 'w-[80px] text-right font-semibold',
-                render: (item: CartItem) => `$${item.lineTotal.toFixed(2)}`,
+                render: (item: CartItem) => `${currencySymbol} ${item.lineTotal.toFixed(2)}`,
             },
             {
                 key: 'delete',

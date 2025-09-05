@@ -31,6 +31,7 @@ import {
     Wrench,
     ScrollText,
     Users,
+    ShoppingCartIcon,
 } from 'lucide-react';
 
 export interface TopMenuItem {
@@ -124,12 +125,28 @@ const MENU_DATA: {
             {
                 label: 'Cash Sales',
                 href: '/point-of-sale/cash-sales',
-                icon: ShoppingCart,
+                icon: Banknote,
             },
             {
                 label: 'Account Sales',
                 href: '/point-of-sale/account-sales',
                 icon: CreditCard,
+            },
+            {
+                label: 'View Sales',
+                icon: ShoppingCartIcon,
+                subMenuItems: [
+                    {
+                        label: 'Cash Sales',
+                        href: '/point-of-sale/cash-sales/view-sales',
+                        icon: Banknote,
+                    },
+                    {
+                        label: 'Account Sales',
+                        href: '/point-of-sale/account-sales/view-sales',
+                        icon: CreditCard,
+                    },
+                ],
             },
             {
                 label: 'POS Set Up',
