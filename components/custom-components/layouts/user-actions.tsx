@@ -1,0 +1,108 @@
+import React, { useState } from 'react';
+import { useAuthUser } from '@/stores/auth-user.store';
+import { AUTH_TOKEN_KEY } from '@/lib/constant';
+import ConfirmDialog from '@/components/confirm-dialog';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Button } from '@/components/ui/button';
+import { ArrowLeftRight, LogOut } from 'lucide-react';
+import { Separator } from '@/components/ui/separator';
+import { CompanySelection } from './company-selection';
+import { Company } from '@/api-queries/company';
+
+const UserActions = () => {
+    const [logoutConfirmModal, setLogoutConfirmModal] = useState(false);
+    const authStore = useAuthUser();
+    const userDetails = useAuthUser((state) => state.user);
+    const company = useAuthUser((state) => state.company);
+    const isAdmin = userDetails?.companyUserGroups?.[0]?.group?.name?.toLowerCase() === 'admin';
+
+    const [isDialogOpen, setIsDialogOpen] = useState(false);
+
+    const handleSelectedCompany = (company: Company) => {
+        authStore.setCompany(company);
+        window.location.reload();
+    };
+
+    function handleLogout() {
+        localStorage.removeItem(AUTH_TOKEN_KEY);
+        authStore.logout();
+    }
+
+    const firstLetter = userDetails?.firstName?.charAt(0)?.toUpperCase() || 'A';
+
+    return (
+        <>
+            <Popover>
+                <PopoverTrigger asChild>
+                    <div
+                        className="flex !h-8 !w-8 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-green-300 text-lg font-bold text-green-900 select-none"
+                        title="User"
+                    >
+                        {firstLetter}
+                    </div>
+                </PopoverTrigger>
+
+                <PopoverContent className="w-72 p-4">
+                    <div className="space-y-4">
+                        <div className="text-lg font-semibold">Hi {userDetails?.firstName || 'User'} 👋</div>
+
+                        <Separator />
+
+                        {company && (
+                            <div className="space-y-1 text-sm">
+                                <p>
+                                    <span className="font-medium">Company:</span> {company.companyName}
+                                </p>
+                                <p>
+                                    <span className="font-medium">CIN:</span> {company.companyIdentificationNumber}
+                                </p>
+                                <p>
+                                    <span className="font-medium">Email:</span> {company.emailAddress}
+                                </p>
+                            </div>
+                        )}
+
+                        <Separator />
+
+                        <div className="flex flex-col gap-2">
+                            {isAdmin && (
+                                <Button className="w-full" onClick={() => setIsDialogOpen(true)}>
+                                    Switch Company
+                                    <ArrowLeftRight />
+                                </Button>
+                            )}
+
+                            <Button
+                                variant="destructive"
+                                className="w-full"
+                                onClick={() => setLogoutConfirmModal(true)}
+                            >
+                                Logout
+                                <LogOut />
+                            </Button>
+                        </div>
+                    </div>
+                </PopoverContent>
+            </Popover>
+
+            <CompanySelection
+                isOpen={isDialogOpen}
+                onClose={() => setIsDialogOpen(false)}
+                onSelectCompany={handleSelectedCompany}
+            />
+
+            {logoutConfirmModal && (
+                <ConfirmDialog
+                    open={logoutConfirmModal}
+                    setOpen={setLogoutConfirmModal}
+                    description="Are you sure you want to logout? You have to login again."
+                    onConfirm={handleLogout}
+                    confirmBtnTitle="Logout"
+                    variant="destructive"
+                />
+            )}
+        </>
+    );
+};
+
+export default UserActions;

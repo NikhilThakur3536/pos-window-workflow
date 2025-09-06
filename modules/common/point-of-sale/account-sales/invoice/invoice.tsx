@@ -7,7 +7,7 @@ export interface AccountSalesInvoiceProps {
 }
 
 const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
-    const companyDetails = useAuthUser((state) => state?.user?.company);
+    const companyDetails = useAuthUser((state) => state?.company);
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
     const { accountSales, cartItems, accountNumber } = printData;
 

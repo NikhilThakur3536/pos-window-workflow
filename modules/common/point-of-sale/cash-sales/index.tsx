@@ -52,8 +52,8 @@ export interface PaymentSuccessType {
 
 export default function POSScreen() {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
-
-    const screenHeight = 'h-[82vh]';
+    const isElectronApp = process.env.NEXT_PUBLIC_IS_ELECTRON_APP === 'true';
+    const screenHeight = isElectronApp ? 'h-[75vh]' : 'h-[81vh]';
     const [cartItems, setCartItems] = useState<CashSaleCartItem[]>([]);
     const [showPaymentScreen, setShowPaymentScreen] = useState(false);
 

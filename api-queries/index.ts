@@ -11,7 +11,11 @@ axiosInstance.interceptors.request.use((config) => {
     const token =
         useAuthUser.getState().user?.token ||
         'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjZlMjNiNDBiLTA2NzktNDJiZS1hY2Q1LTI2NzgyMGZlYjNiZiIsImRvbWFpbklkIjoiZTU4Y2RiOGMtZGQ0Mi00YmY5LWEyNWUtYmE5NjVjMzZkYjIyIiwiY29tcGFueUlkIjoiNjE2NmM4MmMtMWI1OC00OTZkLWJkNDktNGI4MjNiODRkMjliIiwiaWF0IjoxNzU1NDg4NjY3fQ.Lntgr1grCRCVtjyBStXZaaOxXOOjj8123z2YJhbtlso';
+
+    const companyId = useAuthUser.getState().company?.id;
+
     if (token) config.headers.Authorization = `Bearer ${token}`;
+    if (companyId) config.headers['Company-Id'] = companyId;
     return config;
 });
 
@@ -63,6 +67,28 @@ export const apiUrls = {
         delete: {
             url: '/api/company/debtor/delete',
             method: 'post',
+        },
+    },
+    companies: {
+        list: {
+            url: '/api/domain/company/all',
+            method: 'get',
+        },
+        get: {
+            url: (id: string) => `/api/domain/company/${id}`,
+            method: 'get',
+        },
+        create: {
+            url: '/api/domain/company/create',
+            method: 'post',
+        },
+        update: {
+            url: (id: string) => `/api/domain/company/update/${id}`,
+            method: 'put',
+        },
+        delete: {
+            url: (id: string) => `/api/domain/company/delete/${id}`,
+            method: 'delete',
         },
     },
     creditors: {

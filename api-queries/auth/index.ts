@@ -1,7 +1,7 @@
 import { axiosInstance, handleError } from '@/api-queries';
 import { useMutation } from '@tanstack/react-query';
 import { UserGroupDetails } from '../user-groups';
-import { Company } from '../company/stock-details';
+import { Company } from '../company';
 
 type LoginFnPayload = {
     email: string;

@@ -8,21 +8,17 @@ import {
 import { Menubar, MenubarMenu, MenubarTrigger } from '@/components/ui/menubar';
 import MENU_DATA from '@/data/menu-data';
 import { cn } from '@/lib/utils';
-import { useAuthUser } from '@/stores/auth-user.store';
-import { PowerIcon } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
 import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
-import ConfirmDialog from '@/components/confirm-dialog';
+import { useAuthUser } from '@/stores/auth-user.store';
+import UserActions from './user-actions';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
     const router = useRouter();
-    const authStore = useAuthUser();
     const isAuthenticated = useAuthUser((state) => state.isLoggedIn);
     const isElectronApp = process.env.NEXT_PUBLIC_IS_ELECTRON_APP === 'true';
-
-    const [logoutConfirmModal, setLogoutConfirmModal] = useState(false);
 
     const [hasMounted, setHasMounted] = useState(false);
     useEffect(() => {
@@ -77,26 +73,19 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
     if (!hasMounted) return null;
 
-    function handleLogout() {
-        authStore.logout();
-    }
-
     return (
         <>
             <div className="min-h-screen bg-gray-100">
                 <div className="border-b border-gray-300 bg-white">
                     <div className="flex items-center justify-between bg-slate-600 px-4 py-2 text-white">
-                        <div className="jus flex items-center gap-4">
+                        <div className="flex items-center gap-4">
                             <div className="flex items-center gap-2">
                                 <img src="/assets/images/logo.jpg" className="!h-6 rounded-full" />
 
                                 <span className="font-medium">Retail - SAAS</span>
                             </div>
                         </div>
-
-                        <div onClick={() => setLogoutConfirmModal(true)} title="Logout">
-                            <PowerIcon className="cursor-pointer" />
-                        </div>
+                        <UserActions />
                     </div>
                     {isElectronApp && <NavigationBar />}
                     <div className="relative">
@@ -248,17 +237,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 </div>
                 {children}
             </div>
-
-            {logoutConfirmModal && (
-                <ConfirmDialog
-                    open={logoutConfirmModal}
-                    setOpen={setLogoutConfirmModal}
-                    description="Are you sure you want to logout? You have to login again."
-                    onConfirm={handleLogout}
-                    confirmBtnTitle="Logout"
-                    variant="destructive"
-                />
-            )}
         </>
     );
 }

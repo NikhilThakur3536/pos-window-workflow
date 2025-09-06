@@ -1,6 +1,7 @@
 import { axiosInstance, handleError, queryKeys } from '@/api-queries';
 import { CreateStockDetailsSchema } from '@/schema/company/stock-details';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Company } from '.';
 
 export interface StockDetailsQuery {
     limit?: number;
@@ -24,36 +25,6 @@ export interface Domain {
     appUrl: string;
     smsProvider: string;
     status: string;
-    createdAt: string;
-    updatedAt: string;
-}
-
-export interface Company {
-    id: string;
-    timezone: string;
-    status: string;
-    domainId: string;
-    companyIdentificationNumber: number;
-    companyName: string;
-    addressLineOne: string;
-    postalCode: string;
-    provinceId: string | null;
-    telephone: string;
-    faxNumber: string;
-    emailAddress: string;
-    taxNumber: string;
-    companyRegistrationNumber: string;
-    bankName: string;
-    bankBranchCode: string;
-    bankAccountType: string;
-    characterSetId: string | null;
-    languageId: string | null;
-    customsCode: string;
-    storeId: string;
-    storeContactName: string;
-    storeRegion: string;
-    storeCategory: string;
-    storeSize: string;
     createdAt: string;
     updatedAt: string;
 }
@@ -158,21 +129,20 @@ type CompanyStockDetailsListResponse = {
     };
 };
 
-export const companyStockDetailsList = async (payload: StockDetailsQuery): Promise<CompanyStockDetailsListResponse> => {
-    const query: any = {};
-    if (payload.status) query.status = payload.status;
-    if (payload.search) query.search = payload.search;
+export const companyStockDetailsList = async (params: StockDetailsQuery): Promise<CompanyStockDetailsListResponse> => {
     return (
-        await axiosInstance.get('/api/company/companyStockDetails', {
-            params: payload,
+        await axiosInstance({
+            url: '/api/company/companyStockDetails',
+            method: 'get',
+            params,
         })
     ).data;
 };
 
-export const useCompanyStockDetailsList = (payload: StockDetailsQuery) => {
+export const useCompanyStockDetailsList = (params: StockDetailsQuery) => {
     return useQuery({
-        queryKey: [queryKeys.COMPANY.STOCK_DETAILS, payload],
-        queryFn: async () => await companyStockDetailsList(payload),
+        queryKey: [queryKeys.COMPANY.STOCK_DETAILS, params],
+        queryFn: async () => await companyStockDetailsList(params),
     });
 };
 
