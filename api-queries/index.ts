@@ -304,8 +304,16 @@ export const apiUrls = {
         },
     },
     cashSales: {
+        list: {
+            url: '/api/company/posCashSaleOrder/all',
+            method: 'post',
+        },
         create: {
             url: '/api/company/posCashSaleOrder/create',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/posCashSaleOrder/get',
             method: 'post',
         },
     },

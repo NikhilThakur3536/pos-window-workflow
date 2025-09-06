@@ -3,39 +3,119 @@ import { z } from 'zod';
 import { apiUrls, axiosInstance } from '..';
 import moment from 'moment-timezone';
 import { getApiKey } from '@/utils/helpers';
+import { StockDetails } from '../company/stock-details';
+import { TenderDetails } from './tenders';
+import { CompanyCreditor } from '@/types';
 
 const validTimezones = moment.tz.names();
 
-export interface CashSalesCartItemType {
-    companyStockDetailId: string;
-    quantity: number;
-    unitPrice: number;
-    lineTotal: number;
-    discount: number;
-    comment: string;
-    lineComment?: string;
-    lineDiscount?: number;
-    selectedSerialNumber?: string;
+// --------------------------------------- CASH SALES ---------------------------------------
+
+// Cash Sales Listing
+
+export type FilterProps = {
+    limit?: number;
+    offset?: number;
+    search?: string;
+    status?: string;
+};
+
+export interface DiscountType {
+    Voucher: TenderDetails;
+    Coupon: TenderDetails;
 }
 
-export interface CashSalesDetails {
+export interface CashSalesDetails extends CashSaleCreateSchema, DiscountType {
     id: string;
     timezone: string;
     createdAt: string;
     updatedAt: string;
-    companyDebtorId?: string;
-    changeDue?: number;
-    manualDiscount?: number;
-    totalPrice: number;
-    tenderTypeId: string;
-    tenderType: string;
-    tenderValue: number;
-    couponId?: string;
-    couponAmount?: number;
-    voucherId?: string;
-    voucherAmount?: number;
-    items: CashSalesCartItemType[];
+    PosCashSaleOrderItems: CashSaleInvoiceCartItem;
+    PosDebtor: CompanyCreditor;
+    PosTenderType: TenderDetails;
 }
+
+// Invoice
+
+export interface CashSaleCartItemBase {
+    id: string;
+    companyStockPricingTypeId?: string;
+    quantity: number;
+    selectedSerialNumber?: string;
+    unitPrice: number;
+    discount: number;
+    lineTotal: number;
+    comment?: string;
+    lineComment?: string;
+}
+
+export type CashSaleCartItem = CashSaleCartItemBase & StockDetails;
+
+export type CashSaleInvoiceCartItem = (CashSaleCartItemBase & { CompanyStockDetail: StockDetails })[];
+
+export interface AppliedDiscountType {
+    id: string;
+    type: string;
+    value: number;
+    description: string;
+}
+
+export interface CashSaleInvoiceType {
+    cashSales: CashSaleCreateSchema & DiscountType;
+    cartItems: CashSaleInvoiceCartItem;
+    paymentMethod: TenderDetails;
+    appliedDiscount: AppliedDiscountType;
+    debtor: CompanyCreditor | null;
+    invoiceDate: string;
+}
+
+export interface GetCashSaleResponse {
+    success: boolean;
+    message: string;
+    data: { count: number; rows: CashSalesDetails[] };
+}
+
+export async function getCashSales(props: FilterProps): Promise<GetCashSaleResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashSales.list.url,
+            method: apiUrls.cashSales.list.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useGetCashSales = (props: FilterProps) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.cashSales), props],
+        queryFn: async () => await getCashSales(props),
+    });
+};
+
+// Account Sale Get By Id
+export interface GetCashSaleByIdResponse {
+    success: boolean;
+    data: CashSalesDetails;
+}
+
+export async function getCashSaleById(id: string): Promise<GetCashSaleByIdResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashSales.get.url,
+            method: apiUrls.cashSales.get.method,
+            data: { id },
+        })
+    ).data;
+}
+
+export const useGetCashSaleById = (id: string) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.cashSales), id],
+        queryFn: async () => await getCashSaleById(id),
+    });
+};
+
+// Cash Sale Create
 
 export const cartItemSchema = z.object({
     companyStockDetailId: z.string().min(1, 'Product is required'),
@@ -59,7 +139,7 @@ export const CashSalesBaseSchema = z.object({
     // For Cash
     changeDue: z.number().optional(),
     // For Card
-    cardNumber: z.string().optional(),
+    cardNumber: z.string().length(16, 'Card number must be exactly 16 digits').optional(),
     cardExpiryDate: z.string().optional(),
     // For Cheque
     reference: z.string().optional(),
@@ -84,6 +164,8 @@ export type CashSaleCreateSchema = z.infer<typeof cashSalesCreateSchema>;
 
 export type MutateCashSaleResponse = {
     success: boolean;
+    message: string;
+    data: CashSalesDetails;
 };
 
 export async function createCashSales(data: CashSaleCreateSchema): Promise<MutateCashSaleResponse> {

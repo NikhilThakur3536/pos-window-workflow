@@ -15,7 +15,7 @@ import { Separator } from '@/components/ui/separator';
 import AccountSalesInvoiceDialog from '../invoice/invoice-dialog';
 import { AccountSaleInvoiceType } from '@/api-queries/point-of-sale/account-sales';
 
-const Users = () => {
+const ViewAccountSales = () => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
     const initialFilters = {
@@ -205,10 +205,10 @@ const Users = () => {
                     totalRowCount={totalRowCount}
                 />
 
-                {printData && <AccountSalesInvoiceDialog printData={printData} onClose={() => setPrintData(null)} />}
+                {printData && <AccountSalesInvoiceDialog printData={printData} onClose={onClose} />}
             </div>
         </PageLoader>
     );
 };
 
-export default Users;
+export default ViewAccountSales;

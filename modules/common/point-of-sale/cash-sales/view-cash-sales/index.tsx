@@ -1,7 +1,217 @@
-import React from 'react';
+import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Eye } from 'lucide-react';
+import { TableHeaderToggle } from '@/components/table';
+import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
+import { PageLoader } from '@/components/custom-components/PageLoader';
+import { DataTable } from '@/components/dynamic-table/data-table';
+import useTableFilters from '@/components/list-only-table/use-table-filters';
+import { Input } from '@/components/ui/input';
+import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
+import { useAuthUser } from '@/stores/auth-user.store';
+import moment from 'moment';
+import { Separator } from '@/components/ui/separator';
+import CashSaleInvoiceDialog from '../invoice/invoice-dialog';
+import {
+    CashSalesDetails,
+    useGetCashSales,
+    FilterProps,
+    CashSaleInvoiceType,
+} from '@/api-queries/point-of-sale/cash-sales';
+import { TENDER_TYPES } from '@/lib/constant';
 
 const ViewCashSales = () => {
-    return <div>ViewCashSales</div>;
+    const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
+
+    const initialFilters = {
+        search: '',
+    };
+
+    const [pagination, setPagination] = useState<PaginationState>({
+        pageIndex: 0,
+        pageSize: 10,
+    });
+
+    const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton } =
+        useTableFilters<FilterProps>(initialFilters);
+
+    const query = useGetCashSales({
+        limit: pagination.pageSize,
+        offset: pagination.pageIndex * pagination.pageSize,
+        // ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+    });
+
+    const { data: cashSales, isLoading } = query;
+    const totalRowCount = query?.data?.data?.count || 0;
+
+    const columns: ColumnDef<CashSalesDetails>[] = [
+        {
+            accessorKey: 'invoiceNumber',
+            header: (data) => <TableHeaderToggle {...data}>Invoice No.</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const id = row.original.id;
+                return <div>#INV{id?.slice(0, 8)?.toUpperCase() || 'N/A'}</div>;
+            },
+        },
+        {
+            accessorKey: 'invoiceDate',
+            header: (data) => <TableHeaderToggle {...data}>Date</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const invoiceDate = row.original.createdAt;
+                return <div>{invoiceDate ? moment(invoiceDate).format('Do MMM, YY') : 'N/A'}</div>;
+            },
+        },
+        {
+            accessorKey: 'totalQuantity',
+            header: 'Total Products',
+            cell: ({ row }) => {
+                const totalQuantity = row.original.PosCashSaleOrderItems?.length;
+                return <div>{totalQuantity}</div>;
+            },
+        },
+        {
+            accessorKey: 'totals',
+            header: 'Sale Amount',
+            cell: ({ row }) => {
+                const manualDiscount = row.original?.manualDiscount || 0;
+                const couponAmount = row.original?.couponAmount;
+                const coupon = row?.original?.Coupon?.description;
+                const voucherAmount = row.original?.voucherAmount;
+                const totalPrice = row.original.totalPrice;
+                const voucher = row?.original?.Voucher?.description;
+
+                return (
+                    <div className="space-y-1">
+                        <div className="flex w-full items-center justify-between gap-2">
+                            <div>Sub Total:</div>
+                            <div>
+                                {currencySymbol} {(+totalPrice + manualDiscount).toFixed(2)}
+                            </div>
+                        </div>
+                        <div className="flex w-full items-center justify-between gap-2">
+                            <div>Discount:</div>
+                            <div>
+                                {currencySymbol} {manualDiscount?.toFixed(2)}
+                            </div>
+                        </div>
+                        {couponAmount ? (
+                            <div className="flex w-full items-center justify-between gap-2">
+                                <div>{coupon || 'Coupon Discount'}:</div>
+                                <div>
+                                    {currencySymbol} {couponAmount?.toFixed(2)}
+                                </div>
+                            </div>
+                        ) : null}
+                        {voucherAmount ? (
+                            <div className="flex w-full items-center justify-between gap-2">
+                                <div>{voucher || 'Voucher Discount'}:</div>
+                                <div>
+                                    {currencySymbol} {voucherAmount?.toFixed(2)}
+                                </div>
+                            </div>
+                        ) : null}
+                        <Separator />
+                        <div className="flex w-full items-center justify-between text-[13px] font-bold">
+                            <div>Total:</div>{' '}
+                            <div>
+                                {currencySymbol} {totalPrice?.toFixed(2)}
+                            </div>
+                        </div>
+                    </div>
+                );
+            },
+        },
+        {
+            id: 'view',
+            header: () => <div className="text-center">View</div>,
+            cell: ({ row }) => (
+                <div className="flex items-center justify-center gap-1">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={(e) => onViewInvoice(row.original)}
+                        className="h-8 w-8 p-0"
+                        title="View Invoice"
+                    >
+                        <Eye className="h-4 w-4" />
+                    </Button>
+                </div>
+            ),
+        },
+    ];
+
+    const [printData, setPrintData] = useState<CashSaleInvoiceType | null>(null);
+
+    const onViewInvoice = (data: CashSalesDetails) => {
+        setPrintData({
+            cashSales: data,
+            cartItems: data.PosCashSaleOrderItems,
+            paymentMethod: data?.PosTenderType || '',
+            debtor: data?.PosDebtor,
+            appliedDiscount: {
+                id: data.voucherId ? data.voucherId : data.couponId ? data.couponId : '',
+                type: data?.PosTenderType?.type || '',
+                value: data?.voucherId ? data.voucherAmount || 0 : data?.couponId ? data?.couponAmount || 0 : 0,
+                description: data?.PosTenderType?.description || '',
+            },
+            invoiceDate: data?.createdAt,
+        });
+    };
+
+    const onClose = () => {
+        setPrintData(null);
+    };
+
+    const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === 'Enter') handleApplyFilters();
+    };
+
+    const handleClearSearch = () => {
+        clearFilters();
+    };
+
+    const handleApplyFilters = () => {
+        handleFilters(filters);
+    };
+
+    return (
+        <PageLoader isLoading={isLoading}>
+            <div className="space-y-4 px-2">
+                <div className="flex items-center justify-between"></div>
+
+                <div className="item-center my-2 flex w-full justify-between space-y-2">
+                    <div className="text-lg font-bold">Cash Sales</div>
+
+                    <div className="flex items-center gap-2">
+                        <Input
+                            placeholder="Search by order or invoice number"
+                            value={filters.search || ''}
+                            onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+                            onKeyDown={handleKeyDown}
+                            className="w-[320px]"
+                        />
+
+                        <FilterActionButtons
+                            onApplyFilters={handleApplyFilters}
+                            onClearClick={handleClearSearch}
+                            showClearButton={showClearButton}
+                        />
+                    </div>
+                </div>
+
+                <DataTable
+                    query={query}
+                    data={cashSales?.data?.rows || []}
+                    columns={columns}
+                    pagination={pagination}
+                    setPagination={setPagination}
+                    totalRowCount={totalRowCount}
+                />
+
+                {printData && <CashSaleInvoiceDialog printData={printData} onClose={onClose} />}
+            </div>
+        </PageLoader>
+    );
 };
 
 export default ViewCashSales;

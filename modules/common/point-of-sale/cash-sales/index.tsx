@@ -19,30 +19,24 @@ import VoidSale from './actions/void-sale';
 import CustomerInfo from './actions/customer-info';
 import SuspendSale from './actions/suspend-sale';
 import CreditCharge from './actions/credit-charge';
-import PaymentScreen, { AppliedDiscountType } from './actions/payment-screen';
+import PaymentScreen from './actions/payment-screen';
 import { RepSelection } from './actions/rep-selection';
 import SuspendedCashSales from './suspended';
 import { StockDetails } from '@/api-queries/company/stock-details';
 import { CompanyCreditor } from '@/types';
 import { CartItemPricingType } from '@/api-queries/point-of-sale';
 import { TenderDetails } from '@/api-queries/point-of-sale/tenders';
-import { CashSaleCreateSchema, useCreateCashSales } from '@/api-queries/point-of-sale/cash-sales';
+import {
+    CashSaleCreateSchema,
+    useCreateCashSales,
+    AppliedDiscountType,
+    CashSaleCartItem,
+    CashSaleInvoiceType,
+} from '@/api-queries/point-of-sale/cash-sales';
 import CashSaleInvoiceDialog from './invoice/invoice-dialog';
 import { TENDER_TYPES } from '@/lib/constant';
 import moment from 'moment-timezone';
 import { useAuthUser } from '@/stores/auth-user.store';
-
-export interface CartItem extends StockDetails {
-    id: string;
-    companyStockPricingTypeId?: string;
-    quantity: number;
-    selectedSerialNumber?: string;
-    unitPrice: number;
-    lineDiscount: number;
-    lineTotal: number;
-    comment?: string;
-    lineComment?: string;
-}
 
 export interface PaymentSuccessType {
     netAmountToPay: number;
@@ -56,19 +50,11 @@ export interface PaymentSuccessType {
     appliedDiscount: AppliedDiscountType;
 }
 
-export interface CashSaleInvoiceType {
-    cashSales: CashSaleCreateSchema;
-    cartItems: CartItem[];
-    paymentMethod: TenderDetails;
-    appliedDiscount: AppliedDiscountType;
-    debtor: CompanyCreditor | null;
-}
-
 export default function POSScreen() {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
     const screenHeight = 'h-[82vh]';
-    const [cartItems, setCartItems] = useState<CartItem[]>([]);
+    const [cartItems, setCartItems] = useState<CashSaleCartItem[]>([]);
     const [showPaymentScreen, setShowPaymentScreen] = useState(false);
 
     const createCashSales = useCreateCashSales();
@@ -116,7 +102,7 @@ export default function POSScreen() {
 
     const calculateTotals = useCallback(() => {
         const subTotal = cartItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
-        const totalDiscount = cartItems.reduce((sum, item) => sum + item.lineDiscount, 0);
+        const totalDiscount = cartItems.reduce((sum, item) => sum + item.discount, 0);
         const total = cartItems.reduce((sum, item) => sum + item.lineTotal, 0);
         return { subTotal, totalDiscount, total };
     }, [cartItems]);
@@ -161,7 +147,7 @@ export default function POSScreen() {
                     unitPrice: existingItem.unitPrice + formPrice,
                     quantity: existingItem.quantity + quantityToAdd,
                     comment: formComment,
-                    lineDiscount: existingItem.lineDiscount + formDiscount,
+                    discount: existingItem.discount + formDiscount,
                     lineTotal: existingItem.lineTotal + lineTotal,
                     lineComment: formLineComment,
                 };
@@ -172,7 +158,7 @@ export default function POSScreen() {
                     {
                         ...formProduct,
                         quantity: quantityToAdd,
-                        lineDiscount: formDiscount,
+                        discount: formDiscount,
                         unitPrice: formPrice,
                         lineTotal: lineTotal,
                         comment: formComment,
@@ -196,7 +182,7 @@ export default function POSScreen() {
     //                         ...selectedProductForSerialNumber,
     //                         quantity: 1,
     //                         selectedSerialNumber: serialNumber.serial,
-    //                         lineDiscount: formDiscount,
+    //                         discount: formDiscount,
     //                         lineTotal: selectedProductForSerialNumber.unitPrice - formDiscount,
     //                         lineComment: formLineComment,
     //                     },
@@ -218,12 +204,12 @@ export default function POSScreen() {
                     if (isMatch) {
                         const newQuantity = item.quantity + change;
                         if (newQuantity <= 0) return null;
-                        const newLineTotal = (item?.unitPrice || 0) * newQuantity - item.lineDiscount;
+                        const newLineTotal = (item?.unitPrice || 0) * newQuantity - item.discount;
                         return { ...item, quantity: newQuantity, lineTotal: newLineTotal };
                     }
                     return item;
                 })
-                .filter(Boolean) as CartItem[];
+                .filter(Boolean) as CashSaleCartItem[];
         });
     }, []);
 
@@ -304,10 +290,9 @@ export default function POSScreen() {
                     quantity: item.quantity,
                     unitPrice: item.unitPrice,
                     lineTotal: item.lineTotal,
-                    discount: item.lineDiscount,
+                    discount: item.discount,
                     comment: item.comment,
                     lineComment: item.lineComment,
-                    lineDiscount: item.lineDiscount,
                 })),
             };
 
@@ -315,13 +300,23 @@ export default function POSScreen() {
                 onSuccess: (data) => {
                     if (data.success) {
                         toast.success('Account Sales created successfully');
-
+                        const resData = data.data;
                         setPrintData({
-                            cashSales: payload,
-                            cartItems,
-                            paymentMethod: selectedPaymentMethod,
-                            appliedDiscount,
-                            debtor: selectedDebtor,
+                            cashSales: resData,
+                            cartItems: resData.PosCashSaleOrderItems,
+                            paymentMethod: resData?.PosTenderType || '',
+                            debtor: resData?.PosDebtor,
+                            appliedDiscount: {
+                                id: resData.voucherId ? resData.voucherId : resData.couponId ? resData.couponId : '',
+                                type: resData?.PosTenderType?.type || '',
+                                value: resData?.voucherId
+                                    ? resData.voucherAmount || 0
+                                    : resData?.couponId
+                                      ? resData?.couponAmount || 0
+                                      : 0,
+                                description: resData?.PosTenderType?.description || '',
+                            },
+                            invoiceDate: resData?.createdAt,
                         });
 
                         toast.success('Payment confirmed! Sale successful.');
@@ -350,7 +345,7 @@ export default function POSScreen() {
                 key: 'itemCode',
                 label: 'Code',
                 className: 'w-[80px]',
-                render: (item: CartItem) => (
+                render: (item: CashSaleCartItem) => (
                     <TooltipProvider>
                         <Tooltip>
                             <TooltipTrigger asChild>
@@ -373,7 +368,7 @@ export default function POSScreen() {
                 key: 'quantity',
                 label: 'Qty',
                 className: 'w-[100px] text-center',
-                render: (item: CartItem) => (
+                render: (item: CashSaleCartItem) => (
                     <div className="flex items-center justify-center gap-1">
                         <Button
                             variant="outline"
@@ -406,25 +401,25 @@ export default function POSScreen() {
                 key: 'price',
                 label: 'Price',
                 className: 'w-[80px] text-right',
-                render: (item: CartItem) => `${currencySymbol} ${(item?.unitPrice || 0.0).toFixed(2)}`,
+                render: (item: CashSaleCartItem) => `${currencySymbol} ${(item?.unitPrice || 0.0).toFixed(2)}`,
             },
             {
-                key: 'lineDiscount',
+                key: 'discount',
                 label: 'Disc.',
                 className: 'w-[60px] text-right',
-                render: (item: CartItem) => `${currencySymbol} ${item.lineDiscount.toFixed(2)}`,
+                render: (item: CashSaleCartItem) => `${currencySymbol} ${item.discount.toFixed(2)}`,
             },
             {
                 key: 'lineTotal',
                 label: 'Total',
                 className: 'w-[80px] text-right font-semibold',
-                render: (item: CartItem) => `${currencySymbol} ${item.lineTotal.toFixed(2)}`,
+                render: (item: CashSaleCartItem) => `${currencySymbol} ${item.lineTotal.toFixed(2)}`,
             },
             {
                 key: 'delete',
                 label: 'Delete',
                 className: 'w-[60px] text-center',
-                render: (item: CartItem) => (
+                render: (item: CashSaleCartItem) => (
                     <Button
                         variant="ghost"
                         size="icon"
@@ -654,15 +649,21 @@ export default function POSScreen() {
                         <div className="space-y-2 border-t pt-4">
                             <div className="flex justify-between text-sm">
                                 <span>Sub Total:</span>
-                                <span className="font-medium">${subTotal.toFixed(2)}</span>
+                                <span className="font-medium">
+                                    {currencySymbol} {subTotal.toFixed(2)}
+                                </span>
                             </div>
                             <div className="flex justify-between text-sm">
                                 <span>Total Discount:</span>
-                                <span className="font-medium">${totalDiscount.toFixed(2)}</span>
+                                <span className="font-medium">
+                                    {currencySymbol} {totalDiscount.toFixed(2)}
+                                </span>
                             </div>
                             <div className="flex justify-between text-lg font-bold">
                                 <span>SALE TOTAL:</span>
-                                <span>${total.toFixed(2)}</span>
+                                <span>
+                                    {currencySymbol} {total.toFixed(2)}
+                                </span>
                             </div>
                         </div>
 

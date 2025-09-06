@@ -1,5 +1,5 @@
 import React from 'react';
-import { CashSaleInvoiceType } from '..';
+import { CashSaleInvoiceType } from '@/api-queries/point-of-sale/cash-sales';
 import { useAuthUser } from '@/stores/auth-user.store';
 
 export interface CashSaleInvoiceProps {
@@ -8,10 +8,10 @@ export interface CashSaleInvoiceProps {
 
 const CashSaleInvoice = ({ printData }: CashSaleInvoiceProps) => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
-    const { cashSales, cartItems, paymentMethod, appliedDiscount, debtor } = printData;
+    const { cashSales, cartItems, paymentMethod, debtor, invoiceDate } = printData;
 
     const formatCurrency = (amount: number) => {
-        return `${currencySymbol} ${amount.toFixed(2)}`;
+        return `${currencySymbol} ${amount ? amount.toFixed(2) : Number(0).toFixed(2)}`;
     };
 
     const formatLine = (text: string, maxLength: number = 32) => {
@@ -24,7 +24,7 @@ const CashSaleInvoice = ({ printData }: CashSaleInvoiceProps) => {
 
     return (
         <div
-            className="mx-auto flex w-[300px] items-center justify-center border-1 border-black bg-white p-4"
+            className="mx-auto flex w-[300px] items-center justify-center border-1 border-gray-200 bg-white p-4"
             style={{
                 fontFamily: 'Courier New, monospace',
                 fontSize: '12px',
@@ -36,7 +36,7 @@ const CashSaleInvoice = ({ printData }: CashSaleInvoiceProps) => {
                     <div style={{ fontSize: '14px', fontWeight: 'bold', marginBottom: '8px' }}>
                         ***** CASH SLIP *****
                     </div>
-                    <div style={{ fontSize: '10px' }}>{new Date().toLocaleString()}</div>
+                    <div style={{ fontSize: '10px' }}>{new Date(invoiceDate).toLocaleString()}</div>
                     <div style={{ marginTop: '4px' }} className="text-center">
                         {createDashedLine()}
                     </div>
@@ -70,15 +70,15 @@ const CashSaleInvoice = ({ printData }: CashSaleInvoiceProps) => {
                     {cartItems.map((item) => (
                         <div key={item.id} style={{ marginBottom: '6px' }}>
                             <div className="flex justify-between">
-                                <div>{item.description}</div>
-                                <div>{item.itemCode}</div>
+                                <div>{item.CompanyStockDetail.description}</div>
+                                <div>{item.CompanyStockDetail.itemCode}</div>
                             </div>
 
                             <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px' }}>
                                 <span>
-                                    {item.quantity} x {formatCurrency(item.unitPrice)}
+                                    {item.quantity} x {formatCurrency(item.unitPrice)}{' '}
+                                    {item.discount > 0 ? `- ${formatCurrency(item.discount)}` : ''}
                                 </span>
-                                <span>{item.lineDiscount > 0 ? `-${formatCurrency(item.lineDiscount)}` : ''}</span>
                                 <span style={{ fontWeight: 'bold' }}>{formatCurrency(item.lineTotal)}</span>
                             </div>
 
@@ -100,28 +100,29 @@ const CashSaleInvoice = ({ printData }: CashSaleInvoiceProps) => {
                         <span>Subtotal:</span>
                         <span>
                             {formatCurrency(
-                                cartItems.reduce((sum, item) => sum + item.lineTotal + item.lineDiscount, 0),
+                                cashSales.tenderValue +
+                                    (cashSales.manualDiscount || 0) +
+                                    (cashSales.couponAmount || 0) +
+                                    (cashSales.voucherAmount || 0),
                             )}
                         </span>
                     </div>
 
-                    {cashSales.manualDiscount && cashSales.manualDiscount > 0 && (
-                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                            <span>Manual Discount:</span>
-                            <span>-{formatCurrency(cashSales.manualDiscount)}</span>
-                        </div>
-                    )}
+                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                        <span>Applied Discount:</span>
+                        <span>-{cashSales.manualDiscount ? cashSales.manualDiscount : `${currencySymbol} 0.00`}</span>
+                    </div>
 
                     {cashSales.couponAmount && cashSales.couponAmount > 0 && (
                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                            <span>{appliedDiscount.description}:</span>
+                            <span>{cashSales.Coupon?.description || 'Coupon Discount :'}</span>
                             <span>-{formatCurrency(cashSales.couponAmount)}</span>
                         </div>
                     )}
 
                     {cashSales.voucherAmount && cashSales.voucherAmount > 0 && (
                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                            <span>Voucher Discount:</span>
+                            <span>{cashSales.Voucher?.description || 'Voucher Discount :'}</span>
                             <span>-{formatCurrency(cashSales.voucherAmount)}</span>
                         </div>
                     )}
@@ -161,7 +162,14 @@ const CashSaleInvoice = ({ printData }: CashSaleInvoiceProps) => {
                     )}
 
                     {cashSales.reference && (
-                        <div style={{ fontSize: '10px', marginTop: '4px' }}>Ref: {cashSales.reference}</div>
+                        <div style={{ fontSize: '11.5x', marginTop: '4px' }}>Cheque Ref: {cashSales.reference}</div>
+                    )}
+
+                    {cashSales.cardNumber && (
+                        <div className="flex justify-between">
+                            <span>Card</span>
+                            {cashSales.cardNumber.slice(0, 4).padEnd(cashSales.cardNumber.length, 'X')}
+                        </div>
                     )}
                 </div>
 

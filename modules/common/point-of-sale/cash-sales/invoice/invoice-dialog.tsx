@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
-import { CashSaleInvoiceType } from '..';
+import { CashSaleInvoiceType } from '@/api-queries/point-of-sale/cash-sales';
 import CashSaleInvoice from './invoice';
 import { useRef } from 'react';
 import { useReactToPrint } from 'react-to-print';
@@ -31,7 +31,7 @@ const CashSaleInvoiceDialog = ({ onClose, printData }: CashSaleInvoiceDialogProp
                     </div>
                 </DialogHeader>
 
-                <div ref={contentRef} className="!my-4 overflow-y-auto">
+                <div ref={contentRef} className="!my-4 overflow-y-auto py-1">
                     <CashSaleInvoice printData={printData} />
                 </div>
             </DialogContent>

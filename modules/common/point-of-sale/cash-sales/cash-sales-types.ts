@@ -1,6 +1,6 @@
 import { StockDetails } from '@/api-queries/company/stock-details';
 import { CompanyCreditor } from '@/types';
-import { CartItem as CashSalesCartItem } from '.';
+import { CashSaleCartItem } from '@/api-queries/point-of-sale/cash-sales';
 
 export interface CartItem extends StockDetails {
     companyStockDetailId: string;
@@ -8,7 +8,7 @@ export interface CartItem extends StockDetails {
     quantity: number;
     selectedSerialNumber?: string;
     unitPrice: number;
-    lineDiscount: number;
+    discount: number;
     lineTotal: number;
     comment?: string;
     lineComment?: string;
@@ -43,7 +43,7 @@ export interface CustomerData {
 
 export type SuspendedSales = CustomerData & {
     id: string;
-    cartItems: CashSalesCartItem[];
+    cartItems: CashSaleCartItem[];
     selectedDebtor?: CompanyCreditor;
     selectedRep?: RepresentativeDataType;
 };

@@ -16,19 +16,13 @@ import { DISCOUNT_TYPES, TENDER_TYPES } from '@/lib/constant';
 import { PaymentSuccessType } from '../..';
 import moment from 'moment';
 import { useAuthUser } from '@/stores/auth-user.store';
+import { AppliedDiscountType } from '@/api-queries/point-of-sale/cash-sales';
 
 interface PaymentScreenProps {
     cartTotal: number;
     screenHeight: string;
     onBack: () => void;
     onPaymentSuccess: ({}: PaymentSuccessType) => void;
-}
-
-export interface AppliedDiscountType {
-    id: string;
-    type: string;
-    value: number;
-    description: string;
 }
 
 export default function PaymentScreen({ cartTotal, onBack, onPaymentSuccess, screenHeight }: PaymentScreenProps) {
@@ -264,8 +258,9 @@ export default function PaymentScreen({ cartTotal, onBack, onPaymentSuccess, scr
                                                     mode="single"
                                                     selected={cardExpiryDate}
                                                     onSelect={setExpiryDate}
-                                                    initialFocus
-                                                    toDate={new Date()}
+                                                    disabled={(date) =>
+                                                        date < new Date(new Date().setHours(0, 0, 0, 0))
+                                                    }
                                                 />
                                             </PopoverContent>
                                         </Popover>
