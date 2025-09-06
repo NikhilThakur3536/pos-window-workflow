@@ -3,20 +3,20 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ListOnlyTable } from '@/components/list-only-table';
-import { useQueryState } from 'nuqs';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
-import { useDebtorList } from '@/api-queries/debtor';
 import { Company, useGetCompanies } from '@/api-queries/company';
 import { FilterProps } from '@/api-queries/company';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
+import { PageLoader } from '../PageLoader';
 
 interface CompanySelectionProps {
     isOpen: boolean;
     onClose: () => void;
     onSelectCompany: (company: Company) => void;
+    token?: string;
 }
 
-export function CompanySelection({ isOpen, onClose, onSelectCompany }: CompanySelectionProps) {
+export function CompanySelection({ isOpen, onClose, onSelectCompany, token }: CompanySelectionProps) {
     const initialFilters = {
         search: '',
     };
@@ -34,11 +34,14 @@ export function CompanySelection({ isOpen, onClose, onSelectCompany }: CompanySe
 
     const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
 
-    const companies = useGetCompanies({
-        limit: pagination.pageSize,
-        offset: pagination.pageIndex * pagination.pageSize,
-        ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
-    });
+    const { data: companies, isLoading } = useGetCompanies(
+        {
+            limit: pagination.pageSize,
+            offset: pagination.pageIndex * pagination.pageSize,
+            ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        },
+        token,
+    );
 
     const companyColumns = [
         {
@@ -106,46 +109,50 @@ export function CompanySelection({ isOpen, onClose, onSelectCompany }: CompanySe
     return (
         <Dialog open={isOpen} onOpenChange={onClose}>
             <DialogContent className="flex h-[95vh] w-[80vw] !max-w-none flex-col gap-2 overflow-hidden p-0">
-                <DialogHeader className="mb-4 p-4 pb-0">
-                    <DialogTitle>Select Company</DialogTitle>
-                    <div className="mt-2 flex items-center gap-2">
-                        <Input
-                            placeholder="Search by name, email or telephone"
-                            value={filters.search || ''}
-                            onChange={(e) => setFilters({ ...filters, search: e.target.value })}
-                            onKeyDown={handleKeyDown}
-                            className="max-w-sm"
-                        />
+                <PageLoader isLoading={isLoading} height="h-[95vh]" width="w-[80vw]">
+                    <DialogHeader className="mb-4 p-4 pb-0">
+                        <DialogTitle>Select Company</DialogTitle>
+                        <div className="mt-2 flex items-center gap-2">
+                            <Input
+                                placeholder="Search by name, email or telephone"
+                                value={filters.search || ''}
+                                onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+                                onKeyDown={handleKeyDown}
+                                className="max-w-sm"
+                            />
 
-                        <FilterActionButtons
-                            onApplyFilters={handleApplyFilters}
-                            onClearClick={handleClearSearch}
-                            showClearButton={showClearButton}
-                        />
+                            <FilterActionButtons
+                                onApplyFilters={handleApplyFilters}
+                                onClearClick={handleClearSearch}
+                                showClearButton={showClearButton}
+                            />
+                        </div>
+                    </DialogHeader>
+
+                    <div className="flex-1 overflow-hidden px-4">
+                        <div className="h-full overflow-y-auto">
+                            <ListOnlyTable
+                                columns={companyColumns}
+                                data={companies?.data || []}
+                                onRowClick={setSelectedCompany}
+                                selectedRowKey={selectedCompany?.id}
+                                rowKeyExtractor={(row) => row.id}
+                                pagination={pagination}
+                                setPagination={setPagination}
+                                totalCount={companies?.count}
+                            />
+                        </div>
                     </div>
-                </DialogHeader>
-                <div className="flex-1 overflow-hidden px-4">
-                    <div className="h-full overflow-y-auto">
-                        <ListOnlyTable
-                            columns={companyColumns}
-                            data={companies?.data?.data || []}
-                            onRowClick={setSelectedCompany}
-                            selectedRowKey={selectedCompany?.id}
-                            rowKeyExtractor={(row) => row.id}
-                            pagination={pagination}
-                            setPagination={setPagination}
-                            totalCount={companies?.data?.count}
-                        />
-                    </div>
-                </div>
-                <DialogFooter className="flex justify-between p-4 pt-0">
-                    <Button variant="outline" onClick={onClose}>
-                        Cancel
-                    </Button>
-                    <Button onClick={handleSelectAndClose} disabled={!selectedCompany}>
-                        Select Company
-                    </Button>
-                </DialogFooter>
+
+                    <DialogFooter className="flex justify-between p-4 pt-0">
+                        <Button variant="outline" onClick={onClose}>
+                            Cancel
+                        </Button>
+                        <Button onClick={handleSelectAndClose} disabled={!selectedCompany}>
+                            Select Company
+                        </Button>
+                    </DialogFooter>
+                </PageLoader>
             </DialogContent>
         </Dialog>
     );

@@ -5,11 +5,30 @@ interface PageLoaderProps {
     color?: 'primary' | 'secondary' | 'muted';
     isLoading: boolean;
     children?: ReactNode;
+    height?: string;
+    width?: string;
 }
 
-export function PageLoader({ color = 'primary', isLoading, children }: PageLoaderProps) {
+export function PageLoader({
+    color = 'primary',
+    isLoading,
+    children,
+    height = '100vh',
+    width = '100vw',
+}: PageLoaderProps) {
+    const isFullScreen = !height && !width;
+
     return isLoading ? (
-        <div className={'bg-background/80 fixed inset-0 z-50 flex items-center justify-center backdrop-blur-sm'}>
+        <div
+            className={cn(
+                'bg-background/80 flex items-center justify-center backdrop-blur-sm',
+                isFullScreen ? 'fixed inset-0 z-50' : 'absolute inset-0',
+            )}
+            style={{
+                height: height ?? (isFullScreen ? '100vh' : '100%'),
+                width: width ?? (isFullScreen ? '100vw' : '100%'),
+            }}
+        >
             <div className="flex items-center space-x-2">
                 {[0, 1, 2].map((index) => (
                     <div

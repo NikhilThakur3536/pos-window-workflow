@@ -161,6 +161,7 @@ const LoginPage: NextPageWithLayout = () => {
                     isOpen={isDialogOpen}
                     onClose={() => setIsDialogOpen(false)}
                     onSelectCompany={handleSelectedCompany}
+                    token={loggedInData?.data?.token}
                 />
             )}
         </>

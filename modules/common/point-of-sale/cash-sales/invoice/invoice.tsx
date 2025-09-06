@@ -110,7 +110,10 @@ const CashSaleInvoice = ({ printData }: CashSaleInvoiceProps) => {
 
                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                         <span>Applied Discount:</span>
-                        <span>-{cashSales.manualDiscount ? cashSales.manualDiscount : `${currencySymbol} 0.00`}</span>
+                        <span>
+                            -{currencySymbol}{' '}
+                            {cashSales.manualDiscount ? cashSales.manualDiscount?.toFixed(2) : `${currencySymbol} 0.00`}
+                        </span>
                     </div>
 
                     {cashSales.couponAmount && cashSales.couponAmount > 0 && (

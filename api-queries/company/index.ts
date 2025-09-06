@@ -54,20 +54,23 @@ export interface GetCompanieResponse {
     data: Company[];
 }
 
-export async function getCompanies(props: FilterProps): Promise<GetCompanieResponse> {
+export async function getCompanies(props: FilterProps, token?: string): Promise<GetCompanieResponse> {
     return (
         await axiosInstance({
             url: apiUrls.companies.list.url,
             method: apiUrls.companies.list.method,
             data: props,
+            headers: {
+                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+            },
         })
     ).data;
 }
 
-export const useGetCompanies = (props: FilterProps) => {
+export const useGetCompanies = (props: FilterProps, token?: string) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.companies), props],
-        queryFn: async () => await getCompanies(props),
+        queryFn: async () => await getCompanies(props, token),
     });
 };
 

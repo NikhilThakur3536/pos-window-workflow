@@ -18,7 +18,6 @@ import {
     FilterProps,
     CashSaleInvoiceType,
 } from '@/api-queries/point-of-sale/cash-sales';
-import { TENDER_TYPES } from '@/lib/constant';
 
 const ViewCashSales = () => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
@@ -85,7 +84,7 @@ const ViewCashSales = () => {
                         <div className="flex w-full items-center justify-between gap-2">
                             <div>Sub Total:</div>
                             <div>
-                                {currencySymbol} {(+totalPrice + manualDiscount).toFixed(2)}
+                                {currencySymbol} {(+totalPrice).toFixed(2)}
                             </div>
                         </div>
                         <div className="flex w-full items-center justify-between gap-2">
@@ -114,7 +113,8 @@ const ViewCashSales = () => {
                         <div className="flex w-full items-center justify-between text-[13px] font-bold">
                             <div>Total:</div>{' '}
                             <div>
-                                {currencySymbol} {totalPrice?.toFixed(2)}
+                                {currencySymbol}{' '}
+                                {(+totalPrice - manualDiscount - (couponAmount || 0) - (voucherAmount || 0)).toFixed(2)}
                             </div>
                         </div>
                     </div>
