@@ -33,6 +33,8 @@ interface ListOnlyTableProps {
     totalCount?: number;
     pagination?: PaginationState;
     setPagination?: React.Dispatch<React.SetStateAction<PaginationState>>;
+    showNoDataAlert?: boolean;
+    showNoDataMessage?: string;
 }
 
 export function ListOnlyTable({
@@ -47,6 +49,8 @@ export function ListOnlyTable({
     totalCount,
     pagination,
     setPagination,
+    showNoDataAlert = true,
+    showNoDataMessage = 'No data found.',
 }: ListOnlyTableProps) {
     const columnDefs = React.useMemo<ColumnDef<any, any>[]>(() => {
         return columns.map((col) => ({
@@ -107,46 +111,57 @@ export function ListOnlyTable({
                     </TableHeader>
 
                     <TableBody>
-                        {table.getRowModel().rows.map((row) => {
-                            const rowKey = rowKeyExtractor(row.original);
-                            const isSelected = selectedRowKey !== undefined && rowKey === selectedRowKey;
-                            const lineComment = showLineComments ? lineCommentExtractor(row.original) : null;
+                        {table.getRowModel().rows?.length == 0 && showNoDataAlert ? (
+                            <TableRow className="py-2 text-gray-600">
+                                <TableCell colSpan={table.options.columns.length} className="text-center">
+                                    {showNoDataMessage}
+                                </TableCell>
+                            </TableRow>
+                        ) : (
+                            table.getRowModel().rows.map((row) => {
+                                const rowKey = rowKeyExtractor(row.original);
+                                const isSelected = selectedRowKey !== undefined && rowKey === selectedRowKey;
+                                const lineComment = showLineComments ? lineCommentExtractor(row.original) : null;
 
-                            return (
-                                <React.Fragment key={row.id}>
-                                    <TableRow
-                                        className={`cursor-pointer text-xs hover:bg-gray-50 ${
-                                            isSelected ? 'bg-blue-50 hover:bg-blue-100' : ''
-                                        } ${lineComment ? 'border-b-0 pb-0' : ''}`}
-                                        onClick={(e) => {
-                                            if (e.detail === 1) {
-                                                onRowClick?.(row.original, row.index);
-                                            }
-                                        }}
-                                        onDoubleClick={() => {
-                                            onRowDoubleClick?.(row.original, row.index);
-                                        }}
-                                    >
-                                        {row.getVisibleCells().map((cell) => (
-                                            <TableCell key={cell.id} className={cell.column.columnDef.meta as string}>
-                                                {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                                            </TableCell>
-                                        ))}
-                                    </TableRow>
-
-                                    {lineComment && (
-                                        <TableRow key={`${row.id}-comment`}>
-                                            <TableCell
-                                                colSpan={columns.length}
-                                                className="py-0 pb-2 text-sm font-semibold"
-                                            >
-                                                {lineComment}
-                                            </TableCell>
+                                return (
+                                    <React.Fragment key={row.id}>
+                                        <TableRow
+                                            className={`cursor-pointer text-xs hover:bg-gray-50 ${
+                                                isSelected ? 'bg-blue-50 hover:bg-blue-100' : ''
+                                            } ${lineComment ? 'border-b-0 pb-0' : ''}`}
+                                            onClick={(e) => {
+                                                if (e.detail === 1) {
+                                                    onRowClick?.(row.original, row.index);
+                                                }
+                                            }}
+                                            onDoubleClick={() => {
+                                                onRowDoubleClick?.(row.original, row.index);
+                                            }}
+                                        >
+                                            {row.getVisibleCells().map((cell) => (
+                                                <TableCell
+                                                    key={cell.id}
+                                                    className={cell.column.columnDef.meta as string}
+                                                >
+                                                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                                                </TableCell>
+                                            ))}
                                         </TableRow>
-                                    )}
-                                </React.Fragment>
-                            );
-                        })}
+
+                                        {lineComment && (
+                                            <TableRow key={`${row.id}-comment`}>
+                                                <TableCell
+                                                    colSpan={columns.length}
+                                                    className="py-0 pb-2 text-sm font-semibold"
+                                                >
+                                                    {lineComment}
+                                                </TableCell>
+                                            </TableRow>
+                                        )}
+                                    </React.Fragment>
+                                );
+                            })
+                        )}
                     </TableBody>
                 </Table>
             </div>

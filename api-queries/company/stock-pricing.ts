@@ -94,6 +94,10 @@ export interface CompanyStockPricingSettings {
     CompanyStockPricingType: CompanyStockPricingType;
     CompanyStockDetail: StockDetails;
     type: CompanyStockPricingType;
+    recommendedGpPercent: number;
+    priceVariantGroupId: string;
+    unitCost: number;
+    futureCost: number;
 }
 
 export interface CompanyStockPricingDetails {
@@ -115,7 +119,7 @@ export interface CompanyStockPricingDetails {
 
 export type CompanyStockPricingListResponse = {
     count: number;
-    rows: CompanyStockPricingDetails[];
+    rows: CompanyStockPricing[];
 };
 
 export async function companyStockPricingList(companyStockDetailId: string): Promise<CompanyStockPricingListResponse> {

@@ -1,14 +1,19 @@
 import React from 'react';
 import { CashSaleInvoiceType } from '@/api-queries/point-of-sale/cash-sales';
 import { useAuthUser } from '@/stores/auth-user.store';
+import { VoidSaleInvoiceType } from '@/api-queries/point-of-sale/void-cash-sales';
 
 export interface CashSaleInvoiceProps {
-    printData: CashSaleInvoiceType;
+    printData: CashSaleInvoiceType | VoidSaleInvoiceType;
+    type?: 'CASH' | 'VOID' | 'SUSPENDED';
 }
 
-const CashSaleInvoice = ({ printData }: CashSaleInvoiceProps) => {
+const CashSaleInvoice = ({ printData, type = 'CASH' }: CashSaleInvoiceProps) => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
-    const { cashSales, cartItems, paymentMethod, debtor, invoiceDate } = printData;
+    const salesData =
+        type === 'VOID' ? (printData as VoidSaleInvoiceType).voidSales : (printData as CashSaleInvoiceType).cashSales;
+
+    const { cartItems, debtor, invoiceDate } = printData;
 
     const formatCurrency = (amount: number) => {
         return `${currencySymbol} ${amount ? amount.toFixed(2) : Number(0).toFixed(2)}`;
@@ -22,6 +27,19 @@ const CashSaleInvoice = ({ printData }: CashSaleInvoiceProps) => {
         return '-'.repeat(length);
     };
 
+    const getHeaderTitle = () => {
+        switch (type) {
+            case 'VOID':
+                return 'VOIDED SALE';
+            case 'SUSPENDED':
+                return 'SUSPENDED SALE';
+            default:
+                return 'CASH SLIP';
+        }
+    };
+
+    const cartTotal = cartItems.reduce((acc, item) => acc + (item.lineTotal ?? item.quantity * item.unitPrice), 0);
+
     return (
         <div
             className="mx-auto flex w-[300px] items-center justify-center border-1 border-gray-200 bg-white p-4"
@@ -34,21 +52,57 @@ const CashSaleInvoice = ({ printData }: CashSaleInvoiceProps) => {
             <div className="w-full">
                 <div className="text-center">
                     <div style={{ fontSize: '14px', fontWeight: 'bold', marginBottom: '8px' }}>
-                        ***** CASH SLIP *****
+                        ***** {getHeaderTitle()} *****
                     </div>
                     <div style={{ fontSize: '10px' }}>{new Date(invoiceDate).toLocaleString()}</div>
+
                     <div style={{ marginTop: '4px' }} className="text-center">
                         {createDashedLine()}
                     </div>
                 </div>
 
-                {debtor && (
+                {type === 'VOID' &&
+                    (() => {
+                        const salesData = printData as VoidSaleInvoiceType;
+                        return (
+                            <>
+                                <div style={{ fontSize: '12px' }}>
+                                    <span className="font-bold">Reason:</span> {salesData?.voidSales?.reason || 'N/A'}
+                                </div>
+                                <div style={{ marginTop: '4px' }} className="text-center">
+                                    {createDashedLine()}
+                                </div>
+                            </>
+                        );
+                    })()}
+
+                {debtor ? (
                     <div style={{ marginBottom: '8px' }}>
                         <div>Customer: {debtor.name}</div>
                         {debtor.cellphoneNumber && <div>Phone: {debtor.cellphoneNumber}</div>}
                         <div className="text-center">{createDashedLine()}</div>
                     </div>
-                )}
+                ) : salesData?.customer ? (
+                    <>
+                        <div className="my-2 space-y-1">
+                            <div>Customer: {salesData.customer.name}</div>
+                            {salesData.customer?.telNumber && (
+                                <div className="text-[11px]">Phone: {salesData.customer?.telNumber}</div>
+                            )}
+                            {salesData.customer?.orderNumber && (
+                                <div className="text-[11px]">Order No.: {salesData.customer?.orderNumber}</div>
+                            )}
+                            {salesData.customer?.address1 && (
+                                <div className="text-[11px]">
+                                    Address: {salesData.customer?.address1}
+                                    {salesData.customer?.address2 ? `, ${salesData.customer?.address2}` : ''}
+                                    {salesData.customer?.address3 ? `, ${salesData.customer?.address3}` : ''}
+                                </div>
+                            )}
+                        </div>
+                        <div className="mb-2 text-center">{createDashedLine()}</div>
+                    </>
+                ) : null}
 
                 <div style={{ marginBottom: '8px' }}>
                     <div>
@@ -64,8 +118,6 @@ const CashSaleInvoice = ({ printData }: CashSaleInvoiceProps) => {
                             </div>
                         </div>
                     </div>
-
-                    <div className="mb-2 text-center">{createDashedLine()}</div>
 
                     {cartItems.map((item) => (
                         <div key={item.id} style={{ marginBottom: '6px' }}>
@@ -89,47 +141,112 @@ const CashSaleInvoice = ({ printData }: CashSaleInvoiceProps) => {
                             )}
                         </div>
                     ))}
-
-                    <div style={{ marginTop: '8px' }} className="text-center">
-                        {createDashedLine()}
-                    </div>
                 </div>
 
-                <div style={{ marginBottom: '8px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                        <span>Subtotal:</span>
-                        <span>
-                            {formatCurrency(
-                                cashSales.tenderValue +
-                                    (cashSales.manualDiscount || 0) +
-                                    (cashSales.couponAmount || 0) +
-                                    (cashSales.voucherAmount || 0),
-                            )}
-                        </span>
-                    </div>
+                {type === 'CASH' ? (
+                    (() => {
+                        const { cashSales, paymentMethod } = printData as CashSaleInvoiceType;
 
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                        <span>Applied Discount:</span>
-                        <span>
-                            -{currencySymbol}{' '}
-                            {cashSales.manualDiscount ? cashSales.manualDiscount?.toFixed(2) : `${currencySymbol} 0.00`}
-                        </span>
-                    </div>
+                        return (
+                            <>
+                                <div style={{ marginTop: '8px' }} className="text-center">
+                                    {createDashedLine()}
+                                </div>
 
-                    {cashSales.couponAmount && cashSales.couponAmount > 0 && (
-                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                            <span>{cashSales.Coupon?.description || 'Coupon Discount :'}</span>
-                            <span>-{formatCurrency(cashSales.couponAmount)}</span>
-                        </div>
-                    )}
+                                <div style={{ marginBottom: '8px' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                        <span>Subtotal:</span>
+                                        <span>
+                                            {formatCurrency(
+                                                cashSales.tenderValue +
+                                                    (cashSales.manualDiscount || 0) +
+                                                    (cashSales.couponAmount || 0) +
+                                                    (cashSales.voucherAmount || 0),
+                                            )}
+                                        </span>
+                                    </div>
 
-                    {cashSales.voucherAmount && cashSales.voucherAmount > 0 && (
-                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                            <span>{cashSales.Voucher?.description || 'Voucher Discount :'}</span>
-                            <span>-{formatCurrency(cashSales.voucherAmount)}</span>
-                        </div>
-                    )}
+                                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                        <span>Applied Discount:</span>
+                                        <span>
+                                            -{currencySymbol}{' '}
+                                            {cashSales.manualDiscount
+                                                ? cashSales.manualDiscount.toFixed(2)
+                                                : `${currencySymbol} 0.00`}
+                                        </span>
+                                    </div>
 
+                                    {cashSales.couponAmount && cashSales.couponAmount > 0 && (
+                                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                            <span>{cashSales.Coupon?.description || 'Coupon Discount :'}</span>
+                                            <span>-{formatCurrency(cashSales.couponAmount)}</span>
+                                        </div>
+                                    )}
+
+                                    {cashSales.voucherAmount && cashSales.voucherAmount > 0 && (
+                                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                            <span>{cashSales.Voucher?.description || 'Voucher Discount :'}</span>
+                                            <span>-{formatCurrency(cashSales.voucherAmount)}</span>
+                                        </div>
+                                    )}
+
+                                    <div style={{ marginTop: '6px', paddingTop: '6px', borderTop: '1px solid #000' }}>
+                                        <div
+                                            style={{
+                                                display: 'flex',
+                                                justifyContent: 'space-between',
+                                                fontWeight: 'bold',
+                                                fontSize: '14px',
+                                            }}
+                                        >
+                                            <span>TOTAL:</span>
+                                            <span>{formatCurrency(cashSales.tenderValue)}</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div style={{ marginBottom: '8px' }}>
+                                    <div className="text-center">{createDashedLine()}</div>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '4px' }}>
+                                        <span>Payment Method:</span>
+                                        <span>{paymentMethod.description}</span>
+                                    </div>
+
+                                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                        <span>Amount Paid:</span>
+                                        <span>{formatCurrency(cashSales.tenderValue)}</span>
+                                    </div>
+
+                                    {cashSales.changeDue && cashSales.changeDue > 0 && (
+                                        <div
+                                            style={{
+                                                display: 'flex',
+                                                justifyContent: 'space-between',
+                                                fontWeight: 'bold',
+                                            }}
+                                        >
+                                            <span>Change Due:</span>
+                                            <span>{formatCurrency(cashSales.changeDue)}</span>
+                                        </div>
+                                    )}
+
+                                    {cashSales.reference && (
+                                        <div style={{ fontSize: '11.5x', marginTop: '4px' }}>
+                                            Cheque Ref: {cashSales.reference}
+                                        </div>
+                                    )}
+
+                                    {cashSales.cardNumber && (
+                                        <div className="flex justify-between">
+                                            <span>Card</span>
+                                            {cashSales.cardNumber.slice(0, 4).padEnd(cashSales.cardNumber.length, 'X')}
+                                        </div>
+                                    )}
+                                </div>
+                            </>
+                        );
+                    })()
+                ) : (
                     <div style={{ marginTop: '6px', paddingTop: '6px', borderTop: '1px solid #000' }}>
                         <div
                             style={{
@@ -140,41 +257,10 @@ const CashSaleInvoice = ({ printData }: CashSaleInvoiceProps) => {
                             }}
                         >
                             <span>TOTAL:</span>
-                            <span>{formatCurrency(cashSales.tenderValue)}</span>
+                            <span>{formatCurrency(cartTotal)}</span>
                         </div>
                     </div>
-                </div>
-
-                <div style={{ marginBottom: '8px' }}>
-                    <div className="text-center">{createDashedLine()}</div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '4px' }}>
-                        <span>Payment Method:</span>
-                        <span>{paymentMethod.description}</span>
-                    </div>
-
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                        <span>Amount Paid:</span>
-                        <span>{formatCurrency(cashSales.tenderValue)}</span>
-                    </div>
-
-                    {cashSales.changeDue && cashSales.changeDue > 0 && (
-                        <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: 'bold' }}>
-                            <span>Change Due:</span>
-                            <span>{formatCurrency(cashSales.changeDue)}</span>
-                        </div>
-                    )}
-
-                    {cashSales.reference && (
-                        <div style={{ fontSize: '11.5x', marginTop: '4px' }}>Cheque Ref: {cashSales.reference}</div>
-                    )}
-
-                    {cashSales.cardNumber && (
-                        <div className="flex justify-between">
-                            <span>Card</span>
-                            {cashSales.cardNumber.slice(0, 4).padEnd(cashSales.cardNumber.length, 'X')}
-                        </div>
-                    )}
-                </div>
+                )}
 
                 <div className="text-center" style={{ fontSize: '10px', marginTop: '12px' }}>
                     <div className="text-center" style={{ fontSize: '12px' }}>

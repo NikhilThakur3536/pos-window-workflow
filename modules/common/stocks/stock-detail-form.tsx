@@ -4,6 +4,7 @@ import {
     useCreateCompanyStockDetail,
     useUpdateCompanyStockDetail,
 } from '@/api-queries/company/stock-details';
+import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -13,9 +14,19 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { CreateStockDetailsSchema, createStockDetaisSchema } from '@/schema/company/stock-details';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { Save } from 'lucide-react';
+import { ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 
-function StockDetailsWrapper({ initialData, stockId }: { initialData?: StockDetails; stockId: string }) {
+function StockDetailsWrapper({
+    initialData,
+    stockId,
+    backButton,
+}: {
+    initialData?: StockDetails;
+    stockId: string;
+    backButton?: ReactNode;
+}) {
     const createStock = useCreateCompanyStockDetail();
     const updateStock = useUpdateCompanyStockDetail();
     const fn = !!stockId ? updateStock : createStock;
@@ -36,6 +47,8 @@ function StockDetailsWrapper({ initialData, stockId }: { initialData?: StockDeta
               },
     });
 
+    const { handleSubmit } = form;
+
     const onSubmit = (data: CreateStockDetailsSchema) => {
         fn.mutate(data, {
             onSuccess: (data) => {
@@ -44,8 +57,26 @@ function StockDetailsWrapper({ initialData, stockId }: { initialData?: StockDeta
         });
     };
 
+    const handleShowHints = () => {
+        console.log('Show Hints clicked for default settings');
+    };
+
+    const handleAccept = () => {
+        handleSubmit(onSubmit)();
+    };
+
     return (
         <Form {...form}>
+            <AcceptHintActions
+                onShowHints={handleShowHints}
+                onAccept={handleAccept}
+                containerClassName="flex-none !p-0 border-t-0 absolute right-0 top-0"
+                SaveButtonIcon={Save}
+                saveButtonTitle="Save"
+            >
+                {backButton ? backButton : null}
+            </AcceptHintActions>
+
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
                     <Card className="gap-4">
@@ -1079,21 +1110,12 @@ function StockDetailsWrapper({ initialData, stockId }: { initialData?: StockDeta
                         </CardContent>
                     </Card>
                 </div>
-
-                <div className="flex justify-end space-x-4 pt-6">
-                    <Button type="button" variant="outline" className="h-10 bg-transparent px-6">
-                        Show Hints
-                    </Button>
-                    <Button type="submit" className="h-10 bg-green-600 px-6 hover:bg-green-700">
-                        Accept
-                    </Button>
-                </div>
             </form>
         </Form>
     );
 }
 
-export default function StockDetailsForm({ stockId }: { stockId: string }) {
+export default function StockDetailsForm({ stockId, backButton }: { stockId: string; backButton?: ReactNode }) {
     const stockDetails = useCompanyStockDetailById(stockId);
-    return <StockDetailsWrapper stockId={stockId} initialData={stockDetails.data?.data} />;
+    return <StockDetailsWrapper stockId={stockId} initialData={stockDetails.data?.data} backButton={backButton} />;
 }

@@ -14,10 +14,16 @@ interface SelectPopoverProps {
     onlyTitle?: string;
     options: Option[];
     selectedValue?: string | null;
-    onSelect: (value: string | null) => void;
+    onSelect: (value: any | null) => void;
 }
 
-export default function SelectPopover({ title, onlyTitle, options, selectedValue, onSelect }: SelectPopoverProps) {
+export default function SelectPopover({
+    title = 'Data',
+    onlyTitle,
+    options,
+    selectedValue,
+    onSelect,
+}: SelectPopoverProps) {
     const [open, setOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
 

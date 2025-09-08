@@ -19,17 +19,6 @@ export interface SerialNumber {
     description: string;
 }
 
-export interface CustomerDetailsFormData {
-    orderNumber: string;
-    name: string;
-    address1: string;
-    address2: string;
-    address3: string;
-    telNumber: string;
-    vatNumber: string;
-    email: string;
-}
-
 export interface RepresentativeDataType {
     id: string;
     repCode: string;
@@ -53,9 +42,4 @@ export type SuspendedSales = CustomerData & {
 export interface StoreDepartmentType {
     value: string;
     label: string;
-}
-
-export interface WorkspaceType {
-    code: string;
-    name: string;
 }

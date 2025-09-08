@@ -1,5 +1,6 @@
 'use client';
 
+import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Form } from '@/components/ui/form';
@@ -8,8 +9,8 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { cn } from '@/lib/utils';
-import { Edit, Plus, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { Edit, Plus, Save, Trash2 } from 'lucide-react';
+import { ReactNode, useState } from 'react';
 import { useForm } from 'react-hook-form';
 
 interface Supplier {
@@ -20,13 +21,13 @@ interface Supplier {
     grvCost: number;
 }
 
-export default function StockItemSupplier({ stockId }: { stockId: string }) {
+export default function StockItemSupplier({ stockId, backButton }: { stockId: string; backButton?: ReactNode }) {
     //   const [stockId] = useQueryState('stockId', { defaultValue: '' });
     //   const stockDetails = useCompanyStockDetailById(stockId);
-    return <StockItemSupplierWrapper stockId={stockId} />;
+    return <StockItemSupplierWrapper stockId={stockId} backButton={backButton} />;
 }
 
-function StockItemSupplierWrapper({ stockId }: { stockId: string }) {
+function StockItemSupplierWrapper({ stockId, backButton }: { stockId: string; backButton?: ReactNode }) {
     const [suppliers] = useState<Supplier[]>([
         {
             account: '822',
@@ -65,6 +66,8 @@ function StockItemSupplierWrapper({ stockId }: { stockId: string }) {
         },
     });
 
+    const { handleSubmit } = form;
+
     const onSubmit = (data: any) => {
         console.log('Form submitted:', data);
         // Handle form submission here
@@ -77,8 +80,25 @@ function StockItemSupplierWrapper({ stockId }: { stockId: string }) {
 
     const [selectedSupplier, setSelectedSupplier] = useState<Supplier | null>(suppliers[0]);
 
+    const handleShowHints = () => {
+        console.log('Show Hints clicked for default settings');
+    };
+
+    const handleAccept = () => {
+        handleSubmit(onSubmit)();
+    };
+
     return (
         <Form {...form}>
+            <AcceptHintActions
+                onShowHints={handleShowHints}
+                onAccept={handleAccept}
+                containerClassName="flex-none !p-0 border-t-0 absolute right-0 top-0"
+                SaveButtonIcon={Save}
+                saveButtonTitle="Save"
+            >
+                {backButton ? backButton : null}
+            </AcceptHintActions>
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
                 <Card>
                     <CardHeader className="bg-gray-100 py-2">

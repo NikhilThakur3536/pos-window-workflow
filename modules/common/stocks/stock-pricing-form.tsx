@@ -5,6 +5,7 @@ import {
     useCreateCompanyStockPricing,
     useUpdateCompanyStockPricing,
 } from '@/api-queries/company/stock-pricing';
+import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Form, FormControl, FormField, FormItem, FormMessage } from '@/components/ui/form';
@@ -13,8 +14,8 @@ import PricingLevelCombobox from '@/modules/common/company/pricing/pricing-level
 import PricingTypeCombobox from '@/modules/common/company/pricing/pricing-type-combobox';
 import { createStockPricingSchema, CreateStockPricingSchema } from '@/schema/company/stock-details';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { PlusIcon, XIcon } from 'lucide-react';
-import { Fragment, HTMLInputTypeAttribute } from 'react';
+import { PlusIcon, Save, XIcon } from 'lucide-react';
+import { Fragment, HTMLInputTypeAttribute, ReactNode } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
 
 const EMPTY_ROW = {
@@ -48,7 +49,15 @@ const FIELD_KEYS: FIELD_KEYS_TYPE[] = [
     { key: 'enable', label: 'Enable', type: 'checkbox' },
 ];
 
-function StockPricingWrapper({ initialData, stockId }: { initialData?: CompanyStockPricing; stockId: string }) {
+function StockPricingWrapper({
+    initialData,
+    stockId,
+    backButton,
+}: {
+    initialData?: CompanyStockPricing;
+    stockId: string;
+    backButton?: ReactNode;
+}) {
     const create = useCreateCompanyStockPricing();
     const update = useUpdateCompanyStockPricing();
     void useCompanyStockPricingLevelList({});
@@ -126,6 +135,8 @@ function StockPricingWrapper({ initialData, stockId }: { initialData?: CompanySt
               },
     });
 
+    const { handleSubmit } = form;
+
     const pricingTypes = useFieldArray({
         control: form.control,
         name: 'pricingTypes',
@@ -149,8 +160,26 @@ function StockPricingWrapper({ initialData, stockId }: { initialData?: CompanySt
         });
     }
 
+    const handleShowHints = () => {
+        console.log('Show Hints clicked for default settings');
+    };
+
+    const handleAccept = () => {
+        handleSubmit(onSubmit)();
+    };
+
     return (
         <Form {...form}>
+            <AcceptHintActions
+                onShowHints={handleShowHints}
+                onAccept={handleAccept}
+                containerClassName="flex-none !p-0 border-t-0 absolute right-0 top-0"
+                SaveButtonIcon={Save}
+                saveButtonTitle="Save"
+            >
+                {backButton ? backButton : null}
+            </AcceptHintActions>
+
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
                 <div className="overflow-x-auto">
                     <table className="min-w-full border text-xs">
@@ -405,21 +434,16 @@ function StockPricingWrapper({ initialData, stockId }: { initialData?: CompanySt
                         </div>
                     </div>
                 </div>
-
-                <div className="flex justify-between pt-6">
-                    <Button type="submit" className="h-10 bg-green-600 px-6 hover:bg-green-700">
-                        Accept
-                    </Button>
-                </div>
             </form>
         </Form>
     );
 }
 
-export default function StockPricingForm({ stockId }: { stockId: string }) {
+export default function StockPricingForm({ stockId, backButton }: { stockId: string; backButton?: ReactNode }) {
     // const [stockId] = useQueryState('stockId', { defaultValue: '' });
     const stockPricing = useCompanyStockPricingList(stockId);
     const initialData = stockPricing.data?.rows?.[0];
-    console.log(initialData);
-    return stockPricing.isLoading ? null : <StockPricingWrapper stockId={stockId} initialData={initialData} />;
+    return stockPricing.isLoading ? null : (
+        <StockPricingWrapper stockId={stockId} initialData={initialData} backButton={backButton} />
+    );
 }

@@ -9,7 +9,6 @@ import { ProductSelection } from '../hoc/product-selection';
 import { TooltipProvider, Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import type {
     // SerialNumber,
-    CustomerDetailsFormData,
     RepresentativeDataType,
     CustomerData,
     SuspendedSales,
@@ -22,7 +21,7 @@ import CreditCharge from './actions/credit-charge';
 import PaymentScreen from './actions/payment-screen';
 import { RepSelection } from './actions/rep-selection';
 import SuspendedCashSales from './suspended';
-import { StockDetails } from '@/api-queries/company/stock-details';
+import { StockDetails, StockDetailsQuery, useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
 import { CompanyCreditor } from '@/types';
 import { CartItemPricingType } from '@/api-queries/point-of-sale';
 import { TenderDetails } from '@/api-queries/point-of-sale/tenders';
@@ -32,11 +31,14 @@ import {
     AppliedDiscountType,
     CashSaleCartItem,
     CashSaleInvoiceType,
+    CashSaleCustomerSchema,
 } from '@/api-queries/point-of-sale/cash-sales';
 import CashSaleInvoiceDialog from './invoice/invoice-dialog';
 import { TENDER_TYPES } from '@/lib/constant';
 import moment from 'moment-timezone';
 import { useAuthUser } from '@/stores/auth-user.store';
+import { useCreateVoidSales, VoidSaleCreateSchema } from '@/api-queries/point-of-sale/void-cash-sales';
+import SelectPopover from '@/components/select-popover';
 
 export interface PaymentSuccessType {
     netAmountToPay: number;
@@ -58,6 +60,17 @@ export default function POSScreen() {
     const [showPaymentScreen, setShowPaymentScreen] = useState(false);
 
     const createCashSales = useCreateCashSales();
+    const createVoidSale = useCreateVoidSales();
+
+    // Products List
+
+    const [search, setSearch] = useState('');
+
+    const { data: products, isLoading } = useCompanyStockDetailsList({
+        limit: 100,
+        offset: 0,
+        ...(search ? { search } : {}),
+    });
 
     // ----------------- Modals Start -----------------
 
@@ -68,6 +81,8 @@ export default function POSScreen() {
     const [selectedRep, setSelectedRep] = useState<RepresentativeDataType | null>(null);
 
     const [printData, setPrintData] = useState<CashSaleInvoiceType | null>(null);
+
+    const [customerData, setCustomerData] = useState<CashSaleCustomerSchema | null>(null);
 
     // ----------------- Modals End -----------------
 
@@ -237,6 +252,8 @@ export default function POSScreen() {
         setSelectedDebtor(null);
         setSelectedRep(null);
         setShowPaymentScreen(false);
+        setPrintData(null);
+        setCustomerData(null);
     }, []);
 
     const handlePaymentSuccess = useCallback(
@@ -294,12 +311,12 @@ export default function POSScreen() {
                     comment: item.comment,
                     lineComment: item.lineComment,
                 })),
+                ...(customerData ? { customer: customerData } : {}),
             };
 
             createCashSales.mutate(payload, {
                 onSuccess: (data) => {
                     if (data.success) {
-                        toast.success('Account Sales created successfully');
                         const resData = data.data;
                         setPrintData({
                             cashSales: resData,
@@ -320,9 +337,8 @@ export default function POSScreen() {
                         });
 
                         toast.success('Payment confirmed! Sale successful.');
-                        handleResetAllSaleState();
                     } else {
-                        toast.error('Account Sales creation failed');
+                        toast.error('Cash sales creation failed');
                     }
                 },
                 onError: (error) => {
@@ -331,13 +347,50 @@ export default function POSScreen() {
                 },
             });
         },
-        [cartItems],
+        [cartItems, customerData],
     );
 
-    const handleVoidSale = useCallback(() => {
-        toast.success(`Sale Void Successful!`);
+    function onCloseInvoice() {
+        setPrintData(null);
         handleResetAllSaleState();
-    }, []);
+    }
+
+    // Void Sale
+
+    const [voidSaleReason, setVoidSaleReason] = useState('');
+
+    const handleVoidSale = useCallback(() => {
+        const payload: VoidSaleCreateSchema = {
+            timezone: moment.tz.guess(),
+            reason: voidSaleReason,
+            ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
+            items: cartItems.map((item) => ({
+                companyStockDetailId: item.id,
+                quantity: item.quantity,
+                unitPrice: item.unitPrice,
+                lineTotal: item.lineTotal,
+                discount: item.discount,
+                comment: item.comment,
+                lineComment: item.lineComment,
+            })),
+            ...(customerData ? { customer: customerData } : {}),
+        };
+
+        createVoidSale.mutate(payload, {
+            onSuccess: (data) => {
+                if (data.success) {
+                    toast.success(`Sale Voided Successfully!`);
+                } else {
+                    toast.error('Voiding sale failed');
+                }
+            },
+            onError: (error) => {
+                // @ts-ignore
+                toast.error(error?.response?.data?.message || 'Internal Server Error!');
+            },
+        });
+        handleResetAllSaleState();
+    }, [cartItems, customerData, voidSaleReason]);
 
     const cartColumns = useMemo(
         () => [
@@ -436,14 +489,14 @@ export default function POSScreen() {
         [handleCartQuantityChange, handleRemoveFromCart],
     );
 
-    const handleCustomerInfo = (data: CustomerDetailsFormData) => {
-        console.log('Customer details submitted:', data);
+    const handleCustomerInfo = (data: CashSaleCustomerSchema) => {
+        setCustomerData(data);
     };
 
     const handleConfirmCreditCharge = (orderNumber: string) => {
         console.log('credit charge', orderNumber);
         toast.success(`Credit charge Successful for ${selectedDebtor?.name}!`);
-        // handleResetAllSaleState();
+        handleResetAllSaleState();
     };
 
     // Suspended Sales Logic
@@ -490,8 +543,18 @@ export default function POSScreen() {
                     ) : (
                         <div className="flex gap-2">
                             <CustomerInfo onSubmit={handleCustomerInfo} />
-
-                            <VoidSale onClick={handleVoidSale} />
+                            {showPaymentScreen ? null : (
+                                <VoidSale onClick={handleVoidSale}>
+                                    <div className="space-y-2">
+                                        <Label>Reason for Voiding the sale:</Label>
+                                        <Input
+                                            placeholder="Enter Reason"
+                                            value={voidSaleReason}
+                                            onChange={(e) => setVoidSaleReason(e.target.value)}
+                                        />
+                                    </div>
+                                </VoidSale>
+                            )}
                         </div>
                     )}
                 </h2>
@@ -503,6 +566,7 @@ export default function POSScreen() {
                             data={cartItems}
                             showLineComments={true}
                             lineCommentExtractor={(item) => item.lineComment}
+                            showNoDataMessage="Please add items to the cart."
                         />
                     </div>
                 </div>
@@ -530,17 +594,35 @@ export default function POSScreen() {
                     className={`flex ${screenHeight} w-1/2 flex-col justify-between rounded-lg bg-white p-4 shadow-md`}
                 >
                     <div className="mb-4 grid grid-cols-2 gap-x-4 gap-y-2">
-                        <div className="flex items-center gap-2">
+                        <div className="col-span-2 flex items-center gap-2">
                             <Label htmlFor="stockCode" className="w-24 text-right">
                                 Stock Code:
                             </Label>
                             <Input
                                 id="stockCode"
-                                value={formProduct?.itemCode || formProduct?.description || ''}
+                                value={
+                                    formProduct?.itemCode
+                                        ? `${formProduct?.description} (${formProduct?.itemCode})`
+                                        : ''
+                                }
                                 readOnly
                                 onClick={() => setIsProductSelectionModalOpen(true)}
                                 className="flex-1 cursor-pointer"
                             />
+
+                            {/* {products ? (
+                                <SelectPopover
+                                    selectedValue={formProduct}
+                                    options={
+                                        products?.data?.rows?.map((data) => ({
+                                            value: data,
+                                            label: `${formProduct?.description} (${formProduct?.itemCode})`,
+                                        })) || []
+                                    }
+                                    onSelect={(value) => setFormProduct(value)}
+                                    title="Product"
+                                />
+                            ) : null} */}
                         </div>
 
                         <div className="flex items-center gap-2">
@@ -605,7 +687,7 @@ export default function POSScreen() {
 
                         <RepSelection selectedRep={selectedRep} onSelectRep={setSelectedRep} />
 
-                        <div className="flex items-center gap-2">
+                        <div className="col-span-2 flex items-center gap-2">
                             <Label htmlFor="lineComment" className="w-24 text-right">
                                 Line Comment:
                             </Label>
@@ -692,7 +774,7 @@ export default function POSScreen() {
                 // setIsSerialNumberOpen={setIsSerialNumberModalOpen}
             />
 
-            {printData && <CashSaleInvoiceDialog printData={printData} onClose={() => setPrintData(null)} />}
+            {printData && <CashSaleInvoiceDialog printData={printData} onClose={onCloseInvoice} />}
         </div>
     );
 }

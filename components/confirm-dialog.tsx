@@ -10,7 +10,7 @@ import {
     AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
-import React from 'react';
+import React, { ReactNode } from 'react';
 
 type ConfirmPropsBase = {
     title?: string;
@@ -25,12 +25,14 @@ type WithTrigger = ConfirmPropsBase & {
     trigger: React.ReactNode;
     open?: never;
     setOpen?: never;
+    children?: ReactNode;
 };
 
 type WithoutTrigger = ConfirmPropsBase & {
     open: boolean;
     setOpen: React.Dispatch<React.SetStateAction<boolean>>;
     trigger?: undefined;
+    children?: ReactNode;
 };
 
 type ConfirmProps = WithTrigger | WithoutTrigger;
@@ -43,6 +45,7 @@ export default function ConfirmDialog(props: ConfirmProps) {
         onConfirm,
         confirmBtnTitle = 'Confirm',
         hideCancel = false,
+        children,
     } = props;
 
     if ('trigger' in props && props.trigger) {
@@ -54,6 +57,9 @@ export default function ConfirmDialog(props: ConfirmProps) {
                         <AlertDialogTitle>{title}</AlertDialogTitle>
                         <AlertDialogDescription>{description}</AlertDialogDescription>
                     </AlertDialogHeader>
+
+                    {children && children}
+
                     <AlertDialogFooter>
                         {hideCancel ? null : <AlertDialogCancel>Cancel</AlertDialogCancel>}
                         <AlertDialogAction variant={variant} onClick={onConfirm}>
@@ -73,6 +79,9 @@ export default function ConfirmDialog(props: ConfirmProps) {
                     <AlertDialogTitle>{title}</AlertDialogTitle>
                     <AlertDialogDescription>{description}</AlertDialogDescription>
                 </AlertDialogHeader>
+
+                {children && children}
+
                 <AlertDialogFooter>
                     {hideCancel ? null : <AlertDialogCancel>Cancel</AlertDialogCancel>}
                     <AlertDialogAction variant={variant} onClick={onConfirm}>

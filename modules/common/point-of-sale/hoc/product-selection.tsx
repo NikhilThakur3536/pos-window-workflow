@@ -8,10 +8,10 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Check, Eye, Loader2, X } from 'lucide-react';
-import { useQueryState } from 'nuqs';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ProductDetailsDialog } from '../cash-sales/product-details';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
+import { PageLoader } from '@/components/custom-components/PageLoader';
 
 interface ProductSelectionProps {
     isOpen: boolean;
@@ -89,7 +89,7 @@ export function ProductSelection({
 
     const [showItemOnHoldDialog, setShowItemOnHoldDialog] = useState(false);
 
-    const { data: products } = useCompanyStockDetailsList({
+    const { data: products, isLoading } = useCompanyStockDetailsList({
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
@@ -191,12 +191,13 @@ export function ProductSelection({
         <>
             <Dialog open={isOpen} onOpenChange={onClose}>
                 <DialogContent className="flex h-[95vh] w-[80vw] !max-w-none flex-col gap-2 overflow-hidden p-0">
-                    <DialogHeader className="mb-2 p-4 pb-0">
-                        <DialogTitle>Select Product</DialogTitle>
+                    <PageLoader isLoading={isLoading} width="w-[80vw]" height="h-[95vh]">
+                        <DialogHeader className="mb-2 p-4 pb-0">
+                            <DialogTitle>Select Product</DialogTitle>
 
-                        <div className="mt-2 space-y-2">
-                            <div className="flex items-center gap-2">
-                                {/* <MultiSelectPopover
+                            <div className="mt-2 space-y-2">
+                                <div className="flex items-center gap-2">
+                                    {/* <MultiSelectPopover
                                     title="Select Categories"
                                     options={categoryOptions}
                                     selectedValue={filters?.selectedCategories}
@@ -208,7 +209,7 @@ export function ProductSelection({
                                     }
                                 /> */}
 
-                                {/* <MultiSelectPopover
+                                    {/* <MultiSelectPopover
                                     title="Select Subcategories"
                                     options={subcategoryOptions}
                                     selectedValue={filters?.selectedSubcategories}
@@ -219,78 +220,79 @@ export function ProductSelection({
                                         }))
                                     }
                                 /> */}
+                                </div>
+
+                                <div className="flex items-center gap-2">
+                                    <Input
+                                        placeholder="Search by code, description, barcode"
+                                        value={filters.search || ''}
+                                        onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+                                        onKeyDown={handleKeyDown}
+                                        className="max-w-sm"
+                                    />
+
+                                    <FilterActionButtons
+                                        onApplyFilters={handleApplyFilters}
+                                        onClearClick={handleClearSearch}
+                                        showClearButton={showClearButton}
+                                    />
+                                </div>
                             </div>
+                        </DialogHeader>
 
-                            <div className="flex items-center gap-2">
-                                <Input
-                                    placeholder="Search by code, description, barcode"
-                                    value={filters.search || ''}
-                                    onChange={(e) => setFilters({ ...filters, search: e.target.value })}
-                                    onKeyDown={handleKeyDown}
-                                    className="max-w-sm"
-                                />
-
-                                <FilterActionButtons
-                                    onApplyFilters={handleApplyFilters}
-                                    onClearClick={handleClearSearch}
-                                    showClearButton={showClearButton}
+                        <div className="flex-1 overflow-hidden px-4">
+                            <div className="h-full overflow-y-auto">
+                                <ListOnlyTable
+                                    columns={productSelectionColumns}
+                                    data={products?.data?.rows || []}
+                                    onRowClick={setSelectedProductInModal}
+                                    onRowDoubleClick={handleOpenProductDetailsModal}
+                                    selectedRowKey={selectedProductInModal?.id}
+                                    rowKeyExtractor={(row) => row.id}
+                                    pagination={pagination}
+                                    setPagination={setPagination}
+                                    totalCount={products?.data?.count}
                                 />
                             </div>
                         </div>
-                    </DialogHeader>
 
-                    <div className="flex-1 overflow-hidden px-4">
-                        <div className="h-full overflow-y-auto">
-                            <ListOnlyTable
-                                columns={productSelectionColumns}
-                                data={products?.data?.rows || []}
-                                onRowClick={setSelectedProductInModal}
-                                onRowDoubleClick={handleOpenProductDetailsModal}
-                                selectedRowKey={selectedProductInModal?.id}
-                                rowKeyExtractor={(row) => row.id}
-                                pagination={pagination}
-                                setPagination={setPagination}
-                                totalCount={products?.data?.count}
-                            />
-                        </div>
-                    </div>
+                        <ConfirmDialog
+                            open={showItemOnHoldDialog}
+                            title="Item on Hold"
+                            description={`Item with code ${selectedProductInModal?.itemCode} is on hold. Please try different item.`}
+                            setOpen={setShowItemOnHoldDialog}
+                            onConfirm={() => setShowItemOnHoldDialog(false)}
+                            confirmBtnTitle="Ok"
+                            hideCancel={true}
+                        />
 
-                    <ConfirmDialog
-                        open={showItemOnHoldDialog}
-                        title="Item on Hold"
-                        description={`Item with code ${selectedProductInModal?.itemCode} is on hold. Please try different item.`}
-                        setOpen={setShowItemOnHoldDialog}
-                        onConfirm={() => setShowItemOnHoldDialog(false)}
-                        confirmBtnTitle="Ok"
-                        hideCancel={true}
-                    />
-
-                    <DialogFooter className="flex justify-between px-6 pt-2 pb-6">
-                        <Button variant="outline" onClick={onClose} className="h-8 gap-2 px-6 text-base">
-                            <X className="h-5 w-5" />
-                            Cancel
-                        </Button>
-
-                        <div className="flex gap-3">
-                            <Button
-                                onClick={handleViewDetailsAndKeepOpen}
-                                disabled={!selectedProductInModal}
-                                className="h-8 gap-2 px-6 text-base"
-                            >
-                                <Eye className="h-5 w-5" />
-                                See Details
+                        <DialogFooter className="flex justify-between px-6 pt-2 pb-6">
+                            <Button variant="outline" onClick={onClose} className="h-8 gap-2 px-6 text-base">
+                                <X className="h-5 w-5" />
+                                Cancel
                             </Button>
 
-                            <Button
-                                onClick={handleSelectAndClose}
-                                disabled={!selectedProductInModal}
-                                className="h-8 gap-2 px-6 text-base"
-                            >
-                                <Check className="h-5 w-5" />
-                                Select Item
-                            </Button>
-                        </div>
-                    </DialogFooter>
+                            <div className="flex gap-3">
+                                <Button
+                                    onClick={handleViewDetailsAndKeepOpen}
+                                    disabled={!selectedProductInModal}
+                                    className="h-8 gap-2 px-6 text-base"
+                                >
+                                    <Eye className="h-5 w-5" />
+                                    See Details
+                                </Button>
+
+                                <Button
+                                    onClick={handleSelectAndClose}
+                                    disabled={!selectedProductInModal}
+                                    className="h-8 gap-2 px-6 text-base"
+                                >
+                                    <Check className="h-5 w-5" />
+                                    Select Item
+                                </Button>
+                            </div>
+                        </DialogFooter>
+                    </PageLoader>
                 </DialogContent>
             </Dialog>
 

@@ -3,16 +3,16 @@ import { UserIcon } from 'lucide-react';
 import React, { useState } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import CustomerDetailsForm from './customer-details-form';
-import type { CustomerDetailsFormData } from '../cash-sales-types';
+import { CashSaleCustomerSchema } from '@/api-queries/point-of-sale/cash-sales';
 
 interface CustomerInfoProps {
-    onSubmit: (data: CustomerDetailsFormData) => void;
+    onSubmit: (data: CashSaleCustomerSchema) => void;
 }
 
 const CustomerInfo = ({ onSubmit }: CustomerInfoProps) => {
     const [isDialogOpen, setIsDialogOpen] = useState(false);
 
-    const handleFormSubmit = (data: CustomerDetailsFormData) => {
+    const handleFormSubmit = (data: CashSaleCustomerSchema) => {
         onSubmit(data);
         setIsDialogOpen(false);
     };

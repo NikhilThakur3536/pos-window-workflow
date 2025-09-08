@@ -4,13 +4,15 @@ import { CashSaleInvoiceType } from '@/api-queries/point-of-sale/cash-sales';
 import CashSaleInvoice from './invoice';
 import { useRef } from 'react';
 import { useReactToPrint } from 'react-to-print';
+import { VoidSaleInvoiceType } from '@/api-queries/point-of-sale/void-cash-sales';
 
 export interface CashSaleInvoiceDialogProps {
     onClose: () => void;
-    printData: CashSaleInvoiceType;
+    printData: CashSaleInvoiceType | VoidSaleInvoiceType;
+    type?: 'CASH' | 'VOID' | 'SUSPENDED';
 }
 
-const CashSaleInvoiceDialog = ({ onClose, printData }: CashSaleInvoiceDialogProps) => {
+const CashSaleInvoiceDialog = ({ onClose, printData, type = 'CASH' }: CashSaleInvoiceDialogProps) => {
     if (!printData) return null;
     const contentRef = useRef<HTMLDivElement>(null);
     const handlePrint = useReactToPrint({ contentRef });
@@ -32,7 +34,7 @@ const CashSaleInvoiceDialog = ({ onClose, printData }: CashSaleInvoiceDialogProp
                 </DialogHeader>
 
                 <div ref={contentRef} className="!my-4 overflow-y-auto py-1">
-                    <CashSaleInvoice printData={printData} />
+                    <CashSaleInvoice printData={printData} type={type} />
                 </div>
             </DialogContent>
         </Dialog>

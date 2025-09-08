@@ -1,18 +1,19 @@
 import { useCompanyStockDetailById } from '@/api-queries/company/stock-details';
 import { useCompanyStockPricingList } from '@/api-queries/company/stock-pricing';
-import { Dialog, DialogContent } from '@/components/ui/dialog';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import StockDetailsForm from '@/modules/common/stocks/stock-detail-form';
 import StockItemSupplier from '@/modules/common/stocks/stock-item-supplier';
 import StockPricingForm from '@/modules/common/stocks/stock-pricing-form';
 import { parseAsBoolean, useQueryState } from 'nuqs';
 import { useMemo } from 'react';
+import { Button } from '@/components/ui/button';
+import { ArrowLeft } from 'lucide-react';
 
 type StockDialogProps = {
     stockId: string | null;
     setStockId: (stockId: string | null) => void;
     open: boolean;
-    onOpenChange: (open: boolean) => void;
+    onClose: () => void;
 };
 
 const items = [
@@ -36,7 +37,7 @@ const items = [
     },
 ];
 
-export default function StockDialog({ open, onOpenChange, stockId, setStockId }: StockDialogProps) {
+export default function StockDialog({ open, onClose, stockId, setStockId }: StockDialogProps) {
     // const [stockId, setStockId] = useState<string | null>(null);
     const [action, setAction] = useQueryState('action', parseAsBoolean.withDefault(open));
     // const [stockId, setStockId] = useQueryState('stockId', { defaultValue: '' });
@@ -54,35 +55,50 @@ export default function StockDialog({ open, onOpenChange, stockId, setStockId }:
         [initialDataAvailable],
     );
 
-    function handleOpenChange(val: boolean) {
+    function handleClose() {
         setStockId('');
         setAction(!action);
-        onOpenChange(val);
+        onClose();
     }
 
     return (
-        <Dialog open={action} onOpenChange={handleOpenChange}>
-            <DialogContent className="flex h-[95vh] w-[80vw] !max-w-none flex-col gap-2 overflow-hidden p-0">
-                <div className="size-full overflow-auto p-2">
-                    <Tabs defaultValue="stock-details">
-                        <TabsList>
-                            {tabItems.map((item) => (
-                                <TabsTrigger key={item.value} value={item.value} disabled={item.isDisabled}>
-                                    {item.label}
-                                </TabsTrigger>
-                            ))}
-                        </TabsList>
-                        {stockId && isLoading
-                            ? null
-                            : tabItems.map((item) => (
-                                  <TabsContent key={item.value} value={item.value}>
-                                      {/* @ts-ignore */}
-                                      <item.Comp stockId={stockId} />
-                                  </TabsContent>
-                              ))}
-                    </Tabs>
+        <div className="size-full overflow-auto p-2">
+            <Tabs defaultValue="stock-details" className="relative">
+                <div className="flex items-center justify-between">
+                    <div>
+                        {stockId ? (
+                            <TabsList>
+                                {tabItems.map((item) => (
+                                    <TabsTrigger key={item.value} value={item.value} disabled={item.isDisabled}>
+                                        {item.label}
+                                    </TabsTrigger>
+                                ))}
+                            </TabsList>
+                        ) : (
+                            <TabsList>
+                                <TabsTrigger value="stock-details">Stock Details</TabsTrigger>
+                            </TabsList>
+                        )}
+                    </div>
                 </div>
-            </DialogContent>
-        </Dialog>
+
+                {stockId && isLoading
+                    ? null
+                    : tabItems.map((item) => (
+                          <TabsContent key={item.value} value={item.value}>
+                              {/* @ts-ignore */}
+                              <item.Comp
+                                  stockId={stockId || ''}
+                                  backButton={
+                                      <Button onClick={handleClose} variant="outline" className="h-auto px-6">
+                                          <ArrowLeft className="h-5 w-5" />
+                                          <span>Back</span>
+                                      </Button>
+                                  }
+                              />
+                          </TabsContent>
+                      ))}
+            </Tabs>
+        </div>
     );
 }

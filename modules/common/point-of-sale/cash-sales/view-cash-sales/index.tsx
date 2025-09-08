@@ -177,9 +177,7 @@ const ViewCashSales = () => {
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-4 px-2">
-                <div className="flex items-center justify-between"></div>
-
-                <div className="item-center my-2 flex w-full justify-between space-y-2">
+                <div className="item-center mb-2 flex w-full justify-between space-y-2">
                     <div className="text-lg font-bold">Cash Sales</div>
 
                     <div className="flex items-center gap-2">

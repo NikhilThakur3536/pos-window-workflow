@@ -341,6 +341,20 @@ export const apiUrls = {
             method: 'post',
         },
     },
+    voidSales: {
+        list: {
+            url: '/api/company/posVoidSale/all',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/posVoidSale/create',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/posVoidSale/get',
+            method: 'post',
+        },
+    },
     stockDefaultPrice: {
         list: {
             url: '/api/company/companyStockDetails/defaultPrice',

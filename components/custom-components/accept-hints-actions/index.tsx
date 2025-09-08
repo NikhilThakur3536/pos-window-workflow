@@ -1,6 +1,7 @@
 import type React from 'react';
 import { Button } from '@/components/ui/button';
 import { CheckIcon, CircleQuestionMark, type LucideIcon } from 'lucide-react';
+import { ReactNode } from 'react';
 
 interface AcceptHintActionsProps {
     onShowHints: () => void;
@@ -8,6 +9,7 @@ interface AcceptHintActionsProps {
     containerClassName?: string;
     saveButtonTitle?: string;
     SaveButtonIcon?: LucideIcon;
+    children?: ReactNode;
 }
 
 const AcceptHintActions: React.FC<AcceptHintActionsProps> = ({
@@ -16,9 +18,12 @@ const AcceptHintActions: React.FC<AcceptHintActionsProps> = ({
     containerClassName,
     saveButtonTitle,
     SaveButtonIcon,
+    children,
 }) => {
     return (
         <div className={`flex justify-end gap-2 border-t border-gray-200 p-4 ${containerClassName}`}>
+            {children && children}
+
             <Button
                 type="button"
                 onClick={onShowHints}

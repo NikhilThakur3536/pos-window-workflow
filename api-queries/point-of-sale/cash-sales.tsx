@@ -117,6 +117,19 @@ export const useGetCashSaleById = (id: string) => {
 
 // Cash Sale Create
 
+export const cashSaleCustomerSchema = z.object({
+    orderNumber: z.string().min(1, 'Order number is required'),
+    name: z.string().min(1, 'Name is required'),
+    address1: z.string().min(1, 'Address 1 is required'),
+    address2: z.string().optional(),
+    address3: z.string().optional(),
+    telNumber: z.string().min(1, 'Telephone number is required'),
+    vatNumber: z.string().optional(),
+    email: z.email('Invalid email').optional(),
+});
+
+export type CashSaleCustomerSchema = z.infer<typeof cashSaleCustomerSchema>;
+
 export const cartItemSchema = z.object({
     companyStockDetailId: z.string().min(1, 'Product is required'),
     description: z.string().optional(),
@@ -151,6 +164,9 @@ export const CashSalesBaseSchema = z.object({
     voucherId: z.string().optional(),
     voucherAmount: z.number().optional(),
     items: z.array(cartItemSchema),
+
+    // Customer
+    customer: cashSaleCustomerSchema.optional(),
 });
 
 export const cashSalesCreateSchema = CashSalesBaseSchema.extend({
