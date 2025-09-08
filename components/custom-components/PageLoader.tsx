@@ -21,7 +21,7 @@ export function PageLoader({
     return isLoading ? (
         <div
             className={cn(
-                'bg-background/80 flex items-center justify-center backdrop-blur-sm',
+                'bg-background/80 z-[9999] flex items-center justify-center backdrop-blur-sm',
                 isFullScreen ? 'fixed inset-0 z-50' : 'absolute inset-0',
             )}
             style={{

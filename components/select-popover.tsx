@@ -1,6 +1,7 @@
 import { Button } from '@/components/ui/button';
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { cn } from '@/lib/utils';
 import { ChevronDown, X } from 'lucide-react';
 import { useState } from 'react';
 
@@ -15,6 +16,7 @@ interface SelectPopoverProps {
     options: Option[];
     selectedValue?: string | null;
     onSelect: (value: any | null) => void;
+    wrapperClass?: string;
 }
 
 export default function SelectPopover({
@@ -23,6 +25,7 @@ export default function SelectPopover({
     options,
     selectedValue,
     onSelect,
+    wrapperClass,
 }: SelectPopoverProps) {
     const [open, setOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
@@ -36,7 +39,7 @@ export default function SelectPopover({
     };
 
     return (
-        <div className="relative w-max min-w-[200px]">
+        <div className={cn('relative min-w-[200px]', wrapperClass || '')}>
             <Popover open={open} onOpenChange={setOpen}>
                 <PopoverTrigger asChild>
                     <Button variant="outline" className="flex w-full items-center justify-between">
@@ -46,7 +49,8 @@ export default function SelectPopover({
                         <ChevronDown className={`${selectedValue ? 'mr-2' : ''} h-4 w-4`} />
                     </Button>
                 </PopoverTrigger>
-                <PopoverContent className="w-full p-0">
+
+                <PopoverContent className="p-0">
                     <Command>
                         <CommandInput
                             placeholder={`Search ${title || ''}`}

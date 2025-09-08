@@ -2,7 +2,7 @@ import { useState, useMemo, useCallback, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ListOnlyTable } from '@/components/list-only-table';
-import { MinusIcon, PackagePlus, PlusIcon, Trash2Icon } from 'lucide-react';
+import { ChevronDown, MinusIcon, PackagePlus, PlusIcon, Trash2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 import { Label } from '@/components/ui/label';
 import { ProductSelection } from '../hoc/product-selection';
@@ -21,7 +21,7 @@ import CreditCharge from './actions/credit-charge';
 import PaymentScreen from './actions/payment-screen';
 import { RepSelection } from './actions/rep-selection';
 import SuspendedCashSales from './suspended';
-import { StockDetails, StockDetailsQuery, useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
+import { StockDetails } from '@/api-queries/company/stock-details';
 import { CompanyCreditor } from '@/types';
 import { CartItemPricingType } from '@/api-queries/point-of-sale';
 import { TenderDetails } from '@/api-queries/point-of-sale/tenders';
@@ -38,7 +38,7 @@ import { TENDER_TYPES } from '@/lib/constant';
 import moment from 'moment-timezone';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { useCreateVoidSales, VoidSaleCreateSchema } from '@/api-queries/point-of-sale/void-cash-sales';
-import SelectPopover from '@/components/select-popover';
+import { ProductSearchSelection } from '../hoc/product-search-selection';
 
 export interface PaymentSuccessType {
     netAmountToPay: number;
@@ -61,16 +61,6 @@ export default function POSScreen() {
 
     const createCashSales = useCreateCashSales();
     const createVoidSale = useCreateVoidSales();
-
-    // Products List
-
-    const [search, setSearch] = useState('');
-
-    const { data: products, isLoading } = useCompanyStockDetailsList({
-        limit: 100,
-        offset: 0,
-        ...(search ? { search } : {}),
-    });
 
     // ----------------- Modals Start -----------------
 
@@ -159,7 +149,7 @@ export default function POSScreen() {
                 const existingItem = updatedItems[existingItemIndex];
                 updatedItems[existingItemIndex] = {
                     ...existingItem,
-                    unitPrice: existingItem.unitPrice + formPrice,
+                    unitPrice: existingItem.unitPrice,
                     quantity: existingItem.quantity + quantityToAdd,
                     comment: formComment,
                     discount: existingItem.discount + formDiscount,
@@ -527,6 +517,27 @@ export default function POSScreen() {
         setSuspendedSales((prev) => prev.filter((data) => data?.id !== sale?.id));
     };
 
+    const [isOpen, setIsOpen] = useState(false);
+
+    const customTrigger = (
+        <Button
+            variant="outline"
+            role="combobox"
+            aria-expanded={isOpen}
+            className="w-full justify-between bg-transparent"
+            onClick={() => setIsOpen(true)}
+        >
+            {formProduct ? (
+                <span className="truncate">
+                    {formProduct.description} ({formProduct.itemCode})
+                </span>
+            ) : (
+                'Choose a product...'
+            )}
+            <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+        </Button>
+    );
+
     return (
         <div className="flex w-full gap-4 p-2">
             <div className={`flex ${screenHeight} w-1/2 flex-col rounded-lg bg-white p-4`}>
@@ -598,31 +609,32 @@ export default function POSScreen() {
                             <Label htmlFor="stockCode" className="w-24 text-right">
                                 Stock Code:
                             </Label>
-                            <Input
-                                id="stockCode"
-                                value={
-                                    formProduct?.itemCode
-                                        ? `${formProduct?.description} (${formProduct?.itemCode})`
-                                        : ''
-                                }
-                                readOnly
-                                onClick={() => setIsProductSelectionModalOpen(true)}
-                                className="flex-1 cursor-pointer"
-                            />
 
-                            {/* {products ? (
-                                <SelectPopover
-                                    selectedValue={formProduct}
-                                    options={
-                                        products?.data?.rows?.map((data) => ({
-                                            value: data,
-                                            label: `${formProduct?.description} (${formProduct?.itemCode})`,
-                                        })) || []
+                            <div className="relative flex-1">
+                                {/* <Input
+                                    id="stockCode"
+                                    value={
+                                        formProduct?.itemCode
+                                            ? `${formProduct?.description} (${formProduct?.itemCode})`
+                                            : ''
                                     }
-                                    onSelect={(value) => setFormProduct(value)}
-                                    title="Product"
+                                    readOnly
+                                    onClick={() => setIsProductSelectionModalOpen(true)}
+                                    className="cursor-pointer"
+                                    placeholder="Select Product"
+                                /> */}
+
+                                <ProductSearchSelection
+                                    isOpen={isProductSelectionModalOpen}
+                                    onClose={() => setIsProductSelectionModalOpen(false)}
+                                    onSelectProduct={handleSelectProductForForm}
+                                    companyDebtorId={selectedDebtor?.id || null}
+                                    trigger={customTrigger}
+                                    // onSelectSerialNumber={handleSelectSerialNumber}
+                                    // isSerialNumberOpen={isSerialNumberModalOpen}
+                                    // setIsSerialNumberOpen={setIsSerialNumberModalOpen}
                                 />
-                            ) : null} */}
+                            </div>
                         </div>
 
                         <div className="flex items-center gap-2">
@@ -763,16 +775,6 @@ export default function POSScreen() {
                     </div>
                 </div>
             )}
-
-            <ProductSelection
-                isOpen={isProductSelectionModalOpen}
-                onClose={() => setIsProductSelectionModalOpen(false)}
-                onSelectProduct={handleSelectProductForForm}
-                companyDebtorId={selectedDebtor?.id || null}
-                // onSelectSerialNumber={handleSelectSerialNumber}
-                // isSerialNumberOpen={isSerialNumberModalOpen}
-                // setIsSerialNumberOpen={setIsSerialNumberModalOpen}
-            />
 
             {printData && <CashSaleInvoiceDialog printData={printData} onClose={onCloseInvoice} />}
         </div>
