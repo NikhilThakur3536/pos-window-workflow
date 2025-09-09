@@ -5,6 +5,7 @@ import moment from 'moment-timezone';
 import { getApiKey } from '@/utils/helpers';
 import { StockDetails } from '../company/stock-details';
 import { CompanyCreditor } from '@/types';
+import { SalesRepresentativeDetails } from '../sales-representatives';
 
 const validTimezones = moment.tz.names();
 
@@ -29,6 +30,8 @@ export interface SuspendedSalesDetails extends SuspendedSaleCreateSchema {
     companySuspendedSaleItems: SuspendedSaleInvoiceCartItem;
     PosDebtor: CompanyCreditor;
     isPlaced: boolean;
+    representativeId: string;
+    representative: SalesRepresentativeDetails;
 }
 
 // Invoice
@@ -123,6 +126,7 @@ export const cartItemSchema = z.object({
 
 export const suspendedSalesBaseSchema = suspendedSaleCustomerSchema.extend({
     companyDebtorId: z.string().optional(),
+    representativeId: z.string().optional(),
     items: z.array(cartItemSchema),
 });
 

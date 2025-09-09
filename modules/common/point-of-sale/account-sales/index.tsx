@@ -45,7 +45,7 @@ const AccountSales = () => {
             deliveryMethod: '',
             invoiceNumber: '',
             orderNumber: '',
-            repId: '',
+            representativeId: '',
             invoiceMemo: '',
             deliveryNoteNumber: '',
             storeDepartmentId: '',

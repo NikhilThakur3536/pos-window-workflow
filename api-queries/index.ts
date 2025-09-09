@@ -155,6 +155,28 @@ export const apiUrls = {
             method: 'post',
         },
     },
+    storeDepartments: {
+        list: {
+            url: '/api/company/creditorStoreDepartments/all',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/creditorStoreDepartments/getById',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/creditorStoreDepartments/create',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/creditorStoreDepartments/update',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/creditorStoreDepartments/delete',
+            method: 'post',
+        },
+    },
     stocks: {
         list: {
             url: '/api/company/companyStockDetails',

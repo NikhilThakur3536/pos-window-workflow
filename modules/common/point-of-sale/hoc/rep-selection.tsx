@@ -1,19 +1,19 @@
 import { useState, Dispatch, SetStateAction } from 'react';
 import { Input } from '@/components/ui/input';
-import { RepresentativeDataType } from '../cash-sales-types';
 import { XIcon } from 'lucide-react';
 import { Label } from '@/components/ui/label';
-import { RepDialog } from '../../hoc/rep-dialog';
+import { RepDialog } from './rep-dialog';
+import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives';
 
 interface RepSelectionProps {
-    selectedRep: RepresentativeDataType | null;
-    onSelectRep: Dispatch<SetStateAction<RepresentativeDataType | null>>;
+    selectedRep: SalesRepresentativeDetails | null;
+    onSelectRep: Dispatch<SetStateAction<SalesRepresentativeDetails | null>>;
 }
 
 export function RepSelection({ selectedRep, onSelectRep }: RepSelectionProps) {
     const [isDialogOpen, setIsDialogOpen] = useState(false);
 
-    const handleSelectRep = (rep: RepresentativeDataType) => {
+    const handleSelectRep = (rep: SalesRepresentativeDetails) => {
         onSelectRep(rep);
     };
 
@@ -25,7 +25,7 @@ export function RepSelection({ selectedRep, onSelectRep }: RepSelectionProps) {
                 </Label>
                 <Input
                     id="rep"
-                    value={selectedRep ? `${selectedRep?.name} - ${selectedRep?.repCode}` : ''}
+                    value={selectedRep ? `${selectedRep?.name} - ${selectedRep?.repNumber}` : ''}
                     readOnly
                     onClick={() => setIsDialogOpen(true)}
                     className="flex-1 cursor-pointer"

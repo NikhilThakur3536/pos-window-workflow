@@ -13,7 +13,7 @@ const validTimezones = moment.tz.names();
 export type FilterProps = {
     limit?: number;
     offset?: number;
-    searchKey?: string;
+    search?: string;
     status?: string;
 };
 
@@ -23,7 +23,7 @@ export interface Target {
     commissionPercent: number;
 }
 
-export interface SalesRep {
+export interface SalesRepresentativeDetails {
     id: string;
     repNumber: number;
     isSalesManager: boolean;
@@ -39,19 +39,6 @@ export interface SalesRep {
     domainId: string;
     companyId: string;
     status: 'ACTIVE' | 'INACTIVE';
-    createdAt: string;
-    updatedAt: string;
-}
-
-export interface SalesRepresentativeDetails {
-    id: string;
-    name: string;
-    groupCode: string;
-    status: 'ACTIVE' | 'INACTIVE';
-    companyId: string;
-    domainId: string;
-    description: string;
-    timezone: string;
     createdAt: string;
     updatedAt: string;
 }

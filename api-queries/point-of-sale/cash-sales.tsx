@@ -6,6 +6,7 @@ import { getApiKey } from '@/utils/helpers';
 import { StockDetails } from '../company/stock-details';
 import { TenderDetails } from './tenders';
 import { CompanyCreditor } from '@/types';
+import { SalesRepresentativeDetails } from '../sales-representatives';
 
 const validTimezones = moment.tz.names();
 
@@ -33,6 +34,8 @@ export interface CashSalesDetails extends CashSaleCreateSchema, DiscountType {
     PosCashSaleOrderItems: CashSaleInvoiceCartItem;
     PosDebtor: CompanyCreditor;
     PosTenderType: TenderDetails;
+    representativeId: string;
+    representative: SalesRepresentativeDetails;
 }
 
 // Invoice
@@ -126,6 +129,7 @@ export const cashSaleCustomerSchema = z.object({
     telNumber: z.string().min(1, 'Telephone number is required'),
     vatNumber: z.string().optional(),
     email: z.email('Invalid email').optional(),
+    representativeId: z.string().optional(),
 });
 
 export type CashSaleCustomerSchema = z.infer<typeof cashSaleCustomerSchema>;
@@ -142,6 +146,7 @@ export const cartItemSchema = z.object({
 export const cashSalesBaseSchema = z.object({
     // Totals
     companyDebtorId: z.string().optional(),
+    representativeId: z.string().optional(),
     suspendedSaleId: z.string().optional(),
     totalPrice: z.number(),
     manualDiscount: z.number().optional(),

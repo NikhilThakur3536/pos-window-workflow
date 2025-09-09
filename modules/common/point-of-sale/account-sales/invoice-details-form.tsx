@@ -8,13 +8,13 @@ import { Dispatch, SetStateAction, useState } from 'react';
 import { Control } from 'react-hook-form';
 import { FormField, FormItem, FormControl, FormMessage } from '@/components/ui/form';
 import { AccountSalesCreateSchema } from '@/api-queries/point-of-sale/account-sales';
-import { STORES_LIST } from '../../../dummy-data/cash-sales-dummy-data';
-import { RepresentativeDataType, StoreDepartmentType } from '../cash-sales/cash-sales-types';
+import { useGetStoreDepartments, StoreDepartmentDetails } from '@/api-queries/store-departments';
 import { DebtorDialog } from '../hoc/debtor-dialog';
 import { RepDialog } from '../hoc/rep-dialog';
 import { CompanyCreditor } from '@/types';
 import { useGetWarehouses, WarehouseDetails } from '@/api-queries/warehouse';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
+import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives';
 
 interface InvoiceDetailsFormProps {
     control: Control<AccountSalesCreateSchema>;
@@ -29,7 +29,8 @@ const InvoiceDetailsForm = ({
     selectedAccountNumber,
     setSelectedAccountNumber,
 }: InvoiceDetailsFormProps) => {
-    const warehouses = useGetWarehouses({})?.data?.data;
+    const warehouses = useGetWarehouses({ limit: 1000, offset: 0 })?.data?.data;
+    const storeDepartments = useGetStoreDepartments({ limit: 1000, offset: 0 })?.data?.data;
 
     const [isDebtorDialogOpen, setIsDebtorDialogOpen] = useState(false);
     const [isRepDialogOpen, setIsRepDialogOpen] = useState(false);
@@ -47,8 +48,8 @@ const InvoiceDetailsForm = ({
         setIsDebtorDialogOpen(false);
     };
 
-    const handleSelectRep = (rep: RepresentativeDataType) => {
-        setValue('repId', `${rep.name} - ${rep.repCode}`);
+    const handleSelectRep = (rep: SalesRepresentativeDetails) => {
+        setValue('representativeId', `${rep.name} - ${rep.repNumber}`);
         setIsRepDialogOpen(false);
     };
 
@@ -370,13 +371,13 @@ const InvoiceDetailsForm = ({
                     </div>
 
                     <div className="flex items-center gap-2">
-                        <Label htmlFor="repId" className="w-28 shrink-0 text-xs">
+                        <Label htmlFor="representativeId" className="w-28 shrink-0 text-xs">
                             Rep Number
                         </Label>
                         <div className="flex-grow">
                             <FormField
                                 control={control}
-                                name="repId"
+                                name="representativeId"
                                 render={({ field }) => (
                                     <FormItem>
                                         <div className="relative">
@@ -458,11 +459,12 @@ const InvoiceDetailsForm = ({
                                                 <SelectValue placeholder="Select a store" />
                                             </SelectTrigger>
                                             <SelectContent>
-                                                {STORES_LIST.map((store: StoreDepartmentType) => (
-                                                    <SelectItem key={store.value} value={store.value}>
-                                                        {store.label}
-                                                    </SelectItem>
-                                                ))}
+                                                {storeDepartments &&
+                                                    storeDepartments.map((store: StoreDepartmentDetails) => (
+                                                        <SelectItem key={store.id} value={store.id}>
+                                                            {store.name} {store.code ? `(${store.code})` : ''}
+                                                        </SelectItem>
+                                                    ))}
                                             </SelectContent>
                                         </Select>
                                     </FormControl>

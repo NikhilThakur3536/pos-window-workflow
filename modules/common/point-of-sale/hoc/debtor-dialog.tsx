@@ -19,8 +19,6 @@ interface DebtorDialogProps {
 export function DebtorDialog({ isOpen, onClose, onSelectDebtor }: DebtorDialogProps) {
     const initialFilters = {
         search: '',
-        // selectedCategories: [] as string[],
-        // selectedSubcategories: [] as string[],
     };
 
     const {

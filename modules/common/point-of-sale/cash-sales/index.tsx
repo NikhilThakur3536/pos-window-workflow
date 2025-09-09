@@ -6,17 +6,13 @@ import { ChevronDown, MinusIcon, PackagePlus, PlusIcon, Trash2Icon } from 'lucid
 import { toast } from 'sonner';
 import { Label } from '@/components/ui/label';
 import { TooltipProvider, Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
-import type {
-    // SerialNumber,
-    RepresentativeDataType,
-} from './cash-sales-types';
 import { DebtorSelection } from './debtor-selection';
 import VoidSale from './actions/void-sale';
 import CustomerInfo from './actions/customer-info';
 import SuspendSale from './actions/suspend-sale';
 import CreditCharge from './actions/credit-charge';
 import PaymentScreen from './actions/payment-screen';
-import { RepSelection } from './actions/rep-selection';
+import { RepSelection } from '../hoc/rep-selection';
 import SuspendedCashSales from './suspended';
 import { StockDetails } from '@/api-queries/company/stock-details';
 import { CompanyCreditor } from '@/types';
@@ -41,8 +37,8 @@ import {
     SuspendedSaleCustomerSchema,
     SuspendedSalesDetails,
     useCreateSuspendedSale,
-    useGetSuspendedSales,
 } from '@/api-queries/point-of-sale/suspended-sales';
+import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives';
 
 export interface PaymentSuccessType {
     netAmountToPay: number;
@@ -73,7 +69,7 @@ export default function POSScreen() {
     const [isSerialNumberModalOpen, setIsSerialNumberModalOpen] = useState(false);
 
     const [selectedDebtor, setSelectedDebtor] = useState<CompanyCreditor | null>(null);
-    const [selectedRep, setSelectedRep] = useState<RepresentativeDataType | null>(null);
+    const [selectedRep, setSelectedRep] = useState<SalesRepresentativeDetails | null>(null);
 
     const [printData, setPrintData] = useState<CashSaleInvoiceType | null>(null);
 
@@ -308,6 +304,7 @@ export default function POSScreen() {
                     lineComment: item.lineComment,
                 })),
                 ...(customerData ? { customer: customerData } : {}),
+                ...(selectedRep ? { representativeId: selectedRep?.id } : {}),
             };
 
             createCashSales.mutate(payload, {
@@ -538,7 +535,8 @@ export default function POSScreen() {
     const handleResumeSuspendedSale = (sale: SuspendedSalesDetails) => {
         sale?.PosDebtor && setSelectedDebtor(sale?.PosDebtor);
         setSuspendedSaleId(sale?.id);
-        console.log(sale);
+        setSelectedRep(sale?.representative);
+
         const suspendedCart = sale?.companySuspendedSaleItems;
         setCartItems(
             suspendedCart?.map((item) => ({

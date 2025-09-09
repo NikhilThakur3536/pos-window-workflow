@@ -5,6 +5,7 @@ import moment from 'moment-timezone';
 import { getApiKey } from '@/utils/helpers';
 import { CompanyCreditor } from '@/types';
 import { StockDetails } from '../company/stock-details';
+import { SalesRepresentativeDetails } from '../sales-representatives';
 
 const validTimezones = moment.tz.names();
 
@@ -54,6 +55,8 @@ export interface AccountSalesDetails extends AccountSalesCreateSchema {
     id: string;
     CompanyDebtor: CompanyCreditor;
     DebtorInvoicingOrderItems: AccountSaleInvoiceCartItem;
+    representativeId: string;
+    representative: SalesRepresentativeDetails;
     createdAt: string;
     updatedAt: string;
 }
@@ -130,7 +133,7 @@ export const accountSalesBaseSchema = z.object({
     invoiceNumber: z.string().min(1, 'Invoice number is required'),
     orderNumber: z.string().optional(),
     internalOrderNo: z.string().optional(),
-    repId: z.string().optional(),
+    representativeId: z.string().optional(),
     invoiceMemo: z.string().optional(),
     deliveryNoteNumber: z.string().optional(),
     invoiceInclusive: z.enum(['Yes', 'No']),

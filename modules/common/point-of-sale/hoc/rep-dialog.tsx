@@ -3,50 +3,61 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ListOnlyTable } from '@/components/list-only-table';
-import { RepresentativeDataType } from '../cash-sales/cash-sales-types';
-import { REPRESENTATIVE_LIST as repsList } from '../../../dummy-data/cash-sales-dummy-data';
-import { useQueryState } from 'nuqs';
+import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
+import useTableFilters from '@/components/list-only-table/use-table-filters';
+import { useGetSalesRepresentatives, FilterProps } from '@/api-queries/sales-representatives';
+import { PageLoader } from '@/components/custom-components/PageLoader';
 
 interface RepDialogProps {
     isOpen: boolean;
     onClose: () => void;
-    onSelectRep: (rep: RepresentativeDataType) => void;
+    onSelectRep: (rep: SalesRepresentativeDetails) => void;
 }
 
 export function RepDialog({ isOpen, onClose, onSelectRep }: RepDialogProps) {
-    const [selectedRepInModal, setSelectedRepInModal] = useState<RepresentativeDataType | null>(null);
-    const [search] = useQueryState('search', { defaultValue: '' });
-    const [searchQuery, setSearchQuery] = useState(search);
-    const [appliedSearchQuery, setAppliedSearchQuery] = useState('');
+    const initialFilters = {
+        search: '',
+    };
+
+    const {
+        filters,
+        setFilters,
+        handleFilters,
+        clearFilters,
+        appliedFilters,
+        showClearButton,
+        pagination,
+        setPagination,
+    } = useTableFilters<FilterProps>(initialFilters);
+
+    const [selectedRepInModal, setSelectedRepInModal] = useState<SalesRepresentativeDetails | null>(null);
+
+    const { data: representatives, isLoading } = useGetSalesRepresentatives({
+        limit: pagination.pageSize,
+        offset: pagination.pageIndex * pagination.pageSize,
+        ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+    });
 
     const dataColumns = useMemo(
         () => [
-            { key: 'name', label: 'Name', className: 'w-[100px]' },
-            { key: 'repCode', label: 'Representative Code', className: 'flex-1' },
+            { key: 'repNumber', label: 'Rep Number' },
+            { key: 'name', label: 'Name' },
+            { key: 'cellNumber', label: 'Contact' },
         ],
         [],
     );
 
-    const filteredReps = useMemo(() => {
-        const query = appliedSearchQuery.toLowerCase().trim();
-        if (!query) return repsList;
-        return repsList.filter(
-            (item) => item.repCode.toLowerCase().includes(query) || item.name.toLowerCase().includes(query),
-        );
-    }, [appliedSearchQuery]);
-
-    const handleSearch = () => {
-        setAppliedSearchQuery(searchQuery);
-    };
-
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === 'Enter') handleSearch();
+        if (e.key === 'Enter') handleApplyFilters();
     };
 
     const handleClearSearch = () => {
-        setSearchQuery('');
-        setAppliedSearchQuery('');
+        clearFilters();
+    };
+
+    const handleApplyFilters = () => {
+        handleFilters(filters);
     };
 
     const handleSelectAndClose = () => {
@@ -66,42 +77,47 @@ export function RepDialog({ isOpen, onClose, onSelectRep }: RepDialogProps) {
     return (
         <Dialog open={isOpen} onOpenChange={onClose}>
             <DialogContent className="flex w-[50vw] !max-w-none flex-col gap-2 overflow-hidden p-0">
-                <DialogHeader className="mb-4 p-4 pb-0">
-                    <DialogTitle>Select Representative</DialogTitle>
-                    <div className="mt-2 flex items-center gap-2">
-                        <Input
-                            placeholder="Search by name or code"
-                            value={searchQuery || ''}
-                            onChange={(e) => setSearchQuery(String(e.target.value))}
-                            onKeyDown={handleKeyDown}
-                            className="max-w-sm p-1"
-                        />
-                        <FilterActionButtons
-                            onApplyFilters={handleSearch}
-                            onClearClick={handleClearSearch}
-                            showClearButton={!!searchQuery}
+                <PageLoader isLoading={isLoading} height="min-h-[40vh]" width="w-[50vw]">
+                    <DialogHeader className="mb-4 p-4 pb-0">
+                        <DialogTitle>Select Representative</DialogTitle>
+                        <div className="mt-2 flex items-center gap-2">
+                            <Input
+                                placeholder="Search by name or code"
+                                value={filters.search || ''}
+                                onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+                                onKeyDown={handleKeyDown}
+                                className="max-w-sm p-1"
+                            />
+                            <FilterActionButtons
+                                onApplyFilters={handleApplyFilters}
+                                onClearClick={handleClearSearch}
+                                showClearButton={showClearButton}
+                            />
+                        </div>
+                    </DialogHeader>
+
+                    <div className="overflow-y-auto px-4">
+                        <ListOnlyTable
+                            columns={dataColumns}
+                            data={representatives?.data || []}
+                            onRowClick={setSelectedRepInModal}
+                            selectedRowKey={selectedRepInModal?.id}
+                            rowKeyExtractor={(row) => row.id}
+                            pagination={pagination}
+                            setPagination={setPagination}
+                            totalCount={representatives?.count}
                         />
                     </div>
-                </DialogHeader>
 
-                <div className="overflow-y-auto px-4">
-                    <ListOnlyTable
-                        columns={dataColumns}
-                        data={filteredReps}
-                        onRowClick={setSelectedRepInModal}
-                        selectedRowKey={selectedRepInModal?.id}
-                        rowKeyExtractor={(row) => row.id}
-                    />
-                </div>
-
-                <DialogFooter className="flex justify-between p-4">
-                    <Button variant="outline" onClick={onClose}>
-                        Cancel
-                    </Button>
-                    <Button onClick={handleSelectAndClose} disabled={!selectedRepInModal}>
-                        Select Representative
-                    </Button>
-                </DialogFooter>
+                    <DialogFooter className="flex justify-between p-4">
+                        <Button variant="outline" onClick={onClose}>
+                            Cancel
+                        </Button>
+                        <Button onClick={handleSelectAndClose} disabled={!selectedRepInModal}>
+                            Select Representative
+                        </Button>
+                    </DialogFooter>
+                </PageLoader>
             </DialogContent>
         </Dialog>
     );

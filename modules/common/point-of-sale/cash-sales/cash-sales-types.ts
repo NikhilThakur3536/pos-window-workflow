@@ -1,6 +1,4 @@
 import { StockDetails } from '@/api-queries/company/stock-details';
-import { CompanyCreditor } from '@/types';
-import { CashSaleCartItem } from '@/api-queries/point-of-sale/cash-sales';
 
 export interface CartItem extends StockDetails {
     companyStockDetailId: string;
@@ -17,17 +15,4 @@ export interface CartItem extends StockDetails {
 export interface SerialNumber {
     serial: string;
     description: string;
-}
-
-export interface RepresentativeDataType {
-    id: string;
-    repCode: string;
-    name: String;
-}
-
-// Account Sales
-
-export interface StoreDepartmentType {
-    value: string;
-    label: string;
 }
