@@ -4,7 +4,6 @@ import { apiUrls, axiosInstance } from '..';
 import moment from 'moment-timezone';
 import { getApiKey } from '@/utils/helpers';
 import { StockDetails } from '../company/stock-details';
-import { TenderDetails } from './tenders';
 import { CompanyCreditor } from '@/types';
 
 const validTimezones = moment.tz.names();
@@ -20,19 +19,13 @@ export type FilterProps = {
     status?: string;
 };
 
-export interface DiscountType {
-    Voucher: TenderDetails;
-    Coupon: TenderDetails;
-}
-
-export interface VoidSalesDetails extends VoidSaleCreateSchema, DiscountType {
+export interface VoidedSalesDetails extends VoidSaleCreateSchema {
     id: string;
     timezone: string;
     createdAt: string;
     updatedAt: string;
     PosVoidSaleItems: VoidSaleInvoiceCartItem;
     PosDebtor: CompanyCreditor;
-    PosTenderType: TenderDetails;
 }
 
 // Invoice
@@ -55,7 +48,7 @@ export type VoidSaleCartItem = VoidSaleCartItemBase & StockDetails;
 export type VoidSaleInvoiceCartItem = (VoidSaleCartItemBase & { CompanyStockDetail: StockDetails })[];
 
 export interface VoidSaleInvoiceType {
-    voidSales: VoidSaleCreateSchema & DiscountType;
+    voidSales: VoidSaleCreateSchema;
     cartItems: VoidSaleInvoiceCartItem;
     debtor: CompanyCreditor | null;
     invoiceDate: string;
@@ -64,37 +57,37 @@ export interface VoidSaleInvoiceType {
 export interface GetVoidSaleResponse {
     success: boolean;
     message: string;
-    data: { count: number; rows: VoidSalesDetails[] };
+    data: { count: number; rows: VoidedSalesDetails[] };
 }
 
-export async function getVoidSales(props: FilterProps): Promise<GetVoidSaleResponse> {
+export async function getVoidedSales(props: FilterProps): Promise<GetVoidSaleResponse> {
     return (
         await axiosInstance({
-            url: apiUrls.voidSales.list.url,
-            method: apiUrls.voidSales.list.method,
+            url: apiUrls.voidedSales.list.url,
+            method: apiUrls.voidedSales.list.method,
             data: props,
         })
     ).data;
 }
 
-export const useGetVoidSales = (props: FilterProps) => {
+export const useGetVoidedSales = (props: FilterProps) => {
     return useQuery({
-        queryKey: [getApiKey(apiUrls.voidSales), props],
-        queryFn: async () => await getVoidSales(props),
+        queryKey: [getApiKey(apiUrls.voidedSales), props],
+        queryFn: async () => await getVoidedSales(props),
     });
 };
 
-// Account Sale Get By Id
+// Suspended Sale Get By Id
 export interface GetVoidSaleByIdResponse {
     success: boolean;
-    data: VoidSalesDetails;
+    data: VoidedSalesDetails;
 }
 
 export async function getVoidSaleById(id: string): Promise<GetVoidSaleByIdResponse> {
     return (
         await axiosInstance({
-            url: apiUrls.voidSales.get.url,
-            method: apiUrls.voidSales.get.method,
+            url: apiUrls.voidedSales.get.url,
+            method: apiUrls.voidedSales.get.method,
             data: { id },
         })
     ).data;
@@ -102,14 +95,14 @@ export async function getVoidSaleById(id: string): Promise<GetVoidSaleByIdRespon
 
 export const useGetVoidSaleById = (id: string) => {
     return useQuery({
-        queryKey: [getApiKey(apiUrls.voidSales), id],
+        queryKey: [getApiKey(apiUrls.voidedSales), id],
         queryFn: async () => await getVoidSaleById(id),
     });
 };
 
 // Void Sale Create
 
-export const voidSaleCustomerSchema = z.object({
+export const voidedSaleCustomerSchema = z.object({
     orderNumber: z.string().min(1, 'Order number is required'),
     name: z.string().min(1, 'Name is required'),
     address1: z.string().min(1, 'Address 1 is required'),
@@ -120,7 +113,7 @@ export const voidSaleCustomerSchema = z.object({
     email: z.email('Invalid email').optional(),
 });
 
-export type VoidSaleCustomerSchema = z.infer<typeof voidSaleCustomerSchema>;
+export type VoidSaleCustomerSchema = z.infer<typeof voidedSaleCustomerSchema>;
 
 export const cartItemSchema = z.object({
     companyStockDetailId: z.string().min(1, 'Product is required'),
@@ -131,44 +124,46 @@ export const cartItemSchema = z.object({
     lineTotal: z.number().nonnegative(),
 });
 
-export const VoidSalesBaseSchema = z.object({
+export const voidedSalesBaseSchema = z.object({
     companyDebtorId: z.string().optional(),
     items: z.array(cartItemSchema),
     reason: z.string().optional(),
-    customer: voidSaleCustomerSchema.optional(),
+    customer: voidedSaleCustomerSchema.optional(),
 });
 
-export const voidSalesCreateSchema = VoidSalesBaseSchema.extend({
-    timezone: z.string(),
-}).refine((data) => validTimezones.includes(data.timezone), {
-    path: ['timezone'],
-    message: 'Invalid timezone',
-});
+export const voidedSalesCreateSchema = voidedSalesBaseSchema
+    .extend({
+        timezone: z.string(),
+    })
+    .refine((data) => validTimezones.includes(data.timezone), {
+        path: ['timezone'],
+        message: 'Invalid timezone',
+    });
 
-export type VoidSaleCreateSchema = z.infer<typeof voidSalesCreateSchema>;
+export type VoidSaleCreateSchema = z.infer<typeof voidedSalesCreateSchema>;
 
 export type MutateVoidSaleResponse = {
     success: boolean;
     message: string;
-    data: VoidSalesDetails;
+    data: VoidedSalesDetails;
 };
 
-export async function createVoidSales(data: VoidSaleCreateSchema): Promise<MutateVoidSaleResponse> {
+export async function createVoidedSales(data: VoidSaleCreateSchema): Promise<MutateVoidSaleResponse> {
     return (
         await axiosInstance({
-            url: apiUrls.voidSales.create.url,
-            method: apiUrls.voidSales.create.method,
+            url: apiUrls.voidedSales.create.url,
+            method: apiUrls.voidedSales.create.method,
             data,
         })
     ).data;
 }
 
-export const useCreateVoidSales = () => {
+export const useCreateVoidedSales = () => {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: createVoidSales,
+        mutationFn: createVoidedSales,
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.voidSales)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.voidedSales)] });
         },
     });
 };

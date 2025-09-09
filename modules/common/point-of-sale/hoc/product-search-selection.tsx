@@ -149,7 +149,7 @@ export function ProductSearchSelection({
                 {trigger && <PopoverTrigger asChild>{trigger}</PopoverTrigger>}
 
                 <PopoverContent className="w-[400px] !border-r-0 p-0" align="start">
-                    <div className="flex flex-col">
+                    <div className="flex flex-col p-0">
                         <div className="border-b p-1">
                             <div className="flex items-center gap-2">
                                 <Input
@@ -176,18 +176,18 @@ export function ProductSearchSelection({
                                     </span>
                                 </div>
                             ) : products?.data?.rows && products.data.rows.length > 0 ? (
-                                <div className="p-1">
+                                <div className="p-0">
                                     {products.data.rows.map((product) => (
                                         <div
                                             key={product.id}
                                             className={cn(
-                                                'hover:bg-accent hover:text-accent-foreground flex cursor-pointer items-center justify-between rounded-sm px-3 py-2 text-sm',
+                                                'hover:bg-accent hover:text-accent-foreground flex cursor-pointer items-center justify-between border-b-1 px-2 py-1 text-sm',
                                                 selectedProduct?.id === product.id &&
                                                     'bg-accent text-accent-foreground',
                                             )}
                                             onClick={() => handleSelectAndClose(product)}
                                         >
-                                            <div className="flex-1 space-y-1">
+                                            <div className="flex-1">
                                                 <div className="font-medium">
                                                     {product.description} ({product.itemCode})
                                                 </div>

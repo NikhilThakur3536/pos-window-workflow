@@ -1,61 +1,90 @@
 import React, { Dispatch, SetStateAction, useEffect, useMemo, useState } from 'react';
-import { SuspendedSales } from '../cash-sales-types';
 import { Button } from '@/components/ui/button';
 import { MinusCircleIcon, Play } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { ListOnlyTable } from '@/components/list-only-table';
-import { useQueryState } from 'nuqs';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import moment from 'moment';
+import {
+    FilterProps,
+    SuspendedSalesDetails,
+    useGetSuspendedSales,
+    useRemoveSuspendedSale,
+} from '@/api-queries/point-of-sale/suspended-sales';
+import useTableFilters from '@/components/list-only-table/use-table-filters';
+import { toast } from 'sonner';
+import { PageLoader } from '@/components/custom-components/PageLoader';
 
 interface SuspendedCashSalesProps {
-    suspendedSales: SuspendedSales[];
-    setSuspendedSales: Dispatch<SetStateAction<SuspendedSales[]>>;
-    onResumption: (sale: SuspendedSales) => void;
+    onResumption: (sale: SuspendedSalesDetails) => void;
 }
 
-const SuspendedCashSales = ({ suspendedSales, setSuspendedSales, onResumption }: SuspendedCashSalesProps) => {
+const SuspendedCashSales = ({ onResumption }: SuspendedCashSalesProps) => {
     const [isOpen, setIsOpen] = useState(false);
-    const [selectedSale, setSelectedSale] = useState<SuspendedSales | null>(null);
+    const [selectedSale, setSelectedSale] = useState<SuspendedSalesDetails | null>(null);
 
-    const [search] = useQueryState('search', { defaultValue: '' });
-    const [searchQuery, setSearchQuery] = useState(search);
-    const [appliedSearchQuery, setAppliedSearchQuery] = useState('');
+    const initialFilters: FilterProps = {
+        search: '',
+        isPlaced: false,
+    };
+
+    const {
+        filters,
+        setFilters,
+        handleFilters,
+        clearFilters,
+        appliedFilters,
+        showClearButton,
+        pagination,
+        setPagination,
+    } = useTableFilters<FilterProps>(initialFilters);
+
+    const { data, isLoading, isError } = useGetSuspendedSales({
+        isPlaced: false,
+        limit: pagination.pageSize,
+        offset: pagination.pageIndex * pagination.pageSize,
+        ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+    });
+    const suspendedSales = data?.data?.rows || [];
+    const totalCount = data?.data?.count;
 
     const dataColumns = useMemo(
         () => [
-            { key: 'name', label: 'Name' },
-            { key: 'phone', label: 'Phone Number' },
+            { key: 'customerName', label: 'Name' },
+            { key: 'customerPhoneNumber', label: 'Phone Number', className: 'text-center' },
             {
-                key: 'id',
+                key: 'customerSuspendedAt',
                 label: 'Suspended At',
-                render: (row: SuspendedSales) => moment(row.id).format('YYYY-MM-DD HH:mm'),
+                render: (row: SuspendedSalesDetails) => (
+                    <div>
+                        {moment(row.customerSuspendedAt).format('DD MMM, YY')}
+                        <br />
+                        {moment(row.customerSuspendedAt).format('HH:mm A')}
+                    </div>
+                ),
+                className: 'text-center',
+            },
+            {
+                key: 'totalProduct',
+                label: 'Total Products',
+                render: (row: SuspendedSalesDetails) => <div>{row.companySuspendedSaleItems?.length}</div>,
+                className: 'text-end',
             },
         ],
         [],
     );
 
-    const filteredSales = useMemo(() => {
-        const query = appliedSearchQuery.toLowerCase().trim();
-        if (!query) return suspendedSales;
-        return suspendedSales.filter((item) => {
-            const { name, phone } = item;
-            return name.toLowerCase().includes(query) || phone.toLowerCase().includes(query);
-        });
-    }, [appliedSearchQuery, suspendedSales]);
-
-    const handleSearch = () => {
-        setAppliedSearchQuery(searchQuery);
-    };
-
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === 'Enter') handleSearch();
+        if (e.key === 'Enter') handleApplyFilters();
     };
 
     const handleClearSearch = () => {
-        setSearchQuery('');
-        setAppliedSearchQuery('');
+        clearFilters();
+    };
+
+    const handleApplyFilters = () => {
+        handleFilters(filters);
     };
 
     const handleSelectAndClose = () => {
@@ -78,12 +107,21 @@ const SuspendedCashSales = ({ suspendedSales, setSuspendedSales, onResumption }:
         setIsOpen(false);
     }
 
+    const { mutate: removeSuspendedSale } = useRemoveSuspendedSale();
+
     function handleRemoveSuspendedSale() {
         if (selectedSale?.id) {
-            setSuspendedSales((prev) => prev.filter((data) => data?.id !== selectedSale?.id));
-            setSearchQuery('');
-            setAppliedSearchQuery('');
-            setSelectedSale(null);
+            removeSuspendedSale(selectedSale?.id, {
+                onSuccess: () => {
+                    toast.success('Suspended sale removed successfully');
+                    handleClearSearch();
+                    setSelectedSale(null);
+                },
+                onError: (error) => {
+                    // @ts-ignore
+                    toast.error(error?.response.data.message || 'Internal Server Error!');
+                },
+            });
         }
     }
 
@@ -95,48 +133,53 @@ const SuspendedCashSales = ({ suspendedSales, setSuspendedSales, onResumption }:
             </Button>
 
             <Dialog open={isOpen} onOpenChange={onClose}>
-                <DialogContent className="flex w-[50vw] !max-w-none flex-col gap-2 overflow-hidden p-0">
-                    <DialogHeader className="mb-4 p-4 pb-0">
-                        <DialogTitle>Select Sale</DialogTitle>
-                        <div className="mt-2 flex items-center gap-2">
-                            <Input
-                                placeholder="Search by name or code"
-                                value={searchQuery || ''}
-                                onChange={(e) => setSearchQuery(String(e.target.value))}
-                                onKeyDown={handleKeyDown}
-                                className="max-w-sm p-1"
-                            />
-                            <FilterActionButtons
-                                onApplyFilters={handleSearch}
-                                onClearClick={handleClearSearch}
-                                showClearButton={!!searchQuery}
+                <DialogContent className="flex min-h-[40vh] w-[50vw] !max-w-none flex-col gap-2 overflow-hidden p-0">
+                    <PageLoader isLoading={isLoading} height="min-h-[40vh]" width="w-[60vw]">
+                        <DialogHeader className="mb-4 p-4 pb-0">
+                            <DialogTitle>Select Sale</DialogTitle>
+                            <div className="mt-2 flex items-center gap-2">
+                                <Input
+                                    placeholder="Search by name or code"
+                                    value={filters.search || ''}
+                                    onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+                                    onKeyDown={handleKeyDown}
+                                    className="max-w-sm"
+                                />
+                                <FilterActionButtons
+                                    onClearClick={handleClearSearch}
+                                    onApplyFilters={handleApplyFilters}
+                                    showClearButton={showClearButton}
+                                />
+                            </div>
+                        </DialogHeader>
+
+                        <div className="overflow-y-auto px-4">
+                            <ListOnlyTable
+                                columns={dataColumns}
+                                data={suspendedSales}
+                                onRowClick={setSelectedSale}
+                                selectedRowKey={selectedSale?.id}
+                                rowKeyExtractor={(row) => row.id}
+                                pagination={pagination}
+                                setPagination={setPagination}
+                                totalCount={totalCount || 0}
                             />
                         </div>
-                    </DialogHeader>
 
-                    <div className="overflow-y-auto px-4">
-                        <ListOnlyTable
-                            columns={dataColumns}
-                            data={filteredSales}
-                            onRowClick={setSelectedSale}
-                            selectedRowKey={selectedSale?.id}
-                            rowKeyExtractor={(row) => row.id}
-                        />
-                    </div>
+                        <DialogFooter className="flex justify-between p-4">
+                            <Button variant="outline" onClick={onClose}>
+                                Cancel
+                            </Button>
 
-                    <DialogFooter className="flex justify-between p-4">
-                        <Button variant="outline" onClick={onClose}>
-                            Cancel
-                        </Button>
+                            <Button variant="destructive" onClick={handleRemoveSuspendedSale} disabled={!selectedSale}>
+                                <MinusCircleIcon /> Remove Sale
+                            </Button>
 
-                        <Button variant="destructive" onClick={handleRemoveSuspendedSale} disabled={!selectedSale}>
-                            <MinusCircleIcon /> Remove Sale
-                        </Button>
-
-                        <Button onClick={handleSelectAndClose} disabled={!selectedSale}>
-                            <Play /> Resume Sale
-                        </Button>
-                    </DialogFooter>
+                            <Button onClick={handleSelectAndClose} disabled={!selectedSale}>
+                                <Play /> Resume Sale
+                            </Button>
+                        </DialogFooter>
+                    </PageLoader>
                 </DialogContent>
             </Dialog>
         </>

@@ -8,19 +8,16 @@ import { DataTable } from '@/components/dynamic-table/data-table';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { Input } from '@/components/ui/input';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
-import { useAuthUser } from '@/stores/auth-user.store';
 import moment from 'moment';
 import CashSaleInvoiceDialog from '../invoice/invoice-dialog';
 import {
-    useGetVoidSales,
-    VoidSalesDetails,
+    useGetVoidedSales,
+    VoidedSalesDetails,
     FilterProps,
     VoidSaleInvoiceType,
 } from '@/api-queries/point-of-sale/void-cash-sales';
 
 const ViewVoidedSales = () => {
-    const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
-
     const initialFilters = {
         search: '',
     };
@@ -33,16 +30,16 @@ const ViewVoidedSales = () => {
     const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton } =
         useTableFilters<FilterProps>(initialFilters);
 
-    const query = useGetVoidSales({
+    const query = useGetVoidedSales({
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
-        // ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
     });
 
     const { data: cashSales, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
 
-    const columns: ColumnDef<VoidSalesDetails>[] = [
+    const columns: ColumnDef<VoidedSalesDetails>[] = [
         {
             accessorKey: 'invoiceNumber',
             header: (data) => <TableHeaderToggle {...data}>Invoice No.</TableHeaderToggle>,
@@ -96,7 +93,7 @@ const ViewVoidedSales = () => {
 
     const [printData, setPrintData] = useState<VoidSaleInvoiceType | null>(null);
 
-    const onViewInvoice = (data: VoidSalesDetails) => {
+    const onViewInvoice = (data: VoidedSalesDetails) => {
         setPrintData({
             voidSales: data,
             cartItems: data.PosVoidSaleItems,

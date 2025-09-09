@@ -2,16 +2,46 @@ import React from 'react';
 import { CashSaleInvoiceType } from '@/api-queries/point-of-sale/cash-sales';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { VoidSaleInvoiceType } from '@/api-queries/point-of-sale/void-cash-sales';
+import { SuspendedSaleInvoiceType } from '@/api-queries/point-of-sale/suspended-sales';
 
-export interface CashSaleInvoiceProps {
-    printData: CashSaleInvoiceType | VoidSaleInvoiceType;
-    type?: 'CASH' | 'VOID' | 'SUSPENDED';
+export interface CashSaleInvoiceTypeProp {
+    type?: 'CASH';
+    printData: CashSaleInvoiceType;
 }
 
-const CashSaleInvoice = ({ printData, type = 'CASH' }: CashSaleInvoiceProps) => {
+export interface VoidSaleInvoiceTypeProp {
+    type?: 'VOID';
+    printData: VoidSaleInvoiceType;
+}
+
+export interface SuspendedSaleInvoiceTypeProp {
+    type?: 'SUSPENDED';
+    printData: SuspendedSaleInvoiceType;
+}
+
+export type InvoiceProps = CashSaleInvoiceTypeProp | VoidSaleInvoiceTypeProp | SuspendedSaleInvoiceTypeProp;
+
+const CashSaleInvoice = ({ printData, type = 'CASH' }: InvoiceProps) => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
     const salesData =
-        type === 'VOID' ? (printData as VoidSaleInvoiceType).voidSales : (printData as CashSaleInvoiceType).cashSales;
+        type === 'SUSPENDED'
+            ? (printData as SuspendedSaleInvoiceType).suspendedSales
+            : type === 'VOID'
+              ? (printData as VoidSaleInvoiceType).voidSales
+              : (printData as CashSaleInvoiceType).cashSales;
+
+    let customerData:
+        | CashSaleInvoiceType['cashSales']['customer']
+        | VoidSaleInvoiceType['voidSales']['customer']
+        | undefined;
+
+    if (type === 'CASH') {
+        customerData = (printData as CashSaleInvoiceType).cashSales.customer;
+    } else if (type === 'VOID') {
+        customerData = (printData as VoidSaleInvoiceType).voidSales.customer;
+    } else {
+        customerData = undefined;
+    }
 
     const { cartItems, debtor, invoiceDate } = printData;
 
@@ -38,7 +68,10 @@ const CashSaleInvoice = ({ printData, type = 'CASH' }: CashSaleInvoiceProps) => 
         }
     };
 
-    const cartTotal = cartItems.reduce((acc, item) => acc + (item.lineTotal ?? item.quantity * item.unitPrice), 0);
+    const cartTotal = cartItems.reduce(
+        (acc, item) => acc + ((item.lineTotal ?? item.quantity * item.unitPrice) - (item?.discount || 0)),
+        0,
+    );
 
     return (
         <div
@@ -82,21 +115,38 @@ const CashSaleInvoice = ({ printData, type = 'CASH' }: CashSaleInvoiceProps) => 
                         {debtor.cellphoneNumber && <div>Phone: {debtor.cellphoneNumber}</div>}
                         <div className="text-center">{createDashedLine()}</div>
                     </div>
-                ) : salesData?.customer ? (
+                ) : type === 'SUSPENDED' ? (
+                    (() => {
+                        const { suspendedSales } = printData as SuspendedSaleInvoiceType;
+                        const { customerName, customerPhoneNumber } = suspendedSales;
+
+                        return (
+                            <>
+                                <div className="my-2 space-y-1">
+                                    <div>Customer: {customerName}</div>
+                                    {customerPhoneNumber && (
+                                        <div className="text-[11px]">Phone: {customerPhoneNumber}</div>
+                                    )}
+                                </div>
+                                <div className="mb-2 text-center">{createDashedLine()}</div>
+                            </>
+                        );
+                    })()
+                ) : customerData ? (
                     <>
                         <div className="my-2 space-y-1">
-                            <div>Customer: {salesData.customer.name}</div>
-                            {salesData.customer?.telNumber && (
-                                <div className="text-[11px]">Phone: {salesData.customer?.telNumber}</div>
+                            <div>Customer: {customerData.name}</div>
+                            {customerData.telNumber && (
+                                <div className="text-[11px]">Phone: {customerData.telNumber}</div>
                             )}
-                            {salesData.customer?.orderNumber && (
-                                <div className="text-[11px]">Order No.: {salesData.customer?.orderNumber}</div>
+                            {customerData.orderNumber && (
+                                <div className="text-[11px]">Order No.: {customerData.orderNumber}</div>
                             )}
-                            {salesData.customer?.address1 && (
+                            {customerData.address1 && (
                                 <div className="text-[11px]">
-                                    Address: {salesData.customer?.address1}
-                                    {salesData.customer?.address2 ? `, ${salesData.customer?.address2}` : ''}
-                                    {salesData.customer?.address3 ? `, ${salesData.customer?.address3}` : ''}
+                                    Address: {customerData.address1}
+                                    {customerData.address2 ? `, ${customerData.address2}` : ''}
+                                    {customerData.address3 ? `, ${customerData.address3}` : ''}
                                 </div>
                             )}
                         </div>

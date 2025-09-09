@@ -139,9 +139,10 @@ export const cartItemSchema = z.object({
     lineTotal: z.number().nonnegative(),
 });
 
-export const CashSalesBaseSchema = z.object({
+export const cashSalesBaseSchema = z.object({
     // Totals
     companyDebtorId: z.string().optional(),
+    suspendedSaleId: z.string().optional(),
     totalPrice: z.number(),
     manualDiscount: z.number().optional(),
 
@@ -169,12 +170,14 @@ export const CashSalesBaseSchema = z.object({
     customer: cashSaleCustomerSchema.optional(),
 });
 
-export const cashSalesCreateSchema = CashSalesBaseSchema.extend({
-    timezone: z.string(),
-}).refine((data) => validTimezones.includes(data.timezone), {
-    path: ['timezone'],
-    message: 'Invalid timezone',
-});
+export const cashSalesCreateSchema = cashSalesBaseSchema
+    .extend({
+        timezone: z.string(),
+    })
+    .refine((data) => validTimezones.includes(data.timezone), {
+        path: ['timezone'],
+        message: 'Invalid timezone',
+    });
 
 export type CashSaleCreateSchema = z.infer<typeof cashSalesCreateSchema>;
 

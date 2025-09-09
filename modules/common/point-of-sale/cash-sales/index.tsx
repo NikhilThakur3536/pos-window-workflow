@@ -5,13 +5,10 @@ import { ListOnlyTable } from '@/components/list-only-table';
 import { ChevronDown, MinusIcon, PackagePlus, PlusIcon, Trash2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 import { Label } from '@/components/ui/label';
-import { ProductSelection } from '../hoc/product-selection';
 import { TooltipProvider, Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import type {
     // SerialNumber,
     RepresentativeDataType,
-    CustomerData,
-    SuspendedSales,
 } from './cash-sales-types';
 import { DebtorSelection } from './debtor-selection';
 import VoidSale from './actions/void-sale';
@@ -37,8 +34,15 @@ import CashSaleInvoiceDialog from './invoice/invoice-dialog';
 import { TENDER_TYPES } from '@/lib/constant';
 import moment from 'moment-timezone';
 import { useAuthUser } from '@/stores/auth-user.store';
-import { useCreateVoidSales, VoidSaleCreateSchema } from '@/api-queries/point-of-sale/void-cash-sales';
+import { useCreateVoidedSales, VoidSaleCreateSchema } from '@/api-queries/point-of-sale/void-cash-sales';
 import { ProductSearchSelection } from '../hoc/product-search-selection';
+import {
+    SuspendedSaleCreateSchema,
+    SuspendedSaleCustomerSchema,
+    SuspendedSalesDetails,
+    useCreateSuspendedSale,
+    useGetSuspendedSales,
+} from '@/api-queries/point-of-sale/suspended-sales';
 
 export interface PaymentSuccessType {
     netAmountToPay: number;
@@ -60,7 +64,8 @@ export default function POSScreen() {
     const [showPaymentScreen, setShowPaymentScreen] = useState(false);
 
     const createCashSales = useCreateCashSales();
-    const createVoidSale = useCreateVoidSales();
+    const createVoidedSale = useCreateVoidedSales();
+    const createSuspendedSale = useCreateSuspendedSale();
 
     // ----------------- Modals Start -----------------
 
@@ -260,6 +265,7 @@ export default function POSScreen() {
         }: PaymentSuccessType) => {
             const payload: CashSaleCreateSchema = {
                 ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
+                ...(suspendedSaleId ? { suspendedSaleId } : {}),
                 totalPrice: total,
                 tenderTypeId: selectedPaymentMethod?.id,
                 tenderType: selectedPaymentMethod?.type,
@@ -366,7 +372,7 @@ export default function POSScreen() {
             ...(customerData ? { customer: customerData } : {}),
         };
 
-        createVoidSale.mutate(payload, {
+        createVoidedSale.mutate(payload, {
             onSuccess: (data) => {
                 if (data.success) {
                     toast.success(`Sale Voided Successfully!`);
@@ -490,31 +496,61 @@ export default function POSScreen() {
     };
 
     // Suspended Sales Logic
+    const [suspendedSaleId, setSuspendedSaleId] = useState('');
 
-    const [suspendedSales, setSuspendedSales] = useState<SuspendedSales[]>([]);
+    const handleSuspendPayment = useCallback(
+        (customer: SuspendedSaleCustomerSchema) => {
+            const payload: SuspendedSaleCreateSchema = {
+                timezone: moment.tz.guess(),
+                ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
+                items: cartItems.map((item) => ({
+                    companyStockDetailId: item.id,
+                    quantity: item.quantity,
+                    unitPrice: item.unitPrice,
+                    lineTotal: item.lineTotal,
+                    discount: item.discount,
+                    comment: item.comment,
+                    lineComment: item.lineComment,
+                })),
+                customerName: customer.customerName,
+                customerPhoneNumber: customer.customerPhoneNumber,
+            };
 
-    const handleSuspendPayment = (customerData: CustomerData) => {
-        setSuspendedSales((prev) => [
-            ...prev,
-            {
-                id: new Date().toISOString(),
-                ...customerData,
-                cartItems,
-                ...(selectedDebtor ? { selectedDebtor } : {}),
-                ...(selectedRep ? { selectedRep } : {}),
-            } as SuspendedSales,
-        ]);
+            createSuspendedSale.mutate(payload, {
+                onSuccess: (data) => {
+                    if (data.success) {
+                        toast.success(`Cart Suspended Successfully for ${customer.customerName}!`);
+                        handleResetAllSaleState();
+                    } else {
+                        toast.error('Sale suspension failed');
+                    }
+                },
+                onError: (error) => {
+                    // @ts-ignore
+                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                },
+            });
+            handleResetAllSaleState();
+        },
+        [cartItems],
+    );
 
-        toast.success(`Cart Suspended Successfully for ${customerData.name}!`);
-        handleResetAllSaleState();
-    };
-
-    const handleResumeSuspendedSale = (sale: SuspendedSales) => {
-        sale?.selectedDebtor && setSelectedDebtor(sale?.selectedDebtor);
-        sale?.selectedRep && setSelectedRep(sale?.selectedRep);
-        setCartItems(sale?.cartItems);
-
-        setSuspendedSales((prev) => prev.filter((data) => data?.id !== sale?.id));
+    const handleResumeSuspendedSale = (sale: SuspendedSalesDetails) => {
+        sale?.PosDebtor && setSelectedDebtor(sale?.PosDebtor);
+        setSuspendedSaleId(sale?.id);
+        console.log(sale);
+        const suspendedCart = sale?.companySuspendedSaleItems;
+        setCartItems(
+            suspendedCart?.map((item) => ({
+                ...item.CompanyStockDetail,
+                quantity: item?.quantity || 1,
+                discount: item?.discount,
+                unitPrice: item?.unitPrice,
+                lineTotal: (item?.unitPrice || 0) * (item?.quantity || 1) - (item?.discount || 0),
+                comment: item?.comment,
+                lineComment: item?.lineComment,
+            })),
+        );
     };
 
     const [isOpen, setIsOpen] = useState(false);
@@ -544,13 +580,7 @@ export default function POSScreen() {
                 <h2 className="mb-4 flex items-center justify-between text-xl font-semibold">
                     Tax Invoice (Inclusive)
                     {cartItems?.length === 0 ? (
-                        suspendedSales?.length === 0 ? null : (
-                            <SuspendedCashSales
-                                suspendedSales={suspendedSales}
-                                setSuspendedSales={setSuspendedSales}
-                                onResumption={handleResumeSuspendedSale}
-                            />
-                        )
+                        <SuspendedCashSales onResumption={handleResumeSuspendedSale} />
                     ) : (
                         <div className="flex gap-2">
                             <CustomerInfo onSubmit={handleCustomerInfo} />
@@ -770,7 +800,7 @@ export default function POSScreen() {
                                 Accept
                             </Button>
 
-                            <SuspendSale onClick={handleSuspendPayment} cartItems={cartItems} />
+                            <SuspendSale onClick={handleSuspendPayment} isCartEmpty={cartItems?.length || 0} />
                         </div>
                     </div>
                 </div>

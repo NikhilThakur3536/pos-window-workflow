@@ -114,7 +114,7 @@ export const cartItemSchema = z.object({
     lineTotal: z.number().nonnegative(),
 });
 
-export const AccountSalesBaseSchema = z.object({
+export const accountSalesBaseSchema = z.object({
     // Document Details
     companyDebtorId: z.string().min(1, 'Account selection is required'),
     name: z.string().min(1, 'Name is required'),
@@ -149,12 +149,14 @@ export const AccountSalesBaseSchema = z.object({
     items: z.array(cartItemSchema).min(1, 'At least one product must be selected'),
 });
 
-export const accountSalesCreateSchema = AccountSalesBaseSchema.extend({
-    timezone: z.string(),
-}).refine((data) => validTimezones.includes(data.timezone), {
-    path: ['timezone'],
-    message: 'Invalid timezone',
-});
+export const accountSalesCreateSchema = accountSalesBaseSchema
+    .extend({
+        timezone: z.string(),
+    })
+    .refine((data) => validTimezones.includes(data.timezone), {
+        path: ['timezone'],
+        message: 'Invalid timezone',
+    });
 
 export type AccountSalesCreateSchema = z.infer<typeof accountSalesCreateSchema>;
 

@@ -25,18 +25,6 @@ export interface RepresentativeDataType {
     name: String;
 }
 
-export interface CustomerData {
-    name: string;
-    phone: string;
-}
-
-export type SuspendedSales = CustomerData & {
-    id: string;
-    cartItems: CashSaleCartItem[];
-    selectedDebtor?: CompanyCreditor;
-    selectedRep?: RepresentativeDataType;
-};
-
 // Account Sales
 
 export interface StoreDepartmentType {

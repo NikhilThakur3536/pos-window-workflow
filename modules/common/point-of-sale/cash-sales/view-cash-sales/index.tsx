@@ -37,7 +37,7 @@ const ViewCashSales = () => {
     const query = useGetCashSales({
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
-        // ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
     });
 
     const { data: cashSales, isLoading } = query;

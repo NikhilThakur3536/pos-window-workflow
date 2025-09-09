@@ -133,6 +133,28 @@ export const apiUrls = {
             method: 'delete',
         },
     },
+    salesRepresentatives: {
+        list: {
+            url: '/api/company/salesRepresentatives/all',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/salesRepresentatives/getById',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/salesRepresentatives/create',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/salesRepresentatives/update',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/salesRepresentatives/delete',
+            method: 'post',
+        },
+    },
     stocks: {
         list: {
             url: '/api/company/companyStockDetails',
@@ -341,7 +363,7 @@ export const apiUrls = {
             method: 'post',
         },
     },
-    voidSales: {
+    voidedSales: {
         list: {
             url: '/api/company/posVoidSale/all',
             method: 'post',
@@ -352,6 +374,24 @@ export const apiUrls = {
         },
         get: {
             url: '/api/company/posVoidSale/get',
+            method: 'post',
+        },
+    },
+    suspendedSales: {
+        list: {
+            url: '/api/company/suspendedSale/list',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/suspendedSale/create',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/suspendedSale/get',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/suspendedSale/delete',
             method: 'post',
         },
     },

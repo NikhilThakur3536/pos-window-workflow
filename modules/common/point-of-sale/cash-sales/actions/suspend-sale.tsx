@@ -12,53 +12,47 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import React, { useState } from 'react';
 import { toast } from 'sonner';
-import { CustomerData } from '../cash-sales-types';
-import { CartItem } from '..';
+import { SuspendedSaleCustomerSchema } from '@/api-queries/point-of-sale/suspended-sales';
 
 interface SuspendSaleProps {
-    onClick: (customerData: CustomerData) => void;
-    cartItems: CartItem[];
+    onClick: (customerData: SuspendedSaleCustomerSchema) => void;
+    isCartEmpty: number;
 }
 
-const SuspendSale = ({ onClick, cartItems }: SuspendSaleProps) => {
+const SuspendSale = ({ onClick, isCartEmpty }: SuspendSaleProps) => {
     const [open, setOpen] = useState(false);
-    const [customerData, setCustomerData] = useState<CustomerData>({
-        name: '',
-        phone: '',
-    });
-    const [errors, setErrors] = useState<CustomerData>({
-        name: '',
-        phone: '',
-    });
+    const initialState = { customerName: '', customerPhoneNumber: '' };
+    const [customerData, setCustomerData] = useState<SuspendedSaleCustomerSchema>(initialState);
+    const [errors, setErrors] = useState<SuspendedSaleCustomerSchema>(initialState);
 
-    const validatePhoneNumber = (phone: string): boolean => {
-        const cleanPhone = phone.replace(/\D/g, '');
+    const validatePhoneNumber = (customerPhoneNumber: string): boolean => {
+        const cleanPhone = customerPhoneNumber.replace(/\D/g, '');
 
         if (cleanPhone.length < 10 || cleanPhone.length > 15) {
             return false;
         }
 
         const phonePattern = /^[\+]?[\s\-\(\)]?[\d\s\-\(\)]{10,}$/;
-        return phonePattern.test(phone);
+        return phonePattern.test(customerPhoneNumber);
     };
 
     const validateForm = (): boolean => {
-        const newErrors: CustomerData = { name: '', phone: '' };
+        const newErrors: SuspendedSaleCustomerSchema = initialState;
         let isValid = true;
 
-        if (!customerData.name.trim()) {
-            newErrors.name = 'Customer name is required';
+        if (!customerData.customerName.trim()) {
+            newErrors.customerName = 'Customer name is required';
             isValid = false;
-        } else if (customerData.name.trim().length < 2) {
-            newErrors.name = 'Customer name must be at least 2 characters';
+        } else if (customerData.customerName.trim().length < 2) {
+            newErrors.customerName = 'Customer name must be at least 2 characters';
             isValid = false;
         }
 
-        if (!customerData.phone.trim()) {
-            newErrors.phone = 'Phone number is required';
+        if (!customerData.customerPhoneNumber.trim()) {
+            newErrors.customerPhoneNumber = 'Phone number is required';
             isValid = false;
-        } else if (!validatePhoneNumber(customerData.phone)) {
-            newErrors.phone = 'Please enter a valid phone number (10-15 digits)';
+        } else if (!validatePhoneNumber(customerData.customerPhoneNumber)) {
+            newErrors.customerPhoneNumber = 'Please enter a valid phone number (10-15 digits)';
             isValid = false;
         }
 
@@ -83,30 +77,30 @@ const SuspendSale = ({ onClick, cartItems }: SuspendSaleProps) => {
         onClick(customerData);
 
         setOpen(false);
-        setCustomerData({ name: '', phone: '' });
-        setErrors({ name: '', phone: '' });
+        setCustomerData(initialState);
+        setErrors(initialState);
     };
 
     const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         let value = e.target.value;
         value = value.replace(/[^0-9\s\-\(\)\+]/g, '');
 
-        setCustomerData((prev) => ({ ...prev, phone: value }));
+        setCustomerData((prev) => ({ ...prev, customerPhoneNumber: value }));
 
-        if (errors.phone) {
-            setErrors((prev) => ({ ...prev, phone: '' }));
+        if (errors.customerPhoneNumber) {
+            setErrors((prev) => ({ ...prev, customerPhoneNumber: '' }));
         }
     };
 
     const handleNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        setCustomerData((prev) => ({ ...prev, name: e.target.value }));
+        setCustomerData((prev) => ({ ...prev, customerName: e.target.value }));
 
-        if (errors.name) {
+        if (errors.customerName) {
             setErrors((prev) => ({ ...prev, name: '' }));
         }
     };
 
-    if (cartItems.length === 0)
+    if (isCartEmpty === 0)
         return (
             <Button className="flex-1 bg-red-600 text-white hover:bg-red-700" size="lg" onClick={handleCartEmptyError}>
                 Suspend
@@ -123,11 +117,10 @@ const SuspendSale = ({ onClick, cartItems }: SuspendSaleProps) => {
             <DialogContent className="sm:max-w-[500px]">
                 <DialogHeader>
                     <DialogTitle>Suspend Sale</DialogTitle>
-                    <DialogDescription>
-                        Enter customer details to suspend this sale for later completion.
-                    </DialogDescription>
+                    <DialogDescription>Enter customer details to suspend this sale.</DialogDescription>
                 </DialogHeader>
-                <div className="grid gap-6 py-6">
+
+                <div className="grid gap-6">
                     <div className="flex items-start gap-4">
                         <Label htmlFor="customerName" className="mt-2 min-w-[120px] text-sm font-medium">
                             Customer Name:
@@ -135,12 +128,12 @@ const SuspendSale = ({ onClick, cartItems }: SuspendSaleProps) => {
                         <div className="flex-1">
                             <Input
                                 id="customerName"
-                                value={customerData.name}
+                                value={customerData.customerName}
                                 onChange={handleNameChange}
-                                className={`${errors.name ? 'border-red-500' : ''}`}
+                                className={`${errors.customerName ? 'border-red-500' : ''}`}
                                 placeholder="Enter customer name"
                             />
-                            {errors.name && <p className="mt-1 text-xs text-red-500">{errors.name}</p>}
+                            {errors.customerName && <p className="mt-1 text-xs text-red-500">{errors.customerName}</p>}
                         </div>
                     </div>
                     <div className="flex items-start gap-4">
@@ -150,13 +143,15 @@ const SuspendSale = ({ onClick, cartItems }: SuspendSaleProps) => {
                         <div className="flex-1">
                             <Input
                                 id="phoneNumber"
-                                value={customerData.phone}
+                                value={customerData.customerPhoneNumber}
                                 onChange={handlePhoneChange}
-                                className={`${errors.phone ? 'border-red-500' : ''}`}
+                                className={`${errors.customerPhoneNumber ? 'border-red-500' : ''}`}
                                 placeholder="Enter phone number"
                                 type="tel"
                             />
-                            {errors.phone && <p className="mt-1 text-xs text-red-500">{errors.phone}</p>}
+                            {errors.customerPhoneNumber && (
+                                <p className="mt-1 text-xs text-red-500">{errors.customerPhoneNumber}</p>
+                            )}
                         </div>
                     </div>
                 </div>
