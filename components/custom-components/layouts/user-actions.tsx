@@ -19,8 +19,10 @@ const UserActions = () => {
     const [isDialogOpen, setIsDialogOpen] = useState(false);
 
     const handleSelectedCompany = (company: Company) => {
-        authStore.setCompany(company);
-        window.location.reload();
+        if (company) {
+            authStore.setCompany(company);
+            window.location.reload();
+        }
     };
 
     function handleLogout() {
@@ -85,11 +87,13 @@ const UserActions = () => {
                 </PopoverContent>
             </Popover>
 
-            <CompanySelection
-                isOpen={isDialogOpen}
-                onClose={() => setIsDialogOpen(false)}
-                onSelectCompany={handleSelectedCompany}
-            />
+            {isDialogOpen && (
+                <CompanySelection
+                    isOpen={isDialogOpen}
+                    onClose={() => setIsDialogOpen(false)}
+                    onSelectCompany={handleSelectedCompany}
+                />
+            )}
 
             {logoutConfirmModal && (
                 <ConfirmDialog

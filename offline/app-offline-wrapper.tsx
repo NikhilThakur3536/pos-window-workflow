@@ -1,0 +1,84 @@
+import { useEffect, useRef } from 'react';
+import { WifiOff } from 'lucide-react';
+import { useNetworkStore } from '@/stores/network.store';
+import { useAuthUser } from '@/stores/auth-user.store';
+
+const AppOfflineWrapper = ({ children }: { children: React.ReactNode }) => {
+    const { online, setOnline } = useNetworkStore();
+    const { isLoggedIn } = useAuthUser();
+    const pollingInterval = useRef<NodeJS.Timeout | null>(null);
+
+    const isElectron = typeof window !== 'undefined' && (window as any).electronAPI;
+
+    const checkRealInternet = async () => {
+        try {
+            const response = await fetch('https://api.github.com', {
+                method: 'HEAD',
+                cache: 'no-store',
+            });
+            return response.ok;
+        } catch {
+            return false;
+        }
+    };
+
+    const handleInternetState = async (state: 'online' | 'offline') => {
+        if (state === 'online') {
+            if (pollingInterval.current) return;
+            const checkUntilOnline = async () => {
+                const realInternet = await checkRealInternet();
+                if (realInternet) {
+                    if (pollingInterval.current) clearTimeout(pollingInterval.current);
+                    pollingInterval.current = null;
+                    setOnline(true);
+                    isElectron && (window as any).electronAPI?.notifyOnline?.();
+                } else {
+                    pollingInterval.current = setTimeout(checkUntilOnline, 5000);
+                }
+            };
+            checkUntilOnline();
+        } else {
+            if (pollingInterval.current) {
+                clearTimeout(pollingInterval.current);
+                pollingInterval.current = null;
+            }
+            setOnline(false);
+            isElectron && (window as any).electronAPI?.notifyOffline?.();
+        }
+    };
+
+    useEffect(() => {
+        const handleOffline = () => handleInternetState('offline');
+        const handleOnline = () => handleInternetState('online');
+
+        window.addEventListener('offline', handleOffline);
+        window.addEventListener('online', handleOnline);
+
+        handleInternetState(navigator.onLine ? 'online' : 'offline');
+
+        return () => {
+            window.removeEventListener('offline', handleOffline);
+            window.removeEventListener('online', handleOnline);
+        };
+    }, []);
+
+    if (!online && !isLoggedIn) {
+        return (
+            <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-blue-100 to-purple-100 p-4">
+                <div className="w-full max-w-md rounded-2xl border bg-white shadow-lg">
+                    <div className="p-8">
+                        <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-full bg-red-100">
+                            <WifiOff className="text-red-500" size={36} />
+                        </div>
+                        <h2 className="mb-2 text-center text-2xl font-bold">No Internet Connection</h2>
+                        <p className="text-center text-gray-600">You need internet connection to continue.</p>
+                    </div>
+                </div>
+            </div>
+        );
+    }
+
+    return <>{children}</>;
+};
+
+export default AppOfflineWrapper;

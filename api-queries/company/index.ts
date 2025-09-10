@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { z } from 'zod';
+import { boolean, z } from 'zod';
 import { apiUrls, axiosInstance } from '..';
 import moment from 'moment-timezone';
 import { getApiKey } from '@/utils/helpers';
+import { useNetworkStore } from '@/stores/network.store';
 
 const validTimezones = moment.tz.names();
 
@@ -67,10 +68,11 @@ export async function getCompanies(props: FilterProps, token?: string): Promise<
     ).data;
 }
 
-export const useGetCompanies = (props: FilterProps, token?: string) => {
+export const useGetCompanies = (props: FilterProps, token?: string, enabled?: boolean) => {
     return useQuery({
-        queryKey: [getApiKey(apiUrls.companies), props],
+        queryKey: [getApiKey(apiUrls.companies), props, enabled],
         queryFn: async () => await getCompanies(props, token),
+        ...(enabled ? { enabled } : {}),
     });
 };
 

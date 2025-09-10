@@ -11,6 +11,7 @@ import { Toaster } from 'sonner';
 // Layouts
 import AuthLayout from '@/components/custom-components/layouts/auth-layout';
 import DashboardLayout from '@/components/custom-components/layouts/dashboard-layout';
+import AppOfflineWrapper from '@/offline/app-offline-wrapper';
 
 type AppPropsWithLayout = AppProps & {
     Component: NextPageWithLayout;
@@ -28,17 +29,19 @@ export default function MyApp({ Component, pageProps }: AppPropsWithLayout) {
         <NuqsAdapter>
             <ThemeProvider>
                 <Providers>
-                    <title>Retail POS</title>
-                    <div className={cn('antialiased')}>
-                        {Layout ? (
-                            <Layout>
+                    <AppOfflineWrapper>
+                        <title>Retail POS</title>
+                        <div className={cn('antialiased')}>
+                            {Layout ? (
+                                <Layout>
+                                    <Component {...pageProps} />
+                                </Layout>
+                            ) : (
                                 <Component {...pageProps} />
-                            </Layout>
-                        ) : (
-                            <Component {...pageProps} />
-                        )}
-                        <Toaster richColors closeButton />
-                    </div>
+                            )}
+                            <Toaster richColors closeButton />
+                        </div>
+                    </AppOfflineWrapper>
                 </Providers>
             </ThemeProvider>
         </NuqsAdapter>

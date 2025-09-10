@@ -1,5 +1,6 @@
 import { API_BASE_URL } from '@/lib/constant';
 import { useAuthUser } from '@/stores/auth-user.store';
+import { useNetworkStore } from '@/stores/network.store';
 import axios, { AxiosError } from 'axios';
 import { toast } from 'sonner';
 
@@ -8,8 +9,13 @@ export const axiosInstance = axios.create({
 });
 
 axiosInstance.interceptors.request.use((config) => {
-    const token = useAuthUser.getState().user?.token;
+    const { online } = useNetworkStore.getState();
+    if (!online) {
+        return Promise.reject(new Error('Offline mode — API call skipped'));
+    }
 
+    // When Online
+    const token = useAuthUser.getState().user?.token;
     const companyId = useAuthUser.getState().company?.id;
 
     if (token) config.headers.Authorization = `Bearer ${token}`;

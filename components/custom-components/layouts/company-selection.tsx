@@ -8,6 +8,7 @@ import { Company, useGetCompanies } from '@/api-queries/company';
 import { FilterProps } from '@/api-queries/company';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { PageLoader } from '../PageLoader';
+import { useNetworkStore } from '@/stores/network.store';
 
 interface CompanySelectionProps {
     isOpen: boolean;
@@ -32,15 +33,18 @@ export function CompanySelection({ isOpen, onClose, onSelectCompany, token }: Co
         setPagination,
     } = useTableFilters<FilterProps>(initialFilters);
 
+    const isOnline = useNetworkStore((state) => state.online);
+
     const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
 
     const { data: companies, isLoading } = useGetCompanies(
         {
-            limit: pagination.pageSize,
-            offset: pagination.pageIndex * pagination.pageSize,
-            ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+            limit: pagination?.pageSize ?? 10,
+            offset: (pagination?.pageIndex ?? 0) * (pagination?.pageSize ?? 10),
+            ...(appliedFilters?.search ? { search: appliedFilters.search } : {}),
         },
         token,
+        isOnline,
     );
 
     const companyColumns = [

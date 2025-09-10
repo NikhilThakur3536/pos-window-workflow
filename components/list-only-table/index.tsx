@@ -5,9 +5,9 @@ import { ColumnDef, getCoreRowModel, getPaginationRowModel, useReactTable, flexR
 
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { Button } from '@/components/ui/button';
-import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 import DataTablePagination from './data-table-pagination';
+import { useNetworkStore } from '@/stores/network.store';
+import OfflineFetchDataError from '@/offline/offline-fetch-no-data';
 
 interface Column {
     key: string;
@@ -52,6 +52,8 @@ export function ListOnlyTable({
     showNoDataAlert = true,
     showNoDataMessage = 'No data found.',
 }: ListOnlyTableProps) {
+    const isOnline = useNetworkStore((state) => state.online);
+
     const columnDefs = React.useMemo<ColumnDef<any, any>[]>(() => {
         return columns.map((col) => ({
             accessorKey: col.key,
@@ -113,9 +115,15 @@ export function ListOnlyTable({
                     <TableBody>
                         {table.getRowModel().rows?.length == 0 && showNoDataAlert ? (
                             <TableRow className="py-2 text-gray-600">
-                                <TableCell colSpan={table.options.columns.length} className="text-center">
-                                    {showNoDataMessage}
-                                </TableCell>
+                                {isOnline ? (
+                                    <TableCell colSpan={table.options.columns.length} className="text-center">
+                                        {showNoDataMessage}
+                                    </TableCell>
+                                ) : (
+                                    <TableCell colSpan={table.options.columns.length}>
+                                        <OfflineFetchDataError />
+                                    </TableCell>
+                                )}
                             </TableRow>
                         ) : (
                             table.getRowModel().rows.map((row) => {
