@@ -14,7 +14,7 @@ const OfflineFetchDataError: React.FC<OfflineFetchDataErrorProps> = ({ message }
                 <CardTitle className="mt-4 text-lg">{message || 'No internet connection'}</CardTitle>
             </CardHeader>
             <CardContent>
-                <CardDescription>Please connect to the internet to use this feature.</CardDescription>
+                <CardDescription>Please connect to the internet to see the list.</CardDescription>
             </CardContent>
         </Card>
     );

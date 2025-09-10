@@ -4,6 +4,8 @@ import { useNetworkStore } from '@/stores/network.store';
 import axios, { AxiosError } from 'axios';
 import { toast } from 'sonner';
 
+// Only Online
+
 export const axiosInstance = axios.create({
     baseURL: API_BASE_URL,
 });
@@ -15,6 +17,21 @@ axiosInstance.interceptors.request.use((config) => {
     }
 
     // When Online
+    const token = useAuthUser.getState().user?.token;
+    const companyId = useAuthUser.getState().company?.id;
+
+    if (token) config.headers.Authorization = `Bearer ${token}`;
+    if (companyId) config.headers['Company-Id'] = companyId;
+    return config;
+});
+
+// Online Offline
+
+export const axiosNetworkInstance = axios.create({
+    baseURL: API_BASE_URL,
+});
+
+axiosNetworkInstance.interceptors.request.use((config) => {
     const token = useAuthUser.getState().user?.token;
     const companyId = useAuthUser.getState().company?.id;
 

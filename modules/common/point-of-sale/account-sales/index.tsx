@@ -525,7 +525,7 @@ const AccountSales = () => {
 
                     <div className="mt-4 flex-1 overflow-hidden">
                         <div className="h-full overflow-y-auto">
-                            <ListOnlyTable columns={cartColumns} data={displayCartItems} />
+                            <ListOnlyTable columns={cartColumns} data={displayCartItems} staticTable={true} />
                         </div>
 
                         {/* Display cart items validation error */}

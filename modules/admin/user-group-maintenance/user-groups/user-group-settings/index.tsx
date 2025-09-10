@@ -11,6 +11,8 @@ import { PageLoader } from '@/components/custom-components/PageLoader';
 import ModuleChildrenNode, { type Crud } from './ModuleChildrenNode';
 import { SYSTEM_PERMISSIONS } from '@/lib/constant';
 import UserGroupPermissionDialog from './user-group-setting-dialog';
+import { useGetUsersPermissions } from '@/api-queries/user';
+import { useNetworkStore } from '@/stores/network.store';
 
 interface UserGroupSettingsProps {
     selectedUserGroup: UserGroupDetails;
@@ -18,8 +20,10 @@ interface UserGroupSettingsProps {
 }
 
 const UserGroupSettings = ({ selectedUserGroup, onSettingsClose }: UserGroupSettingsProps) => {
-    const userGroupPermissionsRows = useGetUserGroupPermissions({ companyUserGroupId: selectedUserGroup?.id })?.data
-        ?.data?.rows;
+    const isOnline = useNetworkStore((state) => state.online);
+
+    const userGroupPermissionsRows = useGetUsersPermissions({ companyUserGroupId: selectedUserGroup?.id }, isOnline)
+        ?.data?.data?.rows;
 
     const { data: userGroupModulesRes, isLoading } = useGetUserGroupModules();
     const userGroupModules: UserGroupModulesDetails[] = userGroupModulesRes?.data || [];

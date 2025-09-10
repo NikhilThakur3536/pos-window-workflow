@@ -1,9 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { apiUrls, axiosInstance } from '..';
+import { apiUrls, axiosInstance, axiosNetworkInstance } from '..';
 import moment from 'moment-timezone';
 import { getApiKey } from '@/utils/helpers';
 import { UserGroupDetails } from '../user-groups';
+import { GetUserGroupPermissionResponse } from '../user-groups/user-group-permissions';
+import { getDBData, setDBData } from '@/offline/db';
+import { useRouter } from 'next/router';
 
 const validTimezones = moment.tz.names();
 
@@ -210,5 +213,42 @@ export const useRemoveUser = () => {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.users)] });
         },
+    });
+};
+
+// Users Permissions
+
+export type PermissionFilterProps = {
+    companyUserGroupId?: string;
+};
+
+export async function getUsersPermissions(
+    props: PermissionFilterProps,
+    online: boolean,
+): Promise<GetUserGroupPermissionResponse> {
+    if (online) {
+        const response = await axiosNetworkInstance({
+            url: apiUrls.userGroupPermissions.list.url,
+            method: apiUrls.userGroupPermissions.list.method,
+            params: props,
+        });
+        await setDBData(`db_${getApiKey(apiUrls.userGroupPermissions)}`, response.data);
+        return response.data;
+    } else {
+        const cached = await getDBData<GetUserGroupPermissionResponse>(`db_${getApiKey(apiUrls.userGroupPermissions)}`);
+
+        if (!cached) {
+            throw new Error('No cached data available');
+        }
+        return cached;
+    }
+}
+
+export const useGetUsersPermissions = (props: PermissionFilterProps, online: boolean) => {
+    const router = useRouter();
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.userGroupPermissions), props, online, router.asPath],
+        queryFn: async () => await getUsersPermissions(props, online),
+        networkMode: 'always',
     });
 };

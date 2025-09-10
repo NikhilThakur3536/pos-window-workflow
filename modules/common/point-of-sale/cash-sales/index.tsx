@@ -606,6 +606,7 @@ export default function POSScreen() {
                             showLineComments={true}
                             lineCommentExtractor={(item) => item.lineComment}
                             showNoDataMessage="Please add items to the cart."
+                            staticTable={true}
                         />
                     </div>
                 </div>

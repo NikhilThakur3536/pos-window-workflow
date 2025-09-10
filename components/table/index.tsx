@@ -18,6 +18,8 @@ import {
 import { ArrowUpDown, CheckCircle, CircleAlert, SearchIcon, XCircle, XIcon } from 'lucide-react';
 import { useQueryState } from 'nuqs';
 import { ReactNode, useState } from 'react';
+import OfflineFetchDataError from '@/offline/offline-fetch-no-data';
+import { useNetworkStore } from '@/stores/network.store';
 
 type TableContentProps<TData, TQuery> = {
     table: TableType<TData>;
@@ -27,6 +29,8 @@ type TableContentProps<TData, TQuery> = {
 };
 
 export function TableContent<TData, TQuery>({ table, query, columns, onRowClick }: TableContentProps<TData, TQuery>) {
+    const isOnline = useNetworkStore((state) => state.online);
+
     return (
         <div className="rounded-md border">
             {query.isLoading ? (
@@ -82,9 +86,15 @@ export function TableContent<TData, TQuery>({ table, query, columns, onRowClick 
                             ))
                         ) : (
                             <TableRow>
-                                <TableCell colSpan={columns.length} className="h-24 text-center">
-                                    No results.
-                                </TableCell>
+                                {isOnline ? (
+                                    <TableCell colSpan={columns.length} className="h-24 text-center">
+                                        No results.
+                                    </TableCell>
+                                ) : (
+                                    <TableCell colSpan={columns.length}>
+                                        <OfflineFetchDataError />
+                                    </TableCell>
+                                )}
                             </TableRow>
                         )}
                     </TableBody>

@@ -1,5 +1,3 @@
-'use client';
-
 import * as React from 'react';
 import { ColumnDef, getCoreRowModel, getPaginationRowModel, useReactTable, flexRender } from '@tanstack/react-table';
 
@@ -35,6 +33,7 @@ interface ListOnlyTableProps {
     setPagination?: React.Dispatch<React.SetStateAction<PaginationState>>;
     showNoDataAlert?: boolean;
     showNoDataMessage?: string;
+    staticTable?: boolean;
 }
 
 export function ListOnlyTable({
@@ -51,6 +50,7 @@ export function ListOnlyTable({
     setPagination,
     showNoDataAlert = true,
     showNoDataMessage = 'No data found.',
+    staticTable = false,
 }: ListOnlyTableProps) {
     const isOnline = useNetworkStore((state) => state.online);
 
@@ -115,7 +115,7 @@ export function ListOnlyTable({
                     <TableBody>
                         {table.getRowModel().rows?.length == 0 && showNoDataAlert ? (
                             <TableRow className="py-2 text-gray-600">
-                                {isOnline ? (
+                                {isOnline || staticTable ? (
                                     <TableCell colSpan={table.options.columns.length} className="text-center">
                                         {showNoDataMessage}
                                     </TableCell>
