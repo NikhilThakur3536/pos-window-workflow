@@ -10,6 +10,8 @@ import {
 import { TableContent, TablePagination } from '@/components/table';
 import { UseQueryResult, UseSuspenseQueryResult } from '@tanstack/react-query';
 import DataTablePagination from '../list-only-table/data-table-pagination';
+import { DataTableViewOptions } from './table-view-options';
+import { ReactNode } from 'react';
 
 interface DataTableProps<TData, TQuery> {
     data?: TData[];
@@ -28,6 +30,8 @@ interface DataTableProps<TData, TQuery> {
         }>
     >;
     globalFilter?: string;
+    viewColumns?: boolean;
+    children?: ReactNode;
 }
 
 export function DataTable<TData, TQuery>({
@@ -39,6 +43,8 @@ export function DataTable<TData, TQuery>({
     setPagination,
     totalRowCount,
     globalFilter = '',
+    viewColumns = true,
+    children,
 }: DataTableProps<TData, TQuery>) {
     const table = useReactTable({
         data,
@@ -58,12 +64,19 @@ export function DataTable<TData, TQuery>({
 
     return (
         <>
+            {children && children}
+
             <TableContent table={table} query={query} columns={columns} onRowClick={onRowClick} />
-            {totalRowCount != null && pagination && (
-                <div className="pb-4">
-                    <DataTablePagination table={table} />
-                </div>
-            )}
+
+            <div className="flex items-center justify-between pb-4">
+                <div>{viewColumns && <DataTableViewOptions table={table} />}</div>
+
+                {totalRowCount != null && pagination && (
+                    <div className="self-end">
+                        <DataTablePagination table={table} />
+                    </div>
+                )}
+            </div>
         </>
     );
 }

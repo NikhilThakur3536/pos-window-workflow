@@ -5,16 +5,15 @@ import PaymentSettings from './account-details-actions/payment-settings';
 import AdditionalInformation from './account-details-actions/additional-information';
 import { UpdatedCompanyCreditor } from '@/types';
 
-const AccountDetails = ({ creditor }: { creditor: UpdatedCompanyCreditor | null }) => {
-
-    console.log('creditor check', creditor);
-
+const AccountDetails = ({ creditor, onClose }: { creditor: UpdatedCompanyCreditor | null; onClose: () => void }) => {
     const accountDetailsMenu = [
         { value: 'information', label: 'Account Information' },
-        ...(creditor ? [
-            { value: 'payment', label: 'Payment Settings' },
-            { value: 'additional', label: 'Additional Information' }
-        ] : [])
+        ...(creditor
+            ? [
+                  { value: 'payment', label: 'Payment Settings' },
+                  { value: 'additional', label: 'Additional Information' },
+              ]
+            : []),
     ];
 
     return (
@@ -31,19 +30,19 @@ const AccountDetails = ({ creditor }: { creditor: UpdatedCompanyCreditor | null 
                 ))}
             </TabsList>
 
-            <div className="absolute top-9 bottom-0 w-full overflow-auto">
+            <div className="absolute top-9 bottom-0 w-full">
                 <TabsContent value="information" className="h-full">
-                    <AccountInformation creditor={creditor} />
+                    <AccountInformation creditor={creditor} onClose={onClose} />
                 </TabsContent>
 
                 {creditor && (
                     <>
                         <TabsContent value="payment" className="h-full">
-                            <PaymentSettings creditor={creditor} />
+                            <PaymentSettings creditor={creditor} onClose={onClose} />
                         </TabsContent>
 
                         <TabsContent value="additional" className="h-full">
-                            <AdditionalInformation creditor={creditor} />
+                            <AdditionalInformation creditor={creditor} onClose={onClose} />
                         </TabsContent>
                     </>
                 )}

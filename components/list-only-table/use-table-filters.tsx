@@ -5,13 +5,13 @@ interface Pagination {
     pageSize: number;
 }
 
-const useTableFilters = <T extends Record<string, any>>(initialFilters: T) => {
+const useTableFilters = <T extends Record<string, any>>(initialFilters: T, defaultPageSize: number = 10) => {
     const [filters, setFilters] = useState<T>(initialFilters);
     const [appliedFilters, setAppliedFilters] = useState<T>(initialFilters);
     const [showClearButton, setShowClearButton] = useState(false);
     const [pagination, setPagination] = useState<Pagination>({
         pageIndex: 0,
-        pageSize: 10,
+        pageSize: defaultPageSize,
     });
 
     function handleFilters(updatedFilters: T) {

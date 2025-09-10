@@ -8,6 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import { UpdatedCompanyCreditor } from '@/types/creditor.types';
 import { useUpdateDebtorFn } from '@/api-queries/debtor';
+import { toast } from 'sonner';
 
 interface AdditionalInformationFormData {
     debtorGroup?: string;
@@ -38,7 +39,7 @@ interface AdditionalInformationFormData {
     normalRep?: number;
 }
 
-const AdditionalInformation = ({ debtor }: { debtor: any }) => {
+const AdditionalInformation = ({ debtor, onClose }: { debtor: any | null; onClose: () => void }) => {
     const { register, handleSubmit, control, reset } = useForm<AdditionalInformationFormData>({
         defaultValues: {
             debtorGroup: debtor?.CompanyCreditorSetting?.debtorGroupId || '',
@@ -72,47 +73,28 @@ const AdditionalInformation = ({ debtor }: { debtor: any }) => {
 
     const { mutate: updateDebtorFn } = useUpdateDebtorFn();
 
-    // Reset form when debtor changes
-    useEffect(() => {
-        reset({
-            debtorGroup: debtor?.CompanyCreditorSetting?.debtorGroupId || '',
-            debtorSubGroup: debtor?.CompanyCreditorSetting?.debtorSubGroupId || '',
-            onHold: debtor?.CompanyCreditorSetting?.onHold || false,
-            onHoldDays: debtor?.CompanyCreditorSetting?.dormantDays || 0,
-            status: debtor?.CompanyCreditorSetting?.status || '',
-            expiryDate: debtor?.CompanyCreditorSetting?.expiryDate || '',
-            defaultPrintLayout: debtor?.CompanyCreditorSetting?.defaultLayoutId || '',
-            defaultEmailLayout: debtor?.CompanyCreditorSetting?.defaultLayoutId || '',
-            notification: debtor?.CompanyCreditorSetting?.smsRecipient || '',
-            loyaltyAccount: '',
-            emailDocuments: debtor?.CompanyCreditorSetting?.emailDocuments || false,
-            autoEmailInvoices: false,
-            autoEmailCreditNotes: true,
-            smsMarketing: false,
-            requireInvOrderNo: debtor?.CompanyCreditorSetting?.requireGRVOrder || false,
-            autoDeleteBackOrder: debtor?.CompanyCreditorSetting?.autoDeleteBackOrder || false,
-            paymentMethod: debtor?.CompanyCreditorSetting?.paymentMethod || '',
-            exportStatus: '',
-            invoiceDisc: debtor?.CompanyCreditorSetting?.rebatePercentage || 0,
-            settlementDisc: debtor?.CompanyCreditorSetting?.settlementDiscountPercentage || 0,
-            applyAsLineDiscount: true,
-            allowCashSale: false,
-            sellPrice: 'Own pricelist',
-            ownPriceList: 0,
-            defaultSellPrice: 'Retail Price',
-            normalRep: 0,
-        });
-    }, [debtor, reset]);
-
     const onSubmit = (data: AdditionalInformationFormData) => {
         if (debtor) {
-            updateDebtorFn({
-                ...debtor,
-                debtorId: debtor.id,
-                settings: {
-                    ...data,
+            updateDebtorFn(
+                {
+                    ...debtor,
+                    debtorId: debtor.id,
+                    settings: {
+                        ...data,
+                    },
                 },
-            });
+                {
+                    onSuccess: () => {
+                        toast.success('Debtor Info updated successfully');
+                        reset();
+                        onClose();
+                    },
+                    onError: (error: any) => {
+                        // @ts-ignore
+                        toast.error(error?.response.data.message || 'Internal Server Error!');
+                    },
+                },
+            );
         }
     };
 

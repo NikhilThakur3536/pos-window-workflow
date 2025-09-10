@@ -8,6 +8,8 @@ import AcceptHintActions from '@/components/custom-components/accept-hints-actio
 import { useEffect, useState } from 'react';
 import { TaxStatus, UpdatedCompanyCreditor } from '@/types/creditor.types';
 import { useCreateDebtorFn, useUpdateDebtorFn } from '@/api-queries/debtor';
+import { toast } from 'sonner';
+import moment from 'moment-timezone';
 
 interface AccountInformationFormData {
     accountNumber: string;
@@ -38,7 +40,7 @@ interface AccountInformationFormData {
     picture?: FileList | null;
 }
 
-const AccountInformation = ({ debtor }: { debtor: UpdatedCompanyCreditor | null }) => {
+const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCreditor | null; onClose: () => void }) => {
     const { register, handleSubmit, control, watch, reset } = useForm<AccountInformationFormData>({
         defaultValues: {
             accountNumber: debtor?.accountNumber || '',
@@ -71,56 +73,40 @@ const AccountInformation = ({ debtor }: { debtor: UpdatedCompanyCreditor | null 
     const { mutate: createDebtor } = useCreateDebtorFn();
     const { mutate: updateDebtor } = useUpdateDebtorFn();
 
-    useEffect(() => {
-        reset({
-            accountNumber: debtor?.accountNumber || '',
-            name: debtor?.name || '',
-            // alternativeName: debtor?.alternativeName || '',
-            tradingAs: debtor?.tradingAs || '',
-            companyRegisterNo: debtor?.companyRegistrationNumber || '',
-            taxNo: debtor?.taxNumber || '',
-            taxStatus: debtor?.taxStatus || TaxStatus.NON_VAT,
-            preferredTaxRate: debtor?.preferredTaxRate || '0',
-            title: debtor?.title || '',
-            initials: debtor?.initials || '',
-            idNumber: debtor?.idNumber || '',
-            contact: debtor?.contact || '',
-            birthday: debtor?.birthday || '',
-            cellphoneNumber: debtor?.cellphoneNumber || '',
-            emailAddress: debtor?.emailAddress || '',
-            faxNumber: debtor?.faxNumber || '',
-            telephoneNumber1: debtor?.telephoneNumberOne || '',
-            telephoneNumber2: debtor?.telephoneNumberTwo || '',
-            country: debtor?.countryId || '',
-            area: debtor?.area || '',
-            postalAddress: debtor?.postalAddress || '',
-            postalCode: debtor?.postalCode || '',
-            deliveryAddress: debtor?.deliveryAddress || '',
-            deliveryPostalCode: debtor?.deliveryAddressPostalCode || '',
-            deliveryRoute: debtor?.deliveryAddress || '',
-        });
-    }, [debtor, reset]);
-
     const onSubmit = (data: AccountInformationFormData) => {
         if (debtor) {
-            updateDebtor({
-                debtorId: debtor?.id,
-                ...data,
-            });
-
-            console.log('🔄 Saving changes for debtor:', debtor.accountNumber);
+            updateDebtor(
+                {
+                    debtorId: debtor?.id,
+                    ...data,
+                },
+                {
+                    onSuccess: () => {
+                        toast.success('Debtor updated successfully');
+                        reset();
+                        onClose();
+                    },
+                    onError: (error: any) => {
+                        // @ts-ignore
+                        toast.error(error?.response.data.message || 'Internal Server Error!');
+                    },
+                },
+            );
         } else {
             createDebtor(
                 {
                     ...data,
-                    timezone: 'Africa/Johannesburg',
+                    timezone: moment.tz.guess(),
                 },
                 {
                     onSuccess: () => {
-                        console.log('🔄 Creditor created successfully');
+                        toast.success('Debtor created successfully');
+                        reset();
+                        onClose();
                     },
                     onError: (error: any) => {
-                        console.error('🚨 Error creating debtor:', error);
+                        // @ts-ignore
+                        toast.error(error?.response.data.message || 'Internal Server Error!');
                     },
                 },
             );
@@ -157,7 +143,7 @@ const AccountInformation = ({ debtor }: { debtor: UpdatedCompanyCreditor | null 
                 <div className="grid grid-cols-1 gap-3 p-2 lg:grid-cols-2">
                     <Card className="flex-1 gap-0 overflow-hidden py-0 pb-2">
                         <CardHeader className="mb-2 gap-0 bg-white px-4 py-1">
-                            <CardTitle className="text-sm">Creditor Information</CardTitle>
+                            <CardTitle className="text-sm">Debtor Information</CardTitle>
                         </CardHeader>
 
                         <CardContent className="grid gap-2 p-4 py-0">

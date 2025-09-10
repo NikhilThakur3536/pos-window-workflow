@@ -8,6 +8,8 @@ import AcceptHintActions from '@/components/custom-components/accept-hints-actio
 import { useEffect, useState } from 'react';
 import { TaxStatus, UpdatedCompanyCreditor } from '@/types/creditor.types';
 import { useCreateCreditorFn, useUpdateCreditorFn } from '@/api-queries/creditor';
+import { toast } from 'sonner';
+import moment from 'moment-timezone';
 
 interface AccountInformationFormData {
     accountNumber: string;
@@ -38,7 +40,13 @@ interface AccountInformationFormData {
     picture?: FileList | null;
 }
 
-const AccountInformation = ({ creditor }: { creditor: UpdatedCompanyCreditor | null }) => {
+const AccountInformation = ({
+    creditor,
+    onClose,
+}: {
+    creditor: UpdatedCompanyCreditor | null;
+    onClose: () => void;
+}) => {
     const { register, handleSubmit, control, watch, reset } = useForm<AccountInformationFormData>({
         defaultValues: {
             accountNumber: creditor?.accountNumber || '',
@@ -71,56 +79,40 @@ const AccountInformation = ({ creditor }: { creditor: UpdatedCompanyCreditor | n
     const { mutate: createCreditor } = useCreateCreditorFn();
     const { mutate: updateCreditor } = useUpdateCreditorFn();
 
-    useEffect(() => {
-        reset({
-            accountNumber: creditor?.accountNumber || '',
-            name: creditor?.name || '',
-            // alternativeName: creditor?.alternativeName || '',
-            tradingAs: creditor?.tradingAs || '',
-            companyRegisterNo: creditor?.companyRegistrationNumber || '',
-            taxNo: creditor?.taxNumber || '',
-            taxStatus: creditor?.taxStatus || TaxStatus.NON_VAT,
-            preferredTaxRate: creditor?.preferredTaxRate || '0',
-            title: creditor?.title || '',
-            initials: creditor?.initials || '',
-            idNumber: creditor?.idNumber || '',
-            contact: creditor?.contact || '',
-            birthday: creditor?.birthday || '',
-            cellphoneNumber: creditor?.cellphoneNumber || '',
-            emailAddress: creditor?.emailAddress || '',
-            faxNumber: creditor?.faxNumber || '',
-            telephoneNumber1: creditor?.telephoneNumberOne || '',
-            telephoneNumber2: creditor?.telephoneNumberTwo || '',
-            country: creditor?.countryId || '',
-            area: creditor?.area || '',
-            postalAddress: creditor?.postalAddress || '',
-            postalCode: creditor?.postalCode || '',
-            deliveryAddress: creditor?.deliveryAddress || '',
-            deliveryPostalCode: creditor?.deliveryAddressPostalCode || '',
-            deliveryRoute: creditor?.deliveryAddress || '',
-        });
-    }, [creditor, reset]);
-
     const onSubmit = (data: AccountInformationFormData) => {
         if (creditor) {
-            updateCreditor({
-                creditorId: creditor?.id,
-                ...data,
-            });
-
-            console.log('🔄 Saving changes for creditor:', creditor.accountNumber);
+            updateCreditor(
+                {
+                    creditorId: creditor?.id,
+                    ...data,
+                },
+                {
+                    onSuccess: () => {
+                        toast.success('Creditor updated successfully');
+                        reset();
+                        onClose();
+                    },
+                    onError: (error: any) => {
+                        // @ts-ignore
+                        toast.error(error?.response.data.message || 'Internal Server Error!');
+                    },
+                },
+            );
         } else {
             createCreditor(
                 {
                     ...data,
-                    timezone: 'Africa/Johannesburg',
+                    timezone: moment.tz.guess(),
                 },
                 {
                     onSuccess: () => {
-                        console.log('🔄 Creditor created successfully');
+                        toast.success('Creditor added successfully');
+                        reset();
+                        onClose();
                     },
-                    onError: (error) => {
-                        console.error('🚨 Error creating creditor:', error);
+                    onError: (error: any) => {
+                        // @ts-ignore
+                        toast.error(error?.response.data.message || 'Internal Server Error!');
                     },
                 },
             );

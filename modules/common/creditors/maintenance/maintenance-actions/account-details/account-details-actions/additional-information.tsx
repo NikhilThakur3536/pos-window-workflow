@@ -8,6 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import { UpdatedCompanyCreditor } from '@/types/creditor.types';
 import { useUpdateCreditorFn } from '@/api-queries/creditor';
+import { toast } from 'sonner';
 
 interface AdditionalInformationFormData {
     creditorGroup?: string;
@@ -38,7 +39,13 @@ interface AdditionalInformationFormData {
     normalRep?: number;
 }
 
-const AdditionalInformation = ({ creditor }: { creditor: UpdatedCompanyCreditor | null }) => {
+const AdditionalInformation = ({
+    creditor,
+    onClose,
+}: {
+    creditor: UpdatedCompanyCreditor | null;
+    onClose: () => void;
+}) => {
     const { register, handleSubmit, control, reset } = useForm<AdditionalInformationFormData>({
         defaultValues: {
             creditorGroup: creditor?.CompanyCreditorSetting?.creditorGroupId || '',
@@ -72,47 +79,28 @@ const AdditionalInformation = ({ creditor }: { creditor: UpdatedCompanyCreditor 
 
     const { mutate: updateCreditorFn } = useUpdateCreditorFn();
 
-    // Reset form when creditor changes
-    useEffect(() => {
-        reset({
-            creditorGroup: creditor?.CompanyCreditorSetting?.creditorGroupId || '',
-            creditorSubGroup: creditor?.CompanyCreditorSetting?.creditorSubGroupId || '',
-            onHold: creditor?.CompanyCreditorSetting?.onHold || false,
-            onHoldDays: creditor?.CompanyCreditorSetting?.dormantDays || 0,
-            status: creditor?.CompanyCreditorSetting?.status || '',
-            expiryDate: creditor?.CompanyCreditorSetting?.expiryDate || '',
-            defaultPrintLayout: creditor?.CompanyCreditorSetting?.defaultLayoutId || '',
-            defaultEmailLayout: creditor?.CompanyCreditorSetting?.defaultLayoutId || '',
-            notification: creditor?.CompanyCreditorSetting?.smsRecipient || '',
-            loyaltyAccount: '',
-            emailDocuments: creditor?.CompanyCreditorSetting?.emailDocuments || false,
-            autoEmailInvoices: false,
-            autoEmailCreditNotes: true,
-            smsMarketing: false,
-            requireInvOrderNo: creditor?.CompanyCreditorSetting?.requireGRVOrder || false,
-            autoDeleteBackOrder: creditor?.CompanyCreditorSetting?.autoDeleteBackOrder || false,
-            paymentMethod: creditor?.CompanyCreditorSetting?.paymentMethod || '',
-            exportStatus: '',
-            invoiceDisc: creditor?.CompanyCreditorSetting?.rebatePercentage || 0,
-            settlementDisc: creditor?.CompanyCreditorSetting?.settlementDiscountPercentage || 0,
-            applyAsLineDiscount: true,
-            allowCashSale: false,
-            sellPrice: 'Own pricelist',
-            ownPriceList: 0,
-            defaultSellPrice: 'Retail Price',
-            normalRep: 0,
-        });
-    }, [creditor, reset]);
-
     const onSubmit = (data: AdditionalInformationFormData) => {
         if (creditor) {
-            updateCreditorFn({
-                ...creditor,
-                creditorId: creditor.id,
-                settings: {
-                    ...data,
+            updateCreditorFn(
+                {
+                    ...creditor,
+                    creditorId: creditor.id,
+                    settings: {
+                        ...data,
+                    },
                 },
-            });
+                {
+                    onSuccess: () => {
+                        toast.success('Creditor Info updated successfully');
+                        reset();
+                        onClose();
+                    },
+                    onError: (error: any) => {
+                        // @ts-ignore
+                        toast.error(error?.response.data.message || 'Internal Server Error!');
+                    },
+                },
+            );
         }
     };
 

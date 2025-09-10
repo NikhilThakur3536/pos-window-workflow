@@ -1,4 +1,4 @@
-import { axiosInstance, handleError, queryKeys } from '@/api-queries';
+import { apiUrls, axiosInstance, handleError, queryKeys } from '@/api-queries';
 import { CompanyCreditor } from '@/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
@@ -10,15 +10,12 @@ export interface CreditorListResponse {
 export interface CreditorListPayload {
     limit?: number;
     offset?: number;
-    filters?: {
-        status?: string;
-        search?: string;
-    };
+    status?: string;
+    search?: string;
 }
 
 export const creditorListFn = async (payload: CreditorListPayload): Promise<CreditorListResponse> => {
-    const { limit = 10, offset = 0, filters } = payload;
-    return (await axiosInstance.post('/api/company/creditor/all', { limit, offset, filters })).data;
+    return (await axiosInstance.post(apiUrls.creditors.list.url, payload)).data;
 };
 
 export const useCreditorList = (payload: CreditorListPayload) => {
@@ -29,7 +26,7 @@ export const useCreditorList = (payload: CreditorListPayload) => {
 };
 
 export const getCreditorFn = async (creditorId: string) => {
-    return (await axiosInstance.post('/api/company/creditor/get', { creditorId })).data;
+    return (await axiosInstance.post(apiUrls.creditors.get.url, { creditorId })).data;
 };
 
 export function useCreditor(id: string, enabled = true) {

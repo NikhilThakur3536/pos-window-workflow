@@ -25,7 +25,7 @@ const creditorMaintenanceMenu = [
 
 export default function MaintenanceModal({ isOpen, onClose, creditor, isLoading }: MaintenanceModalProps) {
     const isEditMode = !!creditor;
-    const title = isEditMode ? 'Creditor Maintenance' : 'Add New Creditor';
+    const title = isEditMode ? 'Update Creditor' : 'Add New Creditor';
 
     return (
         <Dialog open={isOpen} onOpenChange={onClose}>
@@ -36,7 +36,7 @@ export default function MaintenanceModal({ isOpen, onClose, creditor, isLoading 
                     </div>
                 </DialogHeader>
 
-                <Tabs defaultValue="account" className="flex flex-1 flex-col px-4" >
+                <Tabs defaultValue="account" className="flex flex-1 flex-col px-4">
                     <TabsList className="flex h-7 flex-none rounded-none border-b border-gray-200 bg-gray-50 p-0">
                         {creditorMaintenanceMenu.map((tab) => (
                             <TabsTrigger
@@ -56,10 +56,10 @@ export default function MaintenanceModal({ isOpen, onClose, creditor, isLoading 
                                     <Loader2 className="h-4 w-4 animate-spin" />
                                 </div>
                             ) : (
-                                <AccountDetails creditor={creditor} />
+                                <AccountDetails creditor={creditor} onClose={onClose} />
                             )}
                         </TabsContent>
-                        
+
                         <TabsContent value="contacts" className="h-full overflow-hidden">
                             <MultipleContacts />
                         </TabsContent>

@@ -1,132 +1,179 @@
-'use client';
-
-import { TableContent, TableHeaderToggle, TablePagination, TableSearch } from '@/components/table';
+import { TableHeaderToggle } from '@/components/table';
 import { DataTable } from '@/components/dynamic-table/data-table';
 import { Button } from '@/components/ui/button';
 import { CompanyCreditor } from '@/types';
-import {
-    ColumnDef,
-    ColumnFiltersState,
-    getCoreRowModel,
-    getFilteredRowModel,
-    getPaginationRowModel,
-    getSortedRowModel,
-    SortingState,
-    useReactTable,
-    VisibilityState,
-} from '@tanstack/react-table';
-import { Plus } from 'lucide-react';
-import { parseAsInteger, useQueryState } from 'nuqs';
-import { useMemo, useState } from 'react';
-import { StickyActionBar } from '../../creditors/maintenance/maintenance-actions/selected-options';
+import { ColumnDef } from '@tanstack/react-table';
+import { Edit, Plus, Trash2 } from 'lucide-react';
+import { useState } from 'react';
 import MaintenanceModal from './maintenance-modal';
-import { FilterProps, useDebtor, useDebtorList } from '@/api-queries/debtor';
+import { FilterProps, useDebtor, useDebtorList, useDeleteDebtorFn } from '@/api-queries/debtor';
 import { useGetUserGroupPermissions } from '@/api-queries/user-groups/user-group-permissions';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import { PageLoader } from '@/components/custom-components/PageLoader';
-
-// Table Columns
-const columns: ColumnDef<CompanyCreditor>[] = [
-    { accessorKey: 'accountNumber', header: (data) => <TableHeaderToggle {...data}>Account</TableHeaderToggle> },
-    { accessorKey: 'name', header: (data) => <TableHeaderToggle {...data}>Name</TableHeaderToggle> },
-    { accessorKey: 'contact', header: (data) => <TableHeaderToggle {...data}>Contact</TableHeaderToggle> },
-    { accessorKey: 'telephoneNumberOne', header: (data) => <TableHeaderToggle {...data}>Telephone</TableHeaderToggle> },
-    { accessorKey: 'cellphoneNumber', header: (data) => <TableHeaderToggle {...data}>Cellphone</TableHeaderToggle> },
-    { accessorKey: 'postalAddress', header: (data) => <TableHeaderToggle {...data}>Address</TableHeaderToggle> },
-    { accessorKey: 'emailAddress', header: (data) => <TableHeaderToggle {...data}>Email</TableHeaderToggle> },
-    {
-        accessorKey: 'sellprice_no',
-        header: (data) => (
-            <TableHeaderToggle {...data} className="text-center">
-                Sellprice No
-            </TableHeaderToggle>
-        ),
-        cell: ({ row }) => <div className="text-center">{row.original?.taxNumber}</div>,
-    },
-    {
-        accessorKey: 'normalrep',
-        header: (data) => (
-            <TableHeaderToggle {...data} className="text-center">
-                Normal Rep
-            </TableHeaderToggle>
-        ),
-        cell: () => <div className="text-center">—</div>,
-    },
-    {
-        accessorKey: 'terms',
-        header: (data) => (
-            <TableHeaderToggle {...data} className="text-center">
-                Terms
-            </TableHeaderToggle>
-        ),
-        cell: ({ row }) => <div className="text-center">{row.original?.CompanyCreditorBankingInfo?.terms}</div>,
-    },
-    {
-        accessorKey: 'crlimit',
-        header: (data) => (
-            <TableHeaderToggle {...data} className="text-center">
-                CR Limit
-            </TableHeaderToggle>
-        ),
-        cell: ({ row }) => <div className="text-right">{row.original?.CompanyCreditorBankingInfo?.creditLimit}</div>,
-    },
-    {
-        accessorKey: 'balance',
-        header: (data) => (
-            <TableHeaderToggle {...data} className="text-right">
-                Balance
-            </TableHeaderToggle>
-        ),
-        cell: () => <div className="text-right">—</div>,
-    },
-];
-
-const ITEMS_PER_PAGE = 10;
-const initialDebtorListPayload: FilterProps = { limit: 10, offset: 0, status: '', search: '' };
+import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
+import { toast } from 'sonner';
+import useTableFilters from '@/components/list-only-table/use-table-filters';
+import { Input } from '@/components/ui/input';
+import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 
 const Maintenance = () => {
     const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
-    const [pagination, setPagination] = useState<{ pageIndex: number; pageSize: number }>({
-        pageIndex: 0,
-        pageSize: ITEMS_PER_PAGE,
-    });
-    const [globalFilter, setGlobalFilter] = useState('');
-    const [sorting, setSorting] = useState<SortingState>([]);
-    const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
-    const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
-    const [selectedDebtor, setSelectedDebtor] = useState<string | null>(null);
+    const initialFilters = {
+        search: '',
+    };
+
+    const {
+        filters,
+        setFilters,
+        handleFilters,
+        clearFilters,
+        appliedFilters,
+        showClearButton,
+        pagination,
+        setPagination,
+    } = useTableFilters<FilterProps>(initialFilters);
+
     const [isModalOpen, setIsModalOpen] = useState(false);
-    const [payload, setPayload] = useState<FilterProps>(initialDebtorListPayload);
-    const [_, setSearch] = useQueryState('search', { defaultValue: '' });
 
-    const query = useDebtorList(payload as FilterProps);
-    const { data: debtor, isLoading } = useDebtor(selectedDebtor || '', !!selectedDebtor && isModalOpen);
-
+    const query = useDebtorList({
+        limit: pagination.pageSize,
+        offset: pagination.pageIndex * pagination.pageSize,
+        ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+    });
     const data = query?.data?.rows || [];
     const totalRowCount = query?.data?.count || 0;
 
-    const table = useReactTable({
-        data,
-        columns,
-        onSortingChange: setSorting,
-        onColumnFiltersChange: setColumnFilters,
-        getCoreRowModel: getCoreRowModel(),
-        getPaginationRowModel: getPaginationRowModel(),
-        getSortedRowModel: getSortedRowModel(),
-        getFilteredRowModel: getFilteredRowModel(),
-        onColumnVisibilityChange: setColumnVisibility,
-        onGlobalFilterChange: setGlobalFilter,
-        onPaginationChange: setPagination,
-        rowCount: totalRowCount,
-        state: { sorting, columnFilters, columnVisibility, globalFilter, pagination },
-    });
+    const [selectedDebtor, setSelectedDebtor] = useState<string | null>(null);
+    const { data: debtor, isLoading } = useDebtor(selectedDebtor || '', !!selectedDebtor && isModalOpen);
 
-    const handleSearch = (uiSearch: string) => {
-        table.setGlobalFilter(uiSearch);
-        setSearch(uiSearch);
+    const [selectedItem, setSelectedItem] = useState<CompanyCreditor | null>(null);
+    const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+
+    const columns: ColumnDef<CompanyCreditor>[] = [
+        { accessorKey: 'accountNumber', header: (data) => <TableHeaderToggle {...data}>Account</TableHeaderToggle> },
+        { accessorKey: 'name', header: (data) => <TableHeaderToggle {...data}>Name</TableHeaderToggle> },
+        { accessorKey: 'contact', header: (data) => <TableHeaderToggle {...data}>Contact</TableHeaderToggle> },
+        {
+            accessorKey: 'telephoneNumberOne',
+            header: (data) => <TableHeaderToggle {...data}>Telephone</TableHeaderToggle>,
+        },
+        {
+            accessorKey: 'cellphoneNumber',
+            header: (data) => <TableHeaderToggle {...data}>Cellphone</TableHeaderToggle>,
+        },
+        { accessorKey: 'postalAddress', header: (data) => <TableHeaderToggle {...data}>Address</TableHeaderToggle> },
+        { accessorKey: 'emailAddress', header: (data) => <TableHeaderToggle {...data}>Email</TableHeaderToggle> },
+        // {
+        //     accessorKey: 'sellprice_no',
+        //     header: (data) => (
+        //         <TableHeaderToggle {...data} className="text-center">
+        //             Sellprice No
+        //         </TableHeaderToggle>
+        //     ),
+        //     cell: ({ row }) => <div className="text-center">{row.original?.taxNumber}</div>,
+        // },
+        // {
+        //     accessorKey: 'normalrep',
+        //     header: (data) => (
+        //         <TableHeaderToggle {...data} className="text-center">
+        //             Normal Rep
+        //         </TableHeaderToggle>
+        //     ),
+        //     cell: () => <div className="text-center">—</div>,
+        // },
+        // {
+        //     accessorKey: 'terms',
+        //     header: (data) => (
+        //         <TableHeaderToggle {...data} className="text-center">
+        //             Terms
+        //         </TableHeaderToggle>
+        //     ),
+        //     cell: ({ row }) => <div className="text-center">{row.original?.CompanyCreditorBankingInfo?.terms}</div>,
+        // },
+        // {
+        //     accessorKey: 'crlimit',
+        //     header: (data) => (
+        //         <TableHeaderToggle {...data} className="text-center">
+        //             CR Limit
+        //         </TableHeaderToggle>
+        //     ),
+        //     cell: ({ row }) => (
+        //         <div className="text-right">{row.original?.CompanyCreditorBankingInfo?.creditLimit}</div>
+        //     ),
+        // },
+        // {
+        //     accessorKey: 'balance',
+        //     header: (data) => (
+        //         <TableHeaderToggle {...data} className="text-right">
+        //             Balance
+        //         </TableHeaderToggle>
+        //     ),
+        //     cell: () => <div className="text-right">—</div>,
+        // },
+        {
+            id: 'actions',
+            header: () => <div className="text-center">Actions</div>,
+            cell: ({ row }) => (
+                <div className="flex items-center justify-center gap-1">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={(e) => {
+                            if (
+                                hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS.MAINTENANCE.code, [
+                                    SYSTEM_PERMISSIONS.UPDATE,
+                                ])
+                            ) {
+                                e.stopPropagation();
+                                handleRowClick(row);
+                            } else {
+                                setIsPermissionDeniedOpen(true);
+                                return;
+                            }
+                        }}
+                        className="h-8 w-8 p-0"
+                    >
+                        <Edit className="h-4 w-4" />
+                    </Button>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={(e) => {
+                            if (
+                                hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS.MAINTENANCE.code, [
+                                    SYSTEM_PERMISSIONS.DELETE,
+                                ])
+                            ) {
+                                e.preventDefault();
+                                setSelectedItem(row.original);
+                                setIsDeleteOpen(true);
+                            } else {
+                                setIsPermissionDeniedOpen(true);
+                                return;
+                            }
+                        }}
+                        className="h-8 w-8 p-0 text-red-600 hover:bg-red-50 hover:text-red-700"
+                    >
+                        <Trash2 className="h-4 w-4" />
+                    </Button>
+                </div>
+            ),
+        },
+    ];
+
+    const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === 'Enter') handleApplyFilters();
+    };
+
+    const handleClearSearch = () => {
+        clearFilters();
+    };
+
+    const handleApplyFilters = () => {
+        handleFilters(filters);
     };
 
     const handleRowClick = (row: any) => {
@@ -141,49 +188,71 @@ const Maintenance = () => {
         setIsModalOpen(true);
     };
 
+    const { mutate: removeDebtor } = useDeleteDebtorFn();
+
+    const handleDelete = () => {
+        if (selectedItem?.id) {
+            removeDebtor(
+                { debtorId: selectedItem?.id },
+                {
+                    onSuccess: () => {
+                        setSelectedItem(null);
+                        toast.success('Debtor deleted successfully');
+                    },
+                    onError: (error) => {
+                        // @ts-ignore
+                        toast.error(error?.response.data.message || 'Internal Server Error!');
+                    },
+                },
+            );
+        }
+    };
+
     return (
         <PageLoader isLoading={isLoading}>
-            <div className="space-y-4 bg-white px-2">
-                <div className="flex items-center justify-between">
-                    <TableSearch handleSearch={handleSearch} handleClear={() => handleSearch('')} />
-                    <Button
-                        onClick={() => {
-                            if (
-                                hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS.MAINTENANCE.code, [
-                                    SYSTEM_PERMISSIONS.CREATE,
-                                ])
-                            ) {
-                                handleAdd();
-                            } else {
-                                setIsPermissionDeniedOpen(true);
-                            }
-                        }}
-                        className="flex items-center gap-2"
-                    >
-                        <Plus className="h-4 w-4" />
-                        Add Debtor
-                    </Button>
-                </div>
-
+            <div className="space-y-4 bg-white px-2 pt-4">
                 <DataTable
                     query={query}
-                    data={data}
+                    data={data || []}
                     columns={columns}
-                    onRowClick={(row: { original: CompanyCreditor }) => {
-                        if (
-                            hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS.MAINTENANCE.code, [
-                                SYSTEM_PERMISSIONS.UPDATE,
-                            ])
-                        ) {
-                            handleRowClick(row);
-                        } else {
-                            setIsPermissionDeniedOpen(true);
-                        }
-                    }}
                     pagination={pagination}
                     setPagination={setPagination}
                     totalRowCount={totalRowCount}
-                />
+                >
+                    <div className="flex items-center justify-between">
+                        <div className="mt-2 flex w-full items-center gap-2">
+                            <Input
+                                placeholder="Search by account, name, cellphone or telephone"
+                                value={filters.search || ''}
+                                onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+                                onKeyDown={handleKeyDown}
+                                className="!max-w-sm"
+                            />
+                            <FilterActionButtons
+                                onApplyFilters={handleApplyFilters}
+                                onClearClick={handleClearSearch}
+                                showClearButton={showClearButton}
+                            />
+                        </div>
+                        <Button
+                            onClick={() => {
+                                if (
+                                    hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS.MAINTENANCE.code, [
+                                        SYSTEM_PERMISSIONS.CREATE,
+                                    ])
+                                ) {
+                                    handleAdd();
+                                } else {
+                                    setIsPermissionDeniedOpen(true);
+                                }
+                            }}
+                            className="flex items-center gap-2"
+                        >
+                            <Plus className="h-4 w-4" />
+                            Add Debtor
+                        </Button>
+                    </div>
+                </DataTable>
 
                 <MaintenanceModal
                     isOpen={isModalOpen}
@@ -197,17 +266,12 @@ const Maintenance = () => {
                     onClose={() => setIsPermissionDeniedOpen(false)}
                     options={{ description: "You don't have access to add/update debtors." }}
                 />
-                <StickyActionBar
-                    table={table}
-                    // onEdit={() => {}}
-                    // onDelete={() => {}}
-                    // onExport={() => {}}
-                    // onAdvancedSort={() => {}}
-                    // onGridEdit={() => {}}
-                    // onCopy={() => {}}
-                    // onFilter={() => {}}
-                    // onSearch={() => {}}
-                    // onDetails={() => {}}
+
+                <DeleteConfirmation
+                    open={isDeleteOpen}
+                    onClose={() => setIsDeleteOpen(false)}
+                    title={`Are you sure you want to delete ${selectedItem?.name}`}
+                    onConfirm={handleDelete}
                 />
             </div>
         </PageLoader>

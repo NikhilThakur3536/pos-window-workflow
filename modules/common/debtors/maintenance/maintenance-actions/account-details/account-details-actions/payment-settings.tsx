@@ -8,6 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import { UpdatedCompanyCreditor } from '@/types/creditor.types';
 import { useUpdateDebtorFn } from '@/api-queries/debtor';
+import { toast } from 'sonner';
 
 interface PaymentSettingsFormData {
     bankName?: string;
@@ -27,7 +28,7 @@ interface PaymentSettingsFormData {
     excludeFromInterest: boolean;
 }
 
-const PaymentSettings = ({ debtor }: { debtor: UpdatedCompanyCreditor | null }) => {
+const PaymentSettings = ({ debtor, onClose }: { debtor: UpdatedCompanyCreditor | null; onClose: () => void }) => {
     const { CompanyCreditorBankingInfo } = debtor || {};
 
     const { register, handleSubmit, control, reset } = useForm<PaymentSettingsFormData>({
@@ -52,33 +53,26 @@ const PaymentSettings = ({ debtor }: { debtor: UpdatedCompanyCreditor | null }) 
 
     const { mutate: updateDebtorFn } = useUpdateDebtorFn();
 
-    useEffect(() => {
-        reset({
-            bankName: CompanyCreditorBankingInfo?.bankName || '',
-            bankAccount: CompanyCreditorBankingInfo?.bankAccount || '',
-            bankSubAccount: CompanyCreditorBankingInfo?.bankSubAccount || '',
-            bankBranchCode: CompanyCreditorBankingInfo?.bankBranchCode || '',
-            bankEftNumber: CompanyCreditorBankingInfo?.bankEftNumber || '',
-            bankAccountType: CompanyCreditorBankingInfo?.bankAccountType || '',
-            currency: CompanyCreditorBankingInfo?.currencyId || '',
-            bankProofOfPayment: CompanyCreditorBankingInfo?.bankProofOfPayment || '',
-            groupAccount: CompanyCreditorBankingInfo?.groupAccountId || '',
-            terms: CompanyCreditorBankingInfo?.terms || '',
-            creditLimit: CompanyCreditorBankingInfo?.creditLimit || 0,
-            insuredCreditLimit: 0,
-            interestRiskProfile: '',
-            enforceCreditLimitChecking: false,
-            excludeFromInterest: false,
-        });
-    }, [debtor, reset]);
-
     const onSubmit = (data: PaymentSettingsFormData) => {
         if (debtor) {
-            updateDebtorFn({
-                ...debtor,
-                debtorId: debtor.id,
-                bankingInfo: { ...data },
-            });
+            updateDebtorFn(
+                {
+                    ...debtor,
+                    debtorId: debtor.id,
+                    bankingInfo: { ...data },
+                },
+                {
+                    onSuccess: () => {
+                        toast.success('Debtor Info updated successfully');
+                        reset();
+                        onClose();
+                    },
+                    onError: (error: any) => {
+                        // @ts-ignore
+                        toast.error(error?.response.data.message || 'Internal Server Error!');
+                    },
+                },
+            );
         }
     };
 
