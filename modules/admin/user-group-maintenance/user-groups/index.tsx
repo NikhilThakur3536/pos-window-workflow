@@ -53,7 +53,14 @@ const UserGroups = () => {
         {
             accessorKey: 'description',
             header: 'Description',
-            cell: ({ row }) => <div>{row.getValue('description')}</div>,
+            cell: ({ row }) => {
+                const value = row.getValue('description') as string;
+                return (
+                    <div className="max-w-[250px] truncate" title={value}>
+                        {value || 'N/A'}
+                    </div>
+                );
+            },
         },
         {
             id: 'actions',
@@ -248,6 +255,7 @@ const UserGroups = () => {
                             pagination={pagination}
                             setPagination={setPagination}
                             totalRowCount={totalRowCount}
+                            globalFilter={globalFilter}
                         />
 
                         <UserGroupForm open={open} onClose={onClose} editData={editData} key={editData?.id || null} />

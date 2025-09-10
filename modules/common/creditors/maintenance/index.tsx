@@ -1,4 +1,6 @@
-import { TableContent, TableHeaderToggle, TablePagination, TableSearch } from '@/components/table';
+import { TableHeaderToggle, TableSearch } from '@/components/table';
+import { DataTable } from '@/components/dynamic-table/data-table';
+import { PageLoader } from '@/components/custom-components/PageLoader';
 import { CreditorListPayload, useCreditor, useCreditorList } from '@/api-queries/creditor';
 import { Button } from '@/components/ui/button';
 import { CompanyCreditor } from '@/types';
@@ -118,34 +120,24 @@ const Maintenance = () => {
     const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
-    const [page, setPage] = useQueryState('page', parseAsInteger.withDefault(1));
-    const [_, setSearch] = useQueryState('search', { defaultValue: '' });
-    const [sorting, setSorting] = useState<SortingState>([]);
+    const [pagination, setPagination] = useState<{ pageIndex: number; pageSize: number }>({
+        pageIndex: 0,
+        pageSize: ITEMS_PER_PAGE,
+    });
     const [globalFilter, setGlobalFilter] = useState('');
+    const [sorting, setSorting] = useState<SortingState>([]);
     const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
     const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
-    // const [rowSelection, setRowSelection] = useState({});
-
     const [selectedCreditor, setSelectedCreditor] = useState<string | null>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
-
     const [payload, setPayload] = useState<CreditorListPayload>(initialCreditorListPayload);
+    const [_, setSearch] = useQueryState('search', { defaultValue: '' });
 
     const query = useCreditorList(payload as CreditorListPayload);
     const { data: creditor, isLoading } = useCreditor(selectedCreditor || '', !!selectedCreditor && isModalOpen);
 
     const data = query?.data?.rows || [];
     const totalRowCount = query?.data?.count || 0;
-
-    // const hasSelectedRows = Object.keys(rowSelection).length > 0;
-
-    const pagination = useMemo(
-        () => ({
-            pageIndex: page - 1,
-            pageSize: ITEMS_PER_PAGE,
-        }),
-        [page],
-    );
 
     const table = useReactTable({
         data,
@@ -157,19 +149,13 @@ const Maintenance = () => {
         getSortedRowModel: getSortedRowModel(),
         getFilteredRowModel: getFilteredRowModel(),
         onColumnVisibilityChange: setColumnVisibility,
-        // onRowSelectionChange: setRowSelection,
         onGlobalFilterChange: setGlobalFilter,
-        onPaginationChange: (updater) => {
-            const newPagination = typeof updater === 'function' ? updater(pagination) : updater;
-            const newPage = newPagination.pageIndex + 1;
-            setPage(newPage);
-        },
+        onPaginationChange: setPagination,
         rowCount: totalRowCount,
         state: {
             sorting,
             columnFilters,
             columnVisibility,
-            // rowSelection,
             globalFilter,
             pagination,
         },
@@ -187,7 +173,6 @@ const Maintenance = () => {
         table.setGlobalFilter(uiSearch);
         setSearch(uiSearch);
     };
-
     const handleClear = () => {
         table.setGlobalFilter('');
         setSearch('');
@@ -210,76 +195,76 @@ const Maintenance = () => {
     };
 
     return (
-        <div className="w-full bg-white p-4">
-            <div className="mb-4 flex items-center justify-between">
-                <TableSearch handleSearch={handleSearch} handleClear={handleClear} />
+        <PageLoader  isLoading={isLoading} >
+            <div className="space-y-4 px-2 bg-white">
+                <div className="flex items-center justify-between">
+                    <TableSearch handleSearch={handleSearch} handleClear={handleClear} />
+                    <Button
+                        onClick={() => {
+                            if (
+                                hasPermission(userGroupPermissions, SYSTEM_MODULES.CREDITORS.MAINTENANCE.code, [
+                                    SYSTEM_PERMISSIONS.CREATE,
+                                ])
+                            ) {
+                                handleAdd();
+                            } else {
+                                setIsPermissionDeniedOpen(true);
+                            }
+                        }}
+                        className="flex items-center gap-2"
+                    >
+                        <Plus className="h-4 w-4" />
+                        Add Creditor
+                    </Button>
+                </div>
 
-                <Button
-                    onClick={() => {
+                <DataTable
+                    query={query}
+                    data={data}
+                    columns={columns}
+                    onRowClick={(row: { original: CompanyCreditor }) => {
                         if (
                             hasPermission(userGroupPermissions, SYSTEM_MODULES.CREDITORS.MAINTENANCE.code, [
-                                SYSTEM_PERMISSIONS.CREATE,
+                                SYSTEM_PERMISSIONS.UPDATE,
                             ])
                         ) {
-                            handleAdd();
+                            handleRowClick(row);
                         } else {
                             setIsPermissionDeniedOpen(true);
-                            return;
                         }
                     }}
-                    className="flex items-center gap-1 bg-green-600 p-2 text-white hover:bg-green-700"
-                    aria-label="Add new item"
-                >
-                    <Plus className="h-5 w-5" />
-                    <span className="text-xs">Add</span>
-                </Button>
-            </div>
+                    pagination={pagination}
+                    setPagination={setPagination}
+                    totalRowCount={totalRowCount}
+                />
 
-            <TableContent
-                table={table}
-                query={query}
-                columns={columns}
-                onRowClick={(row) => {
-                    if (
-                        hasPermission(userGroupPermissions, SYSTEM_MODULES.CREDITORS.MAINTENANCE.code, [
-                            SYSTEM_PERMISSIONS.UPDATE,
-                        ])
-                    ) {
-                        handleRowClick(row);
-                    } else {
-                        setIsPermissionDeniedOpen(true);
-                        return;
-                    }
-                }}
-            />
-            <TablePagination table={table} pagination={pagination} totalRowCount={totalRowCount} />
+                <MaintenanceModal
+                    isOpen={isModalOpen}
+                    onClose={() => setIsModalOpen(false)}
+                    creditor={isModalOpen && creditor ? creditor : null}
+                    isLoading={isLoading}
+                />
 
-            <MaintenanceModal
-                isOpen={isModalOpen}
-                onClose={() => setIsModalOpen(false)}
-                creditor={isModalOpen && creditor ? creditor : null}
-                isLoading={isLoading}
-            />
-
-            <ViewAccessDeniedDialog
-                open={isPermissionDeniedOpen}
-                onClose={onClosePermissionDenied}
-                options={{ description: "You don't have access to add/update the creditors." }}
-            />
+                <ViewAccessDeniedDialog
+                    open={isPermissionDeniedOpen}
+                    onClose={onClosePermissionDenied}
+                    options={{ description: "You don't have access to add/update the creditors." }}
+                />
 
             <StickyActionBar
                 table={table}
-                onEdit={() => {}}
-                onDelete={() => {}}
-                onExport={() => {}}
-                onAdvancedSort={() => {}}
-                onGridEdit={() => {}}
-                onCopy={() => {}}
-                onFilter={() => {}}
-                onSearch={() => {}}
-                onDetails={() => {}}
+                // onEdit={() => {}}
+                // onDelete={() => {}}
+                // onExport={() => {}}
+                // onAdvancedSort={() => {}}
+                // onGridEdit={() => {}}
+                // onCopy={() => {}}
+                // onFilter={() => {}}
+                // onSearch={() => {}}
+                // onDetails={() => {}}
             />
-        </div>
+            </div>
+        </PageLoader>
     );
 };
 

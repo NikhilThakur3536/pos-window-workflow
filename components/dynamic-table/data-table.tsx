@@ -27,6 +27,7 @@ interface DataTableProps<TData, TQuery> {
             pageSize: number;
         }>
     >;
+    globalFilter?: string;
 }
 
 export function DataTable<TData, TQuery>({
@@ -37,6 +38,7 @@ export function DataTable<TData, TQuery>({
     pagination,
     setPagination,
     totalRowCount,
+    globalFilter = '',
 }: DataTableProps<TData, TQuery>) {
     const table = useReactTable({
         data,
@@ -50,6 +52,7 @@ export function DataTable<TData, TQuery>({
         pageCount: totalRowCount ? Math.ceil(totalRowCount / (pagination?.pageSize || 10)) : -1,
         state: {
             pagination,
+            globalFilter,
         },
     });
 

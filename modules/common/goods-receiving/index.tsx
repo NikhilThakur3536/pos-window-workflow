@@ -14,6 +14,8 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { ChevronDownIcon, CirclePlus } from 'lucide-react';
 import { Dispatch, SetStateAction, useState } from 'react';
 import { useForm, useFormContext, UseFormReturn } from 'react-hook-form';
+import DatePicker from 'react-datepicker';
+import 'react-datepicker/dist/react-datepicker.css';
 
 type GRVItemsList = {
     code: string;
@@ -63,8 +65,35 @@ const columns = [
 
 export default function GoodsReceiving() {
     const create = useCreateGoodsReceiving();
-    const form = useForm({
+    const form = useForm<GoodsReceivingSchema>({
         resolver: zodResolver(goodsReceivingSchema),
+        defaultValues: {
+            companyCreditorId: '',
+            name: '',
+            transactionType: '',
+            address: '',
+            telephone: '',
+            email: '',
+            taxNumber: '',
+            invoiceDiscountPercentage: 0,
+            grvDate: '',
+            supplierInvoiceNumber: '',
+            deliveryMethod: '',
+            orderNumber: '',
+            grvMemo: '',
+            deliveryNoteNumber: '',
+            sourceDocument: '',
+            invoiceInclusive: false,
+            warehouseId: '',
+            internalOrderNo: '',
+            documentGpPercentage: 0,
+            goodsTotal: 0,
+            discountAmount: 0,
+            taxAmount: 0,
+            totalQuantity: 0,
+            items: [],
+            timezone: '',
+        },
     });
 
     const onSubmit = (data: GoodsReceivingSchema) => {
@@ -76,20 +105,22 @@ export default function GoodsReceiving() {
     };
 
     return (
-        <div>
-            <Form {...form}>
-                <form
-                    onSubmit={form.handleSubmit(onSubmit)}
-                    className="grid grid-cols-2 gap-4 overflow-y-auto px-4 py-2 md:grid-cols-2 lg:grid-cols-4"
-                >
-                    <AccountDetailsForm />
-                    <GRVDetialsForm />
-                    <div></div>
-                    <TotalsForm />
-                </form>
-            </Form>
+        <Form {...form}>
+            <form
+                onSubmit={form.handleSubmit(onSubmit)}
+                className="grid grid-cols-2 gap-4 overflow-y-auto px-4 py-2 md:grid-cols-2 lg:grid-cols-4"
+            >
+                <AccountDetailsForm />
+                <GRVDetialsForm />
+                <TotalsForm />
+                <div className="col-span-2 mt-4 flex justify-end lg:col-span-4">
+                    <Button type="submit" variant="default" className="px-6 py-2 text-sm font-semibold">
+                        Save
+                    </Button>
+                </div>
+            </form>
             <ItemsTable form={form} />
-        </div>
+        </Form>
     );
 }
 
@@ -100,107 +131,118 @@ function AccountDetailsForm() {
     return (
         <div className="space-y-1">
             <h3 className="text-sm font-semibold text-gray-700">Account Details</h3>
-            <FormField
-                control={form.control}
-                name="name"
-                render={({ field }) => (
-                    <FormItem className="flex items-center gap-2">
-                        <FormLabel className="w-28 shrink-0 text-xs">Name</FormLabel>
-                        <FormControl>
-                            <div className="relative flex-grow">
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">Name</FormLabel>
+                <div className="relative flex-grow">
+                    <FormField
+                        control={form.control}
+                        name="name"
+                        render={({ field }) => (
+                            <FormItem>
+                                <FormControl>
+                                    <Input
+                                        className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                        readOnly
+                                        onClick={() => setIsCreditorDialogOpen(true)}
+                                        {...field}
+                                    />
+                                </FormControl>
+                                <FormMessage className="!-mt-2 !text-xs" />
+                            </FormItem>
+                        )}
+                    />
+                    <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 text-gray-500" />
+                </div>
+            </div>
+            <div className="space-y-2">
+                <FormLabel className="text-xs">Address Details</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="address"
+                    render={({ field }) => (
+                        <FormItem>
+                            <FormControl>
+                                <Textarea className="border-input h-12 rounded-md border bg-white text-xs" {...field} />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">Tel</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="telephone"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
                                 <Input
-                                    className="border-input h-7 w-full cursor-pointer rounded-md border bg-white px-2 py-1 pr-8 text-xs"
-                                    readOnly
-                                    onClick={() => setIsCreditorDialogOpen(true)}
+                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
                                     {...field}
                                 />
-                                <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 text-gray-500" />
-                            </div>
-                        </FormControl>
-                        <FormMessage />
-                    </FormItem>
-                )}
-            />
-            <FormField
-                control={form.control}
-                name="address"
-                render={({ field }) => (
-                    <FormItem className="flex flex-col gap-2">
-                        <FormLabel className="text-xs">Address Details</FormLabel>
-                        <FormControl>
-                            <Textarea className="border-input h-16 rounded-md border bg-white text-xs" {...field} />
-                        </FormControl>
-                        <FormMessage />
-                    </FormItem>
-                )}
-            />
-            <FormField
-                control={form.control}
-                name="telephone"
-                render={({ field }) => (
-                    <FormItem className="flex items-center gap-2">
-                        <FormLabel className="w-28 shrink-0 text-xs">Tel</FormLabel>
-                        <FormControl>
-                            <Input
-                                className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs"
-                                {...field}
-                            />
-                        </FormControl>
-                        <FormMessage />
-                    </FormItem>
-                )}
-            />
-            <FormField
-                control={form.control}
-                name="email"
-                render={({ field }) => (
-                    <FormItem className="flex items-center gap-2">
-                        <FormLabel className="w-28 shrink-0 text-xs">Email</FormLabel>
-                        <FormControl>
-                            <Input
-                                className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs"
-                                {...field}
-                            />
-                        </FormControl>
-                        <FormMessage />
-                    </FormItem>
-                )}
-            />
-            <FormField
-                control={form.control}
-                name="taxNumber"
-                render={({ field }) => (
-                    <FormItem className="flex items-center gap-2">
-                        <FormLabel className="w-28 shrink-0 text-xs">Tax</FormLabel>
-                        <FormControl>
-                            <Input
-                                className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs"
-                                {...field}
-                            />
-                        </FormControl>
-                        <FormMessage />
-                    </FormItem>
-                )}
-            />
-            <FormField
-                control={form.control}
-                name="invoiceDiscountPercentage"
-                render={({ field }) => (
-                    <FormItem className="flex items-center gap-2">
-                        <FormLabel className="w-28 shrink-0 text-xs">GRV Disc (%)</FormLabel>
-                        <FormControl>
-                            <Input
-                                type="number"
-                                step="0.01"
-                                className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs"
-                                {...field}
-                            />
-                        </FormControl>
-                        <FormMessage />
-                    </FormItem>
-                )}
-            />
-
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">Email</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="email"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <Input
+                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                    {...field}
+                                />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">Tax</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="taxNumber"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <Input
+                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                    {...field}
+                                />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">GRV Disc (%)</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="invoiceDiscountPercentage"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <Input
+                                    type="number"
+                                    step="0.01"
+                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                    {...field}
+                                />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
             <CreditorDialog
                 isOpen={isCreditorDialogOpne}
                 onClose={() => setIsCreditorDialogOpen(false)}
@@ -222,138 +264,100 @@ function GRVDetialsForm() {
     return (
         <div className="space-y-1">
             <h3 className="text-sm font-semibold text-gray-700">GRV Details</h3>
-            <FormField
-                control={form.control}
-                name="grvDate"
-                render={({ field }) => (
-                    <FormItem className="flex items-center gap-2">
-                        <FormLabel className="w-28 shrink-0 text-xs">GRV Date</FormLabel>
-                        <FormControl>
-                            <Input
-                                type="date"
-                                className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs"
-                                {...field}
-                            />
-                        </FormControl>
-                        <FormMessage />
-                    </FormItem>
-                )}
-            />
-            {/* <FormField
-                control={form.control}
-                name="deliveryNoteDate"
-                render={({ field }) => (
-                    <FormItem className="flex items-center gap-2">
-                        <FormLabel className="w-28 shrink-0 text-xs">Org. Document Date</FormLabel>
-                        <FormControl>
-                            <Input
-                                type="date"
-                                className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs"
-                                {...field}
-                            />
-                        </FormControl>
-                        <FormMessage />
-                    </FormItem>
-                )}
-            /> */}
-            {/* <FormField
-                control={form.control}
-                name="grvNumber"
-                render={({ field }) => (
-                    <FormItem className="flex items-center gap-2">
-                        <FormLabel className="w-28 shrink-0 text-xs">GRV Number</FormLabel>
-                        <FormControl>
-                            <Input
-                                type="number"
-                                step="0.01"
-                                className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs"
-                                {...field}
-                            />
-                        </FormControl>
-                        <FormMessage />
-                    </FormItem>
-                )}
-            /> */}
-            <FormField
-                control={form.control}
-                name="deliveryMethod"
-                render={({ field }) => (
-                    <FormItem className="flex items-center gap-2">
-                        <FormLabel className="w-28 shrink-0 text-xs">Delivery Method</FormLabel>
-                        <FormControl>
-                            <Input
-                                className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs"
-                                {...field}
-                            />
-                        </FormControl>
-                        <FormMessage />
-                    </FormItem>
-                )}
-            />
-            <FormField
-                control={form.control}
-                name="orderNumber"
-                render={({ field }) => (
-                    <FormItem className="flex items-center gap-2">
-                        <FormLabel className="w-28 shrink-0 text-xs">Order Number</FormLabel>
-                        <FormControl>
-                            <Input
-                                className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs"
-                                {...field}
-                            />
-                        </FormControl>
-                        <FormMessage />
-                    </FormItem>
-                )}
-            />
-            <FormField
-                control={form.control}
-                name="supplierInvoiceNumber"
-                render={({ field }) => (
-                    <FormItem className="flex items-center gap-2">
-                        <FormLabel className="w-28 shrink-0 text-xs">Supplier Invoice Number</FormLabel>
-                        <FormControl>
-                            <Input
-                                className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs"
-                                {...field}
-                            />
-                        </FormControl>
-                        <FormMessage />
-                    </FormItem>
-                )}
-            />
-            <FormField
-                control={form.control}
-                name="grvMemo"
-                render={({ field }) => (
-                    <FormItem className="flex items-center gap-2">
-                        <FormLabel className="w-28 shrink-0 text-xs">GRV Memo</FormLabel>
-                        <FormControl>
-                            <Input
-                                className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs"
-                                {...field}
-                            />
-                        </FormControl>
-                        <FormMessage />
-                    </FormItem>
-                )}
-            />
-            {/* <FormField
-                control={form.control}
-                name="deliveryNoteNo"
-                render={({ field }) => (
-                    <FormItem className="flex items-center gap-2">
-                        <FormLabel className="w-28 shrink-0 text-xs">Delivery Note No</FormLabel>
-                        <FormControl>
-                            <Input
-                                className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs"
-                                {...field}
-                            />
-                        </FormControl>
-                        <FormMessage />
-                    </FormItem>
-                )}
-            /> */}
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">GRV Date</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="grvDate"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <DatePicker
+                                    selected={field.value ? new Date(field.value) : null}
+                                    onChange={(date) => field.onChange(date ? date.toISOString().slice(0, 10) : '')}
+                                    dateFormat="dd-mm-yyyy"
+                                    className="border-input h-7 w-full rounded-md border bg-white px-2 py-1 text-xs"
+                                    placeholderText="Select date"
+                                    popperPlacement="bottom"
+                                />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">Delivery Method</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="deliveryMethod"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <Input
+                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                    {...field}
+                                />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">Order Number</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="orderNumber"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <Input
+                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                    {...field}
+                                />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">Supplier Invoice Number</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="supplierInvoiceNumber"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <Input
+                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                    {...field}
+                                />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">GRV Memo</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="grvMemo"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <Input
+                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                    {...field}
+                                />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
         </div>
     );
 }
@@ -361,20 +365,20 @@ function GRVDetialsForm() {
 function TotalsForm() {
     const form = useFormContext<GoodsReceivingSchema>();
     return (
-        <div className="flex h-full flex-col space-y-1">
+        <div className="space-y-1">
             <h3 className="text-sm font-semibold text-gray-700">Totals</h3>
-            <div className="rounded bg-white p-1">
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">GRV Inclusive</FormLabel>
                 <FormField
                     control={form.control}
                     name="invoiceInclusive"
                     render={({ field }) => (
-                        <FormItem className="flex flex-col gap-2">
-                            <FormLabel className="w-28 shrink-0 text-xs">GRV Inclusive</FormLabel>
+                        <FormItem className="flex-grow">
                             <FormControl>
                                 <RadioGroup
                                     onValueChange={field.onChange}
-                                    defaultValue={String(field.value)}
-                                    className="grid grid-cols-2"
+                                    value={String(field.value)}
+                                    className="flex space-x-4"
                                 >
                                     <FormItem className="flex items-center gap-3">
                                         <FormControl>
@@ -390,66 +394,74 @@ function TotalsForm() {
                                     </FormItem>
                                 </RadioGroup>
                             </FormControl>
-                            <FormMessage />
+                            <FormMessage className="!-mt-2 !text-xs" />
                         </FormItem>
                     )}
                 />
             </div>
-            <div className="mt-auto"></div>
-            <FormField
-                control={form.control}
-                name="goodsTotal"
-                render={({ field }) => (
-                    <FormItem className="flex items-center gap-2">
-                        <FormLabel className="w-28 shrink-0 text-xs">Goods Total</FormLabel>
-                        <FormControl>
-                            <Input
-                                type="number"
-                                step="0.01"
-                                className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs"
-                                {...field}
-                            />
-                        </FormControl>
-                        <FormMessage />
-                    </FormItem>
-                )}
-            />
-            <FormField
-                control={form.control}
-                name="discountAmount"
-                render={({ field }) => (
-                    <FormItem className="flex items-center gap-2">
-                        <FormLabel className="w-28 shrink-0 text-xs">Discount Amnt</FormLabel>
-                        <FormControl>
-                            <Input
-                                type="number"
-                                step="0.01"
-                                className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs"
-                                {...field}
-                            />
-                        </FormControl>
-                        <FormMessage />
-                    </FormItem>
-                )}
-            />
-            <FormField
-                control={form.control}
-                name="taxAmount"
-                render={({ field }) => (
-                    <FormItem className="flex items-center gap-2">
-                        <FormLabel className="w-28 shrink-0 text-xs">Tax Amount</FormLabel>
-                        <FormControl>
-                            <Input
-                                type="number"
-                                step="0.01"
-                                className="border-input h-7 flex-grow rounded-md border bg-white px-2 py-1 text-xs"
-                                {...field}
-                            />
-                        </FormControl>
-                        <FormMessage />
-                    </FormItem>
-                )}
-            />
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">Goods Total</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="goodsTotal"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <Input
+                                    type="number"
+                                    step="0.01"
+                                    readOnly
+                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
+                                    {...field}
+                                />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">Discount Amnt</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="discountAmount"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <Input
+                                    type="number"
+                                    step="0.01"
+                                    readOnly
+                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
+                                    {...field}
+                                />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">Tax Amount</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="taxAmount"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <Input
+                                    type="number"
+                                    step="0.01"
+                                    readOnly
+                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
+                                    {...field}
+                                />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
         </div>
     );
 }

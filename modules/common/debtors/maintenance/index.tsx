@@ -1,4 +1,7 @@
+'use client';
+
 import { TableContent, TableHeaderToggle, TablePagination, TableSearch } from '@/components/table';
+import { DataTable } from '@/components/dynamic-table/data-table';
 import { Button } from '@/components/ui/button';
 import { CompanyCreditor } from '@/types';
 import {
@@ -21,28 +24,10 @@ import { FilterProps, useDebtor, useDebtorList } from '@/api-queries/debtor';
 import { useGetUserGroupPermissions } from '@/api-queries/user-groups/user-group-permissions';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
+import { PageLoader } from '@/components/custom-components/PageLoader';
 
+// Table Columns
 const columns: ColumnDef<CompanyCreditor>[] = [
-    // {
-    //     id: 'select',
-    //     header: ({ table }) => (
-    //         <Checkbox
-    //             checked={table.getIsAllPageRowsSelected() || (table.getIsSomePageRowsSelected() && 'indeterminate')}
-    //             onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
-    //             aria-label="Select all"
-    //         />
-    //     ),
-    //     cell: ({ row }) => (
-    //         <Checkbox
-    //             checked={row.getIsSelected()}
-    //             onCheckedChange={(value) => row.toggleSelected(!!value)}
-    //             aria-label="Select row"
-    //             onClick={(e) => e.stopPropagation()}
-    //         />
-    //     ),
-    //     enableSorting: false,
-    //     enableHiding: false,
-    // },
     { accessorKey: 'accountNumber', header: (data) => <TableHeaderToggle {...data}>Account</TableHeaderToggle> },
     { accessorKey: 'name', header: (data) => <TableHeaderToggle {...data}>Name</TableHeaderToggle> },
     { accessorKey: 'contact', header: (data) => <TableHeaderToggle {...data}>Contact</TableHeaderToggle> },
@@ -54,10 +39,10 @@ const columns: ColumnDef<CompanyCreditor>[] = [
         accessorKey: 'sellprice_no',
         header: (data) => (
             <TableHeaderToggle {...data} className="text-center">
-                Sellprice_No
+                Sellprice No
             </TableHeaderToggle>
         ),
-        cell: ({ row }) => <div className="text-center">{row.original?.taxNumber}</div>, //selleprice number aayaga yaha
+        cell: ({ row }) => <div className="text-center">{row.original?.taxNumber}</div>,
     },
     {
         accessorKey: 'normalrep',
@@ -66,7 +51,7 @@ const columns: ColumnDef<CompanyCreditor>[] = [
                 Normal Rep
             </TableHeaderToggle>
         ),
-        cell: ({ row }) => <div className="text-center">__</div>,
+        cell: () => <div className="text-center">—</div>,
     },
     {
         accessorKey: 'terms',
@@ -81,7 +66,7 @@ const columns: ColumnDef<CompanyCreditor>[] = [
         accessorKey: 'crlimit',
         header: (data) => (
             <TableHeaderToggle {...data} className="text-center">
-                CRLIMIT
+                CR Limit
             </TableHeaderToggle>
         ),
         cell: ({ row }) => <div className="text-right">{row.original?.CompanyCreditorBankingInfo?.creditLimit}</div>,
@@ -93,51 +78,35 @@ const columns: ColumnDef<CompanyCreditor>[] = [
                 Balance
             </TableHeaderToggle>
         ),
-        cell: ({ row }) => <div className="text-right">__</div>,
+        cell: () => <div className="text-right">—</div>,
     },
 ];
 
 const ITEMS_PER_PAGE = 10;
-
-const initialDebtorListPayload: FilterProps = {
-    limit: 10,
-    offset: 0,
-    status: '',
-    search: '',
-};
+const initialDebtorListPayload: FilterProps = { limit: 10, offset: 0, status: '', search: '' };
 
 const Maintenance = () => {
     const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
-    const [page, setPage] = useQueryState('page', parseAsInteger.withDefault(1));
-    const [_, setSearch] = useQueryState('search', { defaultValue: '' });
-    const [sorting, setSorting] = useState<SortingState>([]);
+    const [pagination, setPagination] = useState<{ pageIndex: number; pageSize: number }>({
+        pageIndex: 0,
+        pageSize: ITEMS_PER_PAGE,
+    });
     const [globalFilter, setGlobalFilter] = useState('');
+    const [sorting, setSorting] = useState<SortingState>([]);
     const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
     const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
-    // const [rowSelection, setRowSelection] = useState({});
     const [selectedDebtor, setSelectedDebtor] = useState<string | null>(null);
     const [isModalOpen, setIsModalOpen] = useState(false);
-
     const [payload, setPayload] = useState<FilterProps>(initialDebtorListPayload);
+    const [_, setSearch] = useQueryState('search', { defaultValue: '' });
 
     const query = useDebtorList(payload as FilterProps);
-
     const { data: debtor, isLoading } = useDebtor(selectedDebtor || '', !!selectedDebtor && isModalOpen);
 
     const data = query?.data?.rows || [];
     const totalRowCount = query?.data?.count || 0;
-
-    // const hasSelectedRows = Object.keys(rowSelection).length > 0;
-
-    const pagination = useMemo(
-        () => ({
-            pageIndex: page - 1,
-            pageSize: ITEMS_PER_PAGE,
-        }),
-        [page],
-    );
 
     const table = useReactTable({
         data,
@@ -149,40 +118,15 @@ const Maintenance = () => {
         getSortedRowModel: getSortedRowModel(),
         getFilteredRowModel: getFilteredRowModel(),
         onColumnVisibilityChange: setColumnVisibility,
-        // onRowSelectionChange: setRowSelection,
         onGlobalFilterChange: setGlobalFilter,
-        onPaginationChange: (updater) => {
-            const newPagination = typeof updater === 'function' ? updater(pagination) : updater;
-            const newPage = newPagination.pageIndex + 1;
-            setPage(newPage);
-        },
+        onPaginationChange: setPagination,
         rowCount: totalRowCount,
-        state: {
-            sorting,
-            columnFilters,
-            columnVisibility,
-            // rowSelection,
-            globalFilter,
-            pagination,
-        },
+        state: { sorting, columnFilters, columnVisibility, globalFilter, pagination },
     });
-
-    // const getSelectedRowIds = () => {
-    //     return Object.keys(rowSelection);
-    // };
-
-    // const clearSelection = () => {
-    //     setRowSelection({});
-    // };
 
     const handleSearch = (uiSearch: string) => {
         table.setGlobalFilter(uiSearch);
         setSearch(uiSearch);
-    };
-
-    const handleClear = () => {
-        table.setGlobalFilter('');
-        setSearch('');
     };
 
     const handleRowClick = (row: any) => {
@@ -197,81 +141,76 @@ const Maintenance = () => {
         setIsModalOpen(true);
     };
 
-    const onClosePermissionDenied = () => {
-        setIsPermissionDeniedOpen(false);
-    };
-
     return (
-        <div className="w-full bg-white p-4">
-            <div className="mb-4 flex items-center justify-between">
-                <TableSearch handleSearch={handleSearch} handleClear={handleClear} />
-                <Button
-                    onClick={() => {
+        <PageLoader isLoading={isLoading}>
+            <div className="space-y-4 bg-white px-2">
+                <div className="flex items-center justify-between">
+                    <TableSearch handleSearch={handleSearch} handleClear={() => handleSearch('')} />
+                    <Button
+                        onClick={() => {
+                            if (
+                                hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS.MAINTENANCE.code, [
+                                    SYSTEM_PERMISSIONS.CREATE,
+                                ])
+                            ) {
+                                handleAdd();
+                            } else {
+                                setIsPermissionDeniedOpen(true);
+                            }
+                        }}
+                        className="flex items-center gap-2"
+                    >
+                        <Plus className="h-4 w-4" />
+                        Add Debtor
+                    </Button>
+                </div>
+
+                <DataTable
+                    query={query}
+                    data={data}
+                    columns={columns}
+                    onRowClick={(row: { original: CompanyCreditor }) => {
                         if (
                             hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS.MAINTENANCE.code, [
-                                SYSTEM_PERMISSIONS.CREATE,
+                                SYSTEM_PERMISSIONS.UPDATE,
                             ])
                         ) {
-                            handleAdd();
+                            handleRowClick(row);
                         } else {
                             setIsPermissionDeniedOpen(true);
-                            return;
                         }
                     }}
-                    className="flex items-center gap-1 bg-green-600 p-2 text-white hover:bg-green-700"
-                    aria-label="Add new item"
-                >
-                    <Plus className="h-5 w-5" />
-                    <span className="text-xs">Add</span>
-                </Button>
+                    pagination={pagination}
+                    setPagination={setPagination}
+                    totalRowCount={totalRowCount}
+                />
+
+                <MaintenanceModal
+                    isOpen={isModalOpen}
+                    onClose={() => setIsModalOpen(false)}
+                    debtor={isModalOpen && debtor ? debtor : null}
+                    isLoading={isLoading}
+                />
+
+                <ViewAccessDeniedDialog
+                    open={isPermissionDeniedOpen}
+                    onClose={() => setIsPermissionDeniedOpen(false)}
+                    options={{ description: "You don't have access to add/update debtors." }}
+                />
+                <StickyActionBar
+                    table={table}
+                    // onEdit={() => {}}
+                    // onDelete={() => {}}
+                    // onExport={() => {}}
+                    // onAdvancedSort={() => {}}
+                    // onGridEdit={() => {}}
+                    // onCopy={() => {}}
+                    // onFilter={() => {}}
+                    // onSearch={() => {}}
+                    // onDetails={() => {}}
+                />
             </div>
-
-            <TableContent
-                table={table}
-                query={query}
-                columns={columns}
-                onRowClick={(row) => {
-                    console.log('hello');
-                    if (
-                        hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS.MAINTENANCE.code, [
-                            SYSTEM_PERMISSIONS.UPDATE,
-                        ])
-                    ) {
-                        handleRowClick(row);
-                    } else {
-                        setIsPermissionDeniedOpen(true);
-                        return;
-                    }
-                }}
-            />
-            <TablePagination table={table} pagination={pagination} totalRowCount={totalRowCount} />
-
-            <MaintenanceModal
-                isOpen={isModalOpen}
-                onClose={() => setIsModalOpen(false)}
-                debtor={isModalOpen && debtor ? debtor : null}
-                isLoading={isLoading}
-            />
-
-            <ViewAccessDeniedDialog
-                open={isPermissionDeniedOpen}
-                onClose={onClosePermissionDenied}
-                options={{ description: "You don't have access to add/update the debtors." }}
-            />
-
-            <StickyActionBar
-                table={table}
-                onEdit={() => {}}
-                onDelete={() => {}}
-                onExport={() => {}}
-                onAdvancedSort={() => {}}
-                onGridEdit={() => {}}
-                onCopy={() => {}}
-                onFilter={() => {}}
-                onSearch={() => {}}
-                onDetails={() => {}}
-            />
-        </div>
+        </PageLoader>
     );
 };
 
