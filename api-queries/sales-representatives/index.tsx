@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { apiUrls, axiosInstance } from '..';
+import { apiUrls, axiosInstance, axiosNetworkInstance } from '..';
 import moment from 'moment-timezone';
-import { getApiKey } from '@/utils/helpers';
+import { getApiKey, getIDBKey } from '@/utils/helpers';
+import { getDBData, setDBData } from '@/offline/db';
 
 const validTimezones = moment.tz.names();
 
@@ -67,6 +68,33 @@ export const useGetSalesRepresentatives = (props: FilterProps) => {
     });
 };
 
+// Sales Representatives Offline Listing
+
+export async function getSalesRepresentativesOffline(online: boolean): Promise<GetSalesRepresentativeResponse> {
+    if (online) {
+        const response = await axiosNetworkInstance({
+            url: apiUrls.salesRepresentatives.list.url,
+            method: apiUrls.salesRepresentatives.list.method,
+        });
+        await setDBData(`db_${getApiKey(apiUrls.salesRepresentatives)}`, response.data);
+        return response.data;
+    } else {
+        const cached = await getDBData<GetSalesRepresentativeResponse>(getIDBKey(apiUrls.salesRepresentatives));
+
+        if (!cached) {
+            throw new Error('No cached data available');
+        }
+        return cached;
+    }
+}
+
+export const useGetSalesRepresentativesOffline = (online: boolean) => {
+    return useQuery({
+        queryKey: [getIDBKey(apiUrls.salesRepresentatives), online],
+        queryFn: async () => await getSalesRepresentativesOffline(online),
+    });
+};
+
 // Sales Representative Get By Id
 export interface GetSalesRepresentativeByIdResponse {
     success: boolean;
@@ -93,8 +121,8 @@ export const useGetSalesRepresentativeById = (id: string) => {
 // Sales Representatives Create
 
 export const SalesRepresentativeBaseSchema = z.object({
-    name: z.string().min(1, 'Group name is required'),
-    groupCode: z.string().min(1, 'Group code is required'),
+    name: z.string().min(1, 'Name is required'),
+    repNumber: z.string().min(1, 'Rep Number is required'),
     description: z.string().optional(),
 });
 
@@ -131,6 +159,7 @@ export const useCreateSalesRepresentative = () => {
         mutationFn: createSalesRepresentative,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.salesRepresentatives)] });
+            queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.salesRepresentatives)] });
         },
     });
 };
@@ -159,6 +188,7 @@ export const useUpdateSalesRepresentative = () => {
         mutationFn: updateSalesRepresentative,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.salesRepresentatives)] });
+            queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.salesRepresentatives)] });
         },
     });
 };
@@ -181,6 +211,7 @@ export const useRemoveSalesRepresentative = () => {
         mutationFn: removeSalesRepresentative,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.salesRepresentatives)] });
+            queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.salesRepresentatives)] });
         },
     });
 };

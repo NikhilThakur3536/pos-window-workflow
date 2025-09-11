@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { apiUrls, axiosInstance } from '..';
+import { apiUrls, axiosInstance, axiosNetworkInstance } from '..';
 import moment from 'moment-timezone';
-import { getApiKey } from '@/utils/helpers';
+import { getApiKey, getIDBKey } from '@/utils/helpers';
+import { getDBData, setDBData } from '@/offline/db';
 
 const validTimezones = moment.tz.names();
 
@@ -51,6 +52,33 @@ export const useGetStoreDepartments = (props: FilterProps) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.storeDepartments), props],
         queryFn: async () => await getStoreDepartments(props),
+    });
+};
+
+// Store Departments Offline Listing
+
+export async function getStoreDepartmentsOffline(online: boolean): Promise<GetStoreDepartmentResponse> {
+    if (online) {
+        const response = await axiosNetworkInstance({
+            url: apiUrls.storeDepartments.list.url,
+            method: apiUrls.storeDepartments.list.method,
+        });
+        await setDBData(`db_${getApiKey(apiUrls.storeDepartments)}`, response.data);
+        return response.data;
+    } else {
+        const cached = await getDBData<GetStoreDepartmentResponse>(getIDBKey(apiUrls.storeDepartments));
+
+        if (!cached) {
+            throw new Error('No cached data available');
+        }
+        return cached;
+    }
+}
+
+export const useGetStoreDepartmentsOffline = (online: boolean) => {
+    return useQuery({
+        queryKey: [getIDBKey(apiUrls.storeDepartments), online],
+        queryFn: async () => await getStoreDepartmentsOffline(online),
     });
 };
 
@@ -116,6 +144,7 @@ export const useCreateStoreDepartment = () => {
         mutationFn: createStoreDepartment,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.storeDepartments)] });
+            queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.storeDepartments)] });
         },
     });
 };
@@ -142,6 +171,7 @@ export const useUpdateStoreDepartment = () => {
         mutationFn: updateStoreDepartment,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.storeDepartments)] });
+            queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.storeDepartments)] });
         },
     });
 };
@@ -164,6 +194,7 @@ export const useRemoveStoreDepartment = () => {
         mutationFn: removeStoreDepartment,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.storeDepartments)] });
+            queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.storeDepartments)] });
         },
     });
 };

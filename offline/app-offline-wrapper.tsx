@@ -2,6 +2,8 @@ import { useEffect, useRef } from 'react';
 import { WifiOff } from 'lucide-react';
 import { useNetworkStore } from '@/stores/network.store';
 import { useAuthUser } from '@/stores/auth-user.store';
+import useInitialListFetching from './initial-lists-fetching';
+import { PageLoader } from '@/components/custom-components/PageLoader';
 
 const AppOfflineWrapper = ({ children }: { children: React.ReactNode }) => {
     const { online, setOnline } = useNetworkStore();
@@ -9,6 +11,8 @@ const AppOfflineWrapper = ({ children }: { children: React.ReactNode }) => {
     const pollingInterval = useRef<NodeJS.Timeout | null>(null);
 
     const isElectron = typeof window !== 'undefined' && (window as any).electronAPI;
+
+    const [isLoading] = useInitialListFetching({ isOnline: online });
 
     const checkRealInternet = async () => {
         try {
@@ -78,7 +82,7 @@ const AppOfflineWrapper = ({ children }: { children: React.ReactNode }) => {
         );
     }
 
-    return <>{children}</>;
+    return <PageLoader isLoading={isLoading}>{children}</PageLoader>;
 };
 
 export default AppOfflineWrapper;

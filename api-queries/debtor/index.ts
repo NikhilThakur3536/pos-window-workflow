@@ -1,7 +1,8 @@
-import { apiUrls, axiosInstance, handleError, queryKeys } from '@/api-queries';
+import { apiUrls, axiosInstance, axiosNetworkInstance, handleError } from '@/api-queries';
 import { CompanyCreditor } from '@/types';
-import { getApiKey } from '@/utils/helpers';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { getApiKey, getIDBKey } from '@/utils/helpers';
+import { getDBData, setDBData } from '@/offline/db';
 
 export type FilterProps = {
     limit?: number;
@@ -26,6 +27,35 @@ export const useDebtorList = (payload: FilterProps) => {
     });
 };
 
+// Debtors Offline Listing
+
+export async function getDebtorsOffline(online: boolean): Promise<CreditorListResponse> {
+    if (online) {
+        const response = await axiosNetworkInstance({
+            url: apiUrls.debtors.list.url,
+            method: apiUrls.debtors.list.method,
+        });
+        await setDBData(`db_${getApiKey(apiUrls.debtors)}`, response.data);
+        return response.data;
+    } else {
+        const cached = await getDBData<CreditorListResponse>(getIDBKey(apiUrls.debtors));
+
+        if (!cached) {
+            throw new Error('No cached data available');
+        }
+        return cached;
+    }
+}
+
+export const useGetDebtorsOffline = (online: boolean) => {
+    return useQuery({
+        queryKey: [getIDBKey(apiUrls.debtors), online],
+        queryFn: async () => await getDebtorsOffline(online),
+    });
+};
+
+// Debtor Get By Id
+
 export const getDebtorFn = async (debtorId: string) => {
     return (await axiosInstance.post(apiUrls.debtors.get.url, { debtorId })).data;
 };
@@ -38,6 +68,7 @@ export function useDebtor(id: string, enabled = true) {
     });
 }
 
+// Debtor Create
 export const createDebtorFn = async (payload: Partial<CompanyCreditor>) => {
     return (await axiosInstance.post(apiUrls.debtors.create.url, payload)).data;
 };
@@ -48,12 +79,15 @@ export const useCreateDebtorFn = () => {
         mutationFn: createDebtorFn,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.debtors)] });
+            queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.debtors)] });
         },
         onError: (error) => {
             handleError('Debtor Creation Failed', error);
         },
     });
 };
+
+// Debtor Update
 
 export const updateDebtorFn = async (payload: any) => {
     return (await axiosInstance.post(apiUrls.debtors.update.url, payload)).data;
@@ -65,12 +99,15 @@ export const useUpdateDebtorFn = () => {
         mutationFn: updateDebtorFn,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.debtors)] });
+            queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.debtors)] });
         },
         onError: (error) => {
             handleError('Debtor Updation Failed', error);
         },
     });
 };
+
+// Debtor Delete
 
 export const deleteDebtorFn = async (data: { debtorId: string }) => {
     return (await axiosInstance.post(apiUrls.debtors.delete.url, data)).data;
@@ -82,6 +119,7 @@ export const useDeleteDebtorFn = () => {
         mutationFn: deleteDebtorFn,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.debtors)] });
+            queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.debtors)] });
         },
         onError: (error) => {
             handleError('Debtor Deletion Failed', error);

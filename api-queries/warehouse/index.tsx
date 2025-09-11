@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { apiUrls, axiosInstance } from '..';
+import { apiUrls, axiosInstance, axiosNetworkInstance } from '..';
 import moment from 'moment-timezone';
-import { getApiKey } from '@/utils/helpers';
+import { getApiKey, getIDBKey } from '@/utils/helpers';
+import { getDBData, setDBData } from '@/offline/db';
 
 const validTimezones = moment.tz.names();
 
@@ -52,6 +53,33 @@ export const useGetWarehouses = (props: FilterProps) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.warehouses), props],
         queryFn: async () => await getWarehouses(props),
+    });
+};
+
+// Warehouse Offline Listing
+
+export async function getWarehousesOffline(online: boolean): Promise<GetWarehouseResponse> {
+    if (online) {
+        const response = await axiosNetworkInstance({
+            url: apiUrls.warehouses.list.url,
+            method: apiUrls.warehouses.list.method,
+        });
+        await setDBData(`db_${getApiKey(apiUrls.warehouses)}`, response.data);
+        return response.data;
+    } else {
+        const cached = await getDBData<GetWarehouseResponse>(getIDBKey(apiUrls.warehouses));
+
+        if (!cached) {
+            throw new Error('No cached data available');
+        }
+        return cached;
+    }
+}
+
+export const useGetWarehousesOffline = (online: boolean) => {
+    return useQuery({
+        queryKey: [getIDBKey(apiUrls.warehouses), online],
+        queryFn: async () => await getWarehousesOffline(online),
     });
 };
 
@@ -116,6 +144,7 @@ export const useCreateWarehouse = () => {
         mutationFn: createWarehouse,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.warehouses)] });
+            queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.warehouses)] });
         },
     });
 };
@@ -143,6 +172,7 @@ export const useUpdateWarehouse = () => {
         mutationFn: updateWarehouse,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.warehouses)] });
+            queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.warehouses)] });
         },
     });
 };
@@ -164,6 +194,7 @@ export const useRemoveWarehouse = () => {
         mutationFn: removeWarehouse,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.warehouses)] });
+            queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.warehouses)] });
         },
     });
 };

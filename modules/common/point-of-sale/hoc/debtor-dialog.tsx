@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { ListOnlyTable } from '@/components/list-only-table';
 import { useQueryState } from 'nuqs';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
-import { useDebtorList, FilterProps } from '@/api-queries/debtor';
+import { useDebtorList, FilterProps, useGetDebtorsOffline } from '@/api-queries/debtor';
 import { CompanyCreditor } from '@/types';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -14,9 +14,10 @@ interface DebtorDialogProps {
     isOpen: boolean;
     onClose: () => void;
     onSelectDebtor: (debtor: CompanyCreditor) => void;
+    isOnline: boolean;
 }
 
-export function DebtorDialog({ isOpen, onClose, onSelectDebtor }: DebtorDialogProps) {
+export function DebtorDialog({ isOpen, onClose, onSelectDebtor, isOnline }: DebtorDialogProps) {
     const initialFilters = {
         search: '',
     };
@@ -34,11 +35,13 @@ export function DebtorDialog({ isOpen, onClose, onSelectDebtor }: DebtorDialogPr
 
     const [selectedDebtorInModal, setSelectedDebtorInModal] = useState<CompanyCreditor | null>(null);
 
-    const { data: debtors, isLoading } = useDebtorList({
-        limit: pagination.pageSize,
-        offset: pagination.pageIndex * pagination.pageSize,
-        ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
-    });
+    const { data: debtors, isLoading } = isOnline
+        ? useDebtorList({
+              limit: pagination.pageSize,
+              offset: pagination.pageIndex * pagination.pageSize,
+              ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+          })
+        : useGetDebtorsOffline(false);
 
     const debtorColumns = [
         {

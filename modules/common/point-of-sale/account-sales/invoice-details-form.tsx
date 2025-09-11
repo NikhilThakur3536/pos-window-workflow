@@ -8,11 +8,15 @@ import { Dispatch, SetStateAction, useState } from 'react';
 import { Control } from 'react-hook-form';
 import { FormField, FormItem, FormControl, FormMessage } from '@/components/ui/form';
 import { AccountSalesCreateSchema } from '@/api-queries/point-of-sale/account-sales';
-import { useGetStoreDepartments, StoreDepartmentDetails } from '@/api-queries/store-departments';
+import {
+    useGetStoreDepartments,
+    StoreDepartmentDetails,
+    useGetStoreDepartmentsOffline,
+} from '@/api-queries/store-departments';
 import { DebtorDialog } from '../hoc/debtor-dialog';
 import { RepDialog } from '../hoc/rep-dialog';
 import { CompanyCreditor } from '@/types';
-import { useGetWarehouses, WarehouseDetails } from '@/api-queries/warehouse';
+import { useGetWarehouses, useGetWarehousesOffline, WarehouseDetails } from '@/api-queries/warehouse';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives';
 
@@ -21,6 +25,7 @@ interface InvoiceDetailsFormProps {
     setValue: (name: keyof AccountSalesCreateSchema, value: any) => void;
     selectedAccountNumber: string;
     setSelectedAccountNumber: Dispatch<SetStateAction<string>>;
+    isOnline: boolean;
 }
 
 const InvoiceDetailsForm = ({
@@ -28,9 +33,14 @@ const InvoiceDetailsForm = ({
     setValue,
     selectedAccountNumber,
     setSelectedAccountNumber,
+    isOnline,
 }: InvoiceDetailsFormProps) => {
-    const warehouses = useGetWarehouses({ limit: 1000, offset: 0 })?.data?.data;
-    const storeDepartments = useGetStoreDepartments({ limit: 1000, offset: 0 })?.data?.data;
+    const warehouses = isOnline
+        ? useGetWarehouses({ limit: 1000, offset: 0 })?.data?.data
+        : useGetWarehousesOffline(false)?.data?.data;
+    const storeDepartments = isOnline
+        ? useGetStoreDepartments({ limit: 1000, offset: 0 })?.data?.data
+        : useGetStoreDepartmentsOffline(false)?.data?.data;
 
     const [isDebtorDialogOpen, setIsDebtorDialogOpen] = useState(false);
     const [isRepDialogOpen, setIsRepDialogOpen] = useState(false);
@@ -651,16 +661,24 @@ const InvoiceDetailsForm = ({
                 </div>
             </div>
 
-            <DebtorDialog
-                isOpen={isDebtorDialogOpen}
-                onClose={() => setIsDebtorDialogOpen(false)}
-                onSelectDebtor={handleSelectDebtor}
-            />
-            <RepDialog
-                isOpen={isRepDialogOpen}
-                onClose={() => setIsRepDialogOpen(false)}
-                onSelectRep={handleSelectRep}
-            />
+            {isDebtorDialogOpen && (
+                <DebtorDialog
+                    isOpen={isDebtorDialogOpen}
+                    onClose={() => setIsDebtorDialogOpen(false)}
+                    onSelectDebtor={handleSelectDebtor}
+                    isOnline={isOnline}
+                />
+            )}
+
+            {isRepDialogOpen && (
+                <RepDialog
+                    isOpen={isRepDialogOpen}
+                    onClose={() => setIsRepDialogOpen(false)}
+                    onSelectRep={handleSelectRep}
+                    isOnline={isOnline}
+                    key={`${isOnline}`}
+                />
+            )}
         </>
     );
 };

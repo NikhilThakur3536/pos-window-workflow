@@ -39,6 +39,7 @@ import {
     useCreateSuspendedSale,
 } from '@/api-queries/point-of-sale/suspended-sales';
 import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives';
+import { useNetworkStore } from '@/stores/network.store';
 
 export interface PaymentSuccessType {
     netAmountToPay: number;
@@ -53,6 +54,8 @@ export interface PaymentSuccessType {
 }
 
 export default function POSScreen() {
+    const isOnline = useNetworkStore((state) => state?.online);
+
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
     const isElectronApp = process.env.NEXT_PUBLIC_IS_ELECTRON_APP === 'true';
     const screenHeight = isElectronApp ? 'h-[75vh]' : 'h-[81vh]';
@@ -613,7 +616,11 @@ export default function POSScreen() {
 
                 <div className="mt-4 flex items-center justify-between border-t pt-4">
                     <div className="flex items-center gap-2">
-                        <DebtorSelection selectedDebtor={selectedDebtor} onSelectDebtor={setSelectedDebtor} />
+                        <DebtorSelection
+                            selectedDebtor={selectedDebtor}
+                            onSelectDebtor={setSelectedDebtor}
+                            isOnline={isOnline}
+                        />
 
                         {selectedDebtor && (
                             <CreditCharge onConfirmClick={handleConfirmCreditCharge} key={selectedDebtor.id || null} />
@@ -659,6 +666,7 @@ export default function POSScreen() {
                                     onSelectProduct={handleSelectProductForForm}
                                     companyDebtorId={selectedDebtor?.id || null}
                                     trigger={customTrigger}
+                                    isOnline={isOnline}
                                     // onSelectSerialNumber={handleSelectSerialNumber}
                                     // isSerialNumberOpen={isSerialNumberModalOpen}
                                     // setIsSerialNumberOpen={setIsSerialNumberModalOpen}
@@ -726,7 +734,7 @@ export default function POSScreen() {
                             <Input id="taxRate" value={`${formTaxRate.toFixed(2)}%`} readOnly className="flex-1" />
                         </div>
 
-                        <RepSelection selectedRep={selectedRep} onSelectRep={setSelectedRep} />
+                        <RepSelection selectedRep={selectedRep} onSelectRep={setSelectedRep} isOnline={isOnline} />
 
                         <div className="col-span-2 flex items-center gap-2">
                             <Label htmlFor="lineComment" className="w-24 text-right">

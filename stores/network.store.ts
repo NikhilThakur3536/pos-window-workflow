@@ -9,7 +9,7 @@ interface NetworkState {
 export const useNetworkStore = create<NetworkState>()(
     persist(
         (set) => ({
-            online: true,
+            online: false,
             setOnline: (state) => set({ online: state }),
         }),
         {

@@ -9,6 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Textarea } from '@/components/ui/textarea';
 import { CreditorDialog } from '@/modules/common/point-of-sale/hoc/creditor-dialog';
 import { ProductSelection } from '@/modules/common/point-of-sale/hoc/product-selection';
+import { useNetworkStore } from '@/stores/network.store';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ChevronDownIcon, CirclePlus } from 'lucide-react';
 import { Dispatch, SetStateAction, useState } from 'react';
@@ -454,6 +455,8 @@ function TotalsForm() {
 }
 
 function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
+    const isOnline = useNetworkStore((state) => state?.online);
+
     const [items, setItems] = useState<GRVItemsList[]>([]);
     const [isItemDialogOpen, setIsItemDialogOpen] = useState(false);
     const [collectionFee] = useState(0.0);
@@ -546,30 +549,34 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
                     ]);
                 }}
             /> */}
-            <ProductSelection
-                isOpen={isItemDialogOpen}
-                onClose={() => setIsItemDialogOpen(false)}
-                onSelectProduct={(product, companyStockPrice) => {
-                    setItems((prev) => [
-                        ...prev,
-                        {
-                            code: product.itemCode,
-                            description: product.description,
-                            type: companyStockPrice.type.name,
-                            unitPrice: companyStockPrice.priceInclusive,
-                            additionalCost: 0,
-                            quantity: 1,
-                            discount: 0,
-                            total: companyStockPrice.priceInclusive,
-                        },
-                    ]);
-                }}
-                companyDebtorId={companyCreditorId}
-                key={companyCreditorId}
-                // onSelectSerialNumber={handleSelectSerialNumber}
-                // isSerialNumberOpen={isSerialNumberModalOpen}
-                // setIsSerialNumberOpen={setIsSerialNumberModalOpen}
-            />
+
+            {isItemDialogOpen && (
+                <ProductSelection
+                    isOpen={isItemDialogOpen}
+                    onClose={() => setIsItemDialogOpen(false)}
+                    onSelectProduct={(product, companyStockPrice) => {
+                        setItems((prev) => [
+                            ...prev,
+                            {
+                                code: product.itemCode,
+                                description: product.description,
+                                type: companyStockPrice.type.name,
+                                unitPrice: companyStockPrice.priceInclusive,
+                                additionalCost: 0,
+                                quantity: 1,
+                                discount: 0,
+                                total: companyStockPrice.priceInclusive,
+                            },
+                        ]);
+                    }}
+                    companyDebtorId={companyCreditorId}
+                    key={companyCreditorId}
+                    isOnline={isOnline}
+                    // onSelectSerialNumber={handleSelectSerialNumber}
+                    // isSerialNumberOpen={isSerialNumberModalOpen}
+                    // setIsSerialNumberOpen={setIsSerialNumberModalOpen}
+                />
+            )}
         </div>
     );
 }

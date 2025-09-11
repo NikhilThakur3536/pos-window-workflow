@@ -1,7 +1,9 @@
-import { axiosInstance, handleError, queryKeys } from '@/api-queries';
+import { axiosInstance, handleError, axiosNetworkInstance, apiUrls } from '@/api-queries';
 import { CreateStockDetailsSchema } from '@/schema/company/stock-details';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Company } from '.';
+import { getApiKey, getIDBKey } from '@/utils/helpers';
+import { getDBData, setDBData } from '@/offline/db';
 
 export interface StockDetailsQuery {
     limit?: number;
@@ -132,8 +134,8 @@ type CompanyStockDetailsListResponse = {
 export const companyStockDetailsList = async (params: StockDetailsQuery): Promise<CompanyStockDetailsListResponse> => {
     return (
         await axiosInstance({
-            url: '/api/company/companyStockDetails',
-            method: 'get',
+            url: apiUrls.stocks.list.url,
+            method: apiUrls.stocks.list.method,
             params,
         })
     ).data;
@@ -141,10 +143,39 @@ export const companyStockDetailsList = async (params: StockDetailsQuery): Promis
 
 export const useCompanyStockDetailsList = (params: StockDetailsQuery) => {
     return useQuery({
-        queryKey: [queryKeys.COMPANY.STOCK_DETAILS, params],
+        queryKey: [getApiKey(apiUrls.stocks), params],
         queryFn: async () => await companyStockDetailsList(params),
     });
 };
+
+// Stock Details Offline Listing
+
+export async function getStockDetailsOffline(online: boolean): Promise<CompanyStockDetailsListResponse> {
+    if (online) {
+        const response = await axiosNetworkInstance({
+            url: apiUrls.stocks.list.url,
+            method: apiUrls.stocks.list.method,
+        });
+        await setDBData(`db_${getApiKey(apiUrls.stocks)}`, response.data);
+        return response.data;
+    } else {
+        const cached = await getDBData<CompanyStockDetailsListResponse>(getIDBKey(apiUrls.stocks));
+
+        if (!cached) {
+            throw new Error('No cached data available');
+        }
+        return cached;
+    }
+}
+
+export const useCompanyStockDetailsOffline = (online: boolean) => {
+    return useQuery({
+        queryKey: [getIDBKey(apiUrls.stocks), online],
+        queryFn: async () => await getStockDetailsOffline(online),
+    });
+};
+
+// Stock Detail by ID
 
 type CompanyStockDetailByIdResponse = {
     message: string;
@@ -152,12 +183,17 @@ type CompanyStockDetailByIdResponse = {
 };
 
 export const companyStockDetailById = async (stockId: string): Promise<CompanyStockDetailByIdResponse> => {
-    return (await axiosInstance.get(`/api/company/companyStockDetails/${stockId}`)).data;
+    return (
+        await axiosInstance({
+            url: apiUrls.stocks.get.url(stockId),
+            method: apiUrls.stocks.get.method,
+        })
+    ).data;
 };
 
 export const useCompanyStockDetailById = (stockId: string) => {
     return useQuery({
-        queryKey: [queryKeys.COMPANY.STOCK_DETAILS, stockId],
+        queryKey: [apiUrls.stocks, stockId],
         queryFn: async () => await companyStockDetailById(stockId),
         enabled: !!stockId,
     });
@@ -166,7 +202,13 @@ export const useCompanyStockDetailById = (stockId: string) => {
 export const createCompanyStockDetail = async (
     payload: CreateStockDetailsSchema,
 ): Promise<CompanyStockDetailsListResponse> => {
-    return (await axiosInstance.post('/api/company/companyStockDetails', payload)).data;
+    return (
+        await axiosInstance({
+            url: apiUrls.stocks.create.url,
+            method: apiUrls.stocks.create.method,
+            data: payload,
+        })
+    ).data;
 };
 
 export const useCreateCompanyStockDetail = () => {
@@ -174,7 +216,8 @@ export const useCreateCompanyStockDetail = () => {
     return useMutation({
         mutationFn: createCompanyStockDetail,
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: [queryKeys.COMPANY.STOCK_DETAILS] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.stocks)] });
+            queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.stocks)] });
         },
         onError: (error) => {
             handleError('Stock Details Creation Failed', error);
@@ -187,7 +230,8 @@ export const useUpdateCompanyStockDetail = () => {
     return useMutation({
         mutationFn: createCompanyStockDetail,
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: [queryKeys.COMPANY.STOCK_DETAILS] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.stocks)] });
+            queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.stocks)] });
         },
         onError: (error) => {
             handleError('Stock Details Updation Failed', error);

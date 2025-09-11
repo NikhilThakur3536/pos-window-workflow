@@ -3,7 +3,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ListOnlyTable } from '@/components/list-only-table';
-import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives';
+import { SalesRepresentativeDetails, useGetSalesRepresentativesOffline } from '@/api-queries/sales-representatives';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { useGetSalesRepresentatives, FilterProps } from '@/api-queries/sales-representatives';
@@ -13,9 +13,10 @@ interface RepDialogProps {
     isOpen: boolean;
     onClose: () => void;
     onSelectRep: (rep: SalesRepresentativeDetails) => void;
+    isOnline: boolean;
 }
 
-export function RepDialog({ isOpen, onClose, onSelectRep }: RepDialogProps) {
+export function RepDialog({ isOpen, onClose, onSelectRep, isOnline }: RepDialogProps) {
     const initialFilters = {
         search: '',
     };
@@ -33,11 +34,13 @@ export function RepDialog({ isOpen, onClose, onSelectRep }: RepDialogProps) {
 
     const [selectedRepInModal, setSelectedRepInModal] = useState<SalesRepresentativeDetails | null>(null);
 
-    const { data: representatives, isLoading } = useGetSalesRepresentatives({
-        limit: pagination.pageSize,
-        offset: pagination.pageIndex * pagination.pageSize,
-        ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
-    });
+    const { data: representatives, isLoading } = isOnline
+        ? useGetSalesRepresentatives({
+              limit: pagination.pageSize,
+              offset: pagination.pageIndex * pagination.pageSize,
+              ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+          })
+        : useGetSalesRepresentativesOffline(false);
 
     const dataColumns = useMemo(
         () => [

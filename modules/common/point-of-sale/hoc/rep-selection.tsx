@@ -8,9 +8,10 @@ import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives'
 interface RepSelectionProps {
     selectedRep: SalesRepresentativeDetails | null;
     onSelectRep: Dispatch<SetStateAction<SalesRepresentativeDetails | null>>;
+    isOnline: boolean;
 }
 
-export function RepSelection({ selectedRep, onSelectRep }: RepSelectionProps) {
+export function RepSelection({ selectedRep, onSelectRep, isOnline }: RepSelectionProps) {
     const [isDialogOpen, setIsDialogOpen] = useState(false);
 
     const handleSelectRep = (rep: SalesRepresentativeDetails) => {
@@ -39,7 +40,15 @@ export function RepSelection({ selectedRep, onSelectRep }: RepSelectionProps) {
                 )}
             </div>
 
-            <RepDialog isOpen={isDialogOpen} onClose={() => setIsDialogOpen(false)} onSelectRep={handleSelectRep} />
+            {isDialogOpen && (
+                <RepDialog
+                    isOpen={isDialogOpen}
+                    onClose={() => setIsDialogOpen(false)}
+                    onSelectRep={handleSelectRep}
+                    isOnline={isOnline}
+                    key={`${isOnline}`}
+                />
+            )}
         </>
     );
 }

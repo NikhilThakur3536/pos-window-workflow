@@ -25,8 +25,11 @@ import { StockDetails } from '@/api-queries/company/stock-details';
 import { CartItemPricingType } from '@/api-queries/point-of-sale';
 import AccountSalesInvoiceDialog from './invoice/invoice-dialog';
 import { useAuthUser } from '@/stores/auth-user.store';
+import { useNetworkStore } from '@/stores/network.store';
 
 const AccountSales = () => {
+    const isOnline = useNetworkStore((state) => state?.online);
+
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
     const createAccountSales = useCreateAccountSales();
@@ -521,6 +524,7 @@ const AccountSales = () => {
                         setValue={setValue}
                         selectedAccountNumber={selectedAccountNumber}
                         setSelectedAccountNumber={setSelectedAccountNumber}
+                        isOnline={isOnline}
                     />
 
                     <div className="mt-4 flex-1 overflow-hidden">
@@ -540,16 +544,19 @@ const AccountSales = () => {
                 </form>
             </Form>
 
-            <ProductSelection
-                isOpen={isProductSelectionOpen}
-                onClose={() => setIsProductSelectionOpen(false)}
-                onSelectProduct={handleSelectProduct}
-                companyDebtorId={companyDebtorId}
-                key={companyDebtorId || ''}
-                // onSelectSerialNumber={handleSelectSerialNumber}
-                // isSerialNumberOpen={isSerialNumberModalOpen}
-                // setIsSerialNumberOpen={setIsSerialNumberModalOpen}
-            />
+            {isProductSelectionOpen && (
+                <ProductSelection
+                    isOpen={isProductSelectionOpen}
+                    onClose={() => setIsProductSelectionOpen(false)}
+                    onSelectProduct={handleSelectProduct}
+                    companyDebtorId={companyDebtorId}
+                    key={companyDebtorId || ''}
+                    isOnline={isOnline}
+                    // onSelectSerialNumber={handleSelectSerialNumber}
+                    // isSerialNumberOpen={isSerialNumberModalOpen}
+                    // setIsSerialNumberOpen={setIsSerialNumberModalOpen}
+                />
+            )}
 
             {printData && <AccountSalesInvoiceDialog printData={printData} onClose={() => setPrintData(null)} />}
         </div>

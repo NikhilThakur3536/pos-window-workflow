@@ -1,4 +1,9 @@
-import { StockDetails, StockDetailsQuery, useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
+import {
+    StockDetails,
+    StockDetailsQuery,
+    useCompanyStockDetailsList,
+    useCompanyStockDetailsOffline,
+} from '@/api-queries/company/stock-details';
 import { CartItemPricingType, useGetStockPrices } from '@/api-queries/point-of-sale';
 import ConfirmDialog from '@/components/confirm-dialog';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
@@ -21,6 +26,7 @@ interface ProductSelectionProps {
     // onSelectSerialNumber?: (serialNumber: SerialNumber, selectedProductForSerialNumber: StockDetails) => void;
     // isSerialNumberOpen?: boolean;
     // setIsSerialNumberOpen?: Dispatch<SetStateAction<boolean>>;
+    isOnline: boolean;
 }
 
 const categoryOptions = [
@@ -63,6 +69,7 @@ export function ProductSelection({
     // isSerialNumberOpen,
     // setIsSerialNumberOpen,
     // onSelectSerialNumber,
+    isOnline,
 }: ProductSelectionProps) {
     const [selectedProductInModal, setSelectedProductInModal] = useState<StockDetails | null>(null);
 
@@ -89,11 +96,13 @@ export function ProductSelection({
 
     const [showItemOnHoldDialog, setShowItemOnHoldDialog] = useState(false);
 
-    const { data: products, isLoading } = useCompanyStockDetailsList({
-        limit: pagination.pageSize,
-        offset: pagination.pageIndex * pagination.pageSize,
-        ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
-    });
+    const { data: products, isLoading } = isOnline
+        ? useCompanyStockDetailsList({
+              limit: pagination.pageSize,
+              offset: pagination.pageIndex * pagination.pageSize,
+              ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+          })
+        : useCompanyStockDetailsOffline(isOnline);
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Enter') handleApplyFilters();
@@ -296,11 +305,13 @@ export function ProductSelection({
                 </DialogContent>
             </Dialog>
 
-            <ProductDetailsDialog
-                isOpen={isProductDetailsModalOpen}
-                onClose={() => setIsProductDetailsModalOpen(false)}
-                product={productDetailsModalContent}
-            />
+            {isProductDetailsModalOpen && (
+                <ProductDetailsDialog
+                    isOpen={isProductDetailsModalOpen}
+                    onClose={() => setIsProductDetailsModalOpen(false)}
+                    product={productDetailsModalContent}
+                />
+            )}
 
             {/* {isSerialNumberOpen && setIsSerialNumberOpen && (
                 <SerialNumberSelection

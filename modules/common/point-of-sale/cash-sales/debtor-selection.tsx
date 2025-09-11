@@ -8,9 +8,10 @@ import { DebtorDialog } from '../hoc/debtor-dialog';
 interface DebtorSelectionProps {
     selectedDebtor: CompanyCreditor | null;
     onSelectDebtor: Dispatch<SetStateAction<CompanyCreditor | null>>;
+    isOnline: boolean;
 }
 
-export function DebtorSelection({ selectedDebtor, onSelectDebtor }: DebtorSelectionProps) {
+export function DebtorSelection({ selectedDebtor, onSelectDebtor, isOnline }: DebtorSelectionProps) {
     const [isDialogOpen, setIsDialogOpen] = useState(false);
 
     const handleSelectDebtor = (debtor: CompanyCreditor) => {
@@ -61,11 +62,15 @@ export function DebtorSelection({ selectedDebtor, onSelectDebtor }: DebtorSelect
                 )}
             </div>
 
-            <DebtorDialog
-                isOpen={isDialogOpen}
-                onClose={() => setIsDialogOpen(false)}
-                onSelectDebtor={handleSelectDebtor}
-            />
+            {isDialogOpen && (
+                <DebtorDialog
+                    isOpen={isDialogOpen}
+                    onClose={() => setIsDialogOpen(false)}
+                    onSelectDebtor={handleSelectDebtor}
+                    isOnline={isOnline}
+                    key={`${isOnline}`}
+                />
+            )}
         </>
     );
 }

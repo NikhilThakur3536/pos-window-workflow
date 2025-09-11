@@ -3,6 +3,7 @@ import {
     type StockDetails,
     type StockDetailsQuery,
     useCompanyStockDetailsList,
+    useCompanyStockDetailsOffline,
 } from '@/api-queries/company/stock-details';
 import { type CartItemPricingType, useGetStockPrices } from '@/api-queries/point-of-sale';
 import ConfirmDialog from '@/components/confirm-dialog';
@@ -23,6 +24,7 @@ interface ProductSearchSelectionProps {
     trigger?: React.ReactNode;
     placeholder?: string;
     selectedProduct?: StockDetails | null;
+    isOnline: boolean;
 }
 
 const categoryOptions = [
@@ -62,6 +64,7 @@ export function ProductSearchSelection({
     companyDebtorId,
     trigger,
     selectedProduct: externalSelectedProduct,
+    isOnline,
 }: ProductSearchSelectionProps) {
     const [selectedProduct, setSelectedProduct] = useState<StockDetails | null>(null);
     const [internalOpen, setInternalOpen] = useState(false);
@@ -71,11 +74,13 @@ export function ProductSearchSelection({
 
     const [showItemOnHoldDialog, setShowItemOnHoldDialog] = useState(false);
 
-    const { data: products, isLoading } = useCompanyStockDetailsList({
-        limit: 100,
-        offset: 0,
-        ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
-    });
+    const { data: products, isLoading } = isOnline
+        ? useCompanyStockDetailsList({
+              limit: 100,
+              offset: 0,
+              ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+          })
+        : useCompanyStockDetailsOffline(isOnline);
 
     const { data: priceData, isLoading: isPriceLoading } = useGetStockPrices(
         {
