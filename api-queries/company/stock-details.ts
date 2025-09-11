@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Company } from '.';
 import { getApiKey, getIDBKey } from '@/utils/helpers';
 import { getDBData, setDBData } from '@/offline/db';
+import { CartItemPricingType } from '../point-of-sale';
 
 export interface StockDetailsQuery {
     limit?: number;
@@ -121,6 +122,7 @@ export interface StockDetails {
     domain: Domain;
     company: Company;
     CompanyStockPricing: CompanyStockPricing[];
+    pricingTypes: CartItemPricingType[];
 }
 
 type CompanyStockDetailsListResponse = {
@@ -153,10 +155,10 @@ export const useCompanyStockDetailsList = (params: StockDetailsQuery) => {
 export async function getStockDetailsOffline(online: boolean): Promise<CompanyStockDetailsListResponse> {
     if (online) {
         const response = await axiosNetworkInstance({
-            url: apiUrls.stocks.list.url,
-            method: apiUrls.stocks.list.method,
+            url: apiUrls.stocks.offlineList.url,
+            method: apiUrls.stocks.offlineList.method,
         });
-        await setDBData(`db_${getApiKey(apiUrls.stocks)}`, response.data);
+        await setDBData(getIDBKey(apiUrls.stocks), response.data);
         return response.data;
     } else {
         const cached = await getDBData<CompanyStockDetailsListResponse>(getIDBKey(apiUrls.stocks));

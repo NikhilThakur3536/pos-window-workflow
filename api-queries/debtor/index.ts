@@ -35,7 +35,7 @@ export async function getDebtorsOffline(online: boolean): Promise<CreditorListRe
             url: apiUrls.debtors.list.url,
             method: apiUrls.debtors.list.method,
         });
-        await setDBData(`db_${getApiKey(apiUrls.debtors)}`, response.data);
+        await setDBData(getIDBKey(apiUrls.debtors), response.data);
         return response.data;
     } else {
         const cached = await getDBData<CreditorListResponse>(getIDBKey(apiUrls.debtors));

@@ -11,7 +11,7 @@ import { format } from 'date-fns';
 import { Calendar } from '@/components/ui/calendar';
 import { cn } from '@/lib/utils';
 import { CouponVoucherSelection } from './coupon-voucher-selection';
-import { TenderDetails, useGetTenders } from '@/api-queries/point-of-sale/tenders';
+import { TenderDetails, useGetTenders, useGetTendersOffline } from '@/api-queries/point-of-sale/tenders';
 import { DISCOUNT_TYPES, TENDER_TYPES } from '@/lib/constant';
 import { PaymentSuccessType } from '../..';
 import moment from 'moment';
@@ -23,13 +23,29 @@ interface PaymentScreenProps {
     screenHeight: string;
     onBack: () => void;
     onPaymentSuccess: ({}: PaymentSuccessType) => void;
+    isOnline: boolean;
 }
 
-export default function PaymentScreen({ cartTotal, onBack, onPaymentSuccess, screenHeight }: PaymentScreenProps) {
+export default function PaymentScreen({
+    cartTotal,
+    onBack,
+    onPaymentSuccess,
+    screenHeight,
+    isOnline,
+}: PaymentScreenProps) {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
-    const tenders = useGetTenders({ isParentNull: true, isDiscountParent: false })?.data?.data?.rows;
-    const discounts = useGetTenders({ isParentNull: true, isDiscountParent: true })?.data?.data?.rows;
+    const tenders = isOnline
+        ? useGetTenders({ isParentNull: true, isDiscountParent: false })?.data?.data?.rows
+        : useGetTendersOffline(isOnline)?.data?.data?.rows?.filter(
+              (tender) => !tender?.parentTenderId && !tender?.isDiscountParent,
+          );
+
+    const discounts = isOnline
+        ? useGetTenders({ isParentNull: true, isDiscountParent: true })?.data?.data?.rows
+        : useGetTendersOffline(isOnline)?.data?.data?.rows?.filter(
+              (tender) => !tender?.parentTenderId && tender?.isDiscountParent,
+          );
 
     const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<TenderDetails | null>(null);
     const [cashAmountTendered, setCashAmountTendered] = useState<string>('');
@@ -419,12 +435,13 @@ export default function PaymentScreen({ cartTotal, onBack, onPaymentSuccess, scr
                 </Button>
             </div>
 
-            {discounts && (
+            {discounts && isCouponSelectionModalOpen && (
                 <CouponVoucherSelection
                     isOpen={isCouponSelectionModalOpen}
                     onClose={() => setIsCouponSelectionModalOpen(false)}
                     onSelectCoupon={handleSelectCoupon}
                     discounts={discounts}
+                    isOnline={isOnline}
                 />
             )}
         </div>

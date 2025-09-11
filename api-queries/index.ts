@@ -205,6 +205,10 @@ export const apiUrls = {
             url: '/api/company/companyStockDetails',
             method: 'get',
         },
+        offlineList: {
+            url: '/api/company/companyStockDetails/offline',
+            method: 'get',
+        },
         get: {
             url: (stockId: string) => `/api/company/companyStockDetails/${stockId}`,
             method: 'get',

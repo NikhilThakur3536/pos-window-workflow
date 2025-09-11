@@ -1,8 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { apiUrls, axiosInstance } from '..';
+import { apiUrls, axiosInstance, axiosNetworkInstance } from '..';
 import moment from 'moment-timezone';
-import { getApiKey } from '@/utils/helpers';
+import { getApiKey, getIDBKey } from '@/utils/helpers';
+import { getDBData, setDBData } from '@/offline/db';
 
 const validTimezones = moment.tz.names();
 
@@ -31,6 +32,7 @@ export interface TenderDetails {
     companyId: string;
     domainId: string;
     parentTenderId: string | null;
+    isParentNull: boolean;
     isDiscountParent: boolean;
     fixedDiscountType: 'PERCENTAGE' | 'FIXED_VALUE';
     fixedDiscountValue: string;
@@ -59,6 +61,33 @@ export const useGetTenders = (props: FilterProps) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.tenders), props],
         queryFn: async () => await getTenders(props),
+    });
+};
+
+// Store Departments Offline Listing
+
+export async function getTendersOffline(online: boolean): Promise<GetTenderResponse> {
+    if (online) {
+        const response = await axiosNetworkInstance({
+            url: apiUrls.tenders.list.url,
+            method: apiUrls.tenders.list.method,
+        });
+        await setDBData(getIDBKey(apiUrls.tenders), response.data);
+        return response.data;
+    } else {
+        const cached = await getDBData<GetTenderResponse>(getIDBKey(apiUrls.tenders));
+
+        if (!cached) {
+            throw new Error('No cached data available');
+        }
+        return cached;
+    }
+}
+
+export const useGetTendersOffline = (online: boolean) => {
+    return useQuery({
+        queryKey: [getIDBKey(apiUrls.tenders), online],
+        queryFn: async () => await getTendersOffline(online),
     });
 };
 
@@ -124,6 +153,7 @@ export const useCreateTender = () => {
         mutationFn: createTender,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.tenders)] });
+            queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.tenders)] });
         },
     });
 };
@@ -150,6 +180,7 @@ export const useUpdateTender = () => {
         mutationFn: updateTender,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.tenders)] });
+            queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.tenders)] });
         },
     });
 };
@@ -172,6 +203,7 @@ export const useRemoveTender = () => {
         mutationFn: removeTender,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.tenders)] });
+            queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.tenders)] });
         },
     });
 };

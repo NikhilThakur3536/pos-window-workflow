@@ -635,6 +635,7 @@ export default function POSScreen() {
                     onBack={() => setShowPaymentScreen(false)}
                     onPaymentSuccess={handlePaymentSuccess}
                     screenHeight={screenHeight}
+                    isOnline={isOnline}
                 />
             ) : (
                 <div

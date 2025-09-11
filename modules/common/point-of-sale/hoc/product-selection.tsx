@@ -147,18 +147,32 @@ export function ProductSelection({
             },
         };
 
-        refetch()
-            .then((res) => {
-                const rows = res.data?.data?.rows || [];
-                const defaultPriceType =
-                    rows.length > 0 && rows[0].pricingTypes.length > 0 ? rows[0].pricingTypes[0] : fallbackPriceType;
+        if (isOnline) {
+            refetch()
+                .then((res) => {
+                    const rows = res.data?.data?.rows || [];
+                    const defaultPriceType =
+                        rows.length > 0 && rows[0].pricingTypes.length > 0
+                            ? rows[0].pricingTypes[0]
+                            : fallbackPriceType;
 
-                onSelectProduct(selectedProductInModal, defaultPriceType);
-                onClose();
-            })
-            .catch(() => {
-                onSelectProduct(selectedProductInModal, fallbackPriceType);
-            });
+                    onSelectProduct(selectedProductInModal, defaultPriceType);
+                    onClose();
+                })
+                .catch(() => {
+                    onSelectProduct(selectedProductInModal, fallbackPriceType);
+                });
+        } else {
+            let defaultPriceType = fallbackPriceType;
+
+            const rows = products?.data?.rows?.find((row) => row.id === selectedProductInModal?.id)?.pricingTypes;
+
+            defaultPriceType =
+                rows && rows?.length > 0 ? rows?.find((type) => type?.isDefault) || rows?.[0] : fallbackPriceType;
+
+            onSelectProduct(selectedProductInModal, defaultPriceType);
+            onClose();
+        }
     };
 
     // Product Details

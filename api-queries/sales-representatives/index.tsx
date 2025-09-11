@@ -76,7 +76,7 @@ export async function getSalesRepresentativesOffline(online: boolean): Promise<G
             url: apiUrls.salesRepresentatives.list.url,
             method: apiUrls.salesRepresentatives.list.method,
         });
-        await setDBData(`db_${getApiKey(apiUrls.salesRepresentatives)}`, response.data);
+        await setDBData(getIDBKey(apiUrls.salesRepresentatives), response.data);
         return response.data;
     } else {
         const cached = await getDBData<GetSalesRepresentativeResponse>(getIDBKey(apiUrls.salesRepresentatives));

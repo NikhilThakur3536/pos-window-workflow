@@ -17,9 +17,11 @@ export type FilterProps = {
 
 export interface CartItemPricingType {
     id: string;
+    isDefault?: boolean;
     priceInclusive: number;
     priceExclusive: number;
     type: {
+        id?: string;
         name: string;
     };
 }

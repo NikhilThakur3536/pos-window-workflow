@@ -6,7 +6,7 @@ import { ListOnlyTable } from '@/components/list-only-table';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Label } from '@/components/ui/label';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
-import { TenderDetails, useGetTenders } from '@/api-queries/point-of-sale/tenders';
+import { TenderDetails, useGetTenders, useGetTendersOffline } from '@/api-queries/point-of-sale/tenders';
 import { FilterProps } from '@/api-queries/point-of-sale/tenders';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { DISCOUNT_TYPES, TENDER_TYPES } from '@/lib/constant';
@@ -17,9 +17,16 @@ interface CouponVoucherSelectionProps {
     onClose: () => void;
     onSelectCoupon: (coupon: TenderDetails) => void;
     discounts: TenderDetails[];
+    isOnline: boolean;
 }
 
-export function CouponVoucherSelection({ isOpen, onClose, onSelectCoupon, discounts }: CouponVoucherSelectionProps) {
+export function CouponVoucherSelection({
+    isOpen,
+    onClose,
+    onSelectCoupon,
+    discounts,
+    isOnline,
+}: CouponVoucherSelectionProps) {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
     const initialFilters = {
@@ -32,10 +39,14 @@ export function CouponVoucherSelection({ isOpen, onClose, onSelectCoupon, discou
     const [selectedParentTender, setSelectedParentTender] = useState<TenderDetails | null>(discounts?.[0]);
     const selectedType = selectedParentTender?.code === TENDER_TYPES.VOUCHER;
 
-    const { data: discountList } = useGetTenders({
-        ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
-        ...(selectedParentTender?.id ? { parentTenderId: selectedParentTender.id } : {}),
-    });
+    const discountList = isOnline
+        ? useGetTenders({
+              ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+              ...(selectedParentTender?.id ? { parentTenderId: selectedParentTender.id } : {}),
+          })?.data?.data?.rows
+        : useGetTendersOffline(isOnline)?.data?.data?.rows?.filter(
+              (discount) => discount?.parentTenderId === selectedParentTender?.id,
+          );
 
     const [selectedTender, setSelectedTender] = useState<TenderDetails | null>(null);
 
@@ -62,6 +73,7 @@ export function CouponVoucherSelection({ isOpen, onClose, onSelectCoupon, discou
         ],
         [],
     );
+
     const handleApplyFilters = () => {
         handleFilters(filters);
     };
@@ -136,10 +148,11 @@ export function CouponVoucherSelection({ isOpen, onClose, onSelectCoupon, discou
                     <div className="h-full overflow-y-auto">
                         <ListOnlyTable
                             columns={itemColumns}
-                            data={discountList?.data?.rows || []}
+                            data={discountList || []}
                             onRowClick={setSelectedTender}
                             selectedRowKey={selectedTender?.code}
                             rowKeyExtractor={(row) => row.code}
+                            key={selectedParentTender?.id}
                         />
                     </div>
                 </div>

@@ -3,27 +3,51 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ListOnlyTable } from '@/components/list-only-table';
-import { useQueryState } from 'nuqs';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
-import { useCompanyStockPricingList } from '@/api-queries/company/stock-pricing';
+import { useCompanyStockPricingList, FilterProps } from '@/api-queries/company/stock-pricing';
 import { CartItemPricingType } from '@/api-queries/point-of-sale';
 import { useAuthUser } from '@/stores/auth-user.store';
+import { useCompanyStockDetailsOffline } from '@/api-queries/company/stock-details';
+import useTableFilters from '@/components/list-only-table/use-table-filters';
 
 interface PriceLevelDialogProps {
     companyStockDetailId: string;
     isOpen: boolean;
     onClose: () => void;
     onSelectPriceLevel: (priceLevel: CartItemPricingType) => void;
+    isOnline: boolean;
 }
 
-export function PriceLevelDialog({ isOpen, onClose, onSelectPriceLevel, companyStockDetailId }: PriceLevelDialogProps) {
+export function PriceLevelDialog({
+    isOpen,
+    onClose,
+    onSelectPriceLevel,
+    companyStockDetailId,
+    isOnline,
+}: PriceLevelDialogProps) {
+    const initialFilters = {
+        search: '',
+    };
+
+    const {
+        filters,
+        setFilters,
+        handleFilters,
+        clearFilters,
+        appliedFilters,
+        showClearButton,
+        pagination,
+        setPagination,
+    } = useTableFilters<FilterProps>(initialFilters);
+
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
-    const priceLevels = useCompanyStockPricingList(companyStockDetailId)?.data?.rows?.[0]?.pricingTypes;
+
+    const priceLevels = isOnline
+        ? useCompanyStockPricingList(companyStockDetailId)?.data?.rows?.[0]?.pricingTypes
+        : useCompanyStockDetailsOffline(isOnline)?.data?.data?.rows?.find((stock) => stock?.id === companyStockDetailId)
+              ?.pricingTypes || [];
 
     const [selectedPriceLevel, setSelectedPriceLevel] = useState<CartItemPricingType | null>(null);
-    const [search] = useQueryState('search', { defaultValue: '' });
-    const [searchQuery, setSearchQuery] = useState(search);
-    const [appliedSearchQuery, setAppliedSearchQuery] = useState('');
 
     const dataColumns = useMemo(
         () => [
@@ -57,17 +81,16 @@ export function PriceLevelDialog({ isOpen, onClose, onSelectPriceLevel, companyS
         [],
     );
 
-    const handleSearch = () => {
-        setAppliedSearchQuery(searchQuery);
-    };
-
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === 'Enter') handleSearch();
+        if (e.key === 'Enter') handleApplyFilters();
     };
 
     const handleClearSearch = () => {
-        setSearchQuery('');
-        setAppliedSearchQuery('');
+        clearFilters();
+    };
+
+    const handleApplyFilters = () => {
+        handleFilters(filters);
     };
 
     const handleSelectAndClose = () => {
@@ -85,22 +108,22 @@ export function PriceLevelDialog({ isOpen, onClose, onSelectPriceLevel, companyS
     }, [isOpen]);
 
     return (
-        <Dialog open={isOpen} onOpenChange={onClose}>
+        <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
             <DialogContent className="flex w-[50vw] !max-w-none flex-col gap-2 overflow-hidden p-0">
                 <DialogHeader className="mb-4 p-4 pb-0">
                     <DialogTitle>Select Price Level</DialogTitle>
                     <div className="mt-2 flex items-center gap-2">
                         <Input
                             placeholder="Search by name or code"
-                            value={searchQuery || ''}
-                            onChange={(e) => setSearchQuery(String(e.target.value))}
+                            value={filters.search || ''}
+                            onChange={(e) => setFilters({ ...filters, search: e.target.value })}
                             onKeyDown={handleKeyDown}
                             className="max-w-sm p-1"
                         />
                         <FilterActionButtons
-                            onApplyFilters={handleSearch}
+                            onApplyFilters={handleApplyFilters}
                             onClearClick={handleClearSearch}
-                            showClearButton={!!searchQuery}
+                            showClearButton={showClearButton}
                         />
                     </div>
                 </DialogHeader>
@@ -112,6 +135,9 @@ export function PriceLevelDialog({ isOpen, onClose, onSelectPriceLevel, companyS
                         onRowClick={setSelectedPriceLevel}
                         selectedRowKey={selectedPriceLevel?.id}
                         rowKeyExtractor={(row) => row.id}
+                        pagination={pagination}
+                        setPagination={setPagination}
+                        totalCount={priceLevels?.length}
                     />
                 </div>
 

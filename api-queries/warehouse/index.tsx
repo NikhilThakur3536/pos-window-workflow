@@ -64,7 +64,7 @@ export async function getWarehousesOffline(online: boolean): Promise<GetWarehous
             url: apiUrls.warehouses.list.url,
             method: apiUrls.warehouses.list.method,
         });
-        await setDBData(`db_${getApiKey(apiUrls.warehouses)}`, response.data);
+        await setDBData(getIDBKey(apiUrls.warehouses), response.data);
         return response.data;
     } else {
         const cached = await getDBData<GetWarehouseResponse>(getIDBKey(apiUrls.warehouses));

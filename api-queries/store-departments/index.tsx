@@ -63,7 +63,7 @@ export async function getStoreDepartmentsOffline(online: boolean): Promise<GetSt
             url: apiUrls.storeDepartments.list.url,
             method: apiUrls.storeDepartments.list.method,
         });
-        await setDBData(`db_${getApiKey(apiUrls.storeDepartments)}`, response.data);
+        await setDBData(getIDBKey(apiUrls.storeDepartments), response.data);
         return response.data;
     } else {
         const cached = await getDBData<GetStoreDepartmentResponse>(getIDBKey(apiUrls.storeDepartments));

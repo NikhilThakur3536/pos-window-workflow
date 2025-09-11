@@ -90,23 +90,25 @@ export function ProductSearchSelection({
         !!selectedProduct?.id,
     );
 
-    useEffect(() => {
-        if (!selectedProduct || isPriceLoading) return;
+    const fallbackPriceType: CartItemPricingType = {
+        id: '',
+        priceExclusive: 0,
+        priceInclusive: 0,
+        type: { name: 'Default' },
+    };
 
-        const fallbackPriceType: CartItemPricingType = {
-            id: '',
-            priceExclusive: 0,
-            priceInclusive: 0,
-            type: { name: 'Default' },
-        };
+    useEffect(() => {
+        if (!selectedProduct || isPriceLoading || !isOnline) return;
+
+        let defaultPriceType = fallbackPriceType;
 
         const rows = priceData?.data?.rows || [];
-        const defaultPriceType =
+        defaultPriceType =
             rows.length > 0 && rows[0].pricingTypes.length > 0 ? rows[0].pricingTypes[0] : fallbackPriceType;
 
         onSelectProduct(selectedProduct, defaultPriceType);
         setPopoverOpen(false);
-    }, [priceData, isPriceLoading, selectedProduct, onSelectProduct]);
+    }, [priceData, isPriceLoading, selectedProduct, onSelectProduct, isOnline]);
 
     const popoverOpen = isOpen || internalOpen;
 
@@ -144,8 +146,20 @@ export function ProductSearchSelection({
             return;
         }
 
-        setSelectedProduct(null);
-        setTimeout(() => setSelectedProduct(product), 0);
+        if (isOnline) {
+            setSelectedProduct(null);
+            setTimeout(() => setSelectedProduct(product), 0);
+        } else {
+            let defaultPriceType = fallbackPriceType;
+
+            const rows = products?.data?.rows?.find((row) => row.id === product?.id)?.pricingTypes;
+
+            defaultPriceType =
+                rows && rows?.length > 0 ? rows?.find((type) => type?.isDefault) || rows?.[0] : fallbackPriceType;
+
+            onSelectProduct(product, defaultPriceType);
+            setPopoverOpen(false);
+        }
     };
 
     return (

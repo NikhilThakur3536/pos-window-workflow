@@ -3,6 +3,13 @@ import { StockDetails } from '@/api-queries/company/stock-details';
 import { CreateStockPricingSchema, UpdateStockPricingSchema } from '@/schema/company/stock-details';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
+export interface FilterProps {
+    limit?: number;
+    offset?: number;
+    status?: string;
+    search?: string;
+}
+
 export interface CompanyStockPricingTypeDetails {
     id: string;
     createdAt: string;

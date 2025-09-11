@@ -317,13 +317,6 @@ const AccountSales = () => {
                                 />
                                 <ChevronDown className="pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 text-gray-500" />
                             </div>
-
-                            <PriceLevelDialog
-                                isOpen={isPriceLevelSelectionOpen}
-                                onClose={() => setIsPriceLevelSelectionOpen(false)}
-                                onSelectPriceLevel={handleSelectPriceLevel}
-                                companyStockDetailId={item.id}
-                            />
                         </>
                     ),
             },
@@ -559,6 +552,19 @@ const AccountSales = () => {
             )}
 
             {printData && <AccountSalesInvoiceDialog printData={printData} onClose={() => setPrintData(null)} />}
+
+            {isPriceLevelSelectionOpen && editingPriceLevelItem && (
+                <PriceLevelDialog
+                    isOpen={isPriceLevelSelectionOpen}
+                    onClose={() => {
+                        setIsPriceLevelSelectionOpen(false);
+                        setEditingPriceLevelItem('');
+                    }}
+                    onSelectPriceLevel={handleSelectPriceLevel}
+                    companyStockDetailId={editingPriceLevelItem}
+                    isOnline={isOnline}
+                />
+            )}
         </div>
     );
 };
