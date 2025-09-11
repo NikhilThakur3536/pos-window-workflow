@@ -22,3 +22,10 @@ export async function getDBData<T>(key: string): Promise<T | undefined> {
     const db = await getDb();
     return db.get(STORE_NAME, key);
 }
+
+export async function clearDB() {
+    const db = await getDb();
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    await tx.store.clear();
+    await tx.done;
+}

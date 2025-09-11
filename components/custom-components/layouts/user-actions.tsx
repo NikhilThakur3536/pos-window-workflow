@@ -8,6 +8,7 @@ import { ArrowLeftRight, LogOut } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
 import { CompanySelection } from './company-selection';
 import { Company } from '@/api-queries/company';
+import { clearDB } from '@/offline/db';
 
 const UserActions = () => {
     const [logoutConfirmModal, setLogoutConfirmModal] = useState(false);
@@ -26,6 +27,7 @@ const UserActions = () => {
     };
 
     function handleLogout() {
+        clearDB();
         localStorage.removeItem(AUTH_TOKEN_KEY);
         authStore.logout();
     }

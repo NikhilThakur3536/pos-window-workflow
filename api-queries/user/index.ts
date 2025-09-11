@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { apiUrls, axiosInstance, axiosNetworkInstance } from '..';
 import moment from 'moment-timezone';
-import { getApiKey } from '@/utils/helpers';
+import { getApiKey, getIDBKey } from '@/utils/helpers';
 import { UserGroupDetails } from '../user-groups';
 import { GetUserGroupPermissionResponse } from '../user-groups/user-group-permissions';
 import { getDBData, setDBData } from '@/offline/db';
@@ -235,7 +235,7 @@ export async function getUsersPermissions(
         await setDBData(`db_${getApiKey(apiUrls.userGroupPermissions)}`, response.data);
         return response.data;
     } else {
-        const cached = await getDBData<GetUserGroupPermissionResponse>(`db_${getApiKey(apiUrls.userGroupPermissions)}`);
+        const cached = await getDBData<GetUserGroupPermissionResponse>(getIDBKey(apiUrls.userGroupPermissions));
 
         if (!cached) {
             throw new Error('No cached data available');
@@ -244,11 +244,12 @@ export async function getUsersPermissions(
     }
 }
 
-export const useGetUsersPermissions = (props: PermissionFilterProps, online: boolean) => {
+export const useGetUsersPermissions = (props: PermissionFilterProps, online: boolean, enabled: boolean = true) => {
     const router = useRouter();
     return useQuery({
         queryKey: [getApiKey(apiUrls.userGroupPermissions), props, online, router.asPath],
         queryFn: async () => await getUsersPermissions(props, online),
         networkMode: 'always',
+        enabled,
     });
 };

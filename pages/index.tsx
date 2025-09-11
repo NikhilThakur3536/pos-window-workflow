@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils';
 import { Calculator, Coffee, DollarSign, Globe, Package, ShoppingCart, Smartphone, Users } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { NextPageWithLayout } from '@/types/next-page.types';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { useGetUsersPermissions } from '@/api-queries/user';
@@ -20,9 +20,16 @@ const modules = [
 const Dashboard: NextPageWithLayout = () => {
     const [activeModule, setActiveModule] = useState<string | null>(null);
     const isOnline = useNetworkStore((state) => state.online);
+    const isAuthenticated = useAuthUser((state) => state.isLoggedIn);
 
     const companyUserGroupId = useAuthUser((state) => state.user?.companyUserGroups?.[0]?.groupId);
-    useGetUsersPermissions({ companyUserGroupId }, isOnline);
+    const { refetch } = useGetUsersPermissions({ companyUserGroupId }, isOnline, false);
+
+    useEffect(() => {
+        if (isAuthenticated) {
+            refetch();
+        }
+    }, [isAuthenticated]);
 
     return (
         <div
