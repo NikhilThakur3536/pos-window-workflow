@@ -111,11 +111,11 @@ const ViewAccountSales = () => {
                       header: 'Sync Status',
                       cell: ({ row }: any) =>
                           row.getValue('notSynced') ? (
-                              <div className="flex items-center gap-1">
+                              <div className="flex items-center gap-1 text-red-700">
                                   <CloudAlert /> Not Synced
                               </div>
                           ) : (
-                              <div className="flex items-center gap-1">
+                              <div className="flex items-center gap-1 text-green-700">
                                   <Cloud /> Synced
                               </div>
                           ),
