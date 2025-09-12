@@ -35,7 +35,7 @@ export async function clearDB() {
 export async function addToDBArray<T>(key: string, value: T) {
     const db = await getDb();
     const existing = (await db.get(STORE_NAME, key)) || [];
-    existing.unshift({ ...value, createdAt: Date.now() });
+    existing.unshift(value);
     await db.put(STORE_NAME, existing, key);
 }
 

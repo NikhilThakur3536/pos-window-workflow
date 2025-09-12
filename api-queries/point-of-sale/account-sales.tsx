@@ -223,7 +223,7 @@ export const useCreateAccountSales = (isOnline: boolean) => {
                     companyId,
                     userId,
                     ...data,
-                    createdAt: JSON.stringify(`${new Date().toISOString()}`),
+                    createdAt: new Date().toISOString(),
                 };
                 await addToDBArray(getMutateIDBKey(apiUrls.accountSales), offlineData);
                 return {
