@@ -5,13 +5,19 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import useInitialListFetching from './initial-lists-fetching';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import useSyncOfflineData from './sync-offline-data';
+import { useInvoiceCountState } from '@/stores/invoice-count.store';
+import { generateUniqueUUID } from '@/utils/helpers';
 
 const AppOfflineWrapper = ({ children }: { children: React.ReactNode }) => {
     const { online, setOnline } = useNetworkStore();
+    const { setTerminalId } = useInvoiceCountState();
+
     const { isLoggedIn } = useAuthUser();
     const pollingInterval = useRef<NodeJS.Timeout | null>(null);
 
     const isElectron = typeof window !== 'undefined' && (window as any).electronAPI;
+
+    const isElectronApp = process.env.NEXT_PUBLIC_IS_ELECTRON_APP === 'true';
 
     const [isSyncing] = useSyncOfflineData({ isOnline: online });
     const [isLoading] = useInitialListFetching({ isOnline: online, isSyncing });
@@ -66,6 +72,29 @@ const AppOfflineWrapper = ({ children }: { children: React.ReactNode }) => {
             window.removeEventListener('offline', handleOffline);
             window.removeEventListener('online', handleOnline);
         };
+    }, []);
+
+    useEffect(() => {
+        if (typeof window !== 'undefined') {
+            const terminalStateString = localStorage.getItem('retail-pos-invoice-count-store');
+            let terminalId = terminalStateString ? JSON.parse(terminalStateString)?.state?.terminalId : '';
+
+            if (!terminalId) {
+                if (isElectronApp) {
+                    terminalId = generateUniqueUUID();
+                    setTerminalId(terminalId);
+                } else if (isElectron) {
+                    (async () => {
+                        const id = await (window as any).electronAPI?.getDeviceId();
+
+                        if (id && typeof id === 'string') {
+                            terminalId = id.replace(/-/g, '').toUpperCase();
+                            setTerminalId(terminalId);
+                        }
+                    })();
+                }
+            }
+        }
     }, []);
 
     if (!online && !isLoggedIn) {

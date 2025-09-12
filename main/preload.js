@@ -1,6 +1,11 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('electronAPI', {
+    // Device Id
+    getDeviceId: async () => {
+        return await ipcRenderer.invoke('get-device-id');
+    },
+
     // Internet Connection
     notifyOffline: () => ipcRenderer.send('app-offline'),
     notifyOnline: () => ipcRenderer.send('app-online'),

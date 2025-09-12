@@ -58,10 +58,11 @@ export interface AccountSalesDetails extends AccountSalesCreateSchema {
     id: string;
     CompanyDebtor: CompanyCreditor;
     DebtorInvoicingOrderItems: AccountSaleInvoiceCartItem;
-    representativeId: string;
-    representative: SalesRepresentativeDetails;
+    representativeId?: string;
+    representative?: SalesRepresentativeDetails;
     createdAt: string;
-    updatedAt: string;
+    updatedAt?: string;
+    notSynced?: boolean;
 }
 
 export interface GetAccountSaleResponse {

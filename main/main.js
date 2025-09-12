@@ -4,6 +4,7 @@ const { spawn } = require('child_process');
 const dns = require('dns');
 const http = require('http');
 const handler = require('serve-handler');
+const { machineIdSync } = require('node-machine-id');
 
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
@@ -290,4 +291,13 @@ app.on('will-uninstall', async (event) => {
         console.error('Error clearing renderer storage:', error);
     }
     event.continue();
+});
+
+ipcMain.handle('get-device-id', async () => {
+    const deviceId = machineIdSync(true);
+    const hexPart = deviceId.replace(/-/g, '').slice(0, 12);
+    const timestamp = BigInt(Date.now());
+    const invoiceId = (BigInt('0x' + hexPart) + timestamp).toString(36).toUpperCase();
+
+    return invoiceId;
 });

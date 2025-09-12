@@ -20,15 +20,23 @@ import {
     useCreateAccountSales,
     AccountSaleInvoiceType,
     CartItemReponse,
+    AccountSalesDetails,
+    GetAccountSaleResponse,
 } from '@/api-queries/point-of-sale/account-sales';
 import { StockDetails } from '@/api-queries/company/stock-details';
 import { CartItemPricingType } from '@/api-queries/point-of-sale';
 import AccountSalesInvoiceDialog from './invoice/invoice-dialog';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { useNetworkStore } from '@/stores/network.store';
+import { useInvoiceCountState } from '@/stores/invoice-count.store';
+import { getDBData, setDBData } from '@/offline/db';
+import { generateUUIDForData, getIDBKey } from '@/utils/helpers';
+import { apiUrls } from '@/api-queries';
+import { CompanyCreditor } from '@/types';
 
 const AccountSales = () => {
     const isOnline = useNetworkStore((state) => state?.online);
+    const { asInvoiceCount, setASInvoiceCount } = useInvoiceCountState();
 
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
@@ -81,7 +89,7 @@ const AccountSales = () => {
     const [isProductSelectionOpen, setIsProductSelectionOpen] = useState(false);
     const [isSerialNumberModalOpen, setIsSerialNumberModalOpen] = useState(false);
 
-    const [selectedAccountNumber, setSelectedAccountNumber] = useState('');
+    const [selectedDebtor, setSelectedDebtor] = useState<CompanyCreditor | null>(null);
     const [isDebtorSelected, setIsDebtorSelected] = useState(false);
     const [isPriceLevelSelectionOpen, setIsPriceLevelSelectionOpen] = useState(false);
 
@@ -475,9 +483,12 @@ const AccountSales = () => {
     }, [cartItems, isDebtorSelected]);
 
     function onSubmit(values: AccountSalesCreateSchema) {
+        if (!selectedDebtor) return;
+
         createAccountSales.mutate(values, {
-            onSuccess: (data) => {
+            onSuccess: async (data) => {
                 if (data.success) {
+                    setASInvoiceCount(asInvoiceCount + 1);
                     toast.success('Account Sale created successfully');
                     if (isOnline) {
                         setPrintData({
@@ -501,12 +512,48 @@ const AccountSales = () => {
                                     CompanyStockDetail: product,
                                 };
                             }),
-                            accountNumber: selectedAccountNumber,
+                            accountNumber: selectedDebtor?.accountNumber,
                         });
+
+                        const offlineAccountSalesData = (await getDBData(
+                            getIDBKey(apiUrls.accountSales),
+                        )) as GetAccountSaleResponse;
+
+                        const offlineAccountSale: AccountSalesDetails = {
+                            ...values,
+                            CompanyDebtor: selectedDebtor,
+                            id: generateUUIDForData(),
+                            DebtorInvoicingOrderItems: cartItems.map((item) => {
+                                const { quantity, discount, unitPrice, companyStockPricingTypeId, type, ...product } =
+                                    item;
+                                return {
+                                    quantity,
+                                    discount,
+                                    unitPrice,
+                                    lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
+                                    companyStockPricingTypeId,
+                                    type: item?.type,
+                                    CompanyStockDetail: product,
+                                };
+                            }),
+                            createdAt: values.invoiceDate,
+                            notSynced: true,
+                        };
+
+                        const updateOfflineAccountSalesData: GetAccountSaleResponse = {
+                            success: true,
+                            message: 'Account Sale created successfully',
+                            data: {
+                                rows: [offlineAccountSale, ...offlineAccountSalesData.data.rows],
+                                count: offlineAccountSalesData?.data?.count + 1,
+                            },
+                        };
+
+                        await setDBData(getIDBKey(apiUrls.accountSales), updateOfflineAccountSalesData);
                     }
                     form.reset();
                     setIsDebtorSelected(false);
-                    setSelectedAccountNumber('');
+                    setSelectedDebtor(null);
                     setCartItems([]);
                 } else {
                     toast.error('Account Sales creation failed');
@@ -534,8 +581,8 @@ const AccountSales = () => {
                     <InvoiceDetailsForm
                         control={control}
                         setValue={setValue}
-                        selectedAccountNumber={selectedAccountNumber}
-                        setSelectedAccountNumber={setSelectedAccountNumber}
+                        selectedDebtor={selectedDebtor}
+                        setSelectedDebtor={setSelectedDebtor}
                         isOnline={isOnline}
                     />
 

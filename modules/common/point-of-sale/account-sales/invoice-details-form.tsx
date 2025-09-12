@@ -4,7 +4,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { ChevronDown } from 'lucide-react';
-import { Dispatch, SetStateAction, useState } from 'react';
+import { Dispatch, SetStateAction, useEffect, useState } from 'react';
 import { Control } from 'react-hook-form';
 import { FormField, FormItem, FormControl, FormMessage } from '@/components/ui/form';
 import { AccountSalesCreateSchema } from '@/api-queries/point-of-sale/account-sales';
@@ -19,22 +19,26 @@ import { CompanyCreditor } from '@/types';
 import { useGetWarehouses, useGetWarehousesOffline, WarehouseDetails } from '@/api-queries/warehouse';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives';
+import { generateInvoiceNumber } from '@/utils/helpers';
+import { useInvoiceCountState } from '@/stores/invoice-count.store';
 
 interface InvoiceDetailsFormProps {
     control: Control<AccountSalesCreateSchema>;
     setValue: (name: keyof AccountSalesCreateSchema, value: any) => void;
-    selectedAccountNumber: string;
-    setSelectedAccountNumber: Dispatch<SetStateAction<string>>;
+    selectedDebtor: CompanyCreditor | null;
+    setSelectedDebtor: Dispatch<SetStateAction<CompanyCreditor | null>>;
     isOnline: boolean;
 }
 
 const InvoiceDetailsForm = ({
     control,
     setValue,
-    selectedAccountNumber,
-    setSelectedAccountNumber,
+    selectedDebtor,
+    setSelectedDebtor,
     isOnline,
 }: InvoiceDetailsFormProps) => {
+    const asInvoiceCount = useInvoiceCountState((state) => state.asInvoiceCount);
+
     const warehouses = isOnline
         ? useGetWarehouses({ limit: 1000, offset: 0 })?.data?.data
         : useGetWarehousesOffline(false)?.data?.data;
@@ -47,7 +51,7 @@ const InvoiceDetailsForm = ({
 
     const handleSelectDebtor = (debtor: CompanyCreditor) => {
         setValue('companyDebtorId', debtor.id);
-        setSelectedAccountNumber(debtor.accountNumber || '');
+        setSelectedDebtor(debtor || null);
 
         setValue('name', debtor.name || '');
         setValue('address', debtor.deliveryAddress || '');
@@ -62,6 +66,11 @@ const InvoiceDetailsForm = ({
         setValue('representativeId', `${rep.name} - ${rep.repNumber}`);
         setIsRepDialogOpen(false);
     };
+
+    useEffect(() => {
+        const newInvoiceNumber = generateInvoiceNumber('AS', asInvoiceCount + 1);
+        setValue('invoiceNumber', newInvoiceNumber);
+    }, [asInvoiceCount, setValue]);
 
     return (
         <>
@@ -83,7 +92,7 @@ const InvoiceDetailsForm = ({
                                             <FormControl>
                                                 <Input
                                                     {...field}
-                                                    value={selectedAccountNumber}
+                                                    value={selectedDebtor?.accountNumber || ''}
                                                     className="border-input h-7 w-full cursor-pointer rounded-md border bg-white px-2 py-1 pr-8 text-xs"
                                                     readOnly
                                                     onClick={() => setIsDebtorDialogOpen(true)}
@@ -289,6 +298,7 @@ const InvoiceDetailsForm = ({
                                         <Input
                                             {...field}
                                             className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                            readOnly
                                         />
                                     </FormControl>
                                     <FormMessage className="!-mt-2 !text-xs" />

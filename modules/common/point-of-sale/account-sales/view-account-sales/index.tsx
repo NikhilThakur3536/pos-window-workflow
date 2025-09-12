@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { CreditCard, Eye, Mail, Phone, User } from 'lucide-react';
+import { Cloud, CloudAlert, CreditCard, Eye, Mail, Phone, User } from 'lucide-react';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -103,6 +103,24 @@ const ViewAccountSales = () => {
                 );
             },
         },
+        ...(isOnline
+            ? []
+            : [
+                  {
+                      accessorKey: 'notSynced',
+                      header: 'Sync Status',
+                      cell: ({ row }: any) =>
+                          row.getValue('notSynced') ? (
+                              <div className="flex items-center gap-1">
+                                  <CloudAlert /> Not Synced
+                              </div>
+                          ) : (
+                              <div className="flex items-center gap-1">
+                                  <Cloud /> Synced
+                              </div>
+                          ),
+                  },
+              ]),
         {
             accessorKey: 'totals',
             header: 'Sale Amount',

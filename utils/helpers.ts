@@ -1,4 +1,5 @@
 import { apiUrls } from '@/api-queries';
+import { useInvoiceCountState } from '@/stores/invoice-count.store';
 
 export const getApiKey = (value: any) => {
     return (Object.keys(apiUrls) as Array<keyof typeof apiUrls>).find((key) => apiUrls[key] === value)!;
@@ -11,3 +12,23 @@ export const getIDBKey = (value: any) => {
 export const getMutateIDBKey = (value: any) => {
     return `db_mutate_${getApiKey(value)}`;
 };
+
+export function generateUUIDForData(): string {
+    const uuid = crypto.randomUUID();
+    return uuid;
+}
+
+export function generateUniqueUUID(): string {
+    const uuid = crypto.randomUUID();
+    const hex = uuid.replace(/-/g, '').slice(0, 12);
+    const timestamp = BigInt(Date.now());
+    const shortId = (BigInt('0x' + hex) + timestamp).toString(36).toUpperCase();
+
+    return shortId;
+}
+
+export function generateInvoiceNumber(type: 'AS' | 'CS', count: number) {
+    const terminalId = useInvoiceCountState.getState().terminalId;
+    const paddedCount = count.toString().padStart(6, '0');
+    return `${type}-${terminalId}-${paddedCount}`;
+}
