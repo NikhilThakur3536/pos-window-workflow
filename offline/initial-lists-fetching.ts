@@ -1,13 +1,15 @@
+import { useEffect } from 'react';
+import { useAuthUser } from '@/stores/auth-user.store';
 import { useCompanyStockDetailsOffline } from '@/api-queries/company/stock-details';
 import { useGetDebtorsOffline } from '@/api-queries/debtor';
-import { useGetTendersOffline } from '@/api-queries/point-of-sale/tenders';
 import { useGetSalesRepresentativesOffline } from '@/api-queries/sales-representatives';
-import { useGetStoreDepartmentsOffline } from '@/api-queries/store-departments';
 import { useGetWarehousesOffline } from '@/api-queries/warehouse';
-import { useAuthUser } from '@/stores/auth-user.store';
-import { useEffect } from 'react';
+import { useGetStoreDepartmentsOffline } from '@/api-queries/store-departments';
+import { useGetTendersOffline } from '@/api-queries/point-of-sale/tenders';
+import { useGetAccountSalesOffline } from '@/api-queries/point-of-sale/account-sales';
+import { useGetCashSalesOffline } from '@/api-queries/point-of-sale/cash-sales';
 
-const useInitialListFetching = ({ isOnline }: { isOnline: boolean }) => {
+const useInitialListFetching = ({ isOnline, isSyncing }: { isOnline: boolean; isSyncing: boolean }) => {
     const isAuthenticated = useAuthUser((state) => state.isLoggedIn);
 
     // Initial Online API Queries
@@ -29,8 +31,14 @@ const useInitialListFetching = ({ isOnline }: { isOnline: boolean }) => {
     const { refetch: refetchStoreDepartments, isLoading: isStoreDepartmentsLoading } =
         useGetStoreDepartmentsOffline(isOnline);
 
-    // 5) Tenders
+    // 6) Tenders
     const { refetch: refetchTenders, isLoading: isTendersLoading } = useGetTendersOffline(isOnline);
+
+    // 7) Account Sales List
+    const { refetch: refetchAccountSales, isLoading: isAccountSalesLoading } = useGetAccountSalesOffline(isOnline);
+
+    // 8) Cash Sales List
+    const { refetch: refetchCashSales, isLoading: isCashSalesLoading } = useGetCashSalesOffline(isOnline);
 
     // API Call on switching network ( from offline to online or vice-versa )
     useEffect(() => {
@@ -44,6 +52,13 @@ const useInitialListFetching = ({ isOnline }: { isOnline: boolean }) => {
         }
     }, [isOnline, isAuthenticated]);
 
+    useEffect(() => {
+        if (isAuthenticated && !isSyncing) {
+            refetchAccountSales();
+            refetchCashSales();
+        }
+    }, [isSyncing]);
+
     // Loading States
     const isLoading =
         isWarehouseLoading ||
@@ -51,7 +66,9 @@ const useInitialListFetching = ({ isOnline }: { isOnline: boolean }) => {
         isStoreDepartmentsLoading ||
         isDebtorsLoading ||
         isProductsLoading ||
-        isTendersLoading;
+        isTendersLoading ||
+        isAccountSalesLoading ||
+        isCashSalesLoading;
 
     return [isLoading];
 };

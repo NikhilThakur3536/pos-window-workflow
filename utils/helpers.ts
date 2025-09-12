@@ -7,3 +7,7 @@ export const getApiKey = (value: any) => {
 export const getIDBKey = (value: any) => {
     return `db_${getApiKey(value)}`;
 };
+
+export const getMutateIDBKey = (value: any) => {
+    return `db_mutate_${getApiKey(value)}`;
+};

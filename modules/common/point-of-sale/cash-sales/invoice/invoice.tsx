@@ -23,12 +23,6 @@ export type InvoiceProps = CashSaleInvoiceTypeProp | VoidSaleInvoiceTypeProp | S
 
 const CashSaleInvoice = ({ printData, type = 'CASH' }: InvoiceProps) => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
-    const salesData =
-        type === 'SUSPENDED'
-            ? (printData as SuspendedSaleInvoiceType).suspendedSales
-            : type === 'VOID'
-              ? (printData as VoidSaleInvoiceType).voidSales
-              : (printData as CashSaleInvoiceType).cashSales;
 
     let customerData:
         | CashSaleInvoiceType['cashSales']['customer']
@@ -169,8 +163,8 @@ const CashSaleInvoice = ({ printData, type = 'CASH' }: InvoiceProps) => {
                         </div>
                     </div>
 
-                    {cartItems.map((item) => (
-                        <div key={item.id} style={{ marginBottom: '6px' }}>
+                    {cartItems.map((item, idx) => (
+                        <div key={idx} style={{ marginBottom: '6px' }}>
                             <div className="flex justify-between">
                                 <div>{item.CompanyStockDetail.description}</div>
                                 <div>{item.CompanyStockDetail.itemCode}</div>
@@ -195,7 +189,7 @@ const CashSaleInvoice = ({ printData, type = 'CASH' }: InvoiceProps) => {
 
                 {type === 'CASH' ? (
                     (() => {
-                        const { cashSales, paymentMethod } = printData as CashSaleInvoiceType;
+                        const { cashSales, paymentMethod, appliedDiscount } = printData as CashSaleInvoiceType;
 
                         return (
                             <>
@@ -228,14 +222,14 @@ const CashSaleInvoice = ({ printData, type = 'CASH' }: InvoiceProps) => {
 
                                     {cashSales.couponAmount && cashSales.couponAmount > 0 && (
                                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                                            <span>{cashSales.Coupon?.description || 'Coupon Discount :'}</span>
+                                            <span>{appliedDiscount?.description || 'Coupon Discount :'}</span>
                                             <span>-{formatCurrency(cashSales.couponAmount)}</span>
                                         </div>
                                     )}
 
                                     {cashSales.voucherAmount && cashSales.voucherAmount > 0 && (
                                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                                            <span>{cashSales.Voucher?.description || 'Voucher Discount :'}</span>
+                                            <span>{appliedDiscount?.description || 'Voucher Discount :'}</span>
                                             <span>-{formatCurrency(cashSales.voucherAmount)}</span>
                                         </div>
                                     )}
@@ -257,12 +251,25 @@ const CashSaleInvoice = ({ printData, type = 'CASH' }: InvoiceProps) => {
 
                                 <div style={{ marginBottom: '8px' }}>
                                     <div className="text-center">{createDashedLine()}</div>
-                                    <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '4px' }}>
+                                    <div
+                                        style={{
+                                            display: 'flex',
+                                            justifyContent: 'space-between',
+                                            marginTop: '4px',
+                                            fontWeight: 'bold',
+                                        }}
+                                    >
                                         <span>Payment Method:</span>
                                         <span>{paymentMethod.description}</span>
                                     </div>
 
-                                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                    <div
+                                        style={{
+                                            display: 'flex',
+                                            justifyContent: 'space-between',
+                                            fontWeight: 'bold',
+                                        }}
+                                    >
                                         <span>Amount Paid:</span>
                                         <span>{formatCurrency(cashSales.tenderValue)}</span>
                                     </div>

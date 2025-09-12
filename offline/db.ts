@@ -29,3 +29,22 @@ export async function clearDB() {
     await tx.store.clear();
     await tx.done;
 }
+
+// Creation Array DB
+
+export async function addToDBArray<T>(key: string, value: T) {
+    const db = await getDb();
+    const existing = (await db.get(STORE_NAME, key)) || [];
+    existing.unshift({ ...value, createdAt: Date.now() });
+    await db.put(STORE_NAME, existing, key);
+}
+
+export async function getDBArray<T>(key: string): Promise<T[]> {
+    const db = await getDb();
+    return (await db.get(STORE_NAME, key)) || [];
+}
+
+export async function clearDBArray(key: string) {
+    const db = await getDb();
+    await db.delete(STORE_NAME, key);
+}

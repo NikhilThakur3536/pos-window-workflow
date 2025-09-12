@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import InvoiceDetailsForm from './invoice-details-form';
 import { useForm } from 'react-hook-form';
@@ -32,7 +32,7 @@ const AccountSales = () => {
 
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
-    const createAccountSales = useCreateAccountSales();
+    const createAccountSales = useCreateAccountSales(isOnline);
 
     const form = useForm<AccountSalesCreateSchema>({
         resolver: zodResolver(accountSalesCreateSchema),
@@ -117,14 +117,13 @@ const AccountSales = () => {
         // if (product.hasSerialNumber) {
         //     setIsSerialNumberModalOpen(true);
         // } else {
-
         const newCartItem: AccountSaleCartItem = {
             ...product,
             quantity: 1,
             discount: 0,
             unitPrice: companyStockPrice?.priceInclusive || 0,
             lineTotal: companyStockPrice?.priceInclusive || 0,
-            companyStockPricingTypeId: companyStockPrice?.id || '43535-2323',
+            companyStockPricingTypeId: companyStockPrice?.id,
             type: companyStockPrice?.type,
         };
 
@@ -479,12 +478,32 @@ const AccountSales = () => {
         createAccountSales.mutate(values, {
             onSuccess: (data) => {
                 if (data.success) {
-                    toast.success('Account Sales created successfully');
-                    setPrintData({
-                        accountSales: data.data,
-                        cartItems: data.data.DebtorInvoicingOrderItems,
-                        accountNumber: data.data.CompanyDebtor.accountNumber,
-                    });
+                    toast.success('Account Sale created successfully');
+                    if (isOnline) {
+                        setPrintData({
+                            accountSales: data.data,
+                            cartItems: data.data.DebtorInvoicingOrderItems,
+                            accountNumber: data.data.CompanyDebtor.accountNumber,
+                        });
+                    } else {
+                        setPrintData({
+                            accountSales: values,
+                            cartItems: cartItems.map((item) => {
+                                const { quantity, discount, unitPrice, companyStockPricingTypeId, type, ...product } =
+                                    item;
+                                return {
+                                    quantity,
+                                    discount,
+                                    unitPrice,
+                                    lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
+                                    companyStockPricingTypeId,
+                                    type: item?.type,
+                                    CompanyStockDetail: product,
+                                };
+                            }),
+                            accountNumber: selectedAccountNumber,
+                        });
+                    }
                     form.reset();
                     setIsDebtorSelected(false);
                     setSelectedAccountNumber('');

@@ -11,7 +11,7 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
     const { accountSales, cartItems, accountNumber } = printData;
 
-    console.log(companyDetails);
+    console.log(cartItems);
 
     return (
         <>
@@ -79,7 +79,12 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
                         <div className="flex justify-between">
                             <span>Goods Total:</span>
                             <span>
-                                {currencySymbol} {accountSales.goodsTotal.toFixed(2) ?? Number(0).toFixed(2)}
+                                {currencySymbol}{' '}
+                                {(
+                                    +accountSales.goodsTotal +
+                                    (accountSales.discountAmount ?? 0) +
+                                    (accountSales.taxAmount ?? 0)
+                                ).toFixed(2) ?? Number(0).toFixed(2)}
                             </span>
                         </div>
                         <div className="flex justify-between">
@@ -91,12 +96,7 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
                         <div className="flex justify-between border-t pt-2 text-lg font-bold">
                             <span>Grand Total:</span>
                             <span>
-                                {currencySymbol}{' '}
-                                {(
-                                    (accountSales.goodsTotal ?? 0) -
-                                    (accountSales.discountAmount ?? 0) +
-                                    (accountSales.taxAmount ?? 0)
-                                ).toFixed(2)}
+                                {currencySymbol} {(accountSales.goodsTotal ?? 0).toFixed(2)}
                             </span>
                         </div>
                     </div>

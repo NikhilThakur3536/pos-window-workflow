@@ -4,6 +4,7 @@ import { useNetworkStore } from '@/stores/network.store';
 import { useAuthUser } from '@/stores/auth-user.store';
 import useInitialListFetching from './initial-lists-fetching';
 import { PageLoader } from '@/components/custom-components/PageLoader';
+import useSyncOfflineData from './sync-offline-data';
 
 const AppOfflineWrapper = ({ children }: { children: React.ReactNode }) => {
     const { online, setOnline } = useNetworkStore();
@@ -12,7 +13,8 @@ const AppOfflineWrapper = ({ children }: { children: React.ReactNode }) => {
 
     const isElectron = typeof window !== 'undefined' && (window as any).electronAPI;
 
-    const [isLoading] = useInitialListFetching({ isOnline: online });
+    const [isSyncing] = useSyncOfflineData({ isOnline: online });
+    const [isLoading] = useInitialListFetching({ isOnline: online, isSyncing });
 
     const checkRealInternet = async () => {
         try {
@@ -82,7 +84,7 @@ const AppOfflineWrapper = ({ children }: { children: React.ReactNode }) => {
         );
     }
 
-    return <PageLoader isLoading={isLoading}>{children}</PageLoader>;
+    return <PageLoader isLoading={isSyncing || isLoading}>{children}</PageLoader>;
 };
 
 export default AppOfflineWrapper;

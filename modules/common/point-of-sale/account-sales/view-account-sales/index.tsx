@@ -5,7 +5,12 @@ import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { DataTable } from '@/components/dynamic-table/data-table';
-import { AccountSalesDetails, useGetAccountSales, FilterProps } from '@/api-queries/point-of-sale/account-sales';
+import {
+    AccountSalesDetails,
+    useGetAccountSales,
+    FilterProps,
+    useGetAccountSalesOffline,
+} from '@/api-queries/point-of-sale/account-sales';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { Input } from '@/components/ui/input';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
@@ -14,8 +19,10 @@ import moment from 'moment';
 import { Separator } from '@/components/ui/separator';
 import AccountSalesInvoiceDialog from '../invoice/invoice-dialog';
 import { AccountSaleInvoiceType } from '@/api-queries/point-of-sale/account-sales';
+import { useNetworkStore } from '@/stores/network.store';
 
 const ViewAccountSales = () => {
+    const isOnline = useNetworkStore((state) => state.online);
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
     const initialFilters = {
@@ -30,11 +37,13 @@ const ViewAccountSales = () => {
     const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton } =
         useTableFilters<FilterProps>(initialFilters);
 
-    const query = useGetAccountSales({
-        limit: pagination.pageSize,
-        offset: pagination.pageIndex * pagination.pageSize,
-        // ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
-    });
+    const query = isOnline
+        ? useGetAccountSales({
+              limit: pagination.pageSize,
+              offset: pagination.pageIndex * pagination.pageSize,
+              // ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+          })
+        : useGetAccountSalesOffline(false);
 
     const { data: accountSales, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;

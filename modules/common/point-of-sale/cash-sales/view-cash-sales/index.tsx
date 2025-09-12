@@ -17,9 +17,12 @@ import {
     useGetCashSales,
     FilterProps,
     CashSaleInvoiceType,
+    useGetCashSalesOffline,
 } from '@/api-queries/point-of-sale/cash-sales';
+import { useNetworkStore } from '@/stores/network.store';
 
 const ViewCashSales = () => {
+    const isOnline = useNetworkStore((state) => state.online);
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
     const initialFilters = {
@@ -34,11 +37,13 @@ const ViewCashSales = () => {
     const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton } =
         useTableFilters<FilterProps>(initialFilters);
 
-    const query = useGetCashSales({
-        limit: pagination.pageSize,
-        offset: pagination.pageIndex * pagination.pageSize,
-        ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
-    });
+    const query = isOnline
+        ? useGetCashSales({
+              limit: pagination.pageSize,
+              offset: pagination.pageIndex * pagination.pageSize,
+              ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+          })
+        : useGetCashSalesOffline(false);
 
     const { data: cashSales, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
@@ -143,6 +148,7 @@ const ViewCashSales = () => {
     const [printData, setPrintData] = useState<CashSaleInvoiceType | null>(null);
 
     const onViewInvoice = (data: CashSalesDetails) => {
+        console.log(data);
         setPrintData({
             cashSales: data,
             cartItems: data.PosCashSaleOrderItems,
@@ -150,9 +156,9 @@ const ViewCashSales = () => {
             debtor: data?.PosDebtor,
             appliedDiscount: {
                 id: data.voucherId ? data.voucherId : data.couponId ? data.couponId : '',
-                type: data?.PosTenderType?.type || '',
+                type: data.voucherId ? data.Voucher?.type : data.couponId ? data.Coupon?.type : '',
                 value: data?.voucherId ? data.voucherAmount || 0 : data?.couponId ? data?.couponAmount || 0 : 0,
-                description: data?.PosTenderType?.description || '',
+                description: data.voucherId ? data.Voucher?.description : data.couponId ? data.Coupon?.description : '',
             },
             invoiceDate: data?.createdAt,
         });

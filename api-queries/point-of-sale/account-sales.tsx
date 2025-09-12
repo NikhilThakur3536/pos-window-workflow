@@ -1,11 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { apiUrls, axiosInstance } from '..';
+import { apiUrls, axiosInstance, axiosNetworkInstance } from '..';
 import moment from 'moment-timezone';
-import { getApiKey } from '@/utils/helpers';
+import { getApiKey, getIDBKey, getMutateIDBKey } from '@/utils/helpers';
+import { getDBData, setDBData } from '@/offline/db';
 import { CompanyCreditor } from '@/types';
 import { StockDetails } from '../company/stock-details';
 import { SalesRepresentativeDetails } from '../sales-representatives';
+import { addToDBArray } from '@/offline/db';
+import { useAuthUser } from '@/stores/auth-user.store';
 
 const validTimezones = moment.tz.names();
 
@@ -81,6 +84,33 @@ export const useGetAccountSales = (props: FilterProps) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.accountSales), props],
         queryFn: async () => await getAccountSales(props),
+    });
+};
+
+// Store Departments Offline Listing
+
+export async function getAccountSalesOffline(online: boolean): Promise<GetAccountSaleResponse> {
+    if (online) {
+        const response = await axiosNetworkInstance({
+            url: apiUrls.accountSales.list.url,
+            method: apiUrls.accountSales.list.method,
+        });
+        await setDBData(getIDBKey(apiUrls.accountSales), response.data);
+        return response.data;
+    } else {
+        const cached = await getDBData<GetAccountSaleResponse>(getIDBKey(apiUrls.accountSales));
+
+        if (!cached) {
+            throw new Error('No cached data available');
+        }
+        return cached;
+    }
+}
+
+export const useGetAccountSalesOffline = (online: boolean) => {
+    return useQuery({
+        queryKey: [getIDBKey(apiUrls.accountSales), online],
+        queryFn: async () => await getAccountSalesOffline(online),
     });
 };
 
@@ -178,12 +208,65 @@ export async function createAccountSales(data: AccountSalesCreateSchema): Promis
     ).data;
 }
 
-export const useCreateAccountSales = () => {
+export const useCreateAccountSales = (isOnline: boolean) => {
     const queryClient = useQueryClient();
+    const authData = useAuthUser.getState();
+    const companyId = authData?.company?.id;
+    const userId = authData?.user?.id;
+
     return useMutation({
-        mutationFn: createAccountSales,
+        mutationFn: async (data: AccountSalesCreateSchema) => {
+            if (isOnline) {
+                return await createAccountSales(data);
+            } else {
+                const offlineData = {
+                    companyId,
+                    userId,
+                    ...data,
+                    createdAt: JSON.stringify(`${new Date().toISOString()}`),
+                };
+                await addToDBArray(getMutateIDBKey(apiUrls.accountSales), offlineData);
+                return {
+                    success: true,
+                    data: data as AccountSalesDetails,
+                };
+            }
+        },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.accountSales)] });
+            queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.accountSales)] });
         },
+        networkMode: 'always',
+    });
+};
+
+// Sync Offline Account Sales
+
+export type MutateAccountSalesSyncResponse = {
+    success: boolean;
+    data: null;
+};
+
+export interface CreatedAccountSalesSyncSchema {
+    syncData: AccountSalesCreateSchema[];
+}
+
+export async function syncCreatedAccountSales(
+    data: CreatedAccountSalesSyncSchema,
+): Promise<MutateAccountSalesSyncResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.accountSales.syncCreated.url,
+            method: apiUrls.accountSales.syncCreated.method,
+            data,
+        })
+    ).data;
+}
+
+export const useSyncCreatedAccountSales = () => {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: syncCreatedAccountSales,
     });
 };

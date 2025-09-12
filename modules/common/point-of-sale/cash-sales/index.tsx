@@ -62,7 +62,7 @@ export default function POSScreen() {
     const [cartItems, setCartItems] = useState<CashSaleCartItem[]>([]);
     const [showPaymentScreen, setShowPaymentScreen] = useState(false);
 
-    const createCashSales = useCreateCashSales();
+    const createCashSales = useCreateCashSales(isOnline);
     const createVoidedSale = useCreateVoidedSales();
     const createSuspendedSale = useCreateSuspendedSale();
 
@@ -313,24 +313,58 @@ export default function POSScreen() {
             createCashSales.mutate(payload, {
                 onSuccess: (data) => {
                     if (data.success) {
-                        const resData = data.data;
-                        setPrintData({
-                            cashSales: resData,
-                            cartItems: resData.PosCashSaleOrderItems,
-                            paymentMethod: resData?.PosTenderType || '',
-                            debtor: resData?.PosDebtor,
-                            appliedDiscount: {
-                                id: resData.voucherId ? resData.voucherId : resData.couponId ? resData.couponId : '',
-                                type: resData?.PosTenderType?.type || '',
-                                value: resData?.voucherId
-                                    ? resData.voucherAmount || 0
-                                    : resData?.couponId
-                                      ? resData?.couponAmount || 0
-                                      : 0,
-                                description: resData?.PosTenderType?.description || '',
-                            },
-                            invoiceDate: resData?.createdAt,
-                        });
+                        if (isOnline) {
+                            const resData = data.data;
+                            setPrintData({
+                                cashSales: resData,
+                                cartItems: resData.PosCashSaleOrderItems,
+                                paymentMethod: resData?.PosTenderType || '',
+                                debtor: resData?.PosDebtor,
+                                appliedDiscount: {
+                                    id: resData.voucherId
+                                        ? resData.voucherId
+                                        : resData.couponId
+                                          ? resData.couponId
+                                          : '',
+                                    type: resData?.PosTenderType?.type || '',
+                                    value: resData?.voucherId
+                                        ? resData.voucherAmount || 0
+                                        : resData?.couponId
+                                          ? resData?.couponAmount || 0
+                                          : 0,
+                                    description: resData?.PosTenderType?.description || '',
+                                },
+                                invoiceDate: resData?.createdAt,
+                            });
+                        } else {
+                            setPrintData({
+                                cashSales: payload,
+                                debtor: selectedDebtor,
+                                cartItems: cartItems.map((item) => {
+                                    const {
+                                        quantity,
+                                        discount,
+                                        unitPrice,
+                                        comment,
+                                        lineComment,
+                                        lineTotal,
+                                        ...product
+                                    } = item;
+                                    return {
+                                        quantity: quantity,
+                                        discount: discount,
+                                        unitPrice: item.unitPrice,
+                                        lineTotal,
+                                        comment,
+                                        lineComment,
+                                        CompanyStockDetail: product,
+                                    };
+                                }),
+                                paymentMethod: selectedPaymentMethod,
+                                appliedDiscount,
+                                invoiceDate: new Date().toISOString(),
+                            });
+                        }
 
                         toast.success('Payment confirmed! Sale successful.');
                     } else {

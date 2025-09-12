@@ -1,12 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { apiUrls, axiosInstance } from '..';
+import { apiUrls, axiosInstance, axiosNetworkInstance } from '..';
 import moment from 'moment-timezone';
-import { getApiKey } from '@/utils/helpers';
+import { getApiKey, getIDBKey, getMutateIDBKey } from '@/utils/helpers';
+import { getDBData, setDBData } from '@/offline/db';
 import { StockDetails } from '../company/stock-details';
 import { TenderDetails } from './tenders';
 import { CompanyCreditor } from '@/types';
 import { SalesRepresentativeDetails } from '../sales-representatives';
+import { addToDBArray } from '@/offline/db';
+import { useAuthUser } from '@/stores/auth-user.store';
 
 const validTimezones = moment.tz.names();
 
@@ -41,7 +44,6 @@ export interface CashSalesDetails extends CashSaleCreateSchema, DiscountType {
 // Invoice
 
 export interface CashSaleCartItemBase {
-    id: string;
     companyStockPricingTypeId?: string;
     quantity: number;
     selectedSerialNumber?: string;
@@ -64,7 +66,7 @@ export interface AppliedDiscountType {
 }
 
 export interface CashSaleInvoiceType {
-    cashSales: CashSaleCreateSchema & DiscountType;
+    cashSales: CashSaleCreateSchema;
     cartItems: CashSaleInvoiceCartItem;
     paymentMethod: TenderDetails;
     appliedDiscount: AppliedDiscountType;
@@ -95,7 +97,35 @@ export const useGetCashSales = (props: FilterProps) => {
     });
 };
 
-// Account Sale Get By Id
+// Store Departments Offline Listing
+
+export async function getCashSalesOffline(online: boolean): Promise<GetCashSaleResponse> {
+    if (online) {
+        const response = await axiosNetworkInstance({
+            url: apiUrls.cashSales.list.url,
+            method: apiUrls.cashSales.list.method,
+        });
+        await setDBData(getIDBKey(apiUrls.cashSales), response.data);
+        return response.data;
+    } else {
+        const cached = await getDBData<GetCashSaleResponse>(getIDBKey(apiUrls.cashSales));
+
+        if (!cached) {
+            throw new Error('No cached data available');
+        }
+        return cached;
+    }
+}
+
+export const useGetCashSalesOffline = (online: boolean) => {
+    return useQuery({
+        queryKey: [getIDBKey(apiUrls.cashSales), online],
+        queryFn: async () => await getCashSalesOffline(online),
+    });
+};
+
+// Cash Sale Get By Id
+
 export interface GetCashSaleByIdResponse {
     success: boolean;
     data: CashSalesDetails;
@@ -202,12 +232,61 @@ export async function createCashSales(data: CashSaleCreateSchema): Promise<Mutat
     ).data;
 }
 
-export const useCreateCashSales = () => {
+export const useCreateCashSales = (isOnline: boolean) => {
     const queryClient = useQueryClient();
+    const authData = useAuthUser.getState();
+    const companyId = authData?.company?.id;
+    const userId = authData?.user?.id;
+
     return useMutation({
-        mutationFn: createCashSales,
+        mutationFn: async (data: CashSaleCreateSchema) => {
+            if (isOnline) {
+                return await createCashSales(data);
+            } else {
+                const offlineData = {
+                    companyId,
+                    userId,
+                    ...data,
+                    createdAt: JSON.stringify(`${new Date().toISOString()}`),
+                };
+                await addToDBArray(getMutateIDBKey(apiUrls.cashSales), offlineData);
+                return {
+                    success: true,
+                    data: data as CashSalesDetails,
+                };
+            }
+        },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashSales)] });
+            queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.cashSales)] });
         },
+        networkMode: 'always',
+    });
+};
+
+// Sync Offline Cash Sales
+
+export type MutateCashSalesSyncResponse = {
+    success: boolean;
+    data: null;
+};
+
+export interface CreatedCashSalesSyncSchema {
+    syncData: CashSaleCreateSchema[];
+}
+
+export async function syncCreatedCashSales(data: CreatedCashSalesSyncSchema): Promise<MutateCashSalesSyncResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashSales.syncCreated.url,
+            method: apiUrls.cashSales.syncCreated.method,
+            data,
+        })
+    ).data;
+}
+
+export const useSyncCreatedCashSales = () => {
+    return useMutation({
+        mutationFn: syncCreatedCashSales,
     });
 };

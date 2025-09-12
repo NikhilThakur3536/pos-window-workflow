@@ -393,6 +393,10 @@ export const apiUrls = {
             url: '/api/company/debtorInvoicingOrder/create',
             method: 'post',
         },
+        syncCreated: {
+            url: '/api/company/pos/debtorInvoicingOrder/sync',
+            method: 'post',
+        },
         get: {
             url: '/api/company/debtorInvoicingOrder/get',
             method: 'post',
@@ -405,6 +409,10 @@ export const apiUrls = {
         },
         create: {
             url: '/api/company/posCashSaleOrder/create',
+            method: 'post',
+        },
+        syncCreated: {
+            url: '/api/company/pos/cashSale/sync',
             method: 'post',
         },
         get: {
