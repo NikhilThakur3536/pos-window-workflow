@@ -8,7 +8,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { SettingFormValues } from '.';
 import { Controller } from 'react-hook-form';
 import type { UseFormRegister, Control } from 'react-hook-form';
-import { REPRESENTATIVE_LIST } from '../../../../dummy-data/cash-sales-dummy-data';
 
 interface DefaultSettings2Props {
     register: UseFormRegister<SettingFormValues>;
@@ -115,11 +114,7 @@ const DefaultSettings2 = ({ register, control }: DefaultSettings2Props) => {
                                             <SelectValue placeholder="Select Default Rep" />
                                         </SelectTrigger>
                                         <SelectContent>
-                                            {REPRESENTATIVE_LIST?.map((rep, idx) => (
-                                                <SelectItem key={idx} value={rep.id}>
-                                                    {rep.name} - {rep.repCode}
-                                                </SelectItem>
-                                            ))}
+                                            <SelectItem value="default">Akash Sharma</SelectItem>
                                         </SelectContent>
                                     </Select>
                                 )}
