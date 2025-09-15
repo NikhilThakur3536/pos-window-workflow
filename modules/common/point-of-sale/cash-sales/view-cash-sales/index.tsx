@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Eye } from 'lucide-react';
+import { Eye, Mail, Phone, User } from 'lucide-react';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -63,6 +63,30 @@ const ViewCashSales = () => {
             cell: ({ row }) => {
                 const invoiceDate = row.original.createdAt;
                 return <div>{invoiceDate ? moment(invoiceDate).format('Do MMM, YY') : 'N/A'}</div>;
+            },
+        },
+        {
+            accessorKey: 'SalesRepresentative',
+            header: 'Representative',
+            cell: ({ row }) => {
+                const salesRepresentative = row?.original?.SalesRepresentative;
+
+                return salesRepresentative ? (
+                    <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                            <User className="!h-4 !w-4" />
+                            {salesRepresentative?.name || 'N/A'}
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <Mail className="!h-4 !w-4" /> {salesRepresentative?.email || 'N/A'}
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <Phone className="!h-4 !w-4" /> {salesRepresentative?.cellNumber || 'N/A'}
+                        </div>
+                    </div>
+                ) : (
+                    'N/A'
+                );
             },
         },
         {
@@ -148,12 +172,11 @@ const ViewCashSales = () => {
     const [printData, setPrintData] = useState<CashSaleInvoiceType | null>(null);
 
     const onViewInvoice = (data: CashSalesDetails) => {
-        console.log(data);
         setPrintData({
             cashSales: data,
             cartItems: data.PosCashSaleOrderItems,
             paymentMethod: data?.PosTenderType || '',
-            debtor: data?.PosDebtor,
+            debtor: data?.PosDebtor || null,
             appliedDiscount: {
                 id: data.voucherId ? data.voucherId : data.couponId ? data.couponId : '',
                 type: data.voucherId ? data.Voucher?.type : data.couponId ? data.Coupon?.type : '',

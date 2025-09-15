@@ -28,6 +28,8 @@ interface InvoiceDetailsFormProps {
     selectedDebtor: CompanyCreditor | null;
     setSelectedDebtor: Dispatch<SetStateAction<CompanyCreditor | null>>;
     isOnline: boolean;
+    onSelectRep: (rep: SalesRepresentativeDetails) => void;
+    selectedRep: SalesRepresentativeDetails | null;
 }
 
 const InvoiceDetailsForm = ({
@@ -36,6 +38,8 @@ const InvoiceDetailsForm = ({
     selectedDebtor,
     setSelectedDebtor,
     isOnline,
+    onSelectRep,
+    selectedRep,
 }: InvoiceDetailsFormProps) => {
     const asInvoiceCount = useInvoiceCountState((state) => state.asInvoiceCount);
 
@@ -63,7 +67,8 @@ const InvoiceDetailsForm = ({
     };
 
     const handleSelectRep = (rep: SalesRepresentativeDetails) => {
-        setValue('representativeId', `${rep.name} - ${rep.repNumber}`);
+        setValue('representativeId', `${rep.id}`);
+        onSelectRep(rep);
         setIsRepDialogOpen(false);
     };
 
@@ -404,6 +409,7 @@ const InvoiceDetailsForm = ({
                                             <FormControl>
                                                 <Input
                                                     {...field}
+                                                    value={selectedRep?.name || ''}
                                                     className="border-input h-7 w-full cursor-pointer rounded-md border bg-white px-2 py-1 pr-8 text-xs"
                                                     readOnly
                                                     onClick={() => setIsRepDialogOpen(true)}

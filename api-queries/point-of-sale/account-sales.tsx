@@ -59,7 +59,7 @@ export interface AccountSalesDetails extends AccountSalesCreateSchema {
     CompanyDebtor: CompanyCreditor;
     DebtorInvoicingOrderItems: AccountSaleInvoiceCartItem;
     representativeId?: string;
-    representative?: SalesRepresentativeDetails;
+    SalesRepresentative?: SalesRepresentativeDetails;
     createdAt: string;
     updatedAt?: string;
     notSynced?: boolean;

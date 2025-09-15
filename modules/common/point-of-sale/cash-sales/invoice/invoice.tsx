@@ -126,7 +126,7 @@ const CashSaleInvoice = ({ printData, type = 'CASH' }: InvoiceProps) => {
                             </>
                         );
                     })()
-                ) : customerData ? (
+                ) : customerData && customerData.name ? (
                     <>
                         <div className="my-2 space-y-1">
                             <div>Customer: {customerData.name}</div>

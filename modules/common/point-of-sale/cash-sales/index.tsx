@@ -25,6 +25,8 @@ import {
     CashSaleCartItem,
     CashSaleInvoiceType,
     CashSaleCustomerSchema,
+    GetCashSaleResponse,
+    CashSalesDetails,
 } from '@/api-queries/point-of-sale/cash-sales';
 import CashSaleInvoiceDialog from './invoice/invoice-dialog';
 import { TENDER_TYPES } from '@/lib/constant';
@@ -40,6 +42,10 @@ import {
 } from '@/api-queries/point-of-sale/suspended-sales';
 import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives';
 import { useNetworkStore } from '@/stores/network.store';
+import { generateUUIDForData, getIDBKey } from '@/utils/helpers';
+import { getDBData, setDBData } from '@/offline/db';
+import { apiUrls } from '@/api-queries';
+import { PageLoader } from '@/components/custom-components/PageLoader';
 
 export interface PaymentSuccessType {
     netAmountToPay: number;
@@ -62,7 +68,7 @@ export default function POSScreen() {
     const [cartItems, setCartItems] = useState<CashSaleCartItem[]>([]);
     const [showPaymentScreen, setShowPaymentScreen] = useState(false);
 
-    const createCashSales = useCreateCashSales(isOnline);
+    const { mutate: createCashSales, isPending } = useCreateCashSales(isOnline);
     const createVoidedSale = useCreateVoidedSales();
     const createSuspendedSale = useCreateSuspendedSale();
 
@@ -310,8 +316,8 @@ export default function POSScreen() {
                 ...(selectedRep ? { representativeId: selectedRep?.id } : {}),
             };
 
-            createCashSales.mutate(payload, {
-                onSuccess: (data) => {
+            createCashSales(payload, {
+                onSuccess: async (data) => {
                     if (data.success) {
                         if (isOnline) {
                             const resData = data.data;
@@ -319,7 +325,7 @@ export default function POSScreen() {
                                 cashSales: resData,
                                 cartItems: resData.PosCashSaleOrderItems,
                                 paymentMethod: resData?.PosTenderType || '',
-                                debtor: resData?.PosDebtor,
+                                debtor: resData?.PosDebtor || null,
                                 appliedDiscount: {
                                     id: resData.voucherId
                                         ? resData.voucherId
@@ -364,6 +370,57 @@ export default function POSScreen() {
                                 appliedDiscount,
                                 invoiceDate: new Date().toISOString(),
                             });
+
+                            // Saving data to indexedDB
+
+                            const offlineCashSalesData = (await getDBData(
+                                getIDBKey(apiUrls.cashSales),
+                            )) as GetCashSaleResponse;
+
+                            const offlineCashSale: CashSalesDetails = {
+                                ...payload,
+                                ...(selectedDebtor ? { PosDebtor: selectedDebtor } : {}),
+                                id: generateUUIDForData(),
+                                PosTenderType: selectedPaymentMethod,
+                                PosCashSaleOrderItems: cartItems.map((item) => {
+                                    const {
+                                        quantity,
+                                        discount,
+                                        unitPrice,
+                                        comment,
+                                        lineComment,
+                                        lineTotal,
+                                        ...product
+                                    } = item;
+                                    return {
+                                        quantity: quantity,
+                                        discount: discount,
+                                        unitPrice: item.unitPrice,
+                                        lineTotal,
+                                        comment,
+                                        lineComment,
+                                        CompanyStockDetail: product,
+                                    };
+                                }),
+                                invoiceDate: new Date().toISOString(),
+                                createdAt: new Date().toISOString(),
+                                notSynced: true,
+                                Voucher: selectedPaymentMethod,
+                                Coupon: selectedPaymentMethod,
+                                ...(selectedRep ? { representativeId: selectedRep?.id } : {}),
+                                ...(selectedRep ? { SalesRepresentative: selectedRep } : {}),
+                            };
+
+                            const updateOfflineCashSalesData: GetCashSaleResponse = {
+                                success: true,
+                                message: 'Cash Sale created successfully',
+                                data: {
+                                    rows: [offlineCashSale, ...offlineCashSalesData.data.rows],
+                                    count: offlineCashSalesData?.data?.count + 1,
+                                },
+                            };
+
+                            await setDBData(getIDBKey(apiUrls.cashSales), updateOfflineCashSalesData);
                         }
 
                         toast.success('Payment confirmed! Sale successful.');
@@ -610,79 +667,83 @@ export default function POSScreen() {
     );
 
     return (
-        <div className="flex w-full gap-4 p-2">
-            <div className={`flex ${screenHeight} w-1/2 flex-col rounded-lg bg-white p-4`}>
-                <h2 className="mb-4 flex items-center justify-between text-xl font-semibold">
-                    Tax Invoice (Inclusive)
-                    {cartItems?.length === 0 ? (
-                        <SuspendedCashSales onResumption={handleResumeSuspendedSale} />
-                    ) : (
-                        <div className="flex gap-2">
-                            <CustomerInfo onSubmit={handleCustomerInfo} />
-                            {showPaymentScreen ? null : (
-                                <VoidSale onClick={handleVoidSale}>
-                                    <div className="space-y-2">
-                                        <Label>Reason for Voiding the sale:</Label>
-                                        <Input
-                                            placeholder="Enter Reason"
-                                            value={voidSaleReason}
-                                            onChange={(e) => setVoidSaleReason(e.target.value)}
-                                        />
-                                    </div>
-                                </VoidSale>
+        <PageLoader isLoading={isPending}>
+            <div className="flex w-full gap-4 p-2">
+                <div className={`flex ${screenHeight} w-1/2 flex-col rounded-lg bg-white p-4`}>
+                    <h2 className="mb-4 flex items-center justify-between text-xl font-semibold">
+                        Tax Invoice (Inclusive)
+                        {cartItems?.length === 0 ? (
+                            <SuspendedCashSales onResumption={handleResumeSuspendedSale} />
+                        ) : (
+                            <div className="flex gap-2">
+                                <CustomerInfo onSubmit={handleCustomerInfo} />
+                                {showPaymentScreen ? null : (
+                                    <VoidSale onClick={handleVoidSale}>
+                                        <div className="space-y-2">
+                                            <Label>Reason for Voiding the sale:</Label>
+                                            <Input
+                                                placeholder="Enter Reason"
+                                                value={voidSaleReason}
+                                                onChange={(e) => setVoidSaleReason(e.target.value)}
+                                            />
+                                        </div>
+                                    </VoidSale>
+                                )}
+                            </div>
+                        )}
+                    </h2>
+
+                    <div className="flex-1 overflow-hidden">
+                        <div className="h-full overflow-y-auto">
+                            <ListOnlyTable
+                                columns={cartColumns}
+                                data={cartItems}
+                                showLineComments={true}
+                                lineCommentExtractor={(item) => item.lineComment}
+                                showNoDataMessage="Please add items to the cart."
+                                staticTable={true}
+                            />
+                        </div>
+                    </div>
+
+                    <div className="mt-4 flex items-center justify-between border-t pt-4">
+                        <div className="flex items-center gap-2">
+                            <DebtorSelection
+                                selectedDebtor={selectedDebtor}
+                                onSelectDebtor={setSelectedDebtor}
+                                isOnline={isOnline}
+                            />
+
+                            {selectedDebtor && (
+                                <CreditCharge
+                                    onConfirmClick={handleConfirmCreditCharge}
+                                    key={selectedDebtor.id || null}
+                                />
                             )}
                         </div>
-                    )}
-                </h2>
-
-                <div className="flex-1 overflow-hidden">
-                    <div className="h-full overflow-y-auto">
-                        <ListOnlyTable
-                            columns={cartColumns}
-                            data={cartItems}
-                            showLineComments={true}
-                            lineCommentExtractor={(item) => item.lineComment}
-                            showNoDataMessage="Please add items to the cart."
-                            staticTable={true}
-                        />
                     </div>
                 </div>
 
-                <div className="mt-4 flex items-center justify-between border-t pt-4">
-                    <div className="flex items-center gap-2">
-                        <DebtorSelection
-                            selectedDebtor={selectedDebtor}
-                            onSelectDebtor={setSelectedDebtor}
-                            isOnline={isOnline}
-                        />
+                {showPaymentScreen ? (
+                    <PaymentScreen
+                        cartTotal={total}
+                        onBack={() => setShowPaymentScreen(false)}
+                        onPaymentSuccess={handlePaymentSuccess}
+                        screenHeight={screenHeight}
+                        isOnline={isOnline}
+                    />
+                ) : (
+                    <div
+                        className={`flex ${screenHeight} w-1/2 flex-col justify-between rounded-lg bg-white p-4 shadow-md`}
+                    >
+                        <div className="mb-4 grid grid-cols-2 gap-x-4 gap-y-2">
+                            <div className="col-span-2 flex items-center gap-2">
+                                <Label htmlFor="stockCode" className="w-24 text-right">
+                                    Stock Code:
+                                </Label>
 
-                        {selectedDebtor && (
-                            <CreditCharge onConfirmClick={handleConfirmCreditCharge} key={selectedDebtor.id || null} />
-                        )}
-                    </div>
-                </div>
-            </div>
-
-            {showPaymentScreen ? (
-                <PaymentScreen
-                    cartTotal={total}
-                    onBack={() => setShowPaymentScreen(false)}
-                    onPaymentSuccess={handlePaymentSuccess}
-                    screenHeight={screenHeight}
-                    isOnline={isOnline}
-                />
-            ) : (
-                <div
-                    className={`flex ${screenHeight} w-1/2 flex-col justify-between rounded-lg bg-white p-4 shadow-md`}
-                >
-                    <div className="mb-4 grid grid-cols-2 gap-x-4 gap-y-2">
-                        <div className="col-span-2 flex items-center gap-2">
-                            <Label htmlFor="stockCode" className="w-24 text-right">
-                                Stock Code:
-                            </Label>
-
-                            <div className="relative flex-1">
-                                {/* <Input
+                                <div className="relative flex-1">
+                                    {/* <Input
                                     id="stockCode"
                                     value={
                                         formProduct?.itemCode
@@ -695,160 +756,166 @@ export default function POSScreen() {
                                     placeholder="Select Product"
                                 /> */}
 
-                                <ProductSearchSelection
-                                    isOpen={isProductSelectionModalOpen}
-                                    onClose={() => setIsProductSelectionModalOpen(false)}
-                                    onSelectProduct={handleSelectProductForForm}
-                                    companyDebtorId={selectedDebtor?.id || null}
-                                    trigger={customTrigger}
-                                    isOnline={isOnline}
-                                    // onSelectSerialNumber={handleSelectSerialNumber}
-                                    // isSerialNumberOpen={isSerialNumberModalOpen}
-                                    // setIsSerialNumberOpen={setIsSerialNumberModalOpen}
+                                    <ProductSearchSelection
+                                        isOpen={isProductSelectionModalOpen}
+                                        onClose={() => setIsProductSelectionModalOpen(false)}
+                                        onSelectProduct={handleSelectProductForForm}
+                                        companyDebtorId={selectedDebtor?.id || null}
+                                        trigger={customTrigger}
+                                        isOnline={isOnline}
+                                        // onSelectSerialNumber={handleSelectSerialNumber}
+                                        // isSerialNumberOpen={isSerialNumberModalOpen}
+                                        // setIsSerialNumberOpen={setIsSerialNumberModalOpen}
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                                <Label htmlFor="unitPrice" className="w-24 text-right">
+                                    Unit Price:
+                                </Label>
+                                <Input id="unitPrice" value={formPrice.toFixed(2) || ''} readOnly className="flex-1" />
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                                <Label htmlFor="quantity" className="w-24 text-right">
+                                    Quantity:
+                                </Label>
+                                <Input
+                                    id="quantity"
+                                    type="number"
+                                    value={formQuantity}
+                                    onChange={(e) => {
+                                        const value = e.target.value;
+                                        if (value === '') {
+                                            setFormQuantity(0);
+                                        } else {
+                                            const numValue = Number.parseInt(value, 10);
+                                            if (!isNaN(numValue)) {
+                                                setFormQuantity(numValue);
+                                            }
+                                        }
+                                    }}
+                                    disabled={!formProduct}
+                                    className="flex-1"
                                 />
                             </div>
+
+                            <div className="flex items-center gap-2">
+                                <Label htmlFor="lineTotal" className="w-24 text-right">
+                                    Line Total:
+                                </Label>
+                                <Input
+                                    id="lineTotal"
+                                    value={lineTotal.toFixed(2)}
+                                    readOnly
+                                    className="flex-1 font-bold"
+                                />
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                                <Label htmlFor="discount" className="w-24 text-right">
+                                    Discount:
+                                </Label>
+                                <Input
+                                    id="discount"
+                                    type="number"
+                                    value={formDiscount}
+                                    onChange={(e) => setFormDiscount(Math.max(0, Number(e.target.value)))}
+                                    min="0"
+                                    disabled={!formProduct}
+                                    className="flex-1"
+                                />
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                                <Label htmlFor="taxRate" className="w-24 text-right">
+                                    Tax Rate:
+                                </Label>
+                                <Input id="taxRate" value={`${formTaxRate.toFixed(2)}%`} readOnly className="flex-1" />
+                            </div>
+
+                            <RepSelection selectedRep={selectedRep} onSelectRep={setSelectedRep} isOnline={isOnline} />
+
+                            <div className="col-span-2 flex items-center gap-2">
+                                <Label htmlFor="lineComment" className="w-24 text-right">
+                                    Line Comment:
+                                </Label>
+                                <Input
+                                    id="lineComment"
+                                    value={formLineComment}
+                                    onChange={(e) => setFormLineComment(e.target.value.slice(0, 30))}
+                                    disabled={!formProduct}
+                                    className="flex-1"
+                                    maxLength={30}
+                                    placeholder="Max 30 characters"
+                                />
+                            </div>
+
+                            <div className="col-span-2 flex items-center gap-2">
+                                <Label htmlFor="comment" className="w-24 text-right">
+                                    Comment:
+                                </Label>
+                                <Input
+                                    id="comment"
+                                    value={formComment}
+                                    onChange={(e) => setFormComment(e.target.value)}
+                                    disabled={!formProduct}
+                                    className="flex-1"
+                                />
+                            </div>
+
+                            <div className="col-span-2 flex justify-end">
+                                <Button
+                                    className="mt-2 w-max"
+                                    size="lg"
+                                    onClick={handleAddProductToCart}
+                                    disabled={!formProduct}
+                                >
+                                    <PackagePlus className="!h-5 !w-5 shrink-0" /> Add to Cart
+                                </Button>
+                            </div>
                         </div>
 
-                        <div className="flex items-center gap-2">
-                            <Label htmlFor="unitPrice" className="w-24 text-right">
-                                Unit Price:
-                            </Label>
-                            <Input id="unitPrice" value={formPrice.toFixed(2) || ''} readOnly className="flex-1" />
-                        </div>
+                        <div>
+                            <div className="space-y-2 border-t pt-4">
+                                <div className="flex justify-between text-sm">
+                                    <span>Sub Total:</span>
+                                    <span className="font-medium">
+                                        {currencySymbol} {subTotal.toFixed(2)}
+                                    </span>
+                                </div>
+                                <div className="flex justify-between text-sm">
+                                    <span>Total Discount:</span>
+                                    <span className="font-medium">
+                                        {currencySymbol} {totalDiscount.toFixed(2)}
+                                    </span>
+                                </div>
+                                <div className="flex justify-between text-lg font-bold">
+                                    <span>SALE TOTAL:</span>
+                                    <span>
+                                        {currencySymbol} {total.toFixed(2)}
+                                    </span>
+                                </div>
+                            </div>
 
-                        <div className="flex items-center gap-2">
-                            <Label htmlFor="quantity" className="w-24 text-right">
-                                Quantity:
-                            </Label>
-                            <Input
-                                id="quantity"
-                                type="number"
-                                value={formQuantity}
-                                onChange={(e) => {
-                                    const value = e.target.value;
-                                    if (value === '') {
-                                        setFormQuantity(0);
-                                    } else {
-                                        const numValue = Number.parseInt(value, 10);
-                                        if (!isNaN(numValue)) {
-                                            setFormQuantity(numValue);
-                                        }
-                                    }
-                                }}
-                                disabled={!formProduct}
-                                className="flex-1"
-                            />
-                        </div>
+                            <div className="mt-4 flex gap-2">
+                                <Button
+                                    className="flex-1 bg-green-600 text-white hover:bg-green-700"
+                                    size="lg"
+                                    onClick={handleAcceptPayment}
+                                >
+                                    Accept
+                                </Button>
 
-                        <div className="flex items-center gap-2">
-                            <Label htmlFor="lineTotal" className="w-24 text-right">
-                                Line Total:
-                            </Label>
-                            <Input id="lineTotal" value={lineTotal.toFixed(2)} readOnly className="flex-1 font-bold" />
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                            <Label htmlFor="discount" className="w-24 text-right">
-                                Discount:
-                            </Label>
-                            <Input
-                                id="discount"
-                                type="number"
-                                value={formDiscount}
-                                onChange={(e) => setFormDiscount(Math.max(0, Number(e.target.value)))}
-                                min="0"
-                                disabled={!formProduct}
-                                className="flex-1"
-                            />
-                        </div>
-
-                        <div className="flex items-center gap-2">
-                            <Label htmlFor="taxRate" className="w-24 text-right">
-                                Tax Rate:
-                            </Label>
-                            <Input id="taxRate" value={`${formTaxRate.toFixed(2)}%`} readOnly className="flex-1" />
-                        </div>
-
-                        <RepSelection selectedRep={selectedRep} onSelectRep={setSelectedRep} isOnline={isOnline} />
-
-                        <div className="col-span-2 flex items-center gap-2">
-                            <Label htmlFor="lineComment" className="w-24 text-right">
-                                Line Comment:
-                            </Label>
-                            <Input
-                                id="lineComment"
-                                value={formLineComment}
-                                onChange={(e) => setFormLineComment(e.target.value.slice(0, 30))}
-                                disabled={!formProduct}
-                                className="flex-1"
-                                maxLength={30}
-                                placeholder="Max 30 characters"
-                            />
-                        </div>
-
-                        <div className="col-span-2 flex items-center gap-2">
-                            <Label htmlFor="comment" className="w-24 text-right">
-                                Comment:
-                            </Label>
-                            <Input
-                                id="comment"
-                                value={formComment}
-                                onChange={(e) => setFormComment(e.target.value)}
-                                disabled={!formProduct}
-                                className="flex-1"
-                            />
-                        </div>
-
-                        <div className="col-span-2 flex justify-end">
-                            <Button
-                                className="mt-2 w-max"
-                                size="lg"
-                                onClick={handleAddProductToCart}
-                                disabled={!formProduct}
-                            >
-                                <PackagePlus className="!h-5 !w-5 shrink-0" /> Add to Cart
-                            </Button>
+                                <SuspendSale onClick={handleSuspendPayment} isCartEmpty={cartItems?.length || 0} />
+                            </div>
                         </div>
                     </div>
+                )}
 
-                    <div>
-                        <div className="space-y-2 border-t pt-4">
-                            <div className="flex justify-between text-sm">
-                                <span>Sub Total:</span>
-                                <span className="font-medium">
-                                    {currencySymbol} {subTotal.toFixed(2)}
-                                </span>
-                            </div>
-                            <div className="flex justify-between text-sm">
-                                <span>Total Discount:</span>
-                                <span className="font-medium">
-                                    {currencySymbol} {totalDiscount.toFixed(2)}
-                                </span>
-                            </div>
-                            <div className="flex justify-between text-lg font-bold">
-                                <span>SALE TOTAL:</span>
-                                <span>
-                                    {currencySymbol} {total.toFixed(2)}
-                                </span>
-                            </div>
-                        </div>
-
-                        <div className="mt-4 flex gap-2">
-                            <Button
-                                className="flex-1 bg-green-600 text-white hover:bg-green-700"
-                                size="lg"
-                                onClick={handleAcceptPayment}
-                            >
-                                Accept
-                            </Button>
-
-                            <SuspendSale onClick={handleSuspendPayment} isCartEmpty={cartItems?.length || 0} />
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {printData && <CashSaleInvoiceDialog printData={printData} onClose={onCloseInvoice} />}
-        </div>
+                {printData && <CashSaleInvoiceDialog printData={printData} onClose={onCloseInvoice} />}
+            </div>
+        </PageLoader>
     );
 }

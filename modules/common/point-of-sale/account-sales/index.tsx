@@ -33,6 +33,8 @@ import { getDBData, setDBData } from '@/offline/db';
 import { generateUUIDForData, getIDBKey } from '@/utils/helpers';
 import { apiUrls } from '@/api-queries';
 import { CompanyCreditor } from '@/types';
+import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives';
+import { PageLoader } from '@/components/custom-components/PageLoader';
 
 const AccountSales = () => {
     const isOnline = useNetworkStore((state) => state?.online);
@@ -40,7 +42,7 @@ const AccountSales = () => {
 
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
-    const createAccountSales = useCreateAccountSales(isOnline);
+    const { mutate: createAccountSales, isPending } = useCreateAccountSales(isOnline);
 
     const form = useForm<AccountSalesCreateSchema>({
         resolver: zodResolver(accountSalesCreateSchema),
@@ -90,6 +92,7 @@ const AccountSales = () => {
     const [isSerialNumberModalOpen, setIsSerialNumberModalOpen] = useState(false);
 
     const [selectedDebtor, setSelectedDebtor] = useState<CompanyCreditor | null>(null);
+    const [selectedRep, setSelectedRep] = useState<SalesRepresentativeDetails | null>(null);
     const [isDebtorSelected, setIsDebtorSelected] = useState(false);
     const [isPriceLevelSelectionOpen, setIsPriceLevelSelectionOpen] = useState(false);
 
@@ -485,7 +488,7 @@ const AccountSales = () => {
     function onSubmit(values: AccountSalesCreateSchema) {
         if (!selectedDebtor) return;
 
-        createAccountSales.mutate(values, {
+        createAccountSales(values, {
             onSuccess: async (data) => {
                 if (data.success) {
                     setASInvoiceCount(asInvoiceCount + 1);
@@ -497,6 +500,8 @@ const AccountSales = () => {
                             accountNumber: data.data.CompanyDebtor.accountNumber,
                         });
                     } else {
+                        // Offline Print data
+
                         setPrintData({
                             accountSales: values,
                             cartItems: cartItems.map((item) => {
@@ -514,6 +519,8 @@ const AccountSales = () => {
                             }),
                             accountNumber: selectedDebtor?.accountNumber,
                         });
+
+                        // Saving data to indexedDB
 
                         const offlineAccountSalesData = (await getDBData(
                             getIDBKey(apiUrls.accountSales),
@@ -538,6 +545,8 @@ const AccountSales = () => {
                             }),
                             createdAt: values.invoiceDate,
                             notSynced: true,
+                            ...(selectedRep ? { representativeId: selectedRep.id } : {}),
+                            ...(selectedRep ? { SalesRepresentative: selectedRep } : {}),
                         };
 
                         const updateOfflineAccountSalesData: GetAccountSaleResponse = {
@@ -575,63 +584,67 @@ const AccountSales = () => {
     };
 
     return (
-        <div className="flex flex-col bg-gray-100">
-            <Form {...form}>
-                <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col">
-                    <InvoiceDetailsForm
-                        control={control}
-                        setValue={setValue}
-                        selectedDebtor={selectedDebtor}
-                        setSelectedDebtor={setSelectedDebtor}
-                        isOnline={isOnline}
-                    />
+        <PageLoader isLoading={isPending}>
+            <div className="flex flex-col bg-gray-100">
+                <Form {...form}>
+                    <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col">
+                        <InvoiceDetailsForm
+                            control={control}
+                            setValue={setValue}
+                            selectedDebtor={selectedDebtor}
+                            setSelectedDebtor={setSelectedDebtor}
+                            isOnline={isOnline}
+                            onSelectRep={(rep) => setSelectedRep(rep)}
+                            selectedRep={selectedRep}
+                        />
 
-                    <div className="mt-4 flex-1 overflow-hidden">
-                        <div className="h-full overflow-y-auto">
-                            <ListOnlyTable columns={cartColumns} data={displayCartItems} staticTable={true} />
+                        <div className="mt-4 flex-1 overflow-hidden">
+                            <div className="h-full overflow-y-auto">
+                                <ListOnlyTable columns={cartColumns} data={displayCartItems} staticTable={true} />
+                            </div>
+
+                            {/* Display cart items validation error */}
+                            {errors.items && (
+                                <div className="px-4 py-2">
+                                    <p className="text-xs text-red-500">{errors.items.message}</p>
+                                </div>
+                            )}
                         </div>
 
-                        {/* Display cart items validation error */}
-                        {errors.items && (
-                            <div className="px-4 py-2">
-                                <p className="text-xs text-red-500">{errors.items.message}</p>
-                            </div>
-                        )}
-                    </div>
+                        <AcceptHintActions onShowHints={handleShowHints} onAccept={handleAccept} />
+                    </form>
+                </Form>
 
-                    <AcceptHintActions onShowHints={handleShowHints} onAccept={handleAccept} />
-                </form>
-            </Form>
+                {isProductSelectionOpen && (
+                    <ProductSelection
+                        isOpen={isProductSelectionOpen}
+                        onClose={() => setIsProductSelectionOpen(false)}
+                        onSelectProduct={handleSelectProduct}
+                        companyDebtorId={companyDebtorId}
+                        key={companyDebtorId || ''}
+                        isOnline={isOnline}
+                        // onSelectSerialNumber={handleSelectSerialNumber}
+                        // isSerialNumberOpen={isSerialNumberModalOpen}
+                        // setIsSerialNumberOpen={setIsSerialNumberModalOpen}
+                    />
+                )}
 
-            {isProductSelectionOpen && (
-                <ProductSelection
-                    isOpen={isProductSelectionOpen}
-                    onClose={() => setIsProductSelectionOpen(false)}
-                    onSelectProduct={handleSelectProduct}
-                    companyDebtorId={companyDebtorId}
-                    key={companyDebtorId || ''}
-                    isOnline={isOnline}
-                    // onSelectSerialNumber={handleSelectSerialNumber}
-                    // isSerialNumberOpen={isSerialNumberModalOpen}
-                    // setIsSerialNumberOpen={setIsSerialNumberModalOpen}
-                />
-            )}
+                {printData && <AccountSalesInvoiceDialog printData={printData} onClose={() => setPrintData(null)} />}
 
-            {printData && <AccountSalesInvoiceDialog printData={printData} onClose={() => setPrintData(null)} />}
-
-            {isPriceLevelSelectionOpen && editingPriceLevelItem && (
-                <PriceLevelDialog
-                    isOpen={isPriceLevelSelectionOpen}
-                    onClose={() => {
-                        setIsPriceLevelSelectionOpen(false);
-                        setEditingPriceLevelItem('');
-                    }}
-                    onSelectPriceLevel={handleSelectPriceLevel}
-                    companyStockDetailId={editingPriceLevelItem}
-                    isOnline={isOnline}
-                />
-            )}
-        </div>
+                {isPriceLevelSelectionOpen && editingPriceLevelItem && (
+                    <PriceLevelDialog
+                        isOpen={isPriceLevelSelectionOpen}
+                        onClose={() => {
+                            setIsPriceLevelSelectionOpen(false);
+                            setEditingPriceLevelItem('');
+                        }}
+                        onSelectPriceLevel={handleSelectPriceLevel}
+                        companyStockDetailId={editingPriceLevelItem}
+                        isOnline={isOnline}
+                    />
+                )}
+            </div>
+        </PageLoader>
     );
 };
 

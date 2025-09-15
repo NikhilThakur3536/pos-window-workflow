@@ -51,21 +51,46 @@ const ViewAccountSales = () => {
     const columns: ColumnDef<AccountSalesDetails>[] = [
         {
             accessorKey: 'invoiceNumber',
-            header: (data) => <TableHeaderToggle {...data}>Invoice No.</TableHeaderToggle>,
-            cell: ({ row }) => <div>{row.getValue('invoiceNumber') || 'N/A'}</div>,
-        },
-        {
-            accessorKey: 'invoiceDate',
-            header: (data) => <TableHeaderToggle {...data}>Date</TableHeaderToggle>,
+            header: (data) => <TableHeaderToggle {...data}>Invoice Details</TableHeaderToggle>,
             cell: ({ row }) => {
                 const invoiceDate = row.original.invoiceDate;
-                return <div>{invoiceDate ? moment(invoiceDate).format('Do MMM, YY') : 'N/A'}</div>;
+                return (
+                    <>
+                        <div>{row.getValue('invoiceNumber') || 'N/A'}</div>
+                        <div>{invoiceDate ? moment(invoiceDate).format('Do MMM, YY') : 'N/A'}</div>
+                    </>
+                );
             },
         },
+
         {
             accessorKey: 'orderNumber',
             header: (data) => <TableHeaderToggle {...data}>Order No.</TableHeaderToggle>,
             cell: ({ row }) => <div>{row.getValue('orderNumber') || 'N/A'}</div>,
+        },
+        {
+            accessorKey: 'SalesRepresentative',
+            header: 'Representative',
+            cell: ({ row }) => {
+                const salesRepresentative = row?.original?.SalesRepresentative;
+
+                return salesRepresentative ? (
+                    <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                            <User className="!h-4 !w-4" />
+                            {salesRepresentative?.name || 'N/A'}
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <Mail className="!h-4 !w-4" /> {salesRepresentative?.email || 'N/A'}
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <Phone className="!h-4 !w-4" /> {salesRepresentative?.cellNumber || 'N/A'}
+                        </div>
+                    </div>
+                ) : (
+                    'N/A'
+                );
+            },
         },
         {
             accessorKey: 'name',

@@ -33,12 +33,14 @@ export interface CashSalesDetails extends CashSaleCreateSchema, DiscountType {
     id: string;
     timezone: string;
     createdAt: string;
-    updatedAt: string;
+    updatedAt?: string;
     PosCashSaleOrderItems: CashSaleInvoiceCartItem;
-    PosDebtor: CompanyCreditor;
+    PosDebtor?: CompanyCreditor;
     PosTenderType: TenderDetails;
-    representativeId: string;
-    representative: SalesRepresentativeDetails;
+    representativeId?: string;
+    SalesRepresentative?: SalesRepresentativeDetails;
+    notSynced?: boolean;
+    invoiceDate: string;
 }
 
 // Invoice
@@ -159,7 +161,6 @@ export const cashSaleCustomerSchema = z.object({
     telNumber: z.string().min(1, 'Telephone number is required'),
     vatNumber: z.string().optional(),
     email: z.email('Invalid email').optional(),
-    representativeId: z.string().optional(),
 });
 
 export type CashSaleCustomerSchema = z.infer<typeof cashSaleCustomerSchema>;
