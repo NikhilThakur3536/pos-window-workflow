@@ -11,8 +11,6 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
     const { accountSales, cartItems, accountNumber } = printData;
 
-    console.log(cartItems);
-
     return (
         <>
             <div className="print-color-adjust-exact mb-4 flex w-full items-center justify-between bg-[#ED8D68] p-2 px-8 print:!bg-[#ED8D68] print:text-white">

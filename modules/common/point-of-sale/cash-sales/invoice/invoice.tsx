@@ -214,9 +214,7 @@ const CashSaleInvoice = ({ printData, type = 'CASH' }: InvoiceProps) => {
                                         <span>Applied Discount:</span>
                                         <span>
                                             -{currencySymbol}{' '}
-                                            {cashSales.manualDiscount
-                                                ? cashSales.manualDiscount.toFixed(2)
-                                                : `${currencySymbol} 0.00`}
+                                            {cashSales.manualDiscount ? cashSales.manualDiscount.toFixed(2) : `0.00`}
                                         </span>
                                     </div>
 

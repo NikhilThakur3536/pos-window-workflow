@@ -35,8 +35,11 @@ import { apiUrls } from '@/api-queries';
 import { CompanyCreditor } from '@/types';
 import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives';
 import { PageLoader } from '@/components/custom-components/PageLoader';
+import { useQueryClient } from '@tanstack/react-query';
 
 const AccountSales = () => {
+    const queryClient = useQueryClient();
+
     const isOnline = useNetworkStore((state) => state?.online);
     const { asInvoiceCount, setASInvoiceCount } = useInvoiceCountState();
 
@@ -559,6 +562,10 @@ const AccountSales = () => {
                         };
 
                         await setDBData(getIDBKey(apiUrls.accountSales), updateOfflineAccountSalesData);
+                        queryClient.setQueryData(
+                            [getIDBKey(apiUrls.accountSales), false],
+                            updateOfflineAccountSalesData,
+                        );
                     }
                     form.reset();
                     setIsDebtorSelected(false);

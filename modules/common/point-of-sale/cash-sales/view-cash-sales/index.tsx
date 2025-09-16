@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Eye, Mail, Phone, User } from 'lucide-react';
+import { Cloud, CloudAlert, Eye, Mail, Phone, User } from 'lucide-react';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -54,15 +54,13 @@ const ViewCashSales = () => {
             header: (data) => <TableHeaderToggle {...data}>Invoice No.</TableHeaderToggle>,
             cell: ({ row }) => {
                 const id = row.original.id;
-                return <div>#INV{id?.slice(0, 8)?.toUpperCase() || 'N/A'}</div>;
-            },
-        },
-        {
-            accessorKey: 'invoiceDate',
-            header: (data) => <TableHeaderToggle {...data}>Date</TableHeaderToggle>,
-            cell: ({ row }) => {
-                const invoiceDate = row.original.createdAt;
-                return <div>{invoiceDate ? moment(invoiceDate).format('Do MMM, YY') : 'N/A'}</div>;
+                const invoiceDate = row.original.invoiceDate || row.original.createdAt;
+                return (
+                    <>
+                        <div>#INV{id?.slice(0, 8)?.toUpperCase() || 'N/A'}</div>
+                        <div>{invoiceDate ? moment(invoiceDate).format('Do MMM, YY') : 'N/A'}</div>
+                    </>
+                );
             },
         },
         {
@@ -97,6 +95,24 @@ const ViewCashSales = () => {
                 return <div>{totalQuantity}</div>;
             },
         },
+        ...(isOnline
+            ? []
+            : [
+                  {
+                      accessorKey: 'notSynced',
+                      header: 'Sync Status',
+                      cell: ({ row }: any) =>
+                          row.getValue('notSynced') ? (
+                              <div className="flex items-center gap-1 text-red-700">
+                                  <CloudAlert /> Not Synced
+                              </div>
+                          ) : (
+                              <div className="flex items-center gap-1 text-green-700">
+                                  <Cloud /> Synced
+                              </div>
+                          ),
+                  },
+              ]),
         {
             accessorKey: 'totals',
             header: 'Sale Amount',

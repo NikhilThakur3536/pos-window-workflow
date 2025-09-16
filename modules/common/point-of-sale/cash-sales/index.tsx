@@ -46,6 +46,7 @@ import { generateUUIDForData, getIDBKey } from '@/utils/helpers';
 import { getDBData, setDBData } from '@/offline/db';
 import { apiUrls } from '@/api-queries';
 import { PageLoader } from '@/components/custom-components/PageLoader';
+import { useQueryClient } from '@tanstack/react-query';
 
 export interface PaymentSuccessType {
     netAmountToPay: number;
@@ -60,6 +61,8 @@ export interface PaymentSuccessType {
 }
 
 export default function POSScreen() {
+    const queryClient = useQueryClient();
+
     const isOnline = useNetworkStore((state) => state?.online);
 
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
@@ -256,6 +259,13 @@ export default function POSScreen() {
         setCustomerData(null);
     }, []);
 
+    const getAppliedDiscountObj = (data: CashSalesDetails) => ({
+        id: data.voucherId ? data.voucherId : data.couponId ? data.couponId : '',
+        type: data.voucherId ? data.Voucher?.type : data.couponId ? data.Coupon?.type : '',
+        value: data?.voucherId ? data.voucherAmount || 0 : data?.couponId ? data?.couponAmount || 0 : 0,
+        description: data.voucherId ? data.Voucher?.description : data.couponId ? data.Coupon?.description : '',
+    });
+
     const handlePaymentSuccess = useCallback(
         ({
             netAmountToPay,
@@ -326,20 +336,7 @@ export default function POSScreen() {
                                 cartItems: resData.PosCashSaleOrderItems,
                                 paymentMethod: resData?.PosTenderType || '',
                                 debtor: resData?.PosDebtor || null,
-                                appliedDiscount: {
-                                    id: resData.voucherId
-                                        ? resData.voucherId
-                                        : resData.couponId
-                                          ? resData.couponId
-                                          : '',
-                                    type: resData?.PosTenderType?.type || '',
-                                    value: resData?.voucherId
-                                        ? resData.voucherAmount || 0
-                                        : resData?.couponId
-                                          ? resData?.couponAmount || 0
-                                          : 0,
-                                    description: resData?.PosTenderType?.description || '',
-                                },
+                                appliedDiscount: getAppliedDiscountObj(resData),
                                 invoiceDate: resData?.createdAt,
                             });
                         } else {
@@ -421,6 +418,7 @@ export default function POSScreen() {
                             };
 
                             await setDBData(getIDBKey(apiUrls.cashSales), updateOfflineCashSalesData);
+                            queryClient.setQueryData([getIDBKey(apiUrls.cashSales), false], updateOfflineCashSalesData);
                         }
 
                         toast.success('Payment confirmed! Sale successful.');

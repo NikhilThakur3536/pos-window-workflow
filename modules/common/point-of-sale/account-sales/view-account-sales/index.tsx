@@ -128,6 +128,14 @@ const ViewAccountSales = () => {
                 );
             },
         },
+        {
+            accessorKey: 'totalQuantity',
+            header: 'Total Products',
+            cell: ({ row }) => {
+                const totalQuantity = row.original.DebtorInvoicingOrderItems?.length;
+                return <div>{totalQuantity}</div>;
+            },
+        },
         ...(isOnline
             ? []
             : [
