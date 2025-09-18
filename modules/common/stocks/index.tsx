@@ -50,7 +50,18 @@ export default function StocksList() {
     const columns: ColumnDef<StockDetails>[] = [
         { accessorKey: 'itemCode', header: (data) => <TableHeaderToggle {...data}>Code</TableHeaderToggle> },
         { accessorKey: 'description', header: (data) => <TableHeaderToggle {...data}>Description</TableHeaderToggle> },
-        { accessorKey: 'stockOnHand', header: (data) => <TableHeaderToggle {...data}>On Hand</TableHeaderToggle> },
+        {
+            accessorKey: 'stockOnHand',
+            header: (data) => <TableHeaderToggle {...data}>On Hand</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const remainingStock = +row.original?.stockOnHand;
+                return (
+                    <div className={`font-semibold ${remainingStock <= 5 ? 'text-red-600' : 'text-green-700'}`}>
+                        {remainingStock}
+                    </div>
+                );
+            },
+        },
         {
             accessorKey: 'itemOnHold',
             header: () => <div className="text-center">On Hold?</div>,
