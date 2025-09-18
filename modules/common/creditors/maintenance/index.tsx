@@ -48,7 +48,6 @@ const Maintenance = () => {
 
     const [selectedCreditor, setSelectedCreditor] = useState<string | null>(null);
     const { data: creditor, isLoading } = useCreditor(selectedCreditor || '', !!selectedCreditor && isModalOpen);
-    console.log(selectedCreditor);
 
     const [selectedItem, setSelectedItem] = useState<CompanyCreditor | null>(null);
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);

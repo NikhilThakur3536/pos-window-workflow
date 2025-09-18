@@ -10,7 +10,6 @@ import ConfirmDialog from '@/components/confirm-dialog';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { ScrollArea } from '@/components/ui/scroll-area';
 import { Check, Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
@@ -67,12 +66,14 @@ export function ProductSearchSelection({
     isOnline,
 }: ProductSearchSelectionProps) {
     const [selectedProduct, setSelectedProduct] = useState<StockDetails | null>(null);
+    const [selectedDefectiveProduct, setSelectedDefectiveProduct] = useState<StockDetails | null>(null);
     const [internalOpen, setInternalOpen] = useState(false);
 
     const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton } =
         useTableFilters<StockDetailsQuery>(initialFilters);
 
     const [showItemOnHoldDialog, setShowItemOnHoldDialog] = useState(false);
+    const [showEmptyStockDialog, setShowEmptyStockDialog] = useState(false);
 
     const { data: products, isLoading } = isOnline
         ? useCompanyStockDetailsList({
@@ -141,8 +142,14 @@ export function ProductSearchSelection({
         if (!product) return;
 
         if (product.itemOnHold) {
-            setSelectedProduct(product);
+            setSelectedDefectiveProduct(product);
             setShowItemOnHoldDialog(true);
+            return;
+        }
+
+        if (product.stockOnHand <= 0) {
+            setSelectedDefectiveProduct(product);
+            setShowEmptyStockDialog(true);
             return;
         }
 
@@ -211,11 +218,19 @@ export function ProductSearchSelection({
                                                     {product.description} ({product.itemCode})
                                                 </div>
 
-                                                {product.barcode && (
-                                                    <div className="text-muted-foreground text-xs">
-                                                        Barcode: {product.barcode}
+                                                <div className="item-center flex justify-between">
+                                                    <div
+                                                        className={`text-xs font-semibold ${product.stockOnHand <= 5 ? 'text-red-500' : 'text-green-700'}`}
+                                                    >
+                                                        {product.stockOnHand} in inventory
                                                     </div>
-                                                )}
+
+                                                    {product.barcode && (
+                                                        <div className="text-muted-foreground text-xs">
+                                                            {product.barcode}
+                                                        </div>
+                                                    )}
+                                                </div>
                                             </div>
                                             {externalSelectedProduct?.id === product.id && (
                                                 <Check className="h-4 w-4" />
@@ -231,15 +246,36 @@ export function ProductSearchSelection({
                 </PopoverContent>
             </Popover>
 
-            <ConfirmDialog
-                open={showItemOnHoldDialog}
-                title="Item on Hold"
-                description={`Item with code ${selectedProduct?.itemCode} is on hold. Please try different item.`}
-                setOpen={setShowItemOnHoldDialog}
-                onConfirm={() => setShowItemOnHoldDialog(false)}
-                confirmBtnTitle="Ok"
-                hideCancel={true}
-            />
+            {showItemOnHoldDialog && (
+                <ConfirmDialog
+                    open={showItemOnHoldDialog}
+                    title="Item on Hold"
+                    description={`Item with code ${selectedDefectiveProduct?.itemCode} is on hold. Please try different item.`}
+                    setOpen={setShowItemOnHoldDialog}
+                    onConfirm={() => {
+                        setShowItemOnHoldDialog(false);
+                        setSelectedDefectiveProduct(null);
+                    }}
+                    confirmBtnTitle="Ok"
+                    hideCancel={true}
+                />
+            )}
+
+            {showEmptyStockDialog && (
+                <ConfirmDialog
+                    open={showEmptyStockDialog}
+                    title="Empty Stock"
+                    description={`Item with code ${selectedDefectiveProduct?.itemCode} is not available. Please try again after restocking this item.`}
+                    setOpen={setShowEmptyStockDialog}
+                    onConfirm={() => {
+                        setShowEmptyStockDialog(false);
+                        setSelectedDefectiveProduct(null);
+                    }}
+                    confirmBtnTitle="Ok"
+                    hideCancel={true}
+                    variant="destructive"
+                />
+            )}
         </>
     );
 }

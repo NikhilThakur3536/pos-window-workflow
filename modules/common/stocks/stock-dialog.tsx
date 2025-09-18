@@ -8,6 +8,7 @@ import { parseAsBoolean, useQueryState } from 'nuqs';
 import { useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
+import { PageLoader } from '@/components/custom-components/PageLoader';
 
 type StockDialogProps = {
     stockId: string | null;
@@ -62,43 +63,45 @@ export default function StockDialog({ open, onClose, stockId, setStockId }: Stoc
     }
 
     return (
-        <div className="size-full overflow-auto p-2">
-            <Tabs defaultValue="stock-details" className="relative">
-                <div className="flex items-center justify-between">
-                    <div>
-                        {stockId ? (
-                            <TabsList>
-                                {tabItems.map((item) => (
-                                    <TabsTrigger key={item.value} value={item.value} disabled={item.isDisabled}>
-                                        {item.label}
-                                    </TabsTrigger>
-                                ))}
-                            </TabsList>
-                        ) : (
-                            <TabsList>
-                                <TabsTrigger value="stock-details">Stock Details</TabsTrigger>
-                            </TabsList>
-                        )}
+        <PageLoader isLoading={isLoading}>
+            <div className="size-full overflow-auto p-2">
+                <Tabs defaultValue="stock-details" className="relative">
+                    <div className="flex items-center justify-between">
+                        <div>
+                            {stockId ? (
+                                <TabsList>
+                                    {tabItems.map((item) => (
+                                        <TabsTrigger key={item.value} value={item.value} disabled={item.isDisabled}>
+                                            {item.label}
+                                        </TabsTrigger>
+                                    ))}
+                                </TabsList>
+                            ) : (
+                                <TabsList>
+                                    <TabsTrigger value="stock-details">Stock Details</TabsTrigger>
+                                </TabsList>
+                            )}
+                        </div>
                     </div>
-                </div>
 
-                {stockId && isLoading
-                    ? null
-                    : tabItems.map((item) => (
-                          <TabsContent key={item.value} value={item.value}>
-                              {/* @ts-ignore */}
-                              <item.Comp
-                                  stockId={stockId || ''}
-                                  backButton={
-                                      <Button onClick={handleClose} variant="outline" className="h-auto px-6">
-                                          <ArrowLeft className="h-5 w-5" />
-                                          <span>Back</span>
-                                      </Button>
-                                  }
-                              />
-                          </TabsContent>
-                      ))}
-            </Tabs>
-        </div>
+                    {stockId && isLoading
+                        ? null
+                        : tabItems.map((item) => (
+                              <TabsContent key={item.value} value={item.value}>
+                                  {/* @ts-ignore */}
+                                  <item.Comp
+                                      stockId={stockId || ''}
+                                      backButton={
+                                          <Button onClick={handleClose} variant="outline" className="h-auto px-6">
+                                              <ArrowLeft className="h-5 w-5" />
+                                              <span>Back</span>
+                                          </Button>
+                                      }
+                                  />
+                              </TabsContent>
+                          ))}
+                </Tabs>
+            </div>
+        </PageLoader>
     );
 }

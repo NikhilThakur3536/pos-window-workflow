@@ -23,7 +23,7 @@ import {
     AccountSalesDetails,
     GetAccountSaleResponse,
 } from '@/api-queries/point-of-sale/account-sales';
-import { StockDetails } from '@/api-queries/company/stock-details';
+import { CompanyStockDetailsListResponse, StockDetails } from '@/api-queries/company/stock-details';
 import { CartItemPricingType } from '@/api-queries/point-of-sale';
 import AccountSalesInvoiceDialog from './invoice/invoice-dialog';
 import { useAuthUser } from '@/stores/auth-user.store';
@@ -131,6 +131,7 @@ const AccountSales = () => {
         // if (product.hasSerialNumber) {
         //     setIsSerialNumberModalOpen(true);
         // } else {
+
         const newCartItem: AccountSaleCartItem = {
             ...product,
             quantity: 1,
@@ -141,8 +142,19 @@ const AccountSales = () => {
             type: companyStockPrice?.type,
         };
 
-        setCartItems((prevItems) => [...prevItems, newCartItem]);
-        setIsProductSelectionOpen(false);
+        setCartItems((prevItems) => {
+            const existingItemIndex = prevItems.findIndex(
+                (item) => item.id === product.id && !item.selectedSerialNumber,
+            );
+            if (existingItemIndex > -1) {
+                toast.error('This item is already in the cart!!');
+                return prevItems;
+            }
+
+            setIsProductSelectionOpen(false);
+            return [...prevItems, newCartItem];
+        });
+
         // }
     };
 
@@ -307,6 +319,19 @@ const AccountSales = () => {
                 render: (item: AccountSaleCartItem) => item.description,
             },
             {
+                key: 'stock',
+                label: 'Stock',
+                className: 'w-[60px] text-center',
+                render: (item: AccountSaleCartItem) => {
+                    const remainingStock = +item?.stockOnHand - item?.quantity;
+                    return item.isNewRow ? null : (
+                        <div className={`font-semibold ${remainingStock <= 5 ? 'text-red-600' : 'text-green-700'}`}>
+                            {remainingStock}
+                        </div>
+                    );
+                },
+            },
+            {
                 key: 'companyStockPricingTypeId',
                 label: 'Price Type',
                 className: 'w-[100px] text-right',
@@ -366,7 +391,9 @@ const AccountSales = () => {
                                 className="h-6 w-6 bg-transparent"
                                 onClick={(e) => {
                                     e.preventDefault();
-                                    handleCartQuantityChange(item.id, 1, item.selectedSerialNumber);
+                                    item.stockOnHand === item.quantity
+                                        ? toast.error('Max limit reached')
+                                        : handleCartQuantityChange(item.id, 1, item.selectedSerialNumber);
                                 }}
                             >
                                 <PlusIcon className="h-3 w-3" />
@@ -494,7 +521,6 @@ const AccountSales = () => {
         createAccountSales(values, {
             onSuccess: async (data) => {
                 if (data.success) {
-                    setASInvoiceCount(asInvoiceCount + 1);
                     toast.success('Account Sale created successfully');
                     if (isOnline) {
                         setPrintData({
@@ -566,11 +592,36 @@ const AccountSales = () => {
                             [getIDBKey(apiUrls.accountSales), false],
                             updateOfflineAccountSalesData,
                         );
+
+                        // Stock Update
+                        const offlineStockDetailsData = (await getDBData(
+                            getIDBKey(apiUrls.stocks),
+                        )) as CompanyStockDetailsListResponse;
+
+                        const updatedStockDetailsData: CompanyStockDetailsListResponse = {
+                            ...offlineStockDetailsData,
+                            data: {
+                                count: offlineStockDetailsData?.data?.count,
+                                rows: offlineStockDetailsData?.data?.rows?.map((row) => {
+                                    const cartItem = values.items.find((item) => item.companyStockDetailId === row.id);
+                                    if (cartItem)
+                                        return {
+                                            ...row,
+                                            stockOnHand: row.stockOnHand - cartItem.quantity,
+                                        };
+                                    else return row;
+                                }),
+                            },
+                        };
+
+                        await setDBData(getIDBKey(apiUrls.stocks), updatedStockDetailsData);
+                        queryClient.setQueryData([getIDBKey(apiUrls.stocks), false], updatedStockDetailsData);
                     }
                     form.reset();
                     setIsDebtorSelected(false);
                     setSelectedDebtor(null);
                     setCartItems([]);
+                    setASInvoiceCount(asInvoiceCount + 1);
                 } else {
                     toast.error('Account Sales creation failed');
                 }
@@ -594,7 +645,7 @@ const AccountSales = () => {
         <PageLoader isLoading={isPending}>
             <div className="flex flex-col bg-gray-100">
                 <Form {...form}>
-                    <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col">
+                    <form onSubmit={handleSubmit(onSubmit, (err) => console.log(err))} className="flex flex-col">
                         <InvoiceDetailsForm
                             control={control}
                             setValue={setValue}

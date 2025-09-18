@@ -14,7 +14,7 @@ import CreditCharge from './actions/credit-charge';
 import PaymentScreen from './actions/payment-screen';
 import { RepSelection } from '../hoc/rep-selection';
 import SuspendedCashSales from './suspended';
-import { StockDetails } from '@/api-queries/company/stock-details';
+import { CompanyStockDetailsListResponse, StockDetails } from '@/api-queries/company/stock-details';
 import { CompanyCreditor } from '@/types';
 import { CartItemPricingType } from '@/api-queries/point-of-sale';
 import { TenderDetails } from '@/api-queries/point-of-sale/tenders';
@@ -160,6 +160,11 @@ export default function POSScreen() {
             if (existingItemIndex > -1) {
                 const updatedItems = [...prevItems];
                 const existingItem = updatedItems[existingItemIndex];
+                if (existingItem.quantity === formProduct.stockOnHand) {
+                    toast.error('Max limit reached');
+                    return prevItems;
+                }
+
                 updatedItems[existingItemIndex] = {
                     ...existingItem,
                     unitPrice: existingItem.unitPrice,
@@ -419,6 +424,32 @@ export default function POSScreen() {
 
                             await setDBData(getIDBKey(apiUrls.cashSales), updateOfflineCashSalesData);
                             queryClient.setQueryData([getIDBKey(apiUrls.cashSales), false], updateOfflineCashSalesData);
+
+                            // Stock Update
+                            const offlineStockDetailsData = (await getDBData(
+                                getIDBKey(apiUrls.stocks),
+                            )) as CompanyStockDetailsListResponse;
+
+                            const updatedStockDetailsData: CompanyStockDetailsListResponse = {
+                                ...offlineStockDetailsData,
+                                data: {
+                                    count: offlineStockDetailsData?.data?.count,
+                                    rows: offlineStockDetailsData?.data?.rows?.map((row) => {
+                                        const cartItem = payload.items.find(
+                                            (item) => item.companyStockDetailId === row.id,
+                                        );
+                                        if (cartItem)
+                                            return {
+                                                ...row,
+                                                stockOnHand: row.stockOnHand - cartItem.quantity,
+                                            };
+                                        else return row;
+                                    }),
+                                },
+                            };
+
+                            await setDBData(getIDBKey(apiUrls.stocks), updatedStockDetailsData);
+                            queryClient.setQueryData([getIDBKey(apiUrls.stocks), false], updatedStockDetailsData);
                         }
 
                         toast.success('Payment confirmed! Sale successful.');
@@ -527,13 +558,30 @@ export default function POSScreen() {
                             variant="outline"
                             size="icon"
                             className="h-6 w-6 bg-transparent"
-                            onClick={() => handleCartQuantityChange(item.id, 1, item.selectedSerialNumber)}
+                            onClick={() =>
+                                item.stockOnHand === item.quantity
+                                    ? toast.error('Max limit reached')
+                                    : handleCartQuantityChange(item.id, 1, item.selectedSerialNumber)
+                            }
                         >
                             <PlusIcon className="h-3 w-3" />
                             <span className="sr-only">Increase quantity</span>
                         </Button>
                     </div>
                 ),
+            },
+            {
+                key: 'stock',
+                label: 'Stock',
+                className: 'w-[60px] text-center',
+                render: (item: CashSaleCartItem) => {
+                    const remainingStock = +item?.stockOnHand - item?.quantity;
+                    return (
+                        <div className={`font-semibold ${remainingStock <= 5 ? 'text-red-600' : 'text-green-700'}`}>
+                            {remainingStock}
+                        </div>
+                    );
+                },
             },
             {
                 key: 'price',

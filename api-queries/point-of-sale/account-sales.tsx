@@ -236,6 +236,7 @@ export const useCreateAccountSales = (isOnline: boolean) => {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.accountSales)] });
             queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.accountSales)] });
+            queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.stocks)] });
         },
         networkMode: 'always',
     });

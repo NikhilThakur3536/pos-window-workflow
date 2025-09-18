@@ -115,6 +115,7 @@ export interface StockDetails {
     allowSellingUnderCost: boolean;
     allowSellingIntoNegative: boolean;
     allowDiscount: boolean;
+    stockOnHand: number;
     itemOnHold: boolean;
     dormantDays: number | null;
     scaleItem: boolean | null;
@@ -125,7 +126,8 @@ export interface StockDetails {
     pricingTypes: CartItemPricingType[];
 }
 
-type CompanyStockDetailsListResponse = {
+export type CompanyStockDetailsListResponse = {
+    success: boolean;
     message: string;
     data: {
         count: number;

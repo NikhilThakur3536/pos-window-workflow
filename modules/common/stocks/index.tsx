@@ -1,23 +1,132 @@
-import { useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
+import { StockDetails, StockDetailsQuery, useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import StockDialog from '@/modules/common/stocks/stock-dialog';
-import { PlusIcon } from 'lucide-react';
+import { Check, Edit, PlusIcon, Trash2, X } from 'lucide-react';
 import { parseAsBoolean, useQueryState } from 'nuqs';
 import { useState } from 'react';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
 import { useGetUserGroupPermissions } from '@/api-queries/user-groups/user-group-permissions';
+import useTableFilters from '@/components/list-only-table/use-table-filters';
+import { DataTable } from '@/components/dynamic-table/data-table';
+import { ColumnDef } from '@tanstack/react-table';
+import { TableHeaderToggle } from '@/components/table';
+import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
+import { Input } from '@/components/ui/input';
 
 export default function StocksList() {
     const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
+    const initialFilters = {
+        search: '',
+    };
+
+    const {
+        filters,
+        setFilters,
+        handleFilters,
+        clearFilters,
+        appliedFilters,
+        showClearButton,
+        pagination,
+        setPagination,
+    } = useTableFilters<StockDetailsQuery>(initialFilters);
+
+    const query = useCompanyStockDetailsList({
+        limit: pagination.pageSize,
+        offset: pagination.pageIndex * pagination.pageSize,
+        ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+    });
+    const data = query?.data?.data?.rows || [];
+    const totalRowCount = query?.data?.data?.count || 0;
+
+    const largestPriceListCount = data.reduce((max, item) => Math.max(max, item.CompanyStockPricing?.length || 0), 0);
+
     const [action, setAction] = useQueryState('action', parseAsBoolean.withDefault(false));
     const [stockId, setStockId] = useState<string | null>(null);
-    const stocksList = useCompanyStockDetailsList({});
-    const data = stocksList.data?.data.rows || [];
-    const largestPriceListCount = data.reduce((max, item) => Math.max(max, item.CompanyStockPricing?.length || 0), 0);
+
+    const columns: ColumnDef<StockDetails>[] = [
+        { accessorKey: 'itemCode', header: (data) => <TableHeaderToggle {...data}>Code</TableHeaderToggle> },
+        { accessorKey: 'description', header: (data) => <TableHeaderToggle {...data}>Description</TableHeaderToggle> },
+        { accessorKey: 'stockOnHand', header: (data) => <TableHeaderToggle {...data}>On Hand</TableHeaderToggle> },
+        {
+            accessorKey: 'itemOnHold',
+            header: () => <div className="text-center">On Hold?</div>,
+            cell: ({ row }) => (
+                <div className="flex items-center justify-center gap-1">
+                    {row.original.itemOnHold ? (
+                        <Check className="h-5 w-5 text-green-700" />
+                    ) : (
+                        <X className="h-5 w-5 text-red-700" />
+                    )}
+                </div>
+            ),
+        },
+        {
+            id: 'actions',
+            header: () => <div className="text-center">Actions</div>,
+            cell: ({ row }) => (
+                <div className="flex items-center justify-center gap-1">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={(e) => {
+                            if (
+                                hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS.MAINTENANCE.code, [
+                                    SYSTEM_PERMISSIONS.UPDATE,
+                                ])
+                            ) {
+                                e.stopPropagation();
+                                setStockId(row.original.id);
+                                setAction(true);
+                            } else {
+                                setIsPermissionDeniedOpen(true);
+                                return;
+                            }
+                        }}
+                        className="h-8 w-8 p-0"
+                    >
+                        <Edit className="h-4 w-4" />
+                    </Button>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={(e) => {
+                            if (
+                                hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS.MAINTENANCE.code, [
+                                    SYSTEM_PERMISSIONS.DELETE,
+                                ])
+                            ) {
+                                e.preventDefault();
+                                // setSelectedItem(row.original);
+                                // setIsDeleteOpen(true);
+                            } else {
+                                setIsPermissionDeniedOpen(true);
+                                return;
+                            }
+                        }}
+                        className="h-8 w-8 p-0 text-red-600 hover:bg-red-50 hover:text-red-700"
+                    >
+                        <Trash2 className="h-4 w-4" />
+                    </Button>
+                </div>
+            ),
+        },
+    ];
+
+    const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === 'Enter') handleApplyFilters();
+    };
+
+    const handleClearSearch = () => {
+        clearFilters();
+    };
+
+    const handleApplyFilters = () => {
+        handleFilters(filters);
+    };
 
     const onClosePermissionDenied = () => {
         setIsPermissionDeniedOpen(false);
@@ -29,73 +138,53 @@ export default function StocksList() {
                 <StockDialog open={action} stockId={stockId} setStockId={setStockId} onClose={() => setAction(false)} />
             ) : (
                 <>
-                    <div className="mb-3 flex justify-end">
-                        <Button
-                            onClick={() => {
-                                if (
-                                    hasPermission(userGroupPermissions, SYSTEM_MODULES.STOCK.MAINTENANCE.code, [
-                                        SYSTEM_PERMISSIONS.CREATE,
-                                    ])
-                                ) {
-                                    setAction(true);
-                                } else {
-                                    setIsPermissionDeniedOpen(true);
-                                    return;
-                                }
-                            }}
-                            variant="outline"
-                            className="h-auto px-6"
+                    <div className="space-y-4 bg-white px-2">
+                        <DataTable
+                            query={query}
+                            data={data || []}
+                            columns={columns}
+                            pagination={pagination}
+                            setPagination={setPagination}
+                            totalRowCount={totalRowCount}
                         >
-                            <PlusIcon className="h-5 w-5" />
-                            <span>Add</span>
-                        </Button>
-                    </div>
+                            <div className="flex items-center justify-between pt-2">
+                                <div className="flex w-full items-center gap-2">
+                                    <Input
+                                        placeholder="Search by code, description, barcode"
+                                        value={filters.search || ''}
+                                        onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+                                        onKeyDown={handleKeyDown}
+                                        className="!max-w-sm"
+                                    />
+                                    <FilterActionButtons
+                                        onApplyFilters={handleApplyFilters}
+                                        onClearClick={handleClearSearch}
+                                        showClearButton={showClearButton}
+                                    />
+                                </div>
 
-                    <Table>
-                        <TableHeader>
-                            <TableRow>
-                                <TableHead className="w-[100px]">Code</TableHead>
-                                <TableHead>Description</TableHead>
-                                {Array.from({ length: largestPriceListCount }).map((_, index) => (
-                                    <TableHead key={index} className="text-right">
-                                        Price {index + 1}
-                                    </TableHead>
-                                ))}
-                                <TableHead className="text-right">On Hand</TableHead>
-                                <TableHead className="text-right">On Hold?</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {data.map((item) => (
-                                <TableRow
-                                    key={item.id}
+                                <Button
                                     onClick={() => {
                                         if (
                                             hasPermission(userGroupPermissions, SYSTEM_MODULES.STOCK.MAINTENANCE.code, [
-                                                SYSTEM_PERMISSIONS.UPDATE,
+                                                SYSTEM_PERMISSIONS.CREATE,
                                             ])
                                         ) {
-                                            setStockId(item.id);
                                             setAction(true);
                                         } else {
                                             setIsPermissionDeniedOpen(true);
                                             return;
                                         }
                                     }}
+                                    variant="outline"
+                                    className="h-auto px-6"
                                 >
-                                    <TableCell>{item.itemCode}</TableCell>
-                                    <TableCell>{item.description}</TableCell>
-                                    {Array.from({ length: largestPriceListCount }).map((_, index) => (
-                                        <TableCell key={index} className="text-right">
-                                            {item.CompanyStockPricing?.[index]?.priceInclusive}
-                                        </TableCell>
-                                    ))}
-                                    <TableCell className="text-right">0.00</TableCell>
-                                    <TableCell className="text-right">{item.itemOnHold ? '✅' : '❌'}</TableCell>
-                                </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
+                                    <PlusIcon className="h-5 w-5" />
+                                    Add
+                                </Button>
+                            </div>
+                        </DataTable>
+                    </div>
                 </>
             )}
 

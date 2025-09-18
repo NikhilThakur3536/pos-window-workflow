@@ -260,6 +260,7 @@ export const useCreateCashSales = (isOnline: boolean) => {
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashSales)] });
             queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.cashSales)] });
+            queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.stocks)] });
         },
         networkMode: 'always',
     });

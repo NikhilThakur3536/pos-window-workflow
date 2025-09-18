@@ -89,12 +89,26 @@ export function ProductSelection({
             { key: 'itemCode', label: 'Item Code', className: 'w-[80px]' },
             { key: 'generalCode', label: 'General Code', className: 'w-[80px]' },
             { key: 'description', label: 'Description', className: 'max-w-[200px] truncate' },
+            {
+                key: 'stock',
+                label: 'Stock',
+                className: 'text-center',
+                render: (item: StockDetails) => {
+                    const stockOnHand = +item?.stockOnHand;
+                    return (
+                        <div className={`font-semibold ${stockOnHand <= 5 ? 'text-red-600' : 'text-green-700'}`}>
+                            {stockOnHand}
+                        </div>
+                    );
+                },
+            },
             { key: 'barcode', label: 'Barcode', className: 'w-[100px]' },
         ],
         [],
     );
 
     const [showItemOnHoldDialog, setShowItemOnHoldDialog] = useState(false);
+    const [showEmptyStockDialog, setShowEmptyStockDialog] = useState(false);
 
     const { data: products, isLoading } = isOnline
         ? useCompanyStockDetailsList({
@@ -138,6 +152,11 @@ export function ProductSelection({
             return;
         }
 
+        if (selectedProductInModal.stockOnHand <= 0) {
+            setShowEmptyStockDialog(true);
+            return;
+        }
+
         const fallbackPriceType: CartItemPricingType = {
             id: '',
             priceExclusive: 0,
@@ -157,7 +176,6 @@ export function ProductSelection({
                             : fallbackPriceType;
 
                     onSelectProduct(selectedProductInModal, defaultPriceType);
-                    onClose();
                 })
                 .catch(() => {
                     onSelectProduct(selectedProductInModal, fallbackPriceType);
@@ -171,7 +189,6 @@ export function ProductSelection({
                 rows && rows?.length > 0 ? rows?.find((type) => type?.isDefault) || rows?.[0] : fallbackPriceType;
 
             onSelectProduct(selectedProductInModal, defaultPriceType);
-            onClose();
         }
     };
 
@@ -279,15 +296,30 @@ export function ProductSelection({
                             </div>
                         </div>
 
-                        <ConfirmDialog
-                            open={showItemOnHoldDialog}
-                            title="Item on Hold"
-                            description={`Item with code ${selectedProductInModal?.itemCode} is on hold. Please try different item.`}
-                            setOpen={setShowItemOnHoldDialog}
-                            onConfirm={() => setShowItemOnHoldDialog(false)}
-                            confirmBtnTitle="Ok"
-                            hideCancel={true}
-                        />
+                        {showItemOnHoldDialog && (
+                            <ConfirmDialog
+                                open={showItemOnHoldDialog}
+                                title="Item on Hold"
+                                description={`Item with code ${selectedProductInModal?.itemCode} is on hold. Please try different item.`}
+                                setOpen={setShowItemOnHoldDialog}
+                                onConfirm={() => setShowItemOnHoldDialog(false)}
+                                confirmBtnTitle="Ok"
+                                hideCancel={true}
+                            />
+                        )}
+
+                        {showEmptyStockDialog && (
+                            <ConfirmDialog
+                                open={showEmptyStockDialog}
+                                title="Item on Hold"
+                                description={`Item with code ${selectedProductInModal?.itemCode} is not available. Please try again after restocking this item.`}
+                                setOpen={setShowEmptyStockDialog}
+                                onConfirm={() => setShowEmptyStockDialog(false)}
+                                confirmBtnTitle="Ok"
+                                hideCancel={true}
+                                variant="destructive"
+                            />
+                        )}
 
                         <DialogFooter className="flex justify-between px-6 pt-2 pb-6">
                             <Button variant="outline" onClick={onClose} className="h-8 gap-2 px-6 text-base">

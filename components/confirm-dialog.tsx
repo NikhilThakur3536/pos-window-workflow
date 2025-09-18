@@ -54,7 +54,9 @@ export default function ConfirmDialog(props: ConfirmProps) {
                 <AlertDialogTrigger asChild>{props.trigger}</AlertDialogTrigger>
                 <AlertDialogContent>
                     <AlertDialogHeader>
-                        <AlertDialogTitle>{title}</AlertDialogTitle>
+                        <AlertDialogTitle className={`${variant === 'destructive' ? 'text-red-700' : ''}`}>
+                            {title}
+                        </AlertDialogTitle>
                         <AlertDialogDescription>{description}</AlertDialogDescription>
                     </AlertDialogHeader>
 
@@ -76,7 +78,7 @@ export default function ConfirmDialog(props: ConfirmProps) {
         <AlertDialog open={open} onOpenChange={setOpen}>
             <AlertDialogContent>
                 <AlertDialogHeader>
-                    <AlertDialogTitle>{title}</AlertDialogTitle>
+                    <AlertDialogTitle className={`text-${variant}`}>{title}</AlertDialogTitle>
                     <AlertDialogDescription>{description}</AlertDialogDescription>
                 </AlertDialogHeader>
 

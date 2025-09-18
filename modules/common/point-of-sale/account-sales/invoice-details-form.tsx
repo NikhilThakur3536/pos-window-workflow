@@ -75,7 +75,7 @@ const InvoiceDetailsForm = ({
     useEffect(() => {
         const newInvoiceNumber = generateInvoiceNumber('AS', asInvoiceCount + 1);
         setValue('invoiceNumber', newInvoiceNumber);
-    }, [asInvoiceCount, setValue]);
+    }, [asInvoiceCount]);
 
     return (
         <>
