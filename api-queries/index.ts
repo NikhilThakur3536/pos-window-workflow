@@ -226,6 +226,94 @@ export const apiUrls = {
             method: 'delete',
         },
     },
+    taxRates: {
+        list: {
+            url: '/api/company/companyTaxRate/all',
+            method: 'get',
+        },
+        get: {
+            url: (id: string) => `/api/company/companyTaxRate/${id}`,
+            method: 'get',
+        },
+        create: {
+            url: '/api/company/companyTaxRate/create',
+            method: 'post',
+        },
+        update: {
+            url: (id: string) => `/api/company/companyTaxRate/update/${id}`,
+            method: 'put',
+        },
+        delete: {
+            url: (id: string) => `/api/company/companyTaxRate/delete/${id}`,
+            method: 'delete',
+        },
+    },
+    taxReportPositions: {
+        list: {
+            url: '/api/tax-report-position/all',
+            method: 'get',
+        },
+        get: {
+            url: (id: string) => `/api/tax-report-position/${id}`,
+            method: 'get',
+        },
+        create: {
+            url: '/api/tax-report-position/create',
+            method: 'post',
+        },
+        update: {
+            url: (id: string) => `/api/tax-report-position/update/${id}`,
+            method: 'put',
+        },
+        delete: {
+            url: (id: string) => `/api/tax-report-position/delete/${id}`,
+            method: 'delete',
+        },
+    },
+    taxAgencies: {
+        list: {
+            url: '/api/tax-agency/all',
+            method: 'get',
+        },
+        get: {
+            url: (id: string) => `/api/tax-agency/${id}`,
+            method: 'get',
+        },
+        create: {
+            url: '/api/tax-agency/create',
+            method: 'post',
+        },
+        update: {
+            url: (id: string) => `/api/tax-agency/update/${id}`,
+            method: 'put',
+        },
+        delete: {
+            url: (id: string) => `/api/tax-agency/delete/${id}`,
+            method: 'delete',
+        },
+    },
+    taxControlAccounts: {
+        list: {
+            url: '/api/company/tax-control-account/all',
+            method: 'get',
+        },
+        get: {
+            url: (id: string) => `/api/company/tax-control-account/${id}`,
+            method: 'get',
+        },
+        create: {
+            url: '/api/company/tax-control-account/create',
+            method: 'post',
+        },
+        update: {
+            url: (id: string) => `/api/company/tax-control-account/update/${id}`,
+            method: 'put',
+        },
+        delete: {
+            url: (id: string) => `/api/tax-agency/delete/${id}`,
+            method: 'delete',
+        },
+    },
     reportAccessLevels: {
         list: {
             url: '/api/domain/reportAccessLevel/all',

@@ -32,6 +32,7 @@ import {
     ScrollText,
     Users,
     ShoppingCartIcon,
+    BuildingIcon,
 } from 'lucide-react';
 
 export interface TopMenuItem {
@@ -116,6 +117,11 @@ const MENU_DATA: {
                         label: 'User Group & Maintenance',
                         href: '/utilities/set-up/user-group-maintenance',
                         icon: Users,
+                    },
+                    {
+                        label: 'Company Details',
+                        href: '/utilities/set-up/company-details',
+                        icon: BuildingIcon,
                     },
                 ],
             },

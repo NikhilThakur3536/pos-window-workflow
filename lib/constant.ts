@@ -52,7 +52,15 @@ export const SYSTEM_MODULES = {
         SETUP: {
             code: '40000',
             TENDER_SETUP: { code: '60500' },
-            COMPANY_DETAILS: { code: '60100' },
+            COMPANY_DETAILS: {
+                code: '60100',
+                TAX_RATES: {
+                    code: '60800',
+                },
+                COMPANY_DETAILS: {
+                    code: '60850',
+                },
+            },
             MENU_ACCESS_AND_SECURITY: { code: '90000' },
             MODULE_PARAMETERS: {
                 code: '60200',
