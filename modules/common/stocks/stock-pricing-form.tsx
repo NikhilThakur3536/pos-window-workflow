@@ -17,6 +17,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { PlusIcon, Save, XIcon } from 'lucide-react';
 import { Fragment, HTMLInputTypeAttribute, ReactNode } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
+import { toast } from 'sonner';
 
 const EMPTY_ROW = {
     companyStockPricingTypeId: '',
@@ -38,7 +39,6 @@ type FIELD_KEYS_TYPE = {
 };
 
 const FIELD_KEYS: FIELD_KEYS_TYPE[] = [
-    { key: 'priceExclusive', label: 'Price Exclusive', type: 'number' },
     { key: 'priceInclusive', label: 'Price Inclusive', type: 'number' },
     { key: 'markupPercent', label: 'Markup %', type: 'number' },
     { key: 'gpPercent', label: 'GP %', type: 'number' },
@@ -53,10 +53,12 @@ function StockPricingWrapper({
     initialData,
     stockId,
     backButton,
+    onClose,
 }: {
     initialData?: CompanyStockPricing;
     stockId: string;
     backButton?: ReactNode;
+    onClose: () => void;
 }) {
     const create = useCreateCompanyStockPricing();
     const update = useUpdateCompanyStockPricing();
@@ -91,7 +93,7 @@ function StockPricingWrapper({
                   companyStockDetailId: stockId,
                   pricingTypes: [
                       ...initialData.pricingTypes.map((item) => ({
-                          priceExclusive: Number(item.priceExclusive),
+                          priceExclusive: 0,
                           priceInclusive: Number(item.priceInclusive),
                           markupPercent: Number(item.markupPercent),
                           gpPercent: Number(item.gpPercent),
@@ -156,7 +158,19 @@ function StockPricingWrapper({
         payload.pricingTypes = data.pricingTypes.filter((item) => item.companyStockPricingTypeId);
 
         fn.mutate(payload, {
-            onSuccess: (t) => {},
+            onSuccess: (res) => {
+                if (res.success) {
+                    toast.success(`Stock pricing ${stockId ? 'updated' : 'created'} successfully`);
+                    form.reset();
+                    onClose();
+                } else {
+                    toast.error(`Stock ${stockId ? 'updation' : 'creation'} failed`);
+                }
+            },
+            onError: (error) => {
+                // @ts-ignore
+                toast.error(error?.response?.data?.message || 'Internal Server Error!');
+            },
         });
     }
 
@@ -439,11 +453,19 @@ function StockPricingWrapper({
     );
 }
 
-export default function StockPricingForm({ stockId, backButton }: { stockId: string; backButton?: ReactNode }) {
+export default function StockPricingForm({
+    stockId,
+    backButton,
+    onClose,
+}: {
+    stockId: string;
+    backButton?: ReactNode;
+    onClose: () => void;
+}) {
     // const [stockId] = useQueryState('stockId', { defaultValue: '' });
     const stockPricing = useCompanyStockPricingList(stockId);
     const initialData = stockPricing.data?.rows?.[0];
     return stockPricing.isLoading ? null : (
-        <StockPricingWrapper stockId={stockId} initialData={initialData} backButton={backButton} />
+        <StockPricingWrapper stockId={stockId} initialData={initialData} backButton={backButton} onClose={onClose} />
     );
 }

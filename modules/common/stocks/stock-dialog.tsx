@@ -97,6 +97,7 @@ export default function StockDialog({ open, onClose, stockId, setStockId }: Stoc
                                               <span>Back</span>
                                           </Button>
                                       }
+                                      onClose={onClose}
                                   />
                               </TabsContent>
                           ))}

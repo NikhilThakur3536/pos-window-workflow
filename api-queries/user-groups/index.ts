@@ -78,20 +78,22 @@ export const useGetUserGroupById = (id: string) => {
 
 // User Groups Create
 
-export const UserGroupBaseSchema = z.object({
+export const userGroupBaseSchema = z.object({
     name: z.string().min(1, 'Group name is required'),
     groupCode: z.string().min(1, 'Group code is required'),
     description: z.string().optional(),
 });
 
-export const userGroupCreateSchema = UserGroupBaseSchema.extend({
-    timezone: z.string(),
-    companyId: z.string().min(1, 'Company id is required'),
-    domainId: z.string().min(1, 'Domain id is required'),
-}).refine((data) => validTimezones.includes(data.timezone), {
-    path: ['timezone'],
-    message: 'Invalid timezone',
-});
+export const userGroupCreateSchema = userGroupBaseSchema
+    .extend({
+        timezone: z.string(),
+        companyId: z.string().min(1, 'Company id is required'),
+        domainId: z.string().min(1, 'Domain id is required'),
+    })
+    .refine((data) => validTimezones.includes(data.timezone), {
+        path: ['timezone'],
+        message: 'Invalid timezone',
+    });
 
 export type UserGroupCreateSchema = z.infer<typeof userGroupCreateSchema>;
 
@@ -121,7 +123,7 @@ export const useCreateUserGroup = () => {
 
 // User Group Update
 
-export const userGroupUpdateSchema = UserGroupBaseSchema.extend({ id: z.string() });
+export const userGroupUpdateSchema = userGroupBaseSchema.extend({ id: z.string() });
 
 export type UserGroupUpdateSchema = z.infer<typeof userGroupUpdateSchema>;
 

@@ -228,7 +228,7 @@ export const apiUrls = {
     },
     taxRates: {
         list: {
-            url: '/api/company/companyTaxRate/all',
+            url: '/api/company/companyTaxRate',
             method: 'get',
         },
         get: {
@@ -248,47 +248,91 @@ export const apiUrls = {
             method: 'delete',
         },
     },
-    taxReportPositions: {
+    categories: {
         list: {
-            url: '/api/tax-report-position/all',
-            method: 'get',
+            url: '/api/company/stockCategory/list',
+            method: 'post',
         },
         get: {
-            url: (id: string) => `/api/tax-report-position/${id}`,
-            method: 'get',
+            url: '/api/company/stockCategory/get',
+            method: 'post',
         },
         create: {
-            url: '/api/tax-report-position/create',
+            url: '/api/company/stockCategory/create',
             method: 'post',
         },
         update: {
-            url: (id: string) => `/api/tax-report-position/update/${id}`,
+            url: '/api/company/stockCategory/update',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/stockCategory/delete/',
+            method: 'post',
+        },
+    },
+    subCategories: {
+        list: {
+            url: '/api/company/stockSubCategory/list',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/stockSubCategory/get',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/stockSubCategory/create',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/stockSubCategory/update',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/stockSubCategory/delete/',
+            method: 'post',
+        },
+    },
+    taxReportPositions: {
+        list: {
+            url: '/api/company/taxReportPosition/all',
+            method: 'get',
+        },
+        get: {
+            url: (id: string) => `/api/company/taxReportPosition/${id}`,
+            method: 'get',
+        },
+        create: {
+            url: '/api/company/taxReportPosition/create',
+            method: 'post',
+        },
+        update: {
+            url: (id: string) => `/api/company/taxReportPosition/update/${id}`,
             method: 'put',
         },
         delete: {
-            url: (id: string) => `/api/tax-report-position/delete/${id}`,
+            url: (id: string) => `/api/company/taxReportPosition/delete/${id}`,
             method: 'delete',
         },
     },
     taxAgencies: {
         list: {
-            url: '/api/tax-agency/all',
+            url: '/api/company/taxAgency/all',
             method: 'get',
         },
         get: {
-            url: (id: string) => `/api/tax-agency/${id}`,
+            url: (id: string) => `/api/company/taxAgency/${id}`,
             method: 'get',
         },
         create: {
-            url: '/api/tax-agency/create',
+            url: '/api/company/taxAgency/create',
             method: 'post',
         },
         update: {
-            url: (id: string) => `/api/tax-agency/update/${id}`,
+            url: (id: string) => `/api/company/taxAgency/update/${id}`,
             method: 'put',
         },
         delete: {
-            url: (id: string) => `/api/tax-agency/delete/${id}`,
+            url: (id: string) => `/api/company/taxAgency/delete/${id}`,
             method: 'delete',
         },
     },
@@ -310,7 +354,7 @@ export const apiUrls = {
             method: 'put',
         },
         delete: {
-            url: (id: string) => `/api/tax-agency/delete/${id}`,
+            url: (id: string) => `/api/company/taxAgency/delete/${id}`,
             method: 'delete',
         },
     },

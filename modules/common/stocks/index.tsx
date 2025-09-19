@@ -1,6 +1,5 @@
 import { StockDetails, StockDetailsQuery, useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
 import { Button } from '@/components/ui/button';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import StockDialog from '@/modules/common/stocks/stock-dialog';
 import { Check, Edit, PlusIcon, Trash2, X } from 'lucide-react';
 import { parseAsBoolean, useQueryState } from 'nuqs';

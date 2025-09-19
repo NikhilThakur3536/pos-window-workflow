@@ -1,16 +1,18 @@
 import z from 'zod';
+import moment from 'moment-timezone';
 
-export const createStockDetaisSchema = z.object({
+const validTimezones = moment.tz.names();
+
+export const createStockBaseSchema = z.object({
     status: z.string({ error: 'Status is required' }),
-    timezone: z.string({ error: 'Timezone is required' }),
-    itemCode: z.string({ error: 'Item Code is required' }).min(1, { message: 'Item Code is required' }),
+    itemCode: z.string().min(1, { message: 'Item Code is required' }),
     description: z.string({ error: 'Description is required' }).min(1, { message: 'Description is required' }),
-
     alternativeDescription: z.string().optional(),
     barcode: z.string().optional(),
     generalCode: z.string().optional(),
     stockType: z.string().optional(),
-    itemCategory: z.string().optional(),
+    categoryId: z.string().min(1, 'Category is Required'),
+    subCategoryId: z.string().min(1, 'Sub Category is Required'),
     genericType: z.string().optional(),
     brand: z.string().optional(),
     model: z.string().optional(),
@@ -60,7 +62,19 @@ export const createStockDetaisSchema = z.object({
     setDormantDays: z.string().optional(),
 });
 
-export type CreateStockDetailsSchema = z.infer<typeof createStockDetaisSchema>;
+export const createStockDetailsSchema = createStockBaseSchema
+    .extend({
+        timezone: z.string(),
+    })
+    .refine((data) => validTimezones.includes(data.timezone), {
+        path: ['timezone'],
+        message: 'Invalid timezone',
+    });
+
+export const updateStockDetailsSchema = createStockBaseSchema.extend({ id: z.string() });
+
+export type CreateStockDetailsSchema = z.infer<typeof createStockDetailsSchema>;
+export type UpdateStockDetailsSchema = z.infer<typeof updateStockDetailsSchema>;
 
 export const createStockPricingSchema = z.object({
     companyStockDetailId: z.string(),

@@ -1,10 +1,13 @@
 import { axiosInstance, handleError, axiosNetworkInstance, apiUrls } from '@/api-queries';
-import { CreateStockDetailsSchema } from '@/schema/company/stock-details';
+import { CreateStockDetailsSchema, UpdateStockDetailsSchema } from '@/schema/company/stock-details';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Company } from '.';
 import { getApiKey, getIDBKey } from '@/utils/helpers';
 import { getDBData, setDBData } from '@/offline/db';
 import { CartItemPricingType } from '../point-of-sale';
+import { CategoryDetails } from '../categories';
+import { SubCategoryDetails } from '../categories/sub-categories';
+import { TaxRateDetails } from '../company-details/tax-rates';
 
 export interface StockDetailsQuery {
     limit?: number;
@@ -73,7 +76,6 @@ export interface StockDetails {
     itemCategoryId: string | null;
     majorDepartmentId: string | null;
     minorDepartmentId: string | null;
-    categoryId: string | null;
     rangeId: string | null;
     cycleId: string | null;
     companyTaxRateId: string | null;
@@ -124,6 +126,10 @@ export interface StockDetails {
     company: Company;
     CompanyStockPricing: CompanyStockPricing[];
     pricingTypes: CartItemPricingType[];
+    categoryId: string;
+    category: CategoryDetails;
+    subCategoryId: string;
+    subCategory: SubCategoryDetails & { taxRate: TaxRateDetails };
 }
 
 export type CompanyStockDetailsListResponse = {
@@ -203,14 +209,33 @@ export const useCompanyStockDetailById = (stockId: string) => {
     });
 };
 
+export type MutateStockDetailsResponse = {
+    success: boolean;
+    data: CompanyStockDetailsListResponse;
+    message: string;
+};
+
 export const createCompanyStockDetail = async (
     payload: CreateStockDetailsSchema,
-): Promise<CompanyStockDetailsListResponse> => {
+): Promise<MutateStockDetailsResponse> => {
     return (
         await axiosInstance({
             url: apiUrls.stocks.create.url,
             method: apiUrls.stocks.create.method,
             data: payload,
+        })
+    ).data;
+};
+
+export const updateCompanyStockDetail = async (
+    payload: UpdateStockDetailsSchema,
+): Promise<MutateStockDetailsResponse> => {
+    const { id, ...data } = payload;
+    return (
+        await axiosInstance({
+            url: apiUrls.stocks.update.url(id),
+            method: apiUrls.stocks.update.method,
+            data,
         })
     ).data;
 };
@@ -232,7 +257,7 @@ export const useCreateCompanyStockDetail = () => {
 export const useUpdateCompanyStockDetail = () => {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: createCompanyStockDetail,
+        mutationFn: updateCompanyStockDetail,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.stocks)] });
             queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.stocks)] });

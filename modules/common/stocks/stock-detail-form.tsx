@@ -5,56 +5,104 @@ import {
     useUpdateCompanyStockDetail,
 } from '@/api-queries/company/stock-details';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
-import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { CreateStockDetailsSchema, createStockDetaisSchema } from '@/schema/company/stock-details';
+import {
+    CreateStockDetailsSchema,
+    createStockDetailsSchema,
+    updateStockDetailsSchema,
+    UpdateStockDetailsSchema,
+} from '@/schema/company/stock-details';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Save } from 'lucide-react';
-import { ReactNode } from 'react';
+import { ReactNode, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
+import moment from 'moment-timezone';
+import { toast } from 'sonner';
+import { CategoryDetails, useGetCategories } from '@/api-queries/categories';
+import { SubCategoryDetails, useGetSubCategories } from '@/api-queries/categories/sub-categories';
+import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 
 function StockDetailsWrapper({
     initialData,
     stockId,
     backButton,
+    onClose,
 }: {
     initialData?: StockDetails;
     stockId: string;
     backButton?: ReactNode;
+    onClose: () => void;
 }) {
     const createStock = useCreateCompanyStockDetail();
     const updateStock = useUpdateCompanyStockDetail();
-    const fn = !!stockId ? updateStock : createStock;
+    const isEditing = !!stockId;
+
     const form = useForm({
-        resolver: zodResolver(createStockDetaisSchema),
-        values: initialData
-            ? {
-                  status: initialData.status,
-                  timezone: initialData.timezone,
-                  itemCode: initialData.itemCode,
-                  description: initialData.description,
-              }
-            : {
-                  status: 'active',
-                  timezone: 'Asia/Kolkata',
-                  itemCode: '',
-                  description: '',
-              },
+        resolver: zodResolver(isEditing ? updateStockDetailsSchema : createStockDetailsSchema),
+        values: {
+            id: initialData?.id || '',
+            status: initialData?.status || '',
+            itemCode: initialData?.itemCode || '',
+            description: initialData?.description || '',
+            categoryId: initialData?.categoryId || '',
+            subCategoryId: initialData?.subCategoryId || '',
+            timezone: moment.tz.guess(),
+        },
     });
 
-    const { handleSubmit } = form;
+    const { handleSubmit, watch, setValue } = form;
 
-    const onSubmit = (data: CreateStockDetailsSchema) => {
-        fn.mutate(data, {
-            onSuccess: (data) => {
-                console.log('Data:', data);
-            },
-        });
+    const categories = useGetCategories({})?.data?.data?.rows;
+    const categoryId = watch('categoryId');
+    const subCategories = useGetSubCategories(categoryId ? { categoryId } : {})?.data?.data?.rows;
+
+    useEffect(() => {
+        setValue('subCategoryId', '');
+    }, [categoryId]);
+
+    useEffect(() => {
+        if (initialData) setValue('subCategoryId', initialData?.subCategoryId);
+    }, [initialData]);
+
+    const onSubmit = (data: CreateStockDetailsSchema | UpdateStockDetailsSchema) => {
+        if (isEditing) {
+            updateStock.mutate(data as UpdateStockDetailsSchema, {
+                onSuccess: (res) => {
+                    if (res.success) {
+                        toast.success('Stock updated successfully');
+                        form.reset();
+                        onClose();
+                    } else {
+                        toast.error('Stock updation failed');
+                    }
+                },
+                onError: (error) => {
+                    // @ts-ignore
+                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                },
+            });
+        } else {
+            createStock.mutate(data as CreateStockDetailsSchema, {
+                onSuccess: (res) => {
+                    if (res.success) {
+                        toast.success('Stock created successfully');
+                        form.reset();
+                        onClose();
+                    } else {
+                        toast.error('Stock creation failed');
+                    }
+                },
+                onError: (error) => {
+                    // @ts-ignore
+                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                },
+            });
+        }
     };
 
     const handleShowHints = () => {
@@ -93,11 +141,13 @@ function StockDetailsWrapper({
                                             <FormLabel className="w-28 text-xs">
                                                 Item Code <span className="text-red-500">*</span>
                                             </FormLabel>
-                                            <FormControl>
-                                                <Input {...field} className="h-7 text-xs" />
-                                            </FormControl>
+                                            <div className="w-full">
+                                                <FormControl>
+                                                    <Input {...field} className="h-7 text-xs" />
+                                                </FormControl>
+                                                <FormMessage className="!mt-1 !text-xs" />
+                                            </div>
                                         </FormItem>
-                                        <FormMessage />
                                     </div>
                                 )}
                             />
@@ -112,11 +162,13 @@ function StockDetailsWrapper({
                                                 Description
                                                 <span className="text-red-500">*</span>
                                             </FormLabel>
-                                            <FormControl>
-                                                <Input {...field} className="h-7 text-xs" />
-                                            </FormControl>
+                                            <div className="w-full">
+                                                <FormControl>
+                                                    <Input {...field} className="h-7 text-xs" />
+                                                </FormControl>
+                                                <FormMessage className="!mt-1 !text-xs" />
+                                            </div>
                                         </FormItem>
-                                        <FormMessage />
                                     </div>
                                 )}
                             />
@@ -198,23 +250,60 @@ function StockDetailsWrapper({
 
                             <FormField
                                 control={form.control}
-                                name="itemCategory"
+                                name="categoryId"
                                 render={({ field }) => (
-                                    <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="w-28 text-xs">Item Category</FormLabel>
-                                        <FormControl>
-                                            <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="!h-fit text-xs">
-                                                    <SelectValue />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    <SelectItem value="Stock Item">Stock Item</SelectItem>
-                                                    <SelectItem value="Service">Service</SelectItem>
-                                                    <SelectItem value="Assembly">Assembly</SelectItem>
-                                                </SelectContent>
-                                            </Select>
-                                        </FormControl>
-                                        <FormMessage />
+                                    <FormItem className="flex items-start gap-2">
+                                        <FormLabel className="w-28 gap-0 text-xs">
+                                            Category <MandatoryField />
+                                        </FormLabel>
+                                        <div className="w-full">
+                                            <FormControl>
+                                                <Select onValueChange={field.onChange} value={field.value}>
+                                                    <SelectTrigger className="!h-fit text-xs">
+                                                        <SelectValue placeholder="Select a category" />
+                                                    </SelectTrigger>
+                                                    <SelectContent>
+                                                        {categories &&
+                                                            categories.map((data: CategoryDetails) => (
+                                                                <SelectItem key={data.id} value={data.id}>
+                                                                    {data.name} ({data.code})
+                                                                </SelectItem>
+                                                            ))}
+                                                    </SelectContent>
+                                                </Select>
+                                            </FormControl>
+                                            <FormMessage className="!mt-1 !text-xs" />
+                                        </div>
+                                    </FormItem>
+                                )}
+                            />
+
+                            <FormField
+                                control={form.control}
+                                name="subCategoryId"
+                                render={({ field }) => (
+                                    <FormItem className="flex items-start gap-2">
+                                        <FormLabel className="w-28 gap-0 text-xs">
+                                            Sub Category <MandatoryField />
+                                        </FormLabel>
+                                        <div className="w-full">
+                                            <FormControl>
+                                                <Select onValueChange={field.onChange} value={field.value}>
+                                                    <SelectTrigger className="!h-fit text-xs" disabled={!categoryId}>
+                                                        <SelectValue placeholder="Select a sub category" />
+                                                    </SelectTrigger>
+                                                    <SelectContent>
+                                                        {subCategories &&
+                                                            subCategories.map((data: SubCategoryDetails) => (
+                                                                <SelectItem key={data.id} value={data.id}>
+                                                                    {data.name} ({data.code})
+                                                                </SelectItem>
+                                                            ))}
+                                                    </SelectContent>
+                                                </Select>
+                                            </FormControl>
+                                            <FormMessage className="!mt-1 !text-xs" />
+                                        </div>
                                     </FormItem>
                                 )}
                             />
@@ -720,27 +809,6 @@ function StockDetailsWrapper({
 
                             <FormField
                                 control={form.control}
-                                name="categories"
-                                render={({ field }) => (
-                                    <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="w-28 text-xs">Categories</FormLabel>
-                                        <FormControl>
-                                            <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="!h-fit text-xs">
-                                                    <SelectValue />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    <SelectItem value="cat1">Category 1</SelectItem>
-                                                    <SelectItem value="cat2">Category 2</SelectItem>
-                                                </SelectContent>
-                                            </Select>
-                                        </FormControl>
-                                    </FormItem>
-                                )}
-                            />
-
-                            <FormField
-                                control={form.control}
                                 name="ranges"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
@@ -1115,7 +1183,22 @@ function StockDetailsWrapper({
     );
 }
 
-export default function StockDetailsForm({ stockId, backButton }: { stockId: string; backButton?: ReactNode }) {
+export default function StockDetailsForm({
+    stockId,
+    backButton,
+    onClose,
+}: {
+    stockId: string;
+    backButton?: ReactNode;
+    onClose: () => void;
+}) {
     const stockDetails = useCompanyStockDetailById(stockId);
-    return <StockDetailsWrapper stockId={stockId} initialData={stockDetails.data?.data} backButton={backButton} />;
+    return (
+        <StockDetailsWrapper
+            stockId={stockId}
+            initialData={stockDetails.data?.data}
+            backButton={backButton}
+            onClose={onClose}
+        />
+    );
 }

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { apiUrls, axiosInstance } from '../..';
 import moment from 'moment-timezone';
 import { getApiKey } from '@/utils/helpers';
+import { TaxAgencyDetails } from './tax-agencies';
 
 const validTimezones = moment.tz.names();
 
@@ -36,6 +37,7 @@ export interface TaxRateDetails {
     taxInputControlAccountId: string;
     taxOutputControlAccountId: string;
     taxAgencyId: string;
+    taxAgency: TaxAgencyDetails;
     domainId: string;
     timezone: string;
     createdAt: string;
@@ -46,8 +48,10 @@ export interface TaxRateDetails {
 export interface GetTaxRateResponse {
     success: boolean;
     message: string;
-    count: number;
-    data: TaxRateDetails[];
+    data: {
+        count: number;
+        rows: TaxRateDetails[];
+    };
 }
 
 export async function getTaxRates(props: FilterProps): Promise<GetTaxRateResponse> {

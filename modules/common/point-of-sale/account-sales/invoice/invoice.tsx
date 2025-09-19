@@ -52,10 +52,24 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
                         <tr className="border-b bg-gray-100">
                             <th className="p-2 text-left">Item Code</th>
                             <th className="p-2 text-left">Description</th>
+                            <th className="p-2 text-right">
+                                Price Exclusive <br />
+                                (in {currencySymbol})
+                            </th>
+                            <th className="p-2 text-right">Tax</th>
+                            <th className="p-2 text-right">
+                                Unit Price <br />
+                                (in {currencySymbol})
+                            </th>
                             <th className="p-2 text-right">Qty</th>
-                            <th className="p-2 text-right">Unit Price (in {currencySymbol})</th>
-                            <th className="p-2 text-right">Discount (in {currencySymbol})</th>
-                            <th className="p-2 text-right">Line Total (in {currencySymbol})</th>
+                            <th className="p-2 text-right">
+                                Discount <br />
+                                (in {currencySymbol})
+                            </th>
+                            <th className="p-2 text-right">
+                                Line Total <br />
+                                (in {currencySymbol})
+                            </th>
                         </tr>
                     </thead>
                     <tbody>
@@ -63,8 +77,16 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
                             <tr key={idx} className="border-b">
                                 <td className="p-2">{item.CompanyStockDetail.itemCode || 'N/A'}</td>
                                 <td className="p-2">{item.CompanyStockDetail.description || 'N/A'}</td>
-                                <td className="p-2 text-right">{item.quantity ?? '1'}</td>
+                                <td className="p-2 text-right">
+                                    {item.CompanyStockDetail.CompanyStockPricing?.[0]?.priceExclusive || '0.00'}
+                                </td>
+                                <td className="p-2 text-right">
+                                    {item?.CompanyStockDetail?.subCategory?.taxRate?.description || 'N/A'}
+                                    <br />
+                                    {item?.CompanyStockDetail?.subCategory?.taxRate?.taxRatePercent || '0.00'}%
+                                </td>
                                 <td className="p-2 text-right">{item.unitPrice?.toFixed(2) ?? '0.00'}</td>
+                                <td className="p-2 text-right">{item.quantity ?? '1'}</td>
                                 <td className="p-2 text-right">{item.discount?.toFixed(2) ?? '0.00'}</td>
                                 <td className="p-2 text-right">{item.lineTotal?.toFixed(2) ?? '0.00'}</td>
                             </tr>

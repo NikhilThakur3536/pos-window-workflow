@@ -18,7 +18,7 @@ import { Input } from '@/components/ui/input';
 import moment from 'moment';
 
 const TaxRates = () => {
-    const taxRatePermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
+    const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
     const [selectedItem, setSelectedItem] = useState<TaxRateDetails | null>(null);
@@ -45,7 +45,7 @@ const TaxRates = () => {
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
     });
     const { data: taxRates, isLoading } = query;
-    const totalRowCount = query?.data?.count || 0;
+    const totalRowCount = query?.data?.data?.count || 0;
 
     const columns: ColumnDef<TaxRateDetails>[] = [
         {
@@ -142,12 +142,8 @@ const TaxRates = () => {
             accessorKey: 'taxAgencyId',
             header: 'Tax Agency',
             cell: ({ row }) => {
-                const value = row.original.taxAgencyId;
-                return (
-                    <div className="max-w-[200px] truncate" title={value}>
-                        {value || 'N/A'}
-                    </div>
-                );
+                const value = row.original.taxAgency.description;
+                return <div>{value || 'N/A'}</div>;
             },
         },
         {
@@ -177,7 +173,7 @@ const TaxRates = () => {
                         onClick={(e) => {
                             if (
                                 hasPermission(
-                                    taxRatePermissions,
+                                    userGroupPermissions,
                                     SYSTEM_MODULES.UTILITIES.SETUP.COMPANY_DETAILS.TAX_RATES.code,
                                     [SYSTEM_PERMISSIONS.UPDATE],
                                 )
@@ -200,7 +196,7 @@ const TaxRates = () => {
                         onClick={(e) => {
                             if (
                                 hasPermission(
-                                    taxRatePermissions,
+                                    userGroupPermissions,
                                     SYSTEM_MODULES.UTILITIES.SETUP.COMPANY_DETAILS.TAX_RATES.code,
                                     [SYSTEM_PERMISSIONS.DELETE],
                                 )
@@ -279,7 +275,7 @@ const TaxRates = () => {
             <div className="space-y-2">
                 <DataTable
                     query={query}
-                    data={taxRates?.data || []}
+                    data={taxRates?.data?.rows || []}
                     columns={columns}
                     pagination={pagination}
                     setPagination={setPagination}
@@ -304,7 +300,7 @@ const TaxRates = () => {
                             onClick={() => {
                                 if (
                                     hasPermission(
-                                        taxRatePermissions,
+                                        userGroupPermissions,
                                         SYSTEM_MODULES.UTILITIES.SETUP.COMPANY_DETAILS.TAX_RATES.code,
                                         [SYSTEM_PERMISSIONS.CREATE],
                                     )

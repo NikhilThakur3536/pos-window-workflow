@@ -145,6 +145,7 @@ export const cartItemSchema = z.object({
     companyStockPricingId: z.string().min(1, 'Pricing type is required'),
     quantity: z.number().min(1, 'Quantity must be at least 1'),
     unitPrice: z.number().nonnegative(),
+    discount: z.number().optional(),
     lineTotal: z.number().nonnegative(),
 });
 

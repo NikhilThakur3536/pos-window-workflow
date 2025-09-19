@@ -116,6 +116,7 @@ const AccountSales = () => {
             companyStockDetailId: item.id,
             companyStockPricingId: item?.companyStockPricingTypeId || '',
             quantity: item.quantity,
+            discount: item.discount,
             unitPrice: item.unitPrice,
             lineTotal: item.lineTotal,
         }));
