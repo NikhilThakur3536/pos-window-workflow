@@ -68,7 +68,8 @@ const ViewVoidedSales = () => {
             accessorKey: 'totalQuantity',
             header: 'Total Products',
             cell: ({ row }) => {
-                const totalQuantity = row.original.PosVoidSaleItems?.length;
+                const totalQuantity =
+                    row.original.PosVoidSaleItems.reduce((acc, item) => acc + (item.quantity || 0), 0) || 0;
                 return <div>{totalQuantity}</div>;
             },
         },

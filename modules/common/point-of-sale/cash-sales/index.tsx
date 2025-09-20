@@ -627,7 +627,6 @@ export default function POSScreen() {
     };
 
     const handleConfirmCreditCharge = (orderNumber: string) => {
-        console.log('credit charge', orderNumber);
         toast.success(`Credit charge Successful for ${selectedDebtor?.name}!`);
         handleResetAllSaleState();
     };
@@ -678,9 +677,11 @@ export default function POSScreen() {
         setSelectedRep(sale?.representative);
 
         const suspendedCart = sale?.companySuspendedSaleItems;
+        console.log(suspendedCart);
         setCartItems(
             suspendedCart?.map((item) => ({
                 ...item.CompanyStockDetail,
+                stockOnHand: +item.CompanyStockDetail.stockOnHand - item.quantity,
                 quantity: item?.quantity || 1,
                 discount: item?.discount,
                 unitPrice: item?.unitPrice,

@@ -1,7 +1,7 @@
 import { StockDetails, StockDetailsQuery, useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
 import { Button } from '@/components/ui/button';
 import StockDialog from '@/modules/common/stocks/stock-dialog';
-import { Check, Edit, PlusIcon, Trash2, X } from 'lucide-react';
+import { Check, Edit, Menu, PlusIcon, Trash2, X } from 'lucide-react';
 import { parseAsBoolean, useQueryState } from 'nuqs';
 import { useState } from 'react';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
@@ -49,6 +49,31 @@ export default function StocksList() {
     const columns: ColumnDef<StockDetails>[] = [
         { accessorKey: 'itemCode', header: (data) => <TableHeaderToggle {...data}>Code</TableHeaderToggle> },
         { accessorKey: 'description', header: (data) => <TableHeaderToggle {...data}>Description</TableHeaderToggle> },
+        {
+            accessorKey: 'category',
+            header: (data) => <TableHeaderToggle {...data}>Category & Taxes</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const category = row?.original?.category?.name;
+                const subCategoryObj = row?.original?.subCategory;
+                const subCategory = subCategoryObj?.name;
+                const taxRate = subCategoryObj?.taxRate;
+
+                return (
+                    <div className="space-y-1">
+                        <div className="flex items-center gap-2 capitalize">
+                            <span className="font-semibold">Category :</span> {category || 'N/A'}
+                        </div>
+                        <div className="flex items-center gap-2 capitalize">
+                            <span className="font-semibold">Sub Category :</span> {subCategory || 'N/A'}
+                        </div>
+                        <div className="flex items-center gap-2 capitalize">
+                            <span className="font-semibold">Tax :</span> {taxRate?.description || 'N/A'} -{' '}
+                            {taxRate?.taxRatePercent || '0.00'}%
+                        </div>
+                    </div>
+                );
+            },
+        },
         {
             accessorKey: 'stockOnHand',
             header: (data) => <TableHeaderToggle {...data}>On Hand</TableHeaderToggle>,

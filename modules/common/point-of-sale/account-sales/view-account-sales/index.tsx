@@ -132,7 +132,8 @@ const ViewAccountSales = () => {
             accessorKey: 'totalQuantity',
             header: 'Total Products',
             cell: ({ row }) => {
-                const totalQuantity = row.original.DebtorInvoicingOrderItems?.length;
+                const totalQuantity =
+                    row.original.DebtorInvoicingOrderItems?.reduce((acc, item) => acc + (item.quantity || 0), 0) || 0;
                 return <div>{totalQuantity}</div>;
             },
         },

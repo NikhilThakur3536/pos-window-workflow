@@ -174,25 +174,25 @@ const CashSaleInvoice = ({ printData, type = 'CASH' }: InvoiceProps) => {
                         {cartItems.map((item, idx) => (
                             <Fragment key={idx}>
                                 <TableRow className="text-[10px]">
-                                    <TableCell className="p-1 text-[10px] break-words whitespace-normal">
+                                    <TableCell className="p-1 align-top text-[10px] break-words whitespace-normal">
                                         {idx + 1}
                                     </TableCell>
 
-                                    <TableCell className="p-1 text-[10px] break-words whitespace-normal">
+                                    <TableCell className="p-1 align-top text-[10px] break-words whitespace-normal">
                                         {item.CompanyStockDetail.description}
                                     </TableCell>
 
-                                    <TableCell className="p-1 text-right text-[9px] break-words whitespace-normal">
+                                    <TableCell className="p-1 text-right align-top text-[9px] break-words whitespace-normal">
                                         {item.CompanyStockDetail?.pricingTypes?.[0]?.priceExclusive?.toFixed(2) ||
                                             '0.00'}
                                     </TableCell>
 
-                                    <TableCell className="p-1 text-center text-[9px] break-words whitespace-normal">
+                                    <TableCell className="p-1 text-center align-top text-[9px] break-words whitespace-normal">
                                         {item.CompanyStockDetail?.subCategory?.taxRate.description || 'N/A'} <br />
                                         {item.CompanyStockDetail?.subCategory?.taxRate.taxRatePercent || '0.00'}
                                     </TableCell>
 
-                                    <TableCell className="p-1 text-right text-[9px] break-words whitespace-normal">
+                                    <TableCell className="p-1 text-right align-top text-[9px] break-words whitespace-normal">
                                         {item.unitPrice.toFixed(2) || '0.00'}
                                         <br />x{item.quantity}
                                     </TableCell>

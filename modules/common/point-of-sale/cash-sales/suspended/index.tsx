@@ -68,7 +68,11 @@ const SuspendedCashSales = ({ onResumption }: SuspendedCashSalesProps) => {
             {
                 key: 'totalProduct',
                 label: 'Total Products',
-                render: (row: SuspendedSalesDetails) => <div>{row.companySuspendedSaleItems?.length}</div>,
+                render: (row: SuspendedSalesDetails) => {
+                    const totalProducts =
+                        row.companySuspendedSaleItems.reduce((acc, item) => acc + (item.quantity || 0), 0) || 0;
+                    return <div>{totalProducts}</div>;
+                },
                 className: 'text-end',
             },
         ],

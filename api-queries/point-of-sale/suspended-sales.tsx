@@ -169,12 +169,12 @@ export const useCreateSuspendedSale = () => {
 
 // Suspended Sales Delete
 
-export async function removeSuspendedSale(id: string): Promise<MutateSuspendedSaleResponse> {
+export async function removeSuspendedSale(suspendedSaleId: string): Promise<MutateSuspendedSaleResponse> {
     return (
         await axiosInstance({
             url: apiUrls.suspendedSales.delete.url,
             method: apiUrls.suspendedSales.delete.method,
-            data: { id },
+            data: { suspendedSaleId },
         })
     ).data;
 }

@@ -70,7 +70,8 @@ const ViewSuspendedSales = () => {
             accessorKey: 'totalQuantity',
             header: 'Total Products',
             cell: ({ row }) => {
-                const totalQuantity = row.original.companySuspendedSaleItems?.length;
+                const totalQuantity =
+                    row.original.companySuspendedSaleItems.reduce((acc, item) => acc + (item.quantity || 0), 0) || 0;
                 return <div>{totalQuantity}</div>;
             },
         },

@@ -91,7 +91,9 @@ const ViewCashSales = () => {
             accessorKey: 'totalQuantity',
             header: 'Total Products',
             cell: ({ row }) => {
-                const totalQuantity = row.original.PosCashSaleOrderItems?.length;
+                const totalQuantity =
+                    row.original.PosCashSaleOrderItems.reduce((acc, item) => acc + (item.quantity || 0), 0) || 0;
+
                 return <div>{totalQuantity}</div>;
             },
         },
