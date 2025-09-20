@@ -5,9 +5,11 @@ interface InvoiceCount {
     terminalId: string;
     asInvoiceCount: number;
     csInvoiceCount: number;
+    grvInvoiceCount: number;
     setTerminalId: (state: string) => void;
     setASInvoiceCount: (state: number) => void;
     setCSInvoiceCount: (state: number) => void;
+    setGRVInvoiceCount: (state: number) => void;
 }
 
 export const useInvoiceCountState = create<InvoiceCount>()(
@@ -16,9 +18,11 @@ export const useInvoiceCountState = create<InvoiceCount>()(
             terminalId: '',
             asInvoiceCount: 0,
             csInvoiceCount: 0,
+            grvInvoiceCount: 0,
             setTerminalId: (state) => set({ terminalId: state }),
             setASInvoiceCount: (state) => set({ asInvoiceCount: state }),
             setCSInvoiceCount: (state) => set({ csInvoiceCount: state }),
+            setGRVInvoiceCount: (state) => set({ grvInvoiceCount: state }),
         }),
         {
             name: 'retail-pos-invoice-count-store',
