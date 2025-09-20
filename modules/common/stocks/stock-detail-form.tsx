@@ -51,7 +51,7 @@ function StockDetailsWrapper({
             description: initialData?.description || '',
             categoryId: initialData?.categoryId || '',
             subCategoryId: initialData?.subCategoryId || '',
-            timezone: moment.tz.guess(),
+            ...(isEditing ? {} : { timezone: moment.tz.guess() }),
         },
     });
 
