@@ -69,6 +69,7 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
             pinNumber: editData?.pinNumber || undefined,
             forcePasswordChange: editData?.forcePasswordChange || 'NEXT-LOGIN',
             useClassicMenu: editData?.useClassicMenu || false,
+            groupId: editData?.companyUserGroups?.[0]?.groupId,
             askForPinContinuously: editData?.askForPinContinuously || false,
             enableSystemNotifications: editData?.enableSystemNotifications || false,
             systemLanguageId: editData?.systemLanguageId || undefined,
@@ -407,14 +408,14 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
                                 )}
 
                                 <div className="flex items-center gap-4">
-                                    <Label htmlFor="userGroupId" className="min-w-[120px] text-sm font-medium">
+                                    <Label htmlFor="groupId" className="min-w-[120px] text-sm font-medium">
                                         User Group:
                                     </Label>
                                     <div className="flex-1">
                                         {userGroups && (
                                             <FormField
                                                 control={form.control}
-                                                name="userGroupId"
+                                                name="groupId"
                                                 render={({ field }) => (
                                                     <FormItem>
                                                         <Select onValueChange={field.onChange} value={field.value}>
@@ -577,7 +578,10 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
                                                                 type="number"
                                                                 placeholder="1"
                                                                 {...field}
-                                                                value={field.value || ''}
+                                                                value={field.value ?? ''}
+                                                                onChange={(e) =>
+                                                                    field.onChange(e.target.valueAsNumber || '')
+                                                                }
                                                             />
                                                         </FormControl>
                                                     </FormItem>

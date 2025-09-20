@@ -32,7 +32,6 @@ export interface UserDetails {
     addressOne?: string;
     addressTwo?: string;
     addressThree?: string;
-    userGroupId: string;
     postCode?: string;
     telephone?: string;
     cellPhone?: string;
@@ -48,12 +47,12 @@ export interface UserDetails {
     enableSystemNotifications?: boolean;
     systemLanguageId?: string;
     systemCharacterSetId?: string;
+    companyUserGroups: { groupId: string; group: UserGroupDetails }[];
     status?: 'ACTIVE' | 'INACTIVE';
     domainId?: string;
     companyId?: string;
     createdAt?: string;
     updatedAt?: string;
-    companyUserGroups: { groupId: string; group: UserGroupDetails }[];
 }
 
 export interface GetUserResponse {
@@ -118,7 +117,7 @@ export const userBaseSchema = z.object({
     telephone: z.string().optional(),
     cellPhone: z.string().optional(),
     reportAccessLevelId: z.string().optional(),
-    userGroupId: z.string().optional(),
+    groupId: z.string().optional(),
     administrator: z.boolean().optional(),
     forcePasswordChangeEveryXDays: z.number().optional(),
     pinNumber: z.string().optional(),

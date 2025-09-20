@@ -40,7 +40,7 @@ const Users = () => {
             accessorKey: 'firstName',
             header: (data) => <TableHeaderToggle {...data}>Name</TableHeaderToggle>,
             cell: ({ row }) => {
-                const name = `${row.original.firstName} ${row.original.surname}`;
+                const name = `${row.original.firstName || ''} ${row.original.surname || ''}`;
                 return <div>{name}</div>;
             },
         },

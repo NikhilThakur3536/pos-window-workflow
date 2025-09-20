@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { Fragment } from 'react';
 import { CashSaleInvoiceType } from '@/api-queries/point-of-sale/cash-sales';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { VoidSaleInvoiceType } from '@/api-queries/point-of-sale/void-cash-sales';
 import { SuspendedSaleInvoiceType } from '@/api-queries/point-of-sale/suspended-sales';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 export interface CashSaleInvoiceTypeProp {
     type?: 'CASH';
@@ -69,7 +70,7 @@ const CashSaleInvoice = ({ printData, type = 'CASH' }: InvoiceProps) => {
 
     return (
         <div
-            className="mx-auto flex w-[300px] items-center justify-center border-1 border-gray-200 bg-white p-4"
+            className="mx-auto flex w-[304px] items-center justify-center border-1 border-gray-200 bg-white p-4"
             style={{
                 fontFamily: 'Courier New, monospace',
                 fontSize: '12px',
@@ -148,44 +149,75 @@ const CashSaleInvoice = ({ printData, type = 'CASH' }: InvoiceProps) => {
                     </>
                 ) : null}
 
-                <div style={{ marginBottom: '8px' }}>
-                    <div>
-                        <div className="mb-2 flex justify-between">
-                            <div>
-                                <div className="font-bold">Item</div>
-                                <div className="text-[11px] font-bold">Qty.</div>
-                            </div>
+                <Table className="!w-full border-collapse">
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead className="p-1 text-[10px]">#</TableHead>
+                            <TableHead className="p-1 text-[10px]">Item</TableHead>
+                            <TableHead className="p-1 text-right text-[10px]">
+                                Excl.
+                                <br />({currencySymbol})
+                            </TableHead>
+                            <TableHead className="p-1 text-center text-[10px]">
+                                Tax
+                                <br />
+                                (%)
+                            </TableHead>
+                            <TableHead className="p-1 text-right text-[10px]">
+                                Incl.
+                                <br />({currencySymbol})
+                            </TableHead>
+                        </TableRow>
+                    </TableHeader>
 
-                            <div className="flex flex-col items-end justify-end">
-                                <div className="font-bold">Code</div>
-                                <div className="text-[11px] font-bold">Price</div>
-                            </div>
-                        </div>
-                    </div>
+                    <TableBody>
+                        {cartItems.map((item, idx) => (
+                            <Fragment key={idx}>
+                                <TableRow className="text-[10px]">
+                                    <TableCell className="p-1 text-[10px] break-words whitespace-normal">
+                                        {idx + 1}
+                                    </TableCell>
 
-                    {cartItems.map((item, idx) => (
-                        <div key={idx} style={{ marginBottom: '6px' }}>
-                            <div className="flex justify-between">
-                                <div>{item.CompanyStockDetail.description}</div>
-                                <div>{item.CompanyStockDetail.itemCode}</div>
-                            </div>
+                                    <TableCell className="p-1 text-[10px] break-words whitespace-normal">
+                                        {item.CompanyStockDetail.description}
+                                    </TableCell>
 
-                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '10px' }}>
-                                <span>
-                                    {item.quantity} x {formatCurrency(item.unitPrice)}{' '}
-                                    {item.discount > 0 ? `- ${formatCurrency(item.discount)}` : ''}
-                                </span>
-                                <span style={{ fontWeight: 'bold' }}>{formatCurrency(item.lineTotal)}</span>
-                            </div>
+                                    <TableCell className="p-1 text-right text-[9px] break-words whitespace-normal">
+                                        {item.CompanyStockDetail?.pricingTypes?.[0]?.priceExclusive?.toFixed(2) ||
+                                            '0.00'}
+                                    </TableCell>
 
-                            {item.lineComment && (
-                                <div style={{ fontSize: '11px', fontStyle: 'italic', marginTop: '3px' }}>
-                                    Comment: {formatLine(item.lineComment, 28)}
-                                </div>
-                            )}
-                        </div>
-                    ))}
-                </div>
+                                    <TableCell className="p-1 text-center text-[9px] break-words whitespace-normal">
+                                        {item.CompanyStockDetail?.subCategory?.taxRate.description || 'N/A'} <br />
+                                        {item.CompanyStockDetail?.subCategory?.taxRate.taxRatePercent || '0.00'}
+                                    </TableCell>
+
+                                    <TableCell className="p-1 text-right text-[9px] break-words whitespace-normal">
+                                        {item.unitPrice.toFixed(2) || '0.00'}
+                                        <br />x{item.quantity}
+                                    </TableCell>
+                                </TableRow>
+
+                                <TableRow>
+                                    <TableCell
+                                        colSpan={5}
+                                        className="p-1 text-right text-[9px] break-words whitespace-normal"
+                                    >
+                                        <div className="flex justify-between">
+                                            <div>{item.lineComment && <div>Comment: {item.lineComment}</div>}</div>
+
+                                            <div>
+                                                {item.discount > 0 && `-${item.discount.toFixed(2)}`}
+                                                <br />
+                                                {item.lineTotal?.toFixed(2)}
+                                            </div>
+                                        </div>
+                                    </TableCell>
+                                </TableRow>
+                            </Fragment>
+                        ))}
+                    </TableBody>
+                </Table>
 
                 {type === 'CASH' ? (
                     (() => {
@@ -193,12 +225,15 @@ const CashSaleInvoice = ({ printData, type = 'CASH' }: InvoiceProps) => {
 
                         return (
                             <>
-                                <div style={{ marginTop: '8px' }} className="text-center">
-                                    {createDashedLine()}
-                                </div>
-
                                 <div style={{ marginBottom: '8px' }}>
-                                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                    <div
+                                        style={{
+                                            display: 'flex',
+                                            paddingTop: '6px',
+                                            justifyContent: 'space-between',
+                                            borderTop: '1px solid #000',
+                                        }}
+                                    >
                                         <span>Subtotal:</span>
                                         <span>
                                             {formatCurrency(
