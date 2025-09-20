@@ -70,8 +70,12 @@ function StockPricingWrapper({
         values: !initialData
             ? {
                   companyStockDetailId: stockId,
-                  pricingTypes: Array.from({ length: 5 }, () => ({ ...EMPTY_ROW })),
-                  costLevels: [{ companyStockPricingCostLevelTypeId: '', value: 0, enable: false }],
+                  pricingTypes: Array.from({ length: 8 }, () => ({ ...EMPTY_ROW })),
+                  costLevels: Array.from({ length: 4 }, () => ({
+                      companyStockPricingCostLevelTypeId: '',
+                      value: 0,
+                      enable: false,
+                  })),
                   costTypes: {
                       averageCost: 0,
                       highestCost: 0,
@@ -87,53 +91,55 @@ function StockPricingWrapper({
                       unitCost: 0,
                       futureCost: 0,
                   },
-                  timezone: 'Asia/Kolkata',
               }
             : {
                   companyStockDetailId: stockId,
                   pricingTypes: [
-                      ...initialData.pricingTypes.map((item) => ({
-                          priceExclusive: 0,
-                          priceInclusive: Number(item.priceInclusive),
-                          markupPercent: Number(item.markupPercent),
-                          gpPercent: Number(item.gpPercent),
-                          markupPercentLatestCost: Number(item.markupPercentLatestCost),
-                          gpPercentLatestCost: Number(item.gpPercentLatestCost),
-                          markupPercentFutureCost: Number(item.markupPercentFutureCost),
-                          gpPercentFutureCost: Number(item.gpPercentFutureCost),
-                          companyStockPricingTypeId: item.companyStockPricingTypeId || '',
-                          enable: Boolean(item.enable),
-                      })),
-                      ...Array.from({ length: Math.max(0, 8 - initialData.pricingTypes.length) }, () => ({
-                          ...EMPTY_ROW,
-                      })),
+                      ...Array.from({ length: 8 }, (_, i) => {
+                          const item = initialData.pricingTypes?.[i];
+                          return item
+                              ? {
+                                    priceExclusive: item.priceExclusive ?? 0,
+                                    priceInclusive: item.priceInclusive ?? 0,
+                                    markupPercent: item.markupPercent ?? 0,
+                                    gpPercent: item.gpPercent ?? 0,
+                                    markupPercentLatestCost: item.markupPercentLatestCost ?? 0,
+                                    gpPercentLatestCost: item.gpPercentLatestCost ?? 0,
+                                    markupPercentFutureCost: item.markupPercentFutureCost ?? 0,
+                                    gpPercentFutureCost: item.gpPercentFutureCost ?? 0,
+                                    companyStockPricingTypeId: item.companyStockPricingTypeId || '',
+                                    enable: Boolean(item.enable),
+                                }
+                              : { ...EMPTY_ROW };
+                      }),
                   ],
                   costLevels: [
-                      ...initialData.costLevels.map((item) => ({
-                          companyStockPricingCostLevelTypeId: item.companyStockPricingCostLevelTypeId || '',
-                          value: Number(item.value),
-                          enable: Boolean(item.type.enable),
-                      })),
-                      ...Array.from({ length: Math.max(0, 4 - initialData.costLevels.length) }, () => ({
-                          ...EMPTY_ROW,
-                      })),
+                      ...Array.from({ length: 4 }, (_, i) => {
+                          const item = initialData.costLevels?.[i];
+                          return item
+                              ? {
+                                    companyStockPricingCostLevelTypeId: item.companyStockPricingCostLevelTypeId || '',
+                                    value: item.value ?? 0,
+                                    enable: item.type?.enable ?? false,
+                                }
+                              : { companyStockPricingCostLevelTypeId: '', value: 0, enable: false };
+                      }),
                   ],
                   costTypes: {
-                      averageCost: initialData.costTypes.averageCost,
-                      baseCost: initialData.costTypes.baseCost,
-                      futureCost: initialData.costTypes.futureCost,
-                      previousCost: initialData.costTypes.previousCost,
-                      highestCost: initialData.costTypes.highestCost,
-                      latestCost: initialData.costTypes.latestCost,
-                      managerCost: initialData.costTypes.managerCost,
+                      averageCost: initialData.costTypes?.averageCost ?? 0,
+                      baseCost: initialData.costTypes?.baseCost ?? 0,
+                      futureCost: initialData.costTypes?.futureCost ?? 0,
+                      previousCost: initialData.costTypes?.previousCost ?? 0,
+                      highestCost: initialData.costTypes?.highestCost ?? 0,
+                      latestCost: initialData.costTypes?.latestCost ?? 0,
+                      managerCost: initialData.costTypes?.managerCost ?? 0,
                   },
                   settings: {
-                      recommendedGpPercent: initialData.settings.recommendedGpPercent,
-                      priceVariantGroupId: initialData.settings.priceVariantGroupId,
-                      unitCost: initialData.settings.unitCost,
-                      futureCost: initialData.settings.futureCost,
+                      recommendedGpPercent: initialData.settings?.recommendedGpPercent ?? 0,
+                      priceVariantGroupId: initialData.settings?.priceVariantGroupId ?? '',
+                      unitCost: initialData.settings?.unitCost ?? 0,
+                      futureCost: initialData.settings?.futureCost ?? 0,
                   },
-                  timezone: 'Asia/Kolkata',
               },
     });
 
