@@ -12,9 +12,12 @@ import { toast } from 'sonner';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
 import { useGetUserGroupPermissions } from '@/api-queries/user-groups/user-group-permissions';
+import { useAuthUser } from '@/stores/auth-user.store';
 
 const Users = () => {
     const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
+    const companyId = useAuthUser((state) => state?.company?.id);
+
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
     const [selectedItem, setSelectedItem] = useState<UserDetails | null>(null);
@@ -26,7 +29,7 @@ const Users = () => {
     });
     const [globalFilter, setGlobalFilter] = useState('');
 
-    const query = useGetUsers({});
+    const query = useGetUsers({ companyId });
     const { data: users, isLoading } = query;
     const totalRowCount = query?.data?.count || 0;
 

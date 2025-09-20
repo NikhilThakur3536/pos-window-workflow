@@ -19,6 +19,7 @@ export type FilterProps = {
     offset?: number;
     searchKey?: string;
     status?: string;
+    companyId?: string;
 };
 
 export interface UserDetails {

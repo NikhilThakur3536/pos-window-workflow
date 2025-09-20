@@ -36,7 +36,7 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
     const createItemData = useCreateUser();
     const updateItemData = useUpdateUser();
 
-    const companyId = useAuthUser((state) => state?.user?.companyId);
+    const companyId = useAuthUser((state) => state?.company?.id);
     const domainId = useAuthUser((state) => state?.user?.domainId);
 
     const userGroups = useGetUserGroups({})?.data?.data;
