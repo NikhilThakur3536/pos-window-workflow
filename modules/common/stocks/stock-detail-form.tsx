@@ -46,12 +46,58 @@ function StockDetailsWrapper({
         resolver: zodResolver(isEditing ? updateStockDetailsSchema : createStockDetailsSchema),
         values: {
             id: initialData?.id || '',
+            timezone: initialData?.timezone || (isEditing ? '' : moment.tz.guess()),
             status: initialData?.status || '',
             itemCode: initialData?.itemCode || '',
             description: initialData?.description || '',
+            alternativeDescription: initialData?.alternativeDescription || '',
+            barcode: initialData?.barcode || '',
+            generalCode: initialData?.generalCode || '',
+            storageBinLocation: initialData?.storageLocation || '',
+            packSize:
+                initialData?.packSize !== undefined && initialData?.packSize !== null
+                    ? String(initialData.packSize)
+                    : '',
+            packDescription: initialData?.packDescription || '',
+            lifeTimeDays:
+                initialData?.lifeTimeInDays !== undefined && initialData?.lifeTimeInDays !== null
+                    ? String(initialData.lifeTimeInDays)
+                    : '',
+            genericType: initialData?.genericTypeId || '',
+            brand: initialData?.brandId || '',
+            model: initialData?.modelId || '',
+            technicalSpecifications: initialData?.technicalSpecificationsId || '',
+            supplierHierarchy: initialData?.supplierHierarchyId || '',
+            supplierDepartment: initialData?.supplierDepartmentId || '',
+            tariffCode: initialData?.tariffCodeId || '',
+            material: initialData?.materialId || '',
+            assemblyType: initialData?.assemblyTypeId || '',
+            importType: initialData?.importTypeId || '',
+            colourDetailed: initialData?.colourDetailedId || '',
+            incoTerms: initialData?.incoTermsId || '',
+            guaranteeTerms: initialData?.guaranteeTermsId || '',
+            buyer: initialData?.buyerId || '',
+            defaultLineRep: initialData?.defaultLineRepId || '',
+            weight: initialData?.weight !== undefined && initialData?.weight !== null ? String(initialData.weight) : '',
+            length: initialData?.length !== undefined && initialData?.length !== null ? String(initialData.length) : '',
+            width: initialData?.width !== undefined && initialData?.width !== null ? String(initialData.width) : '',
+            underBatchControl: initialData?.underBatchControl ?? false,
+            disallowDecimals: initialData?.disallowDecimals ?? false,
+            section7Exempt: initialData?.sectionSevenExempt ?? false,
+            domesticReverseCharge: initialData?.domesticReverseCharge ?? false,
+            abcClassification: initialData?.abcClassification || '',
+            overrideGrvLabelQty: initialData?.overrideGrvLabelQuantity ?? false,
+            allowSellingUnderCost: initialData?.allowSellingUnderCost ?? false,
+            allowSellingIntoNegative: initialData?.allowSellingIntoNegative ?? false,
+            allowDiscount: initialData?.allowDiscount ?? false,
+            itemOnHold: initialData?.itemOnHold ?? false,
+            setDormantDays:
+                initialData?.dormantDays !== undefined && initialData?.dormantDays !== null
+                    ? String(initialData.dormantDays)
+                    : '',
+            scaleItem: initialData?.scaleItem ?? false,
             categoryId: initialData?.categoryId || '',
             subCategoryId: initialData?.subCategoryId || '',
-            ...(isEditing ? {} : { timezone: moment.tz.guess() }),
         },
     });
 
