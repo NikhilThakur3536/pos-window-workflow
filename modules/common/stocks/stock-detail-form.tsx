@@ -46,7 +46,7 @@ function StockDetailsWrapper({
         resolver: zodResolver(isEditing ? updateStockDetailsSchema : createStockDetailsSchema),
         values: {
             id: initialData?.id || '',
-            timezone: initialData?.timezone || (isEditing ? '' : moment.tz.guess()),
+            ...(isEditing ? {} : { timezone: moment.tz.guess() }),
             status: initialData?.status || '',
             itemCode: initialData?.itemCode || '',
             description: initialData?.description || '',
