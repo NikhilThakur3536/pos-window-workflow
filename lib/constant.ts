@@ -77,7 +77,10 @@ export const SYSTEM_MODULES = {
         code: '30000',
         CONTRACT_PRICE_MAINTENANCE: { code: '31800' },
         CONTRACT: { code: '31801' },
-        MAINTENANCE: { code: '30100' },
+        MAINTENANCE: {
+            code: '30100',
+            STOCK_INVENTORY: { code: '30150' },
+        },
         PRICE_MAINTENANCE: { code: '30200' },
     },
     CREDITORS: {

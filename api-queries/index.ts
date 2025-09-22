@@ -226,6 +226,32 @@ export const apiUrls = {
             method: 'delete',
         },
     },
+    stockInventories: {
+        list: {
+            url: '/api/company/companyStockInventory',
+            method: 'get',
+        },
+        get: {
+            url: (id: string) => `/api/company/companyStockInventory/${id}`,
+            method: 'get',
+        },
+        getByStock: {
+            url: '/api/company/companyStockInventory/getByStock',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/companyStockInventory',
+            method: 'post',
+        },
+        update: {
+            url: (id: string) => `/api/company/companyStockInventory/${id}`,
+            method: 'put',
+        },
+        delete: {
+            url: (id: string) => `/api/company/companyStockInventory/${id}`,
+            method: 'delete',
+        },
+    },
     taxRates: {
         list: {
             url: '/api/company/companyTaxRate',

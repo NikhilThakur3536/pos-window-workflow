@@ -1,7 +1,7 @@
 import { StockDetails, StockDetailsQuery, useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
 import { Button } from '@/components/ui/button';
 import StockDialog from '@/modules/common/stocks/stock-dialog';
-import { Check, Edit, Menu, PlusIcon, Trash2, X } from 'lucide-react';
+import { Check, Edit, PackagePlus, PlusIcon, Trash2, X } from 'lucide-react';
 import { parseAsBoolean, useQueryState } from 'nuqs';
 import { useState } from 'react';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
@@ -13,8 +13,11 @@ import { ColumnDef } from '@tanstack/react-table';
 import { TableHeaderToggle } from '@/components/table';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { Input } from '@/components/ui/input';
+import { useRouter } from 'next/router';
 
 export default function StocksList() {
+    const router = useRouter();
+
     const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
@@ -104,6 +107,29 @@ export default function StocksList() {
             header: () => <div className="text-center">Actions</div>,
             cell: ({ row }) => (
                 <div className="flex items-center justify-center gap-1">
+                    <Button
+                        onClick={() => {
+                            if (
+                                hasPermission(
+                                    userGroupPermissions,
+                                    SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code,
+                                    [SYSTEM_PERMISSIONS.READ],
+                                )
+                            ) {
+                                router.push(`/stocks/${row.original.id}/inventory`);
+                            } else {
+                                setIsPermissionDeniedOpen(true);
+                                return;
+                            }
+                        }}
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 w-8 p-0"
+                        title="Manage Inventory"
+                    >
+                        <PackagePlus className="h-4 w-4" />
+                    </Button>
+
                     <Button
                         variant="ghost"
                         size="sm"

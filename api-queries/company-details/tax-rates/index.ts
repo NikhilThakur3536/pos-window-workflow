@@ -95,7 +95,7 @@ export const useGetTaxRateById = (id: string) => {
 
 // Tax Rates Create
 
-export const TaxRateBaseSchema = z.object({
+export const taxRateBaseSchema = z.object({
     type: z.enum(['TAX-RATE', 'TAX-RATE-VARIATION']),
     internalTaxId: z.number().min(1, 'Internal Tax ID is required'),
     taxRateId: z.number().min(1, 'Tax Rate ID is required'),
@@ -114,14 +114,16 @@ export const TaxRateBaseSchema = z.object({
     taxAgencyId: z.string().optional(),
 });
 
-export const taxRateCreateSchema = TaxRateBaseSchema.extend({
-    timezone: z.string(),
-    companyId: z.string().min(1, 'Company id is required'),
-    domainId: z.string().min(1, 'Domain id is required'),
-}).refine((data) => validTimezones.includes(data.timezone), {
-    path: ['timezone'],
-    message: 'Invalid timezone',
-});
+export const taxRateCreateSchema = taxRateBaseSchema
+    .extend({
+        timezone: z.string(),
+        companyId: z.string().min(1, 'Company id is required'),
+        domainId: z.string().min(1, 'Domain id is required'),
+    })
+    .refine((data) => validTimezones.includes(data.timezone), {
+        path: ['timezone'],
+        message: 'Invalid timezone',
+    });
 
 export type TaxRateCreateSchema = z.infer<typeof taxRateCreateSchema>;
 
@@ -151,7 +153,7 @@ export const useCreateTaxRate = () => {
 
 // Tax Rate Update
 
-export const taxRateUpdateSchema = TaxRateBaseSchema.extend({ id: z.string() });
+export const taxRateUpdateSchema = taxRateBaseSchema.extend({ id: z.string() });
 
 export type TaxRateUpdateSchema = z.infer<typeof taxRateUpdateSchema>;
 
