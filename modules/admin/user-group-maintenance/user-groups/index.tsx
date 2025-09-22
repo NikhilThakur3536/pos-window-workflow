@@ -2,8 +2,8 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Edit, Trash2, Plus, UserCog } from 'lucide-react';
 import UserGroupForm from './user-group-form';
-import { TableHeaderToggle, TableSearch } from '@/components/table';
-import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
+import { TableHeaderToggle } from '@/components/table';
+import { type ColumnDef } from '@tanstack/react-table';
 import { useGetUserGroups, useRemoveUserGroup, UserGroupDetails } from '@/api-queries/user-groups';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { DataTable } from '@/components/dynamic-table/data-table';
@@ -12,8 +12,11 @@ import { toast } from 'sonner';
 import UserGroupSettings from './user-group-settings';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
-import { useGetUserGroupPermissions } from '@/api-queries/user-groups/user-group-permissions';
+import { useGetUserGroupPermissions, FilterProps } from '@/api-queries/user-groups/user-group-permissions';
 import { useAuthUser } from '@/stores/auth-user.store';
+import useTableFilters from '@/components/list-only-table/use-table-filters';
+import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
+import { Input } from '@/components/ui/input';
 
 const UserGroups = () => {
     const authUser = useAuthUser((state) => state.user?.companyUserGroups?.[0]?.group?.name);
@@ -25,13 +28,27 @@ const UserGroups = () => {
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
-    const [pagination, setPagination] = useState<PaginationState>({
-        pageIndex: 0,
-        pageSize: 10,
-    });
-    const [globalFilter, setGlobalFilter] = useState('');
+    const initialFilters = {
+        search: '',
+    };
 
-    const query = useGetUserGroups({});
+    const {
+        filters,
+        setFilters,
+        handleFilters,
+        clearFilters,
+        appliedFilters,
+        showClearButton,
+        pagination,
+        setPagination,
+    } = useTableFilters<FilterProps>(initialFilters);
+
+    const query = useGetUserGroups({
+        limit: pagination.pageSize,
+        offset: pagination.pageIndex * pagination.pageSize,
+        ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+    });
+
     const { data: userGroups, isLoading } = query;
     const totalRowCount = query?.data?.count || 0;
 
@@ -180,12 +197,16 @@ const UserGroups = () => {
         setIsSettingsOpen(false);
     };
 
-    const handleSearch = (searchValue: string) => {
-        setGlobalFilter(searchValue);
+    const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === 'Enter') handleApplyFilters();
     };
 
-    const handleClear = () => {
-        setGlobalFilter('');
+    const handleClearSearch = () => {
+        clearFilters();
+    };
+
+    const handleApplyFilters = () => {
+        handleFilters(filters);
     };
 
     const { mutate: removeUserGroup } = useRemoveUserGroup();
@@ -219,34 +240,6 @@ const UserGroups = () => {
                     />
                 ) : (
                     <>
-                        <div className="flex items-center justify-between">
-                            <TableSearch handleSearch={handleSearch} handleClear={handleClear} />
-
-                            <Button
-                                onClick={() => {
-                                    if (
-                                        hasPermission(
-                                            userGroupPermissions,
-                                            SYSTEM_MODULES.UTILITIES.SETUP.MODULE_PARAMETERS.USER_GROUP_AND_MAINTENANCE
-                                                .USER_GROUPS.code,
-                                            [SYSTEM_PERMISSIONS.CREATE],
-                                            false,
-                                            authUser?.toLowerCase() === 'admin',
-                                        )
-                                    ) {
-                                        onAddData();
-                                    } else {
-                                        setIsPermissionDeniedOpen(true);
-                                        return;
-                                    }
-                                }}
-                                className="flex items-center gap-2"
-                            >
-                                <Plus className="h-4 w-4" />
-                                Add Group
-                            </Button>
-                        </div>
-
                         <DataTable
                             query={query}
                             data={userGroups?.data || []}
@@ -255,8 +248,48 @@ const UserGroups = () => {
                             pagination={pagination}
                             setPagination={setPagination}
                             totalRowCount={totalRowCount}
-                            globalFilter={globalFilter}
-                        />
+                        >
+                            <div className="flex items-center justify-between">
+                                <div className="mt-2 flex w-full items-center gap-2">
+                                    <Input
+                                        placeholder="Search by tax rate name..."
+                                        value={filters.search || ''}
+                                        onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+                                        onKeyDown={handleKeyDown}
+                                        className="!max-w-sm"
+                                    />
+                                    <FilterActionButtons
+                                        onApplyFilters={handleApplyFilters}
+                                        onClearClick={handleClearSearch}
+                                        showClearButton={showClearButton}
+                                    />
+                                </div>
+
+                                <Button
+                                    onClick={() => {
+                                        if (
+                                            hasPermission(
+                                                userGroupPermissions,
+                                                SYSTEM_MODULES.UTILITIES.SETUP.MODULE_PARAMETERS
+                                                    .USER_GROUP_AND_MAINTENANCE.USER_GROUPS.code,
+                                                [SYSTEM_PERMISSIONS.CREATE],
+                                                false,
+                                                authUser?.toLowerCase() === 'admin',
+                                            )
+                                        ) {
+                                            onAddData();
+                                        } else {
+                                            setIsPermissionDeniedOpen(true);
+                                            return;
+                                        }
+                                    }}
+                                    className="flex items-center gap-2"
+                                >
+                                    <Plus className="h-4 w-4" />
+                                    Add Group
+                                </Button>
+                            </div>
+                        </DataTable>
 
                         <UserGroupForm open={open} onClose={onClose} editData={editData} key={editData?.id || null} />
 

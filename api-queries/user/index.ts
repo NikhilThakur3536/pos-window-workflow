@@ -17,7 +17,7 @@ const validTimezones = moment.tz.names();
 export type FilterProps = {
     limit?: number;
     offset?: number;
-    searchKey?: string;
+    search?: string;
     status?: string;
     companyId?: string;
 };
@@ -68,7 +68,7 @@ export async function getUsers(props: FilterProps): Promise<GetUserResponse> {
         await axiosInstance({
             url: apiUrls.users.list.url,
             method: apiUrls.users.list.method,
-            data: props,
+            params: props,
         })
     ).data;
 }

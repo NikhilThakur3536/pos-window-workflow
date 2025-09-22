@@ -250,6 +250,7 @@ const TaxRates = () => {
     const handleApplyFilters = () => {
         handleFilters(filters);
     };
+
     const { mutate: removeUserGroup } = useRemoveTaxRate();
 
     const handleDelete = () => {

@@ -10,7 +10,7 @@ import { getApiKey } from '@/utils/helpers';
 export type FilterProps = {
     limit?: number;
     offset?: number;
-    searchKey?: string;
+    search?: string;
     status?: string;
     companyUserGroupId?: string;
     moduleId?: string;
