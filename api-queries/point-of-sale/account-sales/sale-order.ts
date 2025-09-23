@@ -1,20 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { apiUrls, axiosInstance, axiosNetworkInstance } from '..';
+import { apiUrls, axiosInstance, axiosNetworkInstance } from '../..';
 import moment from 'moment-timezone';
 import { getApiKey, getIDBKey, getMutateIDBKey } from '@/utils/helpers';
 import { getDBData, setDBData } from '@/offline/db';
 import { CompanyCreditor } from '@/types';
-import { StockDetails } from '../company/stock-details';
-import { SalesRepresentativeDetails } from '../sales-representatives';
+import { StockDetails } from '../../company/stock-details';
+import { SalesRepresentativeDetails } from '../../sales-representatives';
 import { addToDBArray } from '@/offline/db';
 import { useAuthUser } from '@/stores/auth-user.store';
 
 const validTimezones = moment.tz.names();
 
-// --------------------------------------- ACCOUNT SALES ---------------------------------------
+// --------------------------------------- SALE ORDERS ---------------------------------------
 
-// Account Sales Listing
+// Sale Orders Listing
 
 export type FilterProps = {
     limit?: number;
@@ -31,7 +31,7 @@ export interface CartItemReponse {
     lineTotal: number;
 }
 
-export interface AccountSaleCartItemBase {
+export interface SaleOrderCartItemBase {
     quantity: number;
     selectedSerialNumber?: string;
     discount: number;
@@ -44,20 +44,20 @@ export interface AccountSaleCartItemBase {
     };
 }
 
-export type AccountSaleCartItem = AccountSaleCartItemBase & StockDetails;
+export type SaleOrderCartItem = SaleOrderCartItemBase & StockDetails;
 
-export type AccountSaleInvoiceCartItem = (AccountSaleCartItemBase & { CompanyStockDetail: StockDetails })[];
+export type SaleOrderInvoiceCartItem = (SaleOrderCartItemBase & { CompanyStockDetail: StockDetails })[];
 
-export interface AccountSaleInvoiceType {
-    accountSales: AccountSalesCreateSchema;
-    cartItems: AccountSaleInvoiceCartItem;
+export interface SaleOrderInvoiceType {
+    saleOrders: SaleOrderCreateSchema;
+    cartItems: SaleOrderInvoiceCartItem;
     accountNumber: string;
 }
 
-export interface AccountSalesDetails extends AccountSalesCreateSchema {
+export interface SaleOrdersDetails extends SaleOrderCreateSchema {
     id: string;
     CompanyDebtor: CompanyCreditor;
-    DebtorInvoicingOrderItems: AccountSaleInvoiceCartItem;
+    DebtorInvoicingOrderItems: SaleOrderInvoiceCartItem;
     representativeId?: string;
     SalesRepresentative?: SalesRepresentativeDetails;
     createdAt: string;
@@ -65,41 +65,41 @@ export interface AccountSalesDetails extends AccountSalesCreateSchema {
     notSynced?: boolean;
 }
 
-export interface GetAccountSaleResponse {
+export interface GetSaleOrderResponse {
     success: boolean;
     message: string;
-    data: { count: number; rows: AccountSalesDetails[] };
+    data: { count: number; rows: SaleOrdersDetails[] };
 }
 
-export async function getAccountSales(props: FilterProps): Promise<GetAccountSaleResponse> {
+export async function getSaleOrders(props: FilterProps): Promise<GetSaleOrderResponse> {
     return (
         await axiosInstance({
-            url: apiUrls.accountSales.list.url,
-            method: apiUrls.accountSales.list.method,
+            url: apiUrls.saleOrders.list.url,
+            method: apiUrls.saleOrders.list.method,
             data: props,
         })
     ).data;
 }
 
-export const useGetAccountSales = (props: FilterProps) => {
+export const useGetSaleOrders = (props: FilterProps) => {
     return useQuery({
-        queryKey: [getApiKey(apiUrls.accountSales), props],
-        queryFn: async () => await getAccountSales(props),
+        queryKey: [getApiKey(apiUrls.saleOrders), props],
+        queryFn: async () => await getSaleOrders(props),
     });
 };
 
 // Store Departments Offline Listing
 
-export async function getAccountSalesOffline(online: boolean): Promise<GetAccountSaleResponse> {
+export async function getSaleOrdersOffline(online: boolean): Promise<GetSaleOrderResponse> {
     if (online) {
         const response = await axiosNetworkInstance({
-            url: apiUrls.accountSales.list.url,
-            method: apiUrls.accountSales.list.method,
+            url: apiUrls.saleOrders.list.url,
+            method: apiUrls.saleOrders.list.method,
         });
-        await setDBData(getIDBKey(apiUrls.accountSales), response.data);
+        await setDBData(getIDBKey(apiUrls.saleOrders), response.data);
         return response.data;
     } else {
-        const cached = await getDBData<GetAccountSaleResponse>(getIDBKey(apiUrls.accountSales));
+        const cached = await getDBData<GetSaleOrderResponse>(getIDBKey(apiUrls.saleOrders));
 
         if (!cached) {
             throw new Error('No cached data available');
@@ -108,37 +108,37 @@ export async function getAccountSalesOffline(online: boolean): Promise<GetAccoun
     }
 }
 
-export const useGetAccountSalesOffline = (online: boolean) => {
+export const useGetSaleOrdersOffline = (online: boolean) => {
     return useQuery({
-        queryKey: [getIDBKey(apiUrls.accountSales), online],
-        queryFn: async () => await getAccountSalesOffline(online),
+        queryKey: [getIDBKey(apiUrls.saleOrders), online],
+        queryFn: async () => await getSaleOrdersOffline(online),
     });
 };
 
-// Account Sale Get By Id
-export interface GetAccountSaleByIdResponse {
+// Sale Order Get By Id
+export interface GetSaleOrderByIdResponse {
     success: boolean;
-    data: AccountSalesDetails;
+    data: SaleOrdersDetails;
 }
 
-export async function getAccountSaleById(id: string): Promise<GetAccountSaleByIdResponse> {
+export async function getSaleOrderById(id: string): Promise<GetSaleOrderByIdResponse> {
     return (
         await axiosInstance({
-            url: apiUrls.accountSales.get.url,
-            method: apiUrls.accountSales.get.method,
+            url: apiUrls.saleOrders.get.url,
+            method: apiUrls.saleOrders.get.method,
             data: { id },
         })
     ).data;
 }
 
-export const useGetAccountSaleById = (id: string) => {
+export const useGetSaleOrderById = (id: string) => {
     return useQuery({
-        queryKey: [getApiKey(apiUrls.accountSales), id],
-        queryFn: async () => await getAccountSaleById(id),
+        queryKey: [getApiKey(apiUrls.saleOrders), id],
+        queryFn: async () => await getSaleOrderById(id),
     });
 };
 
-// Account Sale Create
+// Sale Order Create
 
 export const cartItemSchema = z.object({
     companyStockDetailId: z.string().min(1, 'Product is required'),
@@ -149,7 +149,7 @@ export const cartItemSchema = z.object({
     lineTotal: z.number().nonnegative(),
 });
 
-export const accountSalesBaseSchema = z.object({
+export const saleOrderBaseSchema = z.object({
     // Document Details
     companyDebtorId: z.string().min(1, 'Account selection is required'),
     name: z.string().min(1, 'Name is required'),
@@ -158,17 +158,18 @@ export const accountSalesBaseSchema = z.object({
     email: z.email('Invalid email format').optional().or(z.literal('')),
     taxNumber: z.number().optional(),
 
-    // Invoice Details
-    invoiceDiscountPercentage: z.number().min(0, 'Invoice discount cannot be negative'),
-    invoiceDate: z.string().min(1, 'Invoice date is required'),
+    // Sale Order Details
+    saleOrderDate: z.string().min(1, 'Sale Order date is required'),
+    saleOrderNumber: z.string().min(1, 'Sale Order number is required'),
+    saleOrderMemo: z.string().optional(),
+    saleOrderInclusive: z.enum(['Yes', 'No']),
+    estimateDeliveryDate: z.string().optional(),
+
     deliveryMethod: z.string().optional(),
-    invoiceNumber: z.string().min(1, 'Invoice number is required'),
     orderNumber: z.string().optional(),
     internalOrderNo: z.string().optional(),
     representativeId: z.string().optional(),
-    invoiceMemo: z.string().optional(),
     deliveryNoteNumber: z.string().optional(),
-    invoiceInclusive: z.enum(['Yes', 'No']),
 
     // Additional Details
     storeDepartmentId: z.string().optional(),
@@ -184,7 +185,7 @@ export const accountSalesBaseSchema = z.object({
     items: z.array(cartItemSchema).min(1, 'At least one product must be selected'),
 });
 
-export const accountSalesCreateSchema = accountSalesBaseSchema
+export const saleOrderCreateSchema = saleOrderBaseSchema
     .extend({
         timezone: z.string(),
     })
@@ -193,33 +194,33 @@ export const accountSalesCreateSchema = accountSalesBaseSchema
         message: 'Invalid timezone',
     });
 
-export type AccountSalesCreateSchema = z.infer<typeof accountSalesCreateSchema>;
+export type SaleOrderCreateSchema = z.infer<typeof saleOrderCreateSchema>;
 
-export type MutateAccountSalesResponse = {
+export type MutateSaleOrderResponse = {
     success: boolean;
-    data: AccountSalesDetails;
+    data: SaleOrdersDetails;
 };
 
-export async function createAccountSales(data: AccountSalesCreateSchema): Promise<MutateAccountSalesResponse> {
+export async function createSaleOrder(data: SaleOrderCreateSchema): Promise<MutateSaleOrderResponse> {
     return (
         await axiosInstance({
-            url: apiUrls.accountSales.create.url,
-            method: apiUrls.accountSales.create.method,
+            url: apiUrls.saleOrders.create.url,
+            method: apiUrls.saleOrders.create.method,
             data,
         })
     ).data;
 }
 
-export const useCreateAccountSales = (isOnline: boolean) => {
+export const useCreateSaleOrder = (isOnline: boolean) => {
     const queryClient = useQueryClient();
     const authData = useAuthUser.getState();
     const companyId = authData?.company?.id;
     const userId = authData?.user?.id;
 
     return useMutation({
-        mutationFn: async (data: AccountSalesCreateSchema) => {
+        mutationFn: async (data: SaleOrderCreateSchema) => {
             if (isOnline) {
-                return await createAccountSales(data);
+                return await createSaleOrder(data);
             } else {
                 const offlineData = {
                     companyId,
@@ -227,49 +228,47 @@ export const useCreateAccountSales = (isOnline: boolean) => {
                     ...data,
                     createdAt: new Date().toISOString(),
                 };
-                await addToDBArray(getMutateIDBKey(apiUrls.accountSales), offlineData);
+                await addToDBArray(getMutateIDBKey(apiUrls.saleOrders), offlineData);
                 return {
                     success: true,
-                    data: data as AccountSalesDetails,
+                    data: data as SaleOrdersDetails,
                 };
             }
         },
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.accountSales)] });
-            queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.accountSales)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.saleOrders)] });
+            queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.saleOrders)] });
             queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.stocks)] });
         },
         networkMode: 'always',
     });
 };
 
-// Sync Offline Account Sales
+// Sync Offline Sale Orders
 
-export type MutateAccountSalesSyncResponse = {
+export type MutateSaleOrdersSyncResponse = {
     success: boolean;
     data: null;
 };
 
-export interface CreatedAccountSalesSyncSchema {
-    syncData: AccountSalesCreateSchema[];
+export interface CreatedSaleOrdersSyncSchema {
+    syncData: SaleOrderCreateSchema[];
 }
 
-export async function syncCreatedAccountSales(
-    data: CreatedAccountSalesSyncSchema,
-): Promise<MutateAccountSalesSyncResponse> {
+export async function syncCreatedSaleOrders(data: CreatedSaleOrdersSyncSchema): Promise<MutateSaleOrdersSyncResponse> {
     return (
         await axiosInstance({
-            url: apiUrls.accountSales.syncCreated.url,
-            method: apiUrls.accountSales.syncCreated.method,
+            url: apiUrls.saleOrders.syncCreated.url,
+            method: apiUrls.saleOrders.syncCreated.method,
             data,
         })
     ).data;
 }
 
-export const useSyncCreatedAccountSales = () => {
+export const useSyncCreatedSaleOrders = () => {
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: syncCreatedAccountSales,
+        mutationFn: syncCreatedSaleOrders,
     });
 };

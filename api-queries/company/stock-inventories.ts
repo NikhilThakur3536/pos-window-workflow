@@ -17,7 +17,6 @@ export type FilterProps = {
     offset?: number;
     search?: string;
     status?: string;
-    companyStockDetailId?: string;
 };
 
 export interface StockInventoryDetails {
@@ -96,6 +95,14 @@ export const useGetStockInventoryById = (id: string) => {
 
 // Stock Inventory Get By Stock Id
 
+export type FilterPropsByStock = {
+    limit?: number;
+    offset?: number;
+    search?: string;
+    status?: string;
+    companyStockDetailId?: string;
+};
+
 export interface GetStockInventoryByStockIdResponse {
     success: boolean;
     message: string;
@@ -105,7 +112,9 @@ export interface GetStockInventoryByStockIdResponse {
     };
 }
 
-export async function getStockInventoryByStockId(props: FilterProps): Promise<GetStockInventoryByStockIdResponse> {
+export async function getStockInventoryByStockId(
+    props: FilterPropsByStock,
+): Promise<GetStockInventoryByStockIdResponse> {
     return (
         await axiosInstance({
             url: apiUrls.stockInventories.getByStock.url,
@@ -115,7 +124,7 @@ export async function getStockInventoryByStockId(props: FilterProps): Promise<Ge
     ).data;
 }
 
-export const useGetStockInventoryByStockId = (props: FilterProps) => {
+export const useGetStockInventoryByStockId = (props: FilterPropsByStock) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.stockInventories), props],
         queryFn: async () => await getStockInventoryByStockId(props),

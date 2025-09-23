@@ -14,15 +14,14 @@ import { PriceLevelDialog } from '../hoc/price-level-dialog';
 import { toast } from 'sonner';
 import moment from 'moment-timezone';
 import {
-    AccountSalesCreateSchema,
-    accountSalesCreateSchema,
+    AccountSaleCreateSchema,
     AccountSaleCartItem,
-    useCreateAccountSales,
+    useCreateAccountSale,
     AccountSaleInvoiceType,
     CartItemReponse,
     AccountSalesDetails,
     GetAccountSaleResponse,
-} from '@/api-queries/point-of-sale/account-sales';
+} from '@/api-queries/point-of-sale/account-sales/account-sales';
 import { CompanyStockDetailsListResponse, StockDetails } from '@/api-queries/company/stock-details';
 import { CartItemPricingType } from '@/api-queries/point-of-sale';
 import AccountSalesInvoiceDialog from './invoice/invoice-dialog';
@@ -36,8 +35,17 @@ import { CompanyCreditor } from '@/types';
 import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { useQueryClient } from '@tanstack/react-query';
+import { createSaleOrder, useCreateSaleOrder } from '@/api-queries/point-of-sale/account-sales/sale-order';
+import { createQuotation, useCreateQuotation } from '@/api-queries/point-of-sale/account-sales/quotations';
+import {
+    AccountSaleSchemaByType,
+    accountSaleSchemaMap,
+    AccountSalesType,
+    AnyAccountSale,
+} from '@/api-queries/point-of-sale/account-sales/types';
 
 const AccountSales = () => {
+    const [asType, setASType] = useState<AccountSalesType>('INVOICE');
     const queryClient = useQueryClient();
 
     const isOnline = useNetworkStore((state) => state?.online);
@@ -45,39 +53,65 @@ const AccountSales = () => {
 
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
-    const { mutate: createAccountSales, isPending } = useCreateAccountSales(isOnline);
+    const { mutate: createAccountSale, isPending: isAccountSalePending } = useCreateAccountSale(isOnline);
+    const { mutate: createSaleOrder, isPending: isSaleOrderPending } = useCreateSaleOrder(isOnline);
+    const { mutate: createQuotation, isPending: isQuotationPending } = useCreateQuotation(isOnline);
 
-    const form = useForm<AccountSalesCreateSchema>({
-        resolver: zodResolver(accountSalesCreateSchema),
-        defaultValues: {
+    function useDocumentForm(asType: keyof typeof accountSaleSchemaMap) {
+        const schema = accountSaleSchemaMap[asType];
+
+        // Build defaults based on type
+        const defaultValues: Record<string, any> = {
             companyDebtorId: '',
             name: '',
             address: '',
             telephone: '',
             email: '',
             taxNumber: 0,
-            invoiceDiscountPercentage: 0.0,
-            invoiceDate: new Date().toISOString().split('T')[0],
-            deliveryMethod: '',
-            invoiceNumber: '',
-            orderNumber: '',
-            representativeId: '',
-            invoiceMemo: '',
-            deliveryNoteNumber: '',
-            storeDepartmentId: '',
-            sourceDocument: '',
-            invoiceInclusive: 'Yes',
-            warehouseId: '',
-            internalOrderNo: '',
-            documentGpPercentage: 0.0,
-            goodsTotal: 0.0,
-            discountAmount: 0.0,
-            taxAmount: 0.0,
-            totalQuantity: 0.0,
+            documentGpPercentage: 0,
+            goodsTotal: 0,
+            discountAmount: 0,
+            taxAmount: 0,
+            totalQuantity: 0,
             timezone: moment.tz.guess(),
             items: [],
-        },
-    });
+        };
+
+        if (asType === 'INVOICE') {
+            Object.assign(defaultValues, {
+                invoiceDiscountPercentage: 0,
+                invoiceDate: new Date().toISOString().split('T')[0],
+                invoiceNumber: '',
+                invoiceInclusive: 'Yes',
+            });
+        }
+
+        if (asType === 'SALE_ORDER') {
+            Object.assign(defaultValues, {
+                saleOrderDate: new Date().toISOString().split('T')[0],
+                saleOrderNumber: '',
+                saleOrderInclusive: 'Yes',
+                estimateDeliveryDate: '',
+            });
+        }
+
+        if (asType === 'QUOTATION') {
+            Object.assign(defaultValues, {
+                quotationDate: new Date().toISOString().split('T')[0],
+                quotationNumber: '',
+                quotationInclusive: 'Yes',
+            });
+        }
+
+        const form = useForm<AccountSaleSchemaByType<typeof asType>>({
+            resolver: zodResolver(schema),
+            defaultValues,
+        });
+
+        return form;
+    }
+
+    const form = useDocumentForm(asType);
 
     const {
         handleSubmit,
@@ -516,122 +550,180 @@ const AccountSales = () => {
         return cartItems;
     }, [cartItems, isDebtorSelected]);
 
-    function onSubmit(values: AccountSalesCreateSchema) {
+    function onSubmit(values: AnyAccountSale) {
         if (!selectedDebtor) return;
 
-        createAccountSales(values, {
-            onSuccess: async (data) => {
-                if (data.success) {
-                    toast.success('Account Sale created successfully');
-                    if (isOnline) {
-                        setPrintData({
-                            accountSales: data.data,
-                            cartItems: data.data.DebtorInvoicingOrderItems,
-                            accountNumber: data.data.CompanyDebtor.accountNumber,
-                        });
-                    } else {
-                        // Offline Print data
+        if ('invoiceDate' in values) {
+            createAccountSale(values, {
+                onSuccess: async (data) => {
+                    if (data.success) {
+                        toast.success('Account Sale created successfully');
+                        if (isOnline) {
+                            setPrintData({
+                                accountSales: data.data,
+                                cartItems: data.data.DebtorInvoicingOrderItems,
+                                accountNumber: data.data.CompanyDebtor.accountNumber,
+                            });
+                        } else {
+                            // Offline Print data
 
-                        setPrintData({
-                            accountSales: values,
-                            cartItems: cartItems.map((item) => {
-                                const { quantity, discount, unitPrice, companyStockPricingTypeId, type, ...product } =
-                                    item;
-                                return {
-                                    quantity,
-                                    discount,
-                                    unitPrice,
-                                    lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
-                                    companyStockPricingTypeId,
-                                    type: item?.type,
-                                    CompanyStockDetail: product,
-                                };
-                            }),
-                            accountNumber: selectedDebtor?.accountNumber,
-                        });
-
-                        // Saving data to indexedDB
-
-                        const offlineAccountSalesData = (await getDBData(
-                            getIDBKey(apiUrls.accountSales),
-                        )) as GetAccountSaleResponse;
-
-                        const offlineAccountSale: AccountSalesDetails = {
-                            ...values,
-                            CompanyDebtor: selectedDebtor,
-                            id: generateUUIDForData(),
-                            DebtorInvoicingOrderItems: cartItems.map((item) => {
-                                const { quantity, discount, unitPrice, companyStockPricingTypeId, type, ...product } =
-                                    item;
-                                return {
-                                    quantity,
-                                    discount,
-                                    unitPrice,
-                                    lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
-                                    companyStockPricingTypeId,
-                                    type: item?.type,
-                                    CompanyStockDetail: product,
-                                };
-                            }),
-                            createdAt: values.invoiceDate,
-                            notSynced: true,
-                            ...(selectedRep ? { representativeId: selectedRep.id } : {}),
-                            ...(selectedRep ? { SalesRepresentative: selectedRep } : {}),
-                        };
-
-                        const updateOfflineAccountSalesData: GetAccountSaleResponse = {
-                            success: true,
-                            message: 'Account Sale created successfully',
-                            data: {
-                                rows: [offlineAccountSale, ...offlineAccountSalesData.data.rows],
-                                count: offlineAccountSalesData?.data?.count + 1,
-                            },
-                        };
-
-                        await setDBData(getIDBKey(apiUrls.accountSales), updateOfflineAccountSalesData);
-                        queryClient.setQueryData(
-                            [getIDBKey(apiUrls.accountSales), false],
-                            updateOfflineAccountSalesData,
-                        );
-
-                        // Stock Update
-                        const offlineStockDetailsData = (await getDBData(
-                            getIDBKey(apiUrls.stocks),
-                        )) as CompanyStockDetailsListResponse;
-
-                        const updatedStockDetailsData: CompanyStockDetailsListResponse = {
-                            ...offlineStockDetailsData,
-                            data: {
-                                count: offlineStockDetailsData?.data?.count,
-                                rows: offlineStockDetailsData?.data?.rows?.map((row) => {
-                                    const cartItem = values.items.find((item) => item.companyStockDetailId === row.id);
-                                    if (cartItem)
-                                        return {
-                                            ...row,
-                                            stockOnHand: row.stockOnHand - cartItem.quantity,
-                                        };
-                                    else return row;
+                            setPrintData({
+                                accountSales: values,
+                                cartItems: cartItems.map((item) => {
+                                    const {
+                                        quantity,
+                                        discount,
+                                        unitPrice,
+                                        companyStockPricingTypeId,
+                                        type,
+                                        ...product
+                                    } = item;
+                                    return {
+                                        quantity,
+                                        discount,
+                                        unitPrice,
+                                        lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
+                                        companyStockPricingTypeId,
+                                        type: item?.type,
+                                        CompanyStockDetail: product,
+                                    };
                                 }),
-                            },
-                        };
+                                accountNumber: selectedDebtor?.accountNumber,
+                            });
 
-                        await setDBData(getIDBKey(apiUrls.stocks), updatedStockDetailsData);
-                        queryClient.setQueryData([getIDBKey(apiUrls.stocks), false], updatedStockDetailsData);
+                            // Saving data to indexedDB
+
+                            const offlineAccountSalesData = (await getDBData(
+                                getIDBKey(apiUrls.accountSales),
+                            )) as GetAccountSaleResponse;
+
+                            const offlineAccountSale: AccountSalesDetails = {
+                                ...values,
+                                CompanyDebtor: selectedDebtor,
+                                id: generateUUIDForData(),
+                                DebtorInvoicingOrderItems: cartItems.map((item) => {
+                                    const {
+                                        quantity,
+                                        discount,
+                                        unitPrice,
+                                        companyStockPricingTypeId,
+                                        type,
+                                        ...product
+                                    } = item;
+                                    return {
+                                        quantity,
+                                        discount,
+                                        unitPrice,
+                                        lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
+                                        companyStockPricingTypeId,
+                                        type: item?.type,
+                                        CompanyStockDetail: product,
+                                    };
+                                }),
+                                createdAt: values.invoiceDate,
+                                notSynced: true,
+                                ...(selectedRep ? { representativeId: selectedRep.id } : {}),
+                                ...(selectedRep ? { SalesRepresentative: selectedRep } : {}),
+                            };
+
+                            const updateOfflineAccountSalesData: GetAccountSaleResponse = {
+                                success: true,
+                                message: 'Account Sale created successfully',
+                                data: {
+                                    rows: [offlineAccountSale, ...offlineAccountSalesData.data.rows],
+                                    count: offlineAccountSalesData?.data?.count + 1,
+                                },
+                            };
+
+                            await setDBData(getIDBKey(apiUrls.accountSales), updateOfflineAccountSalesData);
+                            queryClient.setQueryData(
+                                [getIDBKey(apiUrls.accountSales), false],
+                                updateOfflineAccountSalesData,
+                            );
+
+                            // Stock Update
+                            const offlineStockDetailsData = (await getDBData(
+                                getIDBKey(apiUrls.stocks),
+                            )) as CompanyStockDetailsListResponse;
+
+                            const updatedStockDetailsData: CompanyStockDetailsListResponse = {
+                                ...offlineStockDetailsData,
+                                data: {
+                                    count: offlineStockDetailsData?.data?.count,
+                                    rows: offlineStockDetailsData?.data?.rows?.map((row) => {
+                                        const cartItem = values.items.find(
+                                            (item) => item.companyStockDetailId === row.id,
+                                        );
+                                        if (cartItem)
+                                            return {
+                                                ...row,
+                                                stockOnHand: row.stockOnHand - cartItem.quantity,
+                                            };
+                                        else return row;
+                                    }),
+                                },
+                            };
+
+                            await setDBData(getIDBKey(apiUrls.stocks), updatedStockDetailsData);
+                            queryClient.setQueryData([getIDBKey(apiUrls.stocks), false], updatedStockDetailsData);
+                        }
+                        form.reset();
+                        setIsDebtorSelected(false);
+                        setSelectedDebtor(null);
+                        setCartItems([]);
+                        setASInvoiceCount(asInvoiceCount + 1);
+                    } else {
+                        toast.error('Account Sales creation failed');
                     }
-                    form.reset();
-                    setIsDebtorSelected(false);
-                    setSelectedDebtor(null);
-                    setCartItems([]);
-                    setASInvoiceCount(asInvoiceCount + 1);
-                } else {
-                    toast.error('Account Sales creation failed');
-                }
-            },
-            onError: (error) => {
-                // @ts-ignore
-                toast.error(error?.response?.data?.message || 'Internal Server Error!');
-            },
-        });
+                },
+                onError: (error) => {
+                    // @ts-ignore
+                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                },
+            });
+        }
+
+        if ('saleOrderDate' in values) {
+            createSaleOrder(values, {
+                onSuccess: async (data) => {
+                    if (data.success) {
+                        toast.success('Sale order created successfully');
+                        form.reset();
+                        setIsDebtorSelected(false);
+                        setSelectedDebtor(null);
+                        setCartItems([]);
+                        setASInvoiceCount(asInvoiceCount + 1);
+                    } else {
+                        toast.error('Sale order creation failed');
+                    }
+                },
+                onError: (error) => {
+                    // @ts-ignore
+                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                },
+            });
+        }
+
+        if ('quotationDate' in values) {
+            createQuotation(values, {
+                onSuccess: async (data) => {
+                    if (data.success) {
+                        toast.success('Price Quotations created successfully');
+                        form.reset();
+                        setIsDebtorSelected(false);
+                        setSelectedDebtor(null);
+                        setCartItems([]);
+                        setASInvoiceCount(asInvoiceCount + 1);
+                    } else {
+                        toast.error('Price Quotations creation failed');
+                    }
+                },
+                onError: (error) => {
+                    // @ts-ignore
+                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                },
+            });
+        }
     }
 
     const handleShowHints = () => {
@@ -643,7 +735,7 @@ const AccountSales = () => {
     };
 
     return (
-        <PageLoader isLoading={isPending}>
+        <PageLoader isLoading={isAccountSalePending || isQuotationPending || isSaleOrderPending}>
             <div className="flex flex-col bg-gray-100">
                 <Form {...form}>
                     <form onSubmit={handleSubmit(onSubmit, (err) => console.log(err))} className="flex flex-col">
@@ -655,6 +747,8 @@ const AccountSales = () => {
                             isOnline={isOnline}
                             onSelectRep={(rep) => setSelectedRep(rep)}
                             selectedRep={selectedRep}
+                            asType={asType}
+                            setASType={setASType}
                         />
 
                         <div className="mt-4 flex-1 overflow-hidden">

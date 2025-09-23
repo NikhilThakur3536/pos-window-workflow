@@ -542,6 +542,7 @@ export const apiUrls = {
     },
 
     // Point of sale
+
     accountSales: {
         list: {
             url: '/api/company/debtorInvoicingOrder/all',
@@ -560,6 +561,45 @@ export const apiUrls = {
             method: 'post',
         },
     },
+
+    saleOrders: {
+        list: {
+            url: '/api/company/saleOrders/list',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/saleOrders/create',
+            method: 'post',
+        },
+        syncCreated: {
+            url: '/api/company/pos/saleOrders/sync',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/saleOrders/get',
+            method: 'post',
+        },
+    },
+
+    quotations: {
+        list: {
+            url: '/api/company/priceQuotations/list',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/priceQuotations/create',
+            method: 'post',
+        },
+        syncCreated: {
+            url: '/api/company/pos/priceQuotations/sync',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/priceQuotations/get',
+            method: 'post',
+        },
+    },
+
     cashSales: {
         list: {
             url: '/api/company/posCashSaleOrder/all',
@@ -578,6 +618,7 @@ export const apiUrls = {
             method: 'post',
         },
     },
+
     voidedSales: {
         list: {
             url: '/api/company/posVoidSale/all',
@@ -592,6 +633,7 @@ export const apiUrls = {
             method: 'post',
         },
     },
+
     suspendedSales: {
         list: {
             url: '/api/company/suspendedSale/list',
@@ -610,12 +652,14 @@ export const apiUrls = {
             method: 'post',
         },
     },
+
     stockDefaultPrice: {
         list: {
             url: '/api/company/companyStockDetails/defaultPrice',
             method: 'post',
         },
     },
+
     tenders: {
         list: {
             url: '/api/company/posTenderType/all',

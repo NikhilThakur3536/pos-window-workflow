@@ -27,7 +27,7 @@ export function generateUniqueUUID(): string {
     return shortId;
 }
 
-export function generateInvoiceNumber(type: 'AS' | 'CS', count: number) {
+export function generateInvoiceNumber(type: 'AS' | 'CS' | 'GRV', count: number) {
     const terminalId = useInvoiceCountState.getState().terminalId;
     const paddedCount = count.toString().padStart(6, '0');
     return `${type}-${terminalId}-${paddedCount}`;

@@ -6,7 +6,7 @@ import { useGetSalesRepresentativesOffline } from '@/api-queries/sales-represent
 import { useGetWarehousesOffline } from '@/api-queries/warehouse';
 import { useGetStoreDepartmentsOffline } from '@/api-queries/store-departments';
 import { useGetTendersOffline } from '@/api-queries/point-of-sale/tenders';
-import { useGetAccountSalesOffline } from '@/api-queries/point-of-sale/account-sales';
+import { useGetAccountSalesOffline } from '@/api-queries/point-of-sale/account-sales/account-sales';
 import { useGetCashSalesOffline } from '@/api-queries/point-of-sale/cash-sales';
 
 const useInitialListFetching = ({ isOnline, isSyncing }: { isOnline: boolean; isSyncing: boolean }) => {

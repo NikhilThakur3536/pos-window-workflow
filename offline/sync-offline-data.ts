@@ -3,7 +3,10 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import { getMutateIDBKey } from '@/utils/helpers';
 import { apiUrls } from '@/api-queries';
 import { clearDBArray, getDBArray } from './db';
-import { CreatedAccountSalesSyncSchema, useSyncCreatedAccountSales } from '@/api-queries/point-of-sale/account-sales';
+import {
+    CreatedAccountSalesSyncSchema,
+    useSyncCreatedAccountSales,
+} from '@/api-queries/point-of-sale/account-sales/account-sales';
 import { toast } from 'sonner';
 import { CreatedCashSalesSyncSchema, useSyncCreatedCashSales } from '@/api-queries/point-of-sale/cash-sales';
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { AccountSaleInvoiceType } from '@/api-queries/point-of-sale/account-sales';
+import { AccountSaleInvoiceType } from '@/api-queries/point-of-sale/account-sales/account-sales';
 import { useAuthUser } from '@/stores/auth-user.store';
 
 export interface AccountSalesInvoiceProps {

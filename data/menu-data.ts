@@ -149,7 +149,7 @@ const MENU_DATA: {
                     },
                     {
                         label: 'Account Sales',
-                        href: '/point-of-sale/account-sales/view-sales',
+                        href: '/point-of-sale/account-sales/view-sales/invoices',
                         icon: CreditCard,
                     },
                 ],

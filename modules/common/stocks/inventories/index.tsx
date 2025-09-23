@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Edit, Trash2, Plus, Check, X, User, Mail, Code, CreditCard } from 'lucide-react';
 import StockInventoryForm from './stock-inventory-form';
@@ -18,7 +18,7 @@ import {
     StockInventoryDetails,
     useGetStockInventoryByStockId,
     useRemoveStockInventory,
-    FilterProps,
+    FilterPropsByStock,
 } from '@/api-queries/company/stock-inventories';
 
 interface StockInventoriesProps {
@@ -45,16 +45,17 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
         showClearButton,
         pagination,
         setPagination,
-    } = useTableFilters<FilterProps>(initialFilters);
+    } = useTableFilters<FilterPropsByStock>(initialFilters);
 
     const query = useGetStockInventoryByStockId({
+        ...(stockId ? { companyStockDetailId: stockId } : {}),
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
-        companyStockDetailId: stockId,
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
     });
     const { data: stockInventories, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
+    const tableData = useMemo(() => stockInventories?.data?.rows || [], [stockInventories?.data?.rows]);
 
     const columns: ColumnDef<StockInventoryDetails>[] = [
         {
@@ -285,10 +286,10 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-2 p-3">
-                {stockId && (
+                {stockInventories && (
                     <DataTable
                         query={query}
-                        data={stockInventories?.data?.rows || []}
+                        data={tableData || []}
                         columns={columns}
                         pagination={pagination}
                         setPagination={setPagination}
@@ -333,26 +334,26 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                         </div>
                     </DataTable>
                 )}
-
-                {open && (
-                    <StockInventoryForm
-                        open={open}
-                        onClose={onClose}
-                        editData={editData}
-                        companyStockDetailId={stockId}
-                        key={editData?.id || null}
-                    />
-                )}
-
-                {isDeleteOpen && (
-                    <DeleteConfirmation
-                        open={isDeleteOpen}
-                        onClose={() => setIsDeleteOpen(false)}
-                        title={`Are you sure you want to delete this stock inventory`}
-                        onConfirm={handleDelete}
-                    />
-                )}
             </div>
+
+            {open && (
+                <StockInventoryForm
+                    open={open}
+                    onClose={onClose}
+                    editData={editData}
+                    companyStockDetailId={stockId}
+                    key={editData?.id || null}
+                />
+            )}
+
+            {isDeleteOpen && (
+                <DeleteConfirmation
+                    open={isDeleteOpen}
+                    onClose={() => setIsDeleteOpen(false)}
+                    title={`Are you sure you want to delete this stock inventory`}
+                    onConfirm={handleDelete}
+                />
+            )}
 
             <ViewAccessDeniedDialog
                 open={isPermissionDeniedOpen}

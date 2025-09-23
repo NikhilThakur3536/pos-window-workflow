@@ -1,0 +1,276 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { z } from 'zod';
+import { apiUrls, axiosInstance, axiosNetworkInstance } from '../..';
+import moment from 'moment-timezone';
+import { getApiKey, getIDBKey, getMutateIDBKey } from '@/utils/helpers';
+import { getDBData, setDBData } from '@/offline/db';
+import { CompanyCreditor } from '@/types';
+import { StockDetails } from '../../company/stock-details';
+import { SalesRepresentativeDetails } from '../../sales-representatives';
+import { addToDBArray } from '@/offline/db';
+import { useAuthUser } from '@/stores/auth-user.store';
+
+const validTimezones = moment.tz.names();
+
+// --------------------------------------- ACCOUNT SALES ---------------------------------------
+
+// Account Sales Listing
+
+export type FilterProps = {
+    limit?: number;
+    offset?: number;
+    search?: string;
+    status?: string;
+};
+
+export interface CartItemReponse {
+    companyStockDetailId: string;
+    companyStockPricingId: string;
+    quantity: number;
+    unitPrice: number;
+    lineTotal: number;
+}
+
+export interface AccountSaleCartItemBase {
+    quantity: number;
+    selectedSerialNumber?: string;
+    discount: number;
+    lineTotal: number;
+    unitPrice: number;
+    isNewRow?: boolean;
+    companyStockPricingTypeId?: string;
+    type: {
+        name: string;
+    };
+}
+
+export type AccountSaleCartItem = AccountSaleCartItemBase & StockDetails;
+
+export type AccountSaleInvoiceCartItem = (AccountSaleCartItemBase & { CompanyStockDetail: StockDetails })[];
+
+export interface AccountSaleInvoiceType {
+    accountSales: AccountSaleCreateSchema;
+    cartItems: AccountSaleInvoiceCartItem;
+    accountNumber: string;
+}
+
+export interface AccountSalesDetails extends AccountSaleCreateSchema {
+    id: string;
+    CompanyDebtor: CompanyCreditor;
+    DebtorInvoicingOrderItems: AccountSaleInvoiceCartItem;
+    representativeId?: string;
+    SalesRepresentative?: SalesRepresentativeDetails;
+    createdAt: string;
+    updatedAt?: string;
+    notSynced?: boolean;
+}
+
+export interface GetAccountSaleResponse {
+    success: boolean;
+    message: string;
+    data: { count: number; rows: AccountSalesDetails[] };
+}
+
+export async function getAccountSales(props: FilterProps): Promise<GetAccountSaleResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.accountSales.list.url,
+            method: apiUrls.accountSales.list.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useGetAccountSales = (props: FilterProps) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.accountSales), props],
+        queryFn: async () => await getAccountSales(props),
+    });
+};
+
+// Store Departments Offline Listing
+
+export async function getAccountSalesOffline(online: boolean): Promise<GetAccountSaleResponse> {
+    if (online) {
+        const response = await axiosNetworkInstance({
+            url: apiUrls.accountSales.list.url,
+            method: apiUrls.accountSales.list.method,
+        });
+        await setDBData(getIDBKey(apiUrls.accountSales), response.data);
+        return response.data;
+    } else {
+        const cached = await getDBData<GetAccountSaleResponse>(getIDBKey(apiUrls.accountSales));
+
+        if (!cached) {
+            throw new Error('No cached data available');
+        }
+        return cached;
+    }
+}
+
+export const useGetAccountSalesOffline = (online: boolean) => {
+    return useQuery({
+        queryKey: [getIDBKey(apiUrls.accountSales), online],
+        queryFn: async () => await getAccountSalesOffline(online),
+    });
+};
+
+// Account Sale Get By Id
+export interface GetAccountSaleByIdResponse {
+    success: boolean;
+    data: AccountSalesDetails;
+}
+
+export async function getAccountSaleById(id: string): Promise<GetAccountSaleByIdResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.accountSales.get.url,
+            method: apiUrls.accountSales.get.method,
+            data: { id },
+        })
+    ).data;
+}
+
+export const useGetAccountSaleById = (id: string) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.accountSales), id],
+        queryFn: async () => await getAccountSaleById(id),
+    });
+};
+
+// Account Sale Create
+
+export const cartItemSchema = z.object({
+    companyStockDetailId: z.string().min(1, 'Product is required'),
+    companyStockPricingId: z.string().min(1, 'Pricing type is required'),
+    quantity: z.number().min(1, 'Quantity must be at least 1'),
+    unitPrice: z.number().nonnegative(),
+    discount: z.number().optional(),
+    lineTotal: z.number().nonnegative(),
+});
+
+export const accountSaleBaseSchema = z.object({
+    // Document Details
+    companyDebtorId: z.string().min(1, 'Account selection is required'),
+    name: z.string().min(1, 'Name is required'),
+    address: z.string().min(1, 'Address details is required'),
+    telephone: z.string().optional(),
+    email: z.email('Invalid email format').optional().or(z.literal('')),
+    taxNumber: z.number().optional(),
+
+    // Invoice Details
+    invoiceDiscountPercentage: z.number().min(0, 'Invoice discount cannot be negative'),
+    invoiceDate: z.string().min(1, 'Invoice date is required'),
+    invoiceNumber: z.string().min(1, 'Invoice number is required'),
+    invoiceMemo: z.string().optional(),
+    invoiceInclusive: z.enum(['Yes', 'No']),
+
+    deliveryMethod: z.string().optional(),
+    orderNumber: z.string().optional(),
+    internalOrderNo: z.string().optional(),
+    representativeId: z.string().optional(),
+    deliveryNoteNumber: z.string().optional(),
+
+    // Additional Details
+    storeDepartmentId: z.string().optional(),
+    sourceDocument: z.string().optional(),
+    warehouseId: z.string().optional(),
+    documentGpPercentage: z.number().min(0, 'Document GP cannot be negative'),
+
+    // Cart Details
+    goodsTotal: z.number().min(0, 'Goods total cannot be negative'),
+    discountAmount: z.number().min(0, 'Discount amount cannot be negative'),
+    taxAmount: z.number().min(0, 'Tax amount cannot be negative'),
+    totalQuantity: z.number().min(0, 'Total quantity cannot be negative'),
+    items: z.array(cartItemSchema).min(1, 'At least one product must be selected'),
+});
+
+export const accountSaleCreateSchema = accountSaleBaseSchema
+    .extend({
+        timezone: z.string(),
+    })
+    .refine((data) => validTimezones.includes(data.timezone), {
+        path: ['timezone'],
+        message: 'Invalid timezone',
+    });
+
+export type AccountSaleCreateSchema = z.infer<typeof accountSaleCreateSchema>;
+
+export type MutateAccountSaleResponse = {
+    success: boolean;
+    data: AccountSalesDetails;
+};
+
+export async function createAccountSale(data: AccountSaleCreateSchema): Promise<MutateAccountSaleResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.accountSales.create.url,
+            method: apiUrls.accountSales.create.method,
+            data,
+        })
+    ).data;
+}
+
+export const useCreateAccountSale = (isOnline: boolean) => {
+    const queryClient = useQueryClient();
+    const authData = useAuthUser.getState();
+    const companyId = authData?.company?.id;
+    const userId = authData?.user?.id;
+
+    return useMutation({
+        mutationFn: async (data: AccountSaleCreateSchema) => {
+            if (isOnline) {
+                return await createAccountSale(data);
+            } else {
+                const offlineData = {
+                    companyId,
+                    userId,
+                    ...data,
+                    createdAt: new Date().toISOString(),
+                };
+                await addToDBArray(getMutateIDBKey(apiUrls.accountSales), offlineData);
+                return {
+                    success: true,
+                    data: data as AccountSalesDetails,
+                };
+            }
+        },
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.accountSales)] });
+            queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.accountSales)] });
+            queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.stocks)] });
+        },
+        networkMode: 'always',
+    });
+};
+
+// Sync Offline Account Sales
+
+export type MutateAccountSalesSyncResponse = {
+    success: boolean;
+    data: null;
+};
+
+export interface CreatedAccountSalesSyncSchema {
+    syncData: AccountSaleCreateSchema[];
+}
+
+export async function syncCreatedAccountSales(
+    data: CreatedAccountSalesSyncSchema,
+): Promise<MutateAccountSalesSyncResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.accountSales.syncCreated.url,
+            method: apiUrls.accountSales.syncCreated.method,
+            data,
+        })
+    ).data;
+}
+
+export const useSyncCreatedAccountSales = () => {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: syncCreatedAccountSales,
+    });
+};
