@@ -776,6 +776,7 @@ const AccountSales = () => {
                         companyDebtorId={companyDebtorId}
                         key={companyDebtorId || ''}
                         isOnline={isOnline}
+                        isEmptyStockValidation={true}
                         // onSelectSerialNumber={handleSelectSerialNumber}
                         // isSerialNumberOpen={isSerialNumberModalOpen}
                         // setIsSerialNumberOpen={setIsSerialNumberModalOpen}

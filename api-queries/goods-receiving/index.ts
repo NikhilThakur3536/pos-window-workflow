@@ -49,8 +49,8 @@ export const goodsReceivingBaseSchema = z.object({
                 gp: z.number().min(0).max(100),
                 markup: z.number().min(0).max(100),
                 lineTotal: z.number().min(0),
-                companyStockPricingId: z.string().uuid(),
-                companyStockPricingTypeId: z.string().uuid(),
+                // companyStockPricingId: z.string().uuid(),
+                // companyStockPricingTypeId: z.string().uuid(),
             }),
         )
         .min(1, 'At least one item is required'),

@@ -27,6 +27,7 @@ interface ProductSelectionProps {
     // isSerialNumberOpen?: boolean;
     // setIsSerialNumberOpen?: Dispatch<SetStateAction<boolean>>;
     isOnline: boolean;
+    isEmptyStockValidation?: boolean;
 }
 
 const categoryOptions = [
@@ -70,6 +71,7 @@ export function ProductSelection({
     // setIsSerialNumberOpen,
     // onSelectSerialNumber,
     isOnline,
+    isEmptyStockValidation = false,
 }: ProductSelectionProps) {
     const [selectedProductInModal, setSelectedProductInModal] = useState<StockDetails | null>(null);
 
@@ -152,7 +154,7 @@ export function ProductSelection({
             return;
         }
 
-        if (selectedProductInModal.stockOnHand <= 0) {
+        if (isEmptyStockValidation && selectedProductInModal.stockOnHand <= 0) {
             setShowEmptyStockDialog(true);
             return;
         }
