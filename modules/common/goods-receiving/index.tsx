@@ -19,6 +19,7 @@ import { generateInvoiceNumber } from '@/utils/helpers';
 import { CartItemPricingType } from '@/api-queries/point-of-sale';
 import { toast } from 'sonner';
 import moment from 'moment-timezone';
+import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 
 type GRVItemsList = {
     companyStockDetailId: string;
@@ -109,32 +110,46 @@ export default function GoodsReceiving() {
         },
     });
 
+    const { handleSubmit } = form;
+
     const onSubmit = (data: GoodsReceivingSchema) => {
-        console.log(data);
-        // create.mutate(data, {
-        //     onSuccess: (data) => {
-        //         console.log('Data:', data);
-        //     },
-        // });
+        create.mutate(data, {
+            onSuccess: (data) => {
+                if (data.success) {
+                    toast.success('GRV created successfully');
+                }
+            },
+            onError: (error) => {
+                // @ts-ignore
+                toast.error(error?.response?.data?.message || 'Internal Server Error!');
+            },
+        });
+    };
+
+    const handleShowHints = () => {
+        console.log('Show Hints clicked for grv');
+    };
+
+    const handleAccept = () => {
+        handleSubmit(onSubmit)();
     };
 
     return (
         <Form {...form}>
-            <form
-                onSubmit={form.handleSubmit(onSubmit, (err) => console.log(err))}
-                className="grid grid-cols-2 gap-4 overflow-y-auto px-4 py-2 md:grid-cols-2 lg:grid-cols-4"
-            >
-                <AccountDetailsForm />
-                <GRVDetialsForm />
-                <div className="space-y-1"></div>
-                <TotalsForm />
+            <form onSubmit={form.handleSubmit(onSubmit)}>
+                <div className="grid grid-cols-2 gap-4 overflow-y-auto px-4 py-2 md:grid-cols-2 lg:grid-cols-4">
+                    <AccountDetailsForm />
+                    <GRVDetialsForm />
+                    <div className="space-y-1"></div>
+                    <TotalsForm />
+                </div>
+
+                <ItemsTable form={form} />
+
                 <div className="col-span-2 mt-4 flex justify-end lg:col-span-4">
-                    <Button type="submit" variant="default" className="px-6 py-2 text-sm font-semibold">
-                        Save
-                    </Button>
+                    <AcceptHintActions onShowHints={handleShowHints} onAccept={handleAccept} />
                 </div>
             </form>
-            <ItemsTable form={form} />
         </Form>
     );
 }
@@ -569,8 +584,6 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
         form.setValue('discountAmount', discountAmount);
     }, [items, form]);
 
-    console.log(form.watch('discountAmount'));
-
     const handleSelectProduct = (product: StockDetails, companyStockPrice: CartItemPricingType) => {
         const currentItems = form.getValues('items') || [];
 
@@ -658,7 +671,7 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
                     name="items"
                     render={() => (
                         <FormItem>
-                            <FormMessage className="!-mt-2 !text-xs" />
+                            <FormMessage className="!my-2 ml-1 !text-xs" />
                         </FormItem>
                     )}
                 />

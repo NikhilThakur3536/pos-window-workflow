@@ -313,7 +313,7 @@ export function ProductSelection({
                         {showEmptyStockDialog && (
                             <ConfirmDialog
                                 open={showEmptyStockDialog}
-                                title="Item on Hold"
+                                title="No Stock Alert"
                                 description={`Item with code ${selectedProductInModal?.itemCode} is not available. Please try again after restocking this item.`}
                                 setOpen={setShowEmptyStockDialog}
                                 onConfirm={() => setShowEmptyStockDialog(false)}

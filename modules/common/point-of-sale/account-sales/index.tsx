@@ -14,7 +14,6 @@ import { PriceLevelDialog } from '../hoc/price-level-dialog';
 import { toast } from 'sonner';
 import moment from 'moment-timezone';
 import {
-    AccountSaleCreateSchema,
     AccountSaleCartItem,
     useCreateAccountSale,
     AccountSaleInvoiceType,
