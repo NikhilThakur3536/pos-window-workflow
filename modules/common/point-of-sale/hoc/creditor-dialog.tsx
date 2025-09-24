@@ -100,13 +100,13 @@ export function CreditorDialog({ isOpen, onClose, onSelectCreditor }: CreditorDi
                         <div className="h-full overflow-y-auto">
                             <ListOnlyTable
                                 columns={creditorColumns}
-                                data={creditors?.rows || []}
+                                data={creditors?.data?.rows || []}
                                 onRowClick={setSelectedCreditorInModal}
                                 selectedRowKey={selectedCreditorInModal?.id}
                                 rowKeyExtractor={(row) => row.id}
                                 pagination={pagination}
                                 setPagination={setPagination}
-                                totalCount={creditors?.count}
+                                totalCount={creditors?.data?.count}
                             />
                         </div>
                     </div>

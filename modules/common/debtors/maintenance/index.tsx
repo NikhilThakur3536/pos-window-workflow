@@ -43,8 +43,8 @@ const Maintenance = () => {
         offset: pagination.pageIndex * pagination.pageSize,
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
     });
-    const data = query?.data?.rows || [];
-    const totalRowCount = query?.data?.count || 0;
+    const data = query?.data?.data?.rows || [];
+    const totalRowCount = query?.data?.data?.count || 0;
 
     const [selectedDebtor, setSelectedDebtor] = useState<string | null>(null);
     const { data: debtor, isLoading } = useDebtor(selectedDebtor || '', !!selectedDebtor && isModalOpen);

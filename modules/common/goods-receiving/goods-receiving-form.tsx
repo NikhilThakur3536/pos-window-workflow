@@ -58,6 +58,10 @@ const columns = [
         label: 'Discount (%)',
     },
     {
+        key: 'total',
+        label: 'Total',
+    },
+    {
         key: 'delete',
         label: 'Delete',
     },
@@ -65,6 +69,7 @@ const columns = [
 
 export default function GoodsReceivingForm({ onClose }: { onClose: () => void }) {
     const create = useCreateGoodsReceiving();
+
     const form = useForm<GoodsReceivingSchema>({
         resolver: zodResolver(goodsReceivingSchema),
         defaultValues: {
@@ -470,6 +475,7 @@ function TotalsForm() {
                                     readOnly
                                     className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
                                     {...field}
+                                    value={field.value.toFixed(2)}
                                 />
                             </FormControl>
                             <FormMessage className="!-mt-2 !text-xs" />
@@ -492,6 +498,7 @@ function TotalsForm() {
                                     readOnly
                                     className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
                                     {...field}
+                                    value={field.value.toFixed(2)}
                                 />
                             </FormControl>
                             <FormMessage className="!-mt-2 !text-xs" />
@@ -715,7 +722,7 @@ function ProductList({
             <TableCell>{item.code}</TableCell>
             <TableCell>{item.description}</TableCell>
             <TableCell>{item.type}</TableCell>
-            <TableCell>{item.unitPrice}</TableCell>
+            <TableCell>{item.unitPrice.toFixed(2)}</TableCell>
             <TableCell>{item.additionalCost || 0}</TableCell>
             <TableCell>
                 <Input
@@ -730,7 +737,12 @@ function ProductList({
                 <Input
                     type="number"
                     value={item.discountPercentage}
-                    onChange={(e) => onUpdate(index, { discountPercentage: Number(e.target.value) || 0 })}
+                    onChange={(e) => {
+                        let value = Number(e.target.value) || 0;
+                        if (value < 0) value = 0;
+                        if (value > 100) value = 100;
+                        onUpdate(index, { discountPercentage: value });
+                    }}
                     min={0}
                     max={100}
                     className="h-6 w-16 p-1 text-right text-xs"

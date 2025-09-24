@@ -262,15 +262,15 @@ export const apiUrls = {
             method: 'get',
         },
         create: {
-            url: '/api/company/companyTaxRate/create',
+            url: '/api/company/companyTaxRate',
             method: 'post',
         },
         update: {
-            url: (id: string) => `/api/company/companyTaxRate/update/${id}`,
+            url: (id: string) => `/api/company/companyTaxRate/${id}`,
             method: 'put',
         },
         delete: {
-            url: (id: string) => `/api/company/companyTaxRate/delete/${id}`,
+            url: (id: string) => `/api/company/companyTaxRate/${id}`,
             method: 'delete',
         },
     },

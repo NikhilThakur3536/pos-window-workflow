@@ -36,7 +36,7 @@ interface StockInventoryFormProps {
 const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: StockInventoryFormProps) => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
     const warehouses = useGetWarehouses({})?.data?.data;
-    const debtors = useDebtorList({})?.data?.rows;
+    const debtors = useDebtorList({})?.data?.data?.rows;
 
     const createItemData = useCreateStockInventory();
     const updateItemData = useUpdateStockInventory();

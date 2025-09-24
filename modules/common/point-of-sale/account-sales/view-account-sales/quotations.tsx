@@ -46,8 +46,10 @@ const ViewAccountSalesQuotations = () => {
           })
         : useGetQuotationsOffline(false);
 
-    const { data: accountSales, isLoading } = query;
+    const { data: quotations, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
+
+    console.log(quotations);
 
     const columns: ColumnDef<QuotationsDetails>[] = [
         {
@@ -211,7 +213,7 @@ const ViewAccountSalesQuotations = () => {
 
     const onViewInvoice = (data: QuotationsDetails) => {
         setPrintData({
-            accountSales: data,
+            quotations: data,
             cartItems: data.DebtorInvoicingOrderItems,
             accountNumber: data.CompanyDebtor.accountNumber,
         });
@@ -260,7 +262,7 @@ const ViewAccountSalesQuotations = () => {
 
                 <DataTable
                     query={query}
-                    data={accountSales?.data?.rows || []}
+                    data={quotations?.data?.rows || []}
                     columns={columns}
                     pagination={pagination}
                     setPagination={setPagination}

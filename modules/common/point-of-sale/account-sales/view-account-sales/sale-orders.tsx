@@ -45,8 +45,9 @@ const ViewAccountSalesSaleOrder = () => {
           })
         : useGetSaleOrdersOffline(false);
 
-    const { data: accountSales, isLoading } = query;
+    const { data: saleOrders, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
+    console.log(saleOrders);
 
     const columns: ColumnDef<SaleOrdersDetails>[] = [
         {
@@ -210,7 +211,7 @@ const ViewAccountSalesSaleOrder = () => {
 
     const onViewInvoice = (data: SaleOrdersDetails) => {
         setPrintData({
-            accountSales: data,
+            saleOrders: data,
             cartItems: data.DebtorInvoicingOrderItems,
             accountNumber: data.CompanyDebtor.accountNumber,
         });
@@ -259,7 +260,7 @@ const ViewAccountSalesSaleOrder = () => {
 
                 <DataTable
                     query={query}
-                    data={accountSales?.data?.rows || []}
+                    data={saleOrders?.data?.rows || []}
                     columns={columns}
                     pagination={pagination}
                     setPagination={setPagination}

@@ -3,8 +3,11 @@ import { CompanyCreditor } from '@/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 export interface CreditorListResponse {
-    count: number;
-    rows: CompanyCreditor[];
+    success: boolean;
+    data: {
+        count: number;
+        rows: CompanyCreditor[];
+    };
 }
 
 export interface CreditorListPayload {

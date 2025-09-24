@@ -45,8 +45,10 @@ const ViewAccountSalesInvoice = () => {
           })
         : useGetAccountSalesOffline(false);
 
-    const { data: accountSales, isLoading } = query;
+    const { data: invoices, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
+
+    console.log(invoices);
 
     const columns: ColumnDef<AccountSalesDetails>[] = [
         {
@@ -259,7 +261,7 @@ const ViewAccountSalesInvoice = () => {
 
                 <DataTable
                     query={query}
-                    data={accountSales?.data?.rows || []}
+                    data={invoices?.data?.rows || []}
                     columns={columns}
                     pagination={pagination}
                     setPagination={setPagination}

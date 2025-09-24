@@ -125,13 +125,13 @@ export function DebtorDialog({ isOpen, onClose, onSelectDebtor, isOnline }: Debt
                         <div className="h-full overflow-y-auto">
                             <ListOnlyTable
                                 columns={debtorColumns}
-                                data={debtors?.rows || []}
+                                data={debtors?.data?.rows || []}
                                 onRowClick={setSelectedDebtorInModal}
                                 selectedRowKey={selectedDebtorInModal?.id}
                                 rowKeyExtractor={(row) => row.id}
                                 pagination={pagination}
                                 setPagination={setPagination}
-                                totalCount={debtors?.count}
+                                totalCount={debtors?.data?.count}
                             />
                         </div>
                     </div>

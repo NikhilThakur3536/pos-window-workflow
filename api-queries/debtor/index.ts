@@ -12,8 +12,11 @@ export type FilterProps = {
 };
 
 export interface CreditorListResponse {
-    count: number;
-    rows: CompanyCreditor[];
+    success: boolean;
+    data: {
+        count: number;
+        rows: CompanyCreditor[];
+    };
 }
 
 export const debtorListFn = async (payload: FilterProps): Promise<CreditorListResponse> => {
