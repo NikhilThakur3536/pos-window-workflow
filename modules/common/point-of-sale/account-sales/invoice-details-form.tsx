@@ -48,7 +48,7 @@ interface InvoiceDetailsFormProps {
 
 export const ACCOUNT_SALES_TYPES: { label: string; value: AccountSalesType }[] = [
     { label: 'Invoice', value: 'INVOICE' },
-    { label: 'Sale Order', value: 'SALE_ORDER' },
+    { label: 'Sale Order', value: 'SALES_ORDER' },
     { label: 'Quotation', value: 'QUOTATION' },
 ];
 
@@ -98,16 +98,16 @@ const InvoiceDetailsForm = ({
         if (asType === 'INVOICE') {
             const newInvoiceNumber = generateInvoiceNumber('AS', asInvoiceCount + 1);
             setValue('invoiceNumber', newInvoiceNumber);
-        } else if (asType === 'SALE_ORDER') {
+        } else if (asType === 'SALES_ORDER') {
             const newSaleOrderNumber = generateInvoiceNumber('AS', asInvoiceCount + 1);
-            setValue('saleOrderNumber', newSaleOrderNumber);
+            setValue('salesOrderNumber', newSaleOrderNumber);
         } else if (asType === 'QUOTATION') {
             const newQuoteNumber = generateInvoiceNumber('AS', asInvoiceCount + 1);
             setValue('quotationNumber', newQuoteNumber);
         }
     }, [asType, asInvoiceCount]);
 
-    const getTypeLabel = () => (asType === 'SALE_ORDER' ? 'S/Order' : asType === 'QUOTATION' ? 'Quote' : 'Invoice');
+    const getTypeLabel = () => (asType === 'SALES_ORDER' ? 'S/Order' : asType === 'QUOTATION' ? 'Quote' : 'Invoice');
 
     return (
         <>
@@ -297,14 +297,14 @@ const InvoiceDetailsForm = ({
                         />
                     </div>
 
-                    {asType === 'SALE_ORDER' ? (
+                    {asType === 'SALES_ORDER' ? (
                         <div className="flex items-center gap-2">
-                            <Label htmlFor="estimateDeliveryDate" className="w-28 shrink-0 text-xs">
+                            <Label htmlFor="salesOrderEstimatedDate" className="w-28 shrink-0 text-xs">
                                 Estimated Delivery Date
                             </Label>
                             <FormField
                                 control={control}
-                                name="estimateDeliveryDate"
+                                name="salesOrderEstimatedDate"
                                 render={({ field }) => (
                                     <FormItem className="flex-grow">
                                         <FormControl>

@@ -1,15 +1,39 @@
 import React from 'react';
-import { AccountSaleInvoiceType } from '@/api-queries/point-of-sale/account-sales/account-sales';
 import { useAuthUser } from '@/stores/auth-user.store';
+import { accountSaleFieldMap, AnyInvoiceType } from '@/api-queries/point-of-sale/account-sales/types';
+import { AccountSalesDetails } from '@/api-queries/point-of-sale/account-sales/account-sales';
+import { QuotationsDetails } from '@/api-queries/point-of-sale/account-sales/quotations';
+import { SaleOrdersDetails } from '@/api-queries/point-of-sale/account-sales/sale-order';
+import moment from 'moment';
 
 export interface AccountSalesInvoiceProps {
-    printData: AccountSaleInvoiceType;
+    printData: AnyInvoiceType;
 }
 
 const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
     const companyDetails = useAuthUser((state) => state?.company);
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
     const { accountSales, cartItems, accountNumber } = printData;
+
+    const getTypeValue = (type: 'DATE' | 'NUMBER' = 'NUMBER') =>
+        'quotationNumber' in accountSales
+            ? type === 'DATE'
+                ? accountSales.quotationDate
+                : accountSales.quotationNumber
+            : 'salesOrderNumber' in accountSales
+              ? type === 'DATE'
+                  ? accountSales.salesOrderDate
+                  : accountSales.salesOrderNumber
+              : type === 'DATE'
+                ? accountSales.invoiceDate
+                : accountSales.invoiceNumber;
+
+    const getTypeLabel = () =>
+        'quotationNumber' in accountSales
+            ? 'Quotations'
+            : 'salesOrderNumber' in accountSales
+              ? 'Sale Order'
+              : 'Invoice';
 
     return (
         <>
@@ -26,9 +50,17 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
             <div className="flex-1 overflow-auto px-8 text-sm leading-relaxed print:px-8 print:py-4">
                 <div className="mb-6 flex items-center justify-between">
                     <div>
-                        <p className="font-bold">Invoice No: {accountSales.invoiceNumber || 'N/A'}</p>
+                        <p className="font-bold">
+                            {getTypeLabel()} No: {getTypeValue()}
+                        </p>
+
+                        <p>
+                            {' '}
+                            {getTypeLabel()} Date: {moment(getTypeValue('DATE')).format('DD-MM-YYYY')}
+                        </p>
+
                         <p>Order No: {accountSales.orderNumber || 'N/A'}</p>
-                        <p>Date: {accountSales.invoiceDate || 'N/A'}</p>
+
                         <p>Account No: {accountNumber || 'N/A'}</p>
                     </div>
 

@@ -1,13 +1,15 @@
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
-import { AccountSaleInvoiceType } from '@/api-queries/point-of-sale/account-sales/account-sales';
 import AccountSalesInvoice from './invoice';
 import { useRef } from 'react';
 import { useReactToPrint } from 'react-to-print';
+import { AccountSaleInvoiceType } from '@/api-queries/point-of-sale/account-sales/account-sales';
+import { QuotationInvoiceType } from '@/api-queries/point-of-sale/account-sales/quotations';
+import { SaleOrderInvoiceType } from '@/api-queries/point-of-sale/account-sales/sale-order';
 
 export interface AccountSalesInvoiceDialogProps {
     onClose: () => void;
-    printData: AccountSaleInvoiceType;
+    printData: AccountSaleInvoiceType | SaleOrderInvoiceType | QuotationInvoiceType;
 }
 
 const AccountSalesInvoiceDialog = ({ onClose, printData }: AccountSalesInvoiceDialogProps) => {

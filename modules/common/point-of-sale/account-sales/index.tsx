@@ -1,7 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import InvoiceDetailsForm from './invoice-details-form';
-import { useForm } from 'react-hook-form';
+import { useForm, UseFormReturn } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ListOnlyTable } from '@/components/list-only-table';
 import { Button } from '@/components/ui/button';
@@ -13,14 +13,17 @@ import { ProductSelection } from '../hoc/product-selection';
 import { PriceLevelDialog } from '../hoc/price-level-dialog';
 import { toast } from 'sonner';
 import moment from 'moment-timezone';
+
 import {
     AccountSaleCartItem,
     useCreateAccountSale,
-    AccountSaleInvoiceType,
     CartItemReponse,
     AccountSalesDetails,
     GetAccountSaleResponse,
 } from '@/api-queries/point-of-sale/account-sales/account-sales';
+import { useCreateSaleOrder } from '@/api-queries/point-of-sale/account-sales/sale-order';
+import { useCreateQuotation } from '@/api-queries/point-of-sale/account-sales/quotations';
+
 import { CompanyStockDetailsListResponse, StockDetails } from '@/api-queries/company/stock-details';
 import { CartItemPricingType } from '@/api-queries/point-of-sale';
 import AccountSalesInvoiceDialog from './invoice/invoice-dialog';
@@ -34,13 +37,12 @@ import { CompanyCreditor } from '@/types';
 import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { useQueryClient } from '@tanstack/react-query';
-import { createSaleOrder, useCreateSaleOrder } from '@/api-queries/point-of-sale/account-sales/sale-order';
-import { createQuotation, useCreateQuotation } from '@/api-queries/point-of-sale/account-sales/quotations';
 import {
     AccountSaleSchemaByType,
     accountSaleSchemaMap,
     AccountSalesType,
     AnyAccountSale,
+    AnyInvoiceType,
 } from '@/api-queries/point-of-sale/account-sales/types';
 
 const AccountSales = () => {
@@ -85,12 +87,12 @@ const AccountSales = () => {
             });
         }
 
-        if (asType === 'SALE_ORDER') {
+        if (asType === 'SALES_ORDER') {
             Object.assign(defaultValues, {
                 saleOrderDate: new Date().toISOString().split('T')[0],
                 saleOrderNumber: '',
                 saleOrderInclusive: 'Yes',
-                estimateDeliveryDate: '',
+                salesOrderEstimatedDate: '',
             });
         }
 
@@ -132,7 +134,7 @@ const AccountSales = () => {
     const [isDebtorSelected, setIsDebtorSelected] = useState(false);
     const [isPriceLevelSelectionOpen, setIsPriceLevelSelectionOpen] = useState(false);
 
-    const [printData, setPrintData] = useState<AccountSaleInvoiceType | null>(null);
+    const [printData, setPrintData] = useState<AnyInvoiceType | null>(null);
 
     // ----------------- Modals End -----------------
 
@@ -549,6 +551,15 @@ const AccountSales = () => {
         return cartItems;
     }, [cartItems, isDebtorSelected]);
 
+    const resetFormAndStatesAfterSubmission = (form: UseFormReturn<AnyAccountSale>) => {
+        form.reset();
+        setIsDebtorSelected(false);
+        setSelectedDebtor(null);
+        setCartItems([]);
+        setSelectedRep(null);
+        setASInvoiceCount(asInvoiceCount + 1);
+    };
+
     function onSubmit(values: AnyAccountSale) {
         if (!selectedDebtor) return;
 
@@ -666,11 +677,7 @@ const AccountSales = () => {
                             await setDBData(getIDBKey(apiUrls.stocks), updatedStockDetailsData);
                             queryClient.setQueryData([getIDBKey(apiUrls.stocks), false], updatedStockDetailsData);
                         }
-                        form.reset();
-                        setIsDebtorSelected(false);
-                        setSelectedDebtor(null);
-                        setCartItems([]);
-                        setASInvoiceCount(asInvoiceCount + 1);
+                        resetFormAndStatesAfterSubmission(form);
                     } else {
                         toast.error('Account Sales creation failed');
                     }
@@ -682,16 +689,17 @@ const AccountSales = () => {
             });
         }
 
-        if ('saleOrderDate' in values) {
+        if ('salesOrderDate' in values) {
             createSaleOrder(values, {
                 onSuccess: async (data) => {
                     if (data.success) {
                         toast.success('Sale order created successfully');
-                        form.reset();
-                        setIsDebtorSelected(false);
-                        setSelectedDebtor(null);
-                        setCartItems([]);
-                        setASInvoiceCount(asInvoiceCount + 1);
+                        setPrintData({
+                            accountSales: data.data,
+                            cartItems: data.data.salesOrderItems,
+                            accountNumber: data.data.CompanyDebtor.accountNumber,
+                        });
+                        resetFormAndStatesAfterSubmission(form);
                     } else {
                         toast.error('Sale order creation failed');
                     }
@@ -708,11 +716,12 @@ const AccountSales = () => {
                 onSuccess: async (data) => {
                     if (data.success) {
                         toast.success('Price Quotations created successfully');
-                        form.reset();
-                        setIsDebtorSelected(false);
-                        setSelectedDebtor(null);
-                        setCartItems([]);
-                        setASInvoiceCount(asInvoiceCount + 1);
+                        setPrintData({
+                            accountSales: data.data,
+                            cartItems: data.data.priceQuotationItems,
+                            accountNumber: data.data.CompanyDebtor.accountNumber,
+                        });
+                        resetFormAndStatesAfterSubmission(form);
                     } else {
                         toast.error('Price Quotations creation failed');
                     }

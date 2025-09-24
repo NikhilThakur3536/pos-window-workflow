@@ -7,7 +7,7 @@ import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 const baseRouteForAccountSale = '/point-of-sale/account-sales/view-sales';
 
 const tabRoutes = [
-    { label: 'Invoice', value: `${baseRouteForAccountSale}/invoices` },
+    { label: 'Invoices', value: `${baseRouteForAccountSale}/invoices` },
     { label: 'Sale Orders', value: `${baseRouteForAccountSale}/sale-orders` },
     { label: 'Quotations', value: `${baseRouteForAccountSale}/quotations` },
 ];

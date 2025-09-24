@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Edit, Trash2, Plus, Check, X, User, Mail, Code, CreditCard } from 'lucide-react';
+import { Edit, Trash2, Plus, Check, X, User, Mail, Code, CreditCard, ArrowLeft } from 'lucide-react';
 import StockInventoryForm from './stock-inventory-form';
 import { type ColumnDef } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -20,6 +20,7 @@ import {
     useRemoveStockInventory,
     FilterPropsByStock,
 } from '@/api-queries/company/stock-inventories';
+import { useRouter } from 'next/router';
 
 interface StockInventoriesProps {
     stockId: string;
@@ -28,6 +29,7 @@ interface StockInventoriesProps {
 const StockInventories = ({ stockId }: StockInventoriesProps) => {
     const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
+    const router = useRouter();
 
     const [selectedItem, setSelectedItem] = useState<StockInventoryDetails | null>(null);
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
@@ -296,7 +298,7 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                         totalRowCount={totalRowCount}
                     >
                         <div className="flex items-center justify-between">
-                            <div className="mt-2 flex w-full items-center gap-2">
+                            <div className="flex w-full items-center gap-2">
                                 <Input
                                     placeholder="Search stock inventory..."
                                     value={filters.search || ''}
@@ -311,26 +313,36 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                                 />
                             </div>
 
-                            <Button
-                                onClick={() => {
-                                    if (
-                                        hasPermission(
-                                            userGroupPermissions,
-                                            SYSTEM_MODULES?.STOCK.MAINTENANCE.STOCK_INVENTORY.code,
-                                            [SYSTEM_PERMISSIONS.CREATE],
-                                        )
-                                    ) {
-                                        onAddData();
-                                    } else {
-                                        setIsPermissionDeniedOpen(true);
-                                        return;
-                                    }
-                                }}
-                                className="flex items-center gap-2"
-                            >
-                                <Plus className="h-4 w-4" />
-                                Add Inventory
-                            </Button>
+                            <div className="flex items-center gap-2">
+                                <Button
+                                    variant="secondary"
+                                    onClick={() => router.push('/stocks')}
+                                    className="flex items-center gap-2"
+                                >
+                                    <ArrowLeft className="h-4 w-4" /> Back
+                                </Button>
+
+                                <Button
+                                    onClick={() => {
+                                        if (
+                                            hasPermission(
+                                                userGroupPermissions,
+                                                SYSTEM_MODULES?.STOCK.MAINTENANCE.STOCK_INVENTORY.code,
+                                                [SYSTEM_PERMISSIONS.CREATE],
+                                            )
+                                        ) {
+                                            onAddData();
+                                        } else {
+                                            setIsPermissionDeniedOpen(true);
+                                            return;
+                                        }
+                                    }}
+                                    className="flex items-center gap-2"
+                                >
+                                    <Plus className="h-4 w-4" />
+                                    Add Inventory
+                                </Button>
+                            </div>
                         </div>
                     </DataTable>
                 )}

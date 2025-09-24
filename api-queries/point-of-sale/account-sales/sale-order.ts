@@ -49,7 +49,7 @@ export type SaleOrderCartItem = SaleOrderCartItemBase & StockDetails;
 export type SaleOrderInvoiceCartItem = (SaleOrderCartItemBase & { CompanyStockDetail: StockDetails })[];
 
 export interface SaleOrderInvoiceType {
-    saleOrders: SaleOrderCreateSchema;
+    accountSales: SaleOrderCreateSchema;
     cartItems: SaleOrderInvoiceCartItem;
     accountNumber: string;
 }
@@ -57,7 +57,7 @@ export interface SaleOrderInvoiceType {
 export interface SaleOrdersDetails extends SaleOrderCreateSchema {
     id: string;
     CompanyDebtor: CompanyCreditor;
-    DebtorInvoicingOrderItems: SaleOrderInvoiceCartItem;
+    salesOrderItems: SaleOrderInvoiceCartItem;
     representativeId?: string;
     SalesRepresentative?: SalesRepresentativeDetails;
     createdAt: string;
@@ -159,11 +159,11 @@ export const saleOrderBaseSchema = z.object({
     taxNumber: z.number().optional(),
 
     // Sale Order Details
-    saleOrderDate: z.string().min(1, 'Sale Order date is required'),
-    saleOrderNumber: z.string().min(1, 'Sale Order number is required'),
-    saleOrderMemo: z.string().optional(),
-    saleOrderInclusive: z.enum(['Yes', 'No']),
-    estimateDeliveryDate: z.string().optional(),
+    salesOrderDate: z.string().min(1, 'Sale Order date is required'),
+    salesOrderNumber: z.string().min(1, 'Sale Order number is required'),
+    salesOrderMemo: z.string().optional(),
+    salesOrderInclusive: z.enum(['Yes', 'No']),
+    salesOrderEstimatedDate: z.string({ error: 'Estimated date is required' }),
 
     deliveryMethod: z.string().optional(),
     orderNumber: z.string().optional(),

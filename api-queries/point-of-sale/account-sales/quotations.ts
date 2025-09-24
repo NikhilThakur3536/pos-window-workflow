@@ -49,7 +49,7 @@ export type QuotationCartItem = QuotationCartItemBase & StockDetails;
 export type QuotationInvoiceCartItem = (QuotationCartItemBase & { CompanyStockDetail: StockDetails })[];
 
 export interface QuotationInvoiceType {
-    quotations: QuotationCreateSchema;
+    accountSales: QuotationCreateSchema;
     cartItems: QuotationInvoiceCartItem;
     accountNumber: string;
 }
@@ -57,7 +57,7 @@ export interface QuotationInvoiceType {
 export interface QuotationsDetails extends QuotationCreateSchema {
     id: string;
     CompanyDebtor: CompanyCreditor;
-    DebtorInvoicingOrderItems: QuotationInvoiceCartItem;
+    priceQuotationItems: QuotationInvoiceCartItem;
     representativeId?: string;
     SalesRepresentative?: SalesRepresentativeDetails;
     createdAt: string;

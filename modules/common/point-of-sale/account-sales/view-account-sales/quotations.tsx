@@ -10,6 +10,7 @@ import {
     useGetQuotations,
     FilterProps,
     useGetQuotationsOffline,
+    QuotationInvoiceType,
 } from '@/api-queries/point-of-sale/account-sales/quotations';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { Input } from '@/components/ui/input';
@@ -18,7 +19,6 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import moment from 'moment';
 import { Separator } from '@/components/ui/separator';
 import AccountSalesInvoiceDialog from '../invoice/invoice-dialog';
-import { AccountSaleInvoiceType } from '@/api-queries/point-of-sale/account-sales/account-sales';
 import { useNetworkStore } from '@/stores/network.store';
 
 const ViewAccountSalesQuotations = () => {
@@ -49,12 +49,10 @@ const ViewAccountSalesQuotations = () => {
     const { data: quotations, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
 
-    console.log(quotations);
-
     const columns: ColumnDef<QuotationsDetails>[] = [
         {
             accessorKey: 'invoiceNumber',
-            header: (data) => <TableHeaderToggle {...data}>Invoice Details</TableHeaderToggle>,
+            header: (data) => <TableHeaderToggle {...data}>Quotation Details</TableHeaderToggle>,
             cell: ({ row }) => {
                 const invoiceDate = row.original.quotationDate;
                 return (
@@ -106,13 +104,13 @@ const ViewAccountSalesQuotations = () => {
                     <div className="space-y-1">
                         <div className="flex items-center gap-2">
                             <User className="!h-4 !w-4" />
-                            {name}
+                            {name || 'N/A'}
                         </div>
                         <div className="flex items-center gap-2">
-                            <Mail className="!h-4 !w-4" /> {email}
+                            <Mail className="!h-4 !w-4" /> {email || 'N/A'}
                         </div>
                         <div className="flex items-center gap-2">
-                            <Phone className="!h-4 !w-4" /> {address}
+                            <Phone className="!h-4 !w-4" /> {address || 'N/A'}
                         </div>
                     </div>
                 );
@@ -136,7 +134,7 @@ const ViewAccountSalesQuotations = () => {
             header: 'Total Products',
             cell: ({ row }) => {
                 const totalQuantity =
-                    row.original.DebtorInvoicingOrderItems?.reduce((acc, item) => acc + (item.quantity || 0), 0) || 0;
+                    row.original.priceQuotationItems?.reduce((acc, item) => acc + (item.quantity || 0), 0) || 0;
                 return <div>{totalQuantity}</div>;
             },
         },
@@ -200,7 +198,7 @@ const ViewAccountSalesQuotations = () => {
                         size="sm"
                         onClick={(e) => onViewInvoice(row.original)}
                         className="h-8 w-8 p-0"
-                        title="View Invoice"
+                        title="View Quotation"
                     >
                         <Eye className="h-4 w-4" />
                     </Button>
@@ -209,12 +207,12 @@ const ViewAccountSalesQuotations = () => {
         },
     ];
 
-    const [printData, setPrintData] = useState<AccountSaleInvoiceType | null>(null);
+    const [printData, setPrintData] = useState<QuotationInvoiceType | null>(null);
 
     const onViewInvoice = (data: QuotationsDetails) => {
         setPrintData({
-            quotations: data,
-            cartItems: data.DebtorInvoicingOrderItems,
+            accountSales: data,
+            cartItems: data.priceQuotationItems,
             accountNumber: data.CompanyDebtor.accountNumber,
         });
     };
@@ -245,7 +243,7 @@ const ViewAccountSalesQuotations = () => {
 
                     <div className="flex items-center gap-2">
                         <Input
-                            placeholder="Search by order or invoice number"
+                            placeholder="Search by order or quotation number"
                             value={filters.search || ''}
                             onChange={(e) => setFilters({ ...filters, search: e.target.value })}
                             onKeyDown={handleKeyDown}

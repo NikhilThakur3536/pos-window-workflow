@@ -105,13 +105,13 @@ const ViewAccountSalesInvoice = () => {
                     <div className="space-y-1">
                         <div className="flex items-center gap-2">
                             <User className="!h-4 !w-4" />
-                            {name}
+                            {name || 'N/A'}
                         </div>
                         <div className="flex items-center gap-2">
-                            <Mail className="!h-4 !w-4" /> {email}
+                            <Mail className="!h-4 !w-4" /> {email || 'N/A'}
                         </div>
                         <div className="flex items-center gap-2">
-                            <Phone className="!h-4 !w-4" /> {address}
+                            <Phone className="!h-4 !w-4" /> {address || 'N/A'}
                         </div>
                     </div>
                 );

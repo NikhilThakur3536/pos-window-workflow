@@ -10,6 +10,7 @@ import {
     FilterProps,
     useGetSaleOrders,
     useGetSaleOrdersOffline,
+    SaleOrderInvoiceType,
 } from '@/api-queries/point-of-sale/account-sales/sale-order';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { Input } from '@/components/ui/input';
@@ -18,7 +19,6 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import moment from 'moment';
 import { Separator } from '@/components/ui/separator';
 import AccountSalesInvoiceDialog from '../invoice/invoice-dialog';
-import { AccountSaleInvoiceType } from '@/api-queries/point-of-sale/account-sales/account-sales';
 import { useNetworkStore } from '@/stores/network.store';
 
 const ViewAccountSalesSaleOrder = () => {
@@ -47,17 +47,16 @@ const ViewAccountSalesSaleOrder = () => {
 
     const { data: saleOrders, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
-    console.log(saleOrders);
 
     const columns: ColumnDef<SaleOrdersDetails>[] = [
         {
             accessorKey: 'invoiceNumber',
-            header: (data) => <TableHeaderToggle {...data}>Invoice Details</TableHeaderToggle>,
+            header: (data) => <TableHeaderToggle {...data}>Sale Order Details</TableHeaderToggle>,
             cell: ({ row }) => {
-                const invoiceDate = row.original.saleOrderDate;
+                const invoiceDate = row.original.salesOrderDate;
                 return (
                     <>
-                        <div>{row.getValue('saleOrderNumber') || 'N/A'}</div>
+                        <div>{row.original.salesOrderNumber || 'N/A'}</div>
                         <div>{invoiceDate ? moment(invoiceDate).format('Do MMM, YY') : 'N/A'}</div>
                     </>
                 );
@@ -104,13 +103,13 @@ const ViewAccountSalesSaleOrder = () => {
                     <div className="space-y-1">
                         <div className="flex items-center gap-2">
                             <User className="!h-4 !w-4" />
-                            {name}
+                            {name || 'N/A'}
                         </div>
                         <div className="flex items-center gap-2">
-                            <Mail className="!h-4 !w-4" /> {email}
+                            <Mail className="!h-4 !w-4" /> {email || 'N/A'}
                         </div>
                         <div className="flex items-center gap-2">
-                            <Phone className="!h-4 !w-4" /> {address}
+                            <Phone className="!h-4 !w-4" /> {address || 'N/A'}
                         </div>
                     </div>
                 );
@@ -134,7 +133,7 @@ const ViewAccountSalesSaleOrder = () => {
             header: 'Total Products',
             cell: ({ row }) => {
                 const totalQuantity =
-                    row.original.DebtorInvoicingOrderItems?.reduce((acc, item) => acc + (item.quantity || 0), 0) || 0;
+                    row.original.salesOrderItems?.reduce((acc, item) => acc + (item.quantity || 0), 0) || 0;
                 return <div>{totalQuantity}</div>;
             },
         },
@@ -198,7 +197,7 @@ const ViewAccountSalesSaleOrder = () => {
                         size="sm"
                         onClick={(e) => onViewInvoice(row.original)}
                         className="h-8 w-8 p-0"
-                        title="View Invoice"
+                        title="View Sale Order"
                     >
                         <Eye className="h-4 w-4" />
                     </Button>
@@ -207,12 +206,12 @@ const ViewAccountSalesSaleOrder = () => {
         },
     ];
 
-    const [printData, setPrintData] = useState<AccountSaleInvoiceType | null>(null);
+    const [printData, setPrintData] = useState<SaleOrderInvoiceType | null>(null);
 
     const onViewInvoice = (data: SaleOrdersDetails) => {
         setPrintData({
-            saleOrders: data,
-            cartItems: data.DebtorInvoicingOrderItems,
+            accountSales: data,
+            cartItems: data.salesOrderItems,
             accountNumber: data.CompanyDebtor.accountNumber,
         });
     };
@@ -243,7 +242,7 @@ const ViewAccountSalesSaleOrder = () => {
 
                     <div className="flex items-center gap-2">
                         <Input
-                            placeholder="Search by order or invoice number"
+                            placeholder="Search by order or sale order number"
                             value={filters.search || ''}
                             onChange={(e) => setFilters({ ...filters, search: e.target.value })}
                             onKeyDown={handleKeyDown}

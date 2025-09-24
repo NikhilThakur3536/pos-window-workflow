@@ -1,13 +1,13 @@
 import z from 'zod';
-import { accountSaleCreateSchema, AccountSaleCreateSchema } from './account-sales';
-import { quotationCreateSchema, QuotationCreateSchema } from './quotations';
-import { saleOrderCreateSchema, SaleOrderCreateSchema } from './sale-order';
+import { accountSaleCreateSchema, AccountSaleCreateSchema, AccountSaleInvoiceType } from './account-sales';
+import { quotationCreateSchema, QuotationCreateSchema, QuotationInvoiceType } from './quotations';
+import { saleOrderCreateSchema, SaleOrderCreateSchema, SaleOrderInvoiceType } from './sale-order';
 
-export type AccountSalesType = 'INVOICE' | 'SALE_ORDER' | 'QUOTATION';
+export type AccountSalesType = 'INVOICE' | 'SALES_ORDER' | 'QUOTATION';
 
 export const accountSaleSchemaMap = {
     INVOICE: accountSaleCreateSchema,
-    SALE_ORDER: saleOrderCreateSchema,
+    SALES_ORDER: saleOrderCreateSchema,
     QUOTATION: quotationCreateSchema,
 } as const;
 
@@ -24,11 +24,11 @@ export const accountSaleFieldMap = {
         MEMO: 'invoiceMemo',
         INCLUSIVE: 'invoiceInclusive',
     },
-    SALE_ORDER: {
-        NUMBER: 'saleOrderNumber',
-        DATE: 'saleOrderDate',
-        MEMO: 'saleOrderMemo',
-        INCLUSIVE: 'saleOrderInclusive',
+    SALES_ORDER: {
+        NUMBER: 'salesOrderNumber',
+        DATE: 'salesOrderDate',
+        MEMO: 'salesOrderMemo',
+        INCLUSIVE: 'salesOrderInclusive',
     },
     QUOTATION: {
         NUMBER: 'quotationNumber',
@@ -37,3 +37,5 @@ export const accountSaleFieldMap = {
         INCLUSIVE: 'quotationInclusive',
     },
 } as const;
+
+export type AnyInvoiceType = AccountSaleInvoiceType | SaleOrderInvoiceType | QuotationInvoiceType;
