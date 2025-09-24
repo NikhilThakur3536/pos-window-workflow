@@ -70,7 +70,7 @@ const MENU_DATA: {
             { label: 'New Processing', href: '/', icon: FileText },
             { label: 'Edit Processing', href: '/', icon: FileText },
             { label: 'Open Processing Modal', href: '/', icon: MonitorDot },
-            { label: 'Good Receivings', href: '/processing/goods-receving', icon: TruckElectricIcon },
+            { label: 'Good Receivings', href: '/processing/goods-receiving', icon: TruckElectricIcon },
         ],
         'debtors': [
             { label: 'Maintenance', href: '/debtors/maintenance', icon: UserCog },

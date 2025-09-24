@@ -677,18 +677,19 @@ export default function POSScreen() {
         setSelectedRep(sale?.representative);
 
         const suspendedCart = sale?.companySuspendedSaleItems;
-        console.log(suspendedCart);
+
         setCartItems(
-            suspendedCart?.map((item) => ({
-                ...item.CompanyStockDetail,
-                stockOnHand: +item.CompanyStockDetail.stockOnHand - item.quantity,
-                quantity: item?.quantity || 1,
-                discount: item?.discount,
-                unitPrice: item?.unitPrice,
-                lineTotal: (item?.unitPrice || 0) * (item?.quantity || 1) - (item?.discount || 0),
-                comment: item?.comment,
-                lineComment: item?.lineComment,
-            })),
+            suspendedCart?.map((item) => {
+                return {
+                    ...item.CompanyStockDetail,
+                    quantity: item?.quantity || 1,
+                    discount: item?.discount,
+                    unitPrice: item?.unitPrice,
+                    lineTotal: (item?.unitPrice || 0) * (item?.quantity || 1) - (item?.discount || 0),
+                    comment: item?.comment,
+                    lineComment: item?.lineComment,
+                };
+            }),
         );
     };
 

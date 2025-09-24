@@ -4,7 +4,7 @@ import PermissionGuard from '@/components/permission-guards/PermissionGuard';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 
 const Page: NextPageWithLayout = () => (
-    <PermissionGuard module={SYSTEM_MODULES?.CASHIER.GOODS_RECEIVING.code} permission={[SYSTEM_PERMISSIONS?.CREATE]}>
+    <PermissionGuard module={SYSTEM_MODULES?.CASHIER.GOODS_RECEIVING.code} permission={[SYSTEM_PERMISSIONS?.READ]}>
         <GoodsReceiving />
     </PermissionGuard>
 );

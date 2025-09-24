@@ -1,0 +1,754 @@
+import { StockDetails, useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
+import {
+    GoodsReceivingDetails,
+    GoodsReceivingSchema,
+    goodsReceivingSchema,
+    useCreateGoodsReceiving,
+} from '@/api-queries/goods-receiving';
+import { Button } from '@/components/ui/button';
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Textarea } from '@/components/ui/textarea';
+import { CreditorDialog } from '@/modules/common/point-of-sale/hoc/creditor-dialog';
+import { ProductSelection } from '@/modules/common/point-of-sale/hoc/product-selection';
+import { useNetworkStore } from '@/stores/network.store';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { ArrowLeft, ChevronDownIcon, CirclePlus, Trash2Icon } from 'lucide-react';
+import { Dispatch, SetStateAction, useEffect, useMemo, useState } from 'react';
+import { useForm, useFormContext, UseFormReturn } from 'react-hook-form';
+import { Label } from '@/components/ui/label';
+import { useInvoiceCountState } from '@/stores/invoice-count.store';
+import { generateInvoiceNumber } from '@/utils/helpers';
+import { CartItemPricingType } from '@/api-queries/point-of-sale';
+import { toast } from 'sonner';
+import moment from 'moment-timezone';
+import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
+import { GoodsReceivingCartItem } from '@/api-queries/goods-receiving';
+import GRVInvoiceDialog from './invoice/invoice-dialog';
+
+const columns = [
+    {
+        key: 'code',
+        label: 'Code',
+    },
+    {
+        key: 'description',
+        label: 'Description',
+    },
+    {
+        key: 'type',
+        label: 'Type',
+    },
+    {
+        key: 'unitPrice',
+        label: 'Unit Price',
+    },
+    {
+        key: 'additionalCost',
+        label: 'Additional Cost',
+    },
+    {
+        key: 'quantity',
+        label: 'Quantity',
+    },
+    {
+        key: 'discount',
+        label: 'Discount (%)',
+    },
+    {
+        key: 'delete',
+        label: 'Delete',
+    },
+];
+
+export default function GoodsReceivingForm({ onClose }: { onClose: () => void }) {
+    const create = useCreateGoodsReceiving();
+    const form = useForm<GoodsReceivingSchema>({
+        resolver: zodResolver(goodsReceivingSchema),
+        defaultValues: {
+            companyCreditorId: '',
+            name: '',
+            transactionType: 'Purchase',
+            address: '',
+            telephone: '',
+            email: '',
+            taxNumber: '',
+            invoiceDiscountPercentage: 0,
+            grvDate: '',
+            supplierInvoiceNumber: '',
+            deliveryMethod: '',
+            orderNumber: '',
+            grvMemo: '',
+            deliveryNoteNumber: '',
+            sourceDocument: '',
+            invoiceInclusive: true,
+            warehouseId: '',
+            internalOrderNo: '',
+            documentGpPercentage: 0,
+            goodsTotal: 0,
+            discountAmount: 0,
+            taxAmount: 0,
+            totalQuantity: 0,
+            items: [],
+            timezone: moment.tz.guess(),
+        },
+    });
+
+    const { grvInvoiceCount, setGRVInvoiceCount } = useInvoiceCountState();
+
+    const { handleSubmit, reset } = form;
+
+    const [printData, setPrintData] = useState<GoodsReceivingDetails | null>(null);
+
+    const onSubmit = (data: GoodsReceivingSchema) => {
+        create.mutate(data, {
+            onSuccess: (data) => {
+                if (data.success) {
+                    toast.success('GRV created successfully');
+                    setPrintData(data.data);
+                    setGRVInvoiceCount(grvInvoiceCount + 1);
+                    reset();
+                }
+            },
+            onError: (error) => {
+                // @ts-ignore
+                toast.error(error?.response?.data?.message || 'Internal Server Error!');
+            },
+        });
+    };
+
+    const handleShowHints = () => {
+        console.log('Show Hints clicked for grv');
+    };
+
+    const handleAccept = () => {
+        handleSubmit(onSubmit)();
+    };
+
+    return (
+        <>
+            <Form {...form}>
+                <form onSubmit={form.handleSubmit(onSubmit)}>
+                    <div className="grid grid-cols-2 gap-4 overflow-y-auto px-4 py-2 md:grid-cols-2 lg:grid-cols-4">
+                        <AccountDetailsForm />
+                        <GRVDetialsForm />
+                        <div className="space-y-1"></div>
+                        <TotalsForm />
+                    </div>
+
+                    <ItemsTable form={form} />
+                </form>
+
+                <div className="mt-2">
+                    <AcceptHintActions onShowHints={handleShowHints} onAccept={handleAccept}>
+                        <Button variant="secondary" onClick={() => onClose()}>
+                            <ArrowLeft /> Back
+                        </Button>
+                    </AcceptHintActions>
+                </div>
+            </Form>
+
+            {printData && (
+                <GRVInvoiceDialog
+                    printData={printData}
+                    onClose={() => {
+                        setPrintData(null);
+                        onClose();
+                    }}
+                />
+            )}
+        </>
+    );
+}
+
+function AccountDetailsForm() {
+    const form = useFormContext<GoodsReceivingSchema>();
+    const [isCreditorDialogOpen, setIsCreditorDialogOpen] = useState(false);
+
+    return (
+        <div className="space-y-1">
+            <h3 className="text-sm font-semibold text-gray-700">Account Details</h3>
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">Name</FormLabel>
+                <div className="relative flex-grow">
+                    <FormField
+                        control={form.control}
+                        name="name"
+                        render={({ field }) => (
+                            <FormItem>
+                                <FormControl>
+                                    <Input
+                                        className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                        readOnly
+                                        onClick={() => setIsCreditorDialogOpen(true)}
+                                        {...field}
+                                    />
+                                </FormControl>
+                                <FormMessage className="!-mt-2 !text-xs" />
+                            </FormItem>
+                        )}
+                    />
+                    <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 text-gray-500" />
+                </div>
+            </div>
+            <div className="space-y-2">
+                <FormLabel className="text-xs">Address Details</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="address"
+                    render={({ field }) => (
+                        <FormItem>
+                            <FormControl>
+                                <Textarea className="border-input h-12 rounded-md border bg-white text-xs" {...field} />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">Tel</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="telephone"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <Input
+                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                    {...field}
+                                />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">Email</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="email"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <Input
+                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                    {...field}
+                                />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">Tax</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="taxNumber"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <Input
+                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                    {...field}
+                                />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">GRV Disc (%)</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="invoiceDiscountPercentage"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <Input
+                                    type="number"
+                                    step="0.01"
+                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                    {...field}
+                                />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+            {isCreditorDialogOpen && (
+                <CreditorDialog
+                    isOpen={isCreditorDialogOpen}
+                    onClose={() => setIsCreditorDialogOpen(false)}
+                    onSelectCreditor={(debtor) => {
+                        form.setValue('companyCreditorId', debtor.id);
+                        form.setValue('name', debtor.name);
+                        form.setValue('address', debtor.deliveryAddress || '');
+                        form.setValue('telephone', debtor?.telephoneNumberOne || '');
+                        form.setValue('email', debtor?.emailAddress || '');
+                        setIsCreditorDialogOpen(false);
+                    }}
+                />
+            )}
+        </div>
+    );
+}
+
+function GRVDetialsForm() {
+    const form = useFormContext<GoodsReceivingSchema>();
+    const today = new Date().toISOString().split('T')[0];
+    const grvInvoiceCount = useInvoiceCountState((state) => state.grvInvoiceCount);
+
+    useEffect(() => {
+        const newInvoiceNumber = generateInvoiceNumber('GRV', grvInvoiceCount + 1);
+        form.setValue('supplierInvoiceNumber', newInvoiceNumber);
+    }, [grvInvoiceCount]);
+
+    useEffect(() => {
+        form.setValue('grvDate', today, { shouldValidate: true });
+    }, [form, today]);
+
+    return (
+        <div className="space-y-1">
+            <h3 className="text-sm font-semibold text-gray-700">GRV Details</h3>
+
+            <div className="flex items-center gap-2">
+                <Label htmlFor="grvDate" className="w-28 shrink-0 text-xs">
+                    GRV Date
+                </Label>
+                <FormField
+                    control={form.control}
+                    name="grvDate"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <Input
+                                    type="date"
+                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                    {...field}
+                                    value={today}
+                                    readOnly
+                                />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">Delivery Method</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="deliveryMethod"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <Input
+                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                    {...field}
+                                />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">Order Number</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="orderNumber"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <Input
+                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                    {...field}
+                                />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">Supplier Invoice Number</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="supplierInvoiceNumber"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <Input
+                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                    {...field}
+                                />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">GRV Memo</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="grvMemo"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <Input
+                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                    {...field}
+                                />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+        </div>
+    );
+}
+
+function TotalsForm() {
+    const form = useFormContext<GoodsReceivingSchema>();
+    return (
+        <div className="space-y-1">
+            <h3 className="text-sm font-semibold text-gray-700">Totals</h3>
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">GRV Inclusive</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="invoiceInclusive"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <RadioGroup
+                                    onValueChange={(val) => field.onChange(val === 'yes')}
+                                    value={field.value ? 'yes' : 'no'}
+                                    className="flex space-x-4"
+                                >
+                                    <FormItem className="flex items-center gap-3">
+                                        <FormControl>
+                                            <RadioGroupItem value="yes" />
+                                        </FormControl>
+                                        <FormLabel className="font-normal">Yes</FormLabel>
+                                    </FormItem>
+                                    <FormItem className="flex items-center gap-3">
+                                        <FormControl>
+                                            <RadioGroupItem value="no" />
+                                        </FormControl>
+                                        <FormLabel className="font-normal">No</FormLabel>
+                                    </FormItem>
+                                </RadioGroup>
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">Goods Total</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="goodsTotal"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <Input
+                                    type="number"
+                                    step="0.01"
+                                    readOnly
+                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
+                                    {...field}
+                                />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">Discount Amnt</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="discountAmount"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <Input
+                                    type="number"
+                                    step="0.01"
+                                    readOnly
+                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
+                                    {...field}
+                                />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">Tax Amount</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="taxAmount"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <Input
+                                    type="number"
+                                    step="0.01"
+                                    readOnly
+                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
+                                    {...field}
+                                />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">Collection Fee:</FormLabel>
+                <Input
+                    type="number"
+                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
+                    value={0}
+                    readOnly
+                />
+            </div>
+
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">Delivery Fee:</FormLabel>
+                <Input
+                    type="number"
+                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
+                    value={0}
+                    readOnly
+                />
+            </div>
+
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">Goods Total</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="totalQuantity"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <Input
+                                    type="number"
+                                    step="0.01"
+                                    readOnly
+                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
+                                    {...field}
+                                />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+        </div>
+    );
+}
+
+function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
+    const isOnline = useNetworkStore((state) => state?.online);
+    const [isItemDialogOpen, setIsItemDialogOpen] = useState(false);
+
+    void useCompanyStockDetailsList({
+        limit: 1000,
+        offset: 0,
+    });
+
+    const companyCreditorId = form.watch('companyCreditorId') || '';
+    const items = form.watch('items') || [];
+
+    useMemo(() => {
+        const totalAmount = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+        const goodsTotal = items.reduce((sum, item) => sum + item.lineTotal, 0);
+        const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
+
+        form.setValue('goodsTotal', goodsTotal);
+        form.setValue('totalQuantity', totalQuantity);
+
+        // const discountPercentage = form.getValues('invoiceDiscountPercentage') || 0;
+        const discountAmount = totalAmount - goodsTotal;
+        form.setValue('discountAmount', discountAmount);
+    }, [items, form]);
+
+    const handleSelectProduct = (product: StockDetails, companyStockPrice: CartItemPricingType) => {
+        const currentItems = form.getValues('items') || [];
+
+        const existingItemIndex = currentItems.findIndex((item) => item.companyStockDetailId === product.id);
+
+        if (existingItemIndex > -1) {
+            toast.error('This item is already in the cart!!');
+            return;
+        }
+
+        const lineTotal = companyStockPrice.priceInclusive * 1;
+
+        const newItem: GoodsReceivingCartItem = {
+            companyStockDetailId: product.id,
+            description: product.description,
+            priceType: companyStockPrice.type.name,
+            unitPrice: companyStockPrice.priceInclusive,
+            quantity: 1,
+            discountPercentage: 0,
+            gp: 0,
+            markup: 0,
+            lineTotal: lineTotal,
+            code: product.itemCode,
+            type: companyStockPrice.type.name,
+            additionalCost: 0,
+            discount: 0,
+        };
+
+        form.setValue('items', [...currentItems, newItem]);
+        setIsItemDialogOpen(false);
+    };
+
+    const updateItem = (index: number, updates: Partial<GoodsReceivingCartItem>) => {
+        const currentItems = form.getValues('items');
+        const updatedItems = [...currentItems];
+
+        const item = { ...updatedItems[index], ...updates };
+        if ('quantity' in updates || 'discountPercentage' in updates) {
+            const lineTotal = item.unitPrice * item.quantity * (1 - item.discountPercentage / 100);
+            item.lineTotal = lineTotal;
+            item.discount = item.unitPrice * item.quantity - lineTotal;
+        }
+
+        updatedItems[index] = item;
+        form.setValue('items', updatedItems);
+    };
+
+    const removeItem = (index: number) => {
+        const currentItems = form.getValues('items');
+        const updatedItems = currentItems.filter((_, i) => i !== index);
+        form.setValue('items', updatedItems);
+    };
+
+    return (
+        <div className="mt-4 p-2">
+            <div>
+                <div className="mb-2 flex w-full justify-end gap-2">
+                    <Button onClick={() => setIsItemDialogOpen(true)} variant="outline" type="button">
+                        <CirclePlus className="h-6 w-6 text-gray-600" />
+                        <span className="text-xs">Select Product</span>
+                    </Button>
+                </div>
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            {columns.map((col) => (
+                                <TableHead key={col.key}>{col.label}</TableHead>
+                            ))}
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {items.map((item, index) => (
+                            <ProductList
+                                key={`${item.companyStockDetailId}-${index}`}
+                                item={item}
+                                index={index}
+                                onUpdate={updateItem}
+                                onRemove={removeItem}
+                            />
+                        ))}
+                    </TableBody>
+                </Table>
+
+                <FormField
+                    control={form.control}
+                    name="items"
+                    render={() => (
+                        <FormItem>
+                            <FormMessage className="!my-2 ml-1 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+
+            {isItemDialogOpen && (
+                <ProductSelection
+                    isOpen={isItemDialogOpen}
+                    onClose={() => setIsItemDialogOpen(false)}
+                    onSelectProduct={handleSelectProduct}
+                    companyDebtorId={companyCreditorId}
+                    key={companyCreditorId}
+                    isOnline={isOnline}
+                />
+            )}
+        </div>
+    );
+}
+
+function ProductList({
+    item,
+    index,
+    onUpdate,
+    onRemove,
+}: {
+    item: GoodsReceivingCartItem;
+    index: number;
+    onUpdate: (index: number, updates: Partial<GoodsReceivingCartItem>) => void;
+    onRemove: (index: number) => void;
+}) {
+    return (
+        <TableRow>
+            <TableCell>{item.code}</TableCell>
+            <TableCell>{item.description}</TableCell>
+            <TableCell>{item.type}</TableCell>
+            <TableCell>{item.unitPrice}</TableCell>
+            <TableCell>{item.additionalCost || 0}</TableCell>
+            <TableCell>
+                <Input
+                    type="number"
+                    value={item.quantity}
+                    onChange={(e) => onUpdate(index, { quantity: Number(e.target.value) || 1 })}
+                    min={1}
+                    className="h-6 w-16 p-1 text-right text-xs"
+                />
+            </TableCell>
+            <TableCell>
+                <Input
+                    type="number"
+                    value={item.discountPercentage}
+                    onChange={(e) => onUpdate(index, { discountPercentage: Number(e.target.value) || 0 })}
+                    min={0}
+                    max={100}
+                    className="h-6 w-16 p-1 text-right text-xs"
+                />
+            </TableCell>
+            <TableCell>{item.lineTotal.toFixed(2)}</TableCell>
+            <TableCell>
+                <Button
+                    variant="ghost"
+                    size="icon"
+                    type="button"
+                    className="h-6 w-6 text-red-500 hover:text-red-700"
+                    onClick={() => onRemove(index)}
+                >
+                    <Trash2Icon className="h-4 w-4" />
+                    <span className="sr-only">Remove item</span>
+                </Button>
+            </TableCell>
+        </TableRow>
+    );
+}

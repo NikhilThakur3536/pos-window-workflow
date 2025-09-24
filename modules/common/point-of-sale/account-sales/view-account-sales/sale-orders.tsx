@@ -119,11 +119,11 @@ const ViewAccountSalesSaleOrder = () => {
             accessorKey: 'accountNumber',
             header: (data) => <TableHeaderToggle {...data}>Account Number</TableHeaderToggle>,
             cell: ({ row }) => {
-                const accountNo = `${row.original.CompanyDebtor.accountNumber}`;
+                const accountNo = `${row?.original?.CompanyDebtor?.accountNumber}`;
                 return (
                     <div className="flex items-center gap-2">
                         <CreditCard className="!h-4 !w-4" />
-                        {accountNo}
+                        {accountNo || 'N/A'}
                     </div>
                 );
             },

@@ -1,746 +1,260 @@
-import { StockDetails, useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
-import { GoodsReceivingSchema, goodsReceivingSchema, useCreateGoodsReceiving } from '@/api-queries/goods-receiving';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
+import { Eye, Mail, Phone, Plus, User } from 'lucide-react';
+import { TableHeaderToggle } from '@/components/table';
+import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
+import { PageLoader } from '@/components/custom-components/PageLoader';
+import { DataTable } from '@/components/dynamic-table/data-table';
+import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { Input } from '@/components/ui/input';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Textarea } from '@/components/ui/textarea';
-import { CreditorDialog } from '@/modules/common/point-of-sale/hoc/creditor-dialog';
-import { ProductSelection } from '@/modules/common/point-of-sale/hoc/product-selection';
-import { useNetworkStore } from '@/stores/network.store';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { ChevronDownIcon, CirclePlus, Trash2Icon } from 'lucide-react';
-import { Dispatch, SetStateAction, useEffect, useState } from 'react';
-import { useForm, useFormContext, UseFormReturn } from 'react-hook-form';
-import { Label } from '@/components/ui/label';
-import { useInvoiceCountState } from '@/stores/invoice-count.store';
-import { generateInvoiceNumber } from '@/utils/helpers';
-import { CartItemPricingType } from '@/api-queries/point-of-sale';
-import { toast } from 'sonner';
-import moment from 'moment-timezone';
-import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
+import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
+import { useAuthUser } from '@/stores/auth-user.store';
+import moment from 'moment';
+import { Separator } from '@/components/ui/separator';
+import { AccountSaleInvoiceType } from '@/api-queries/point-of-sale/account-sales/account-sales';
+import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
+import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
+import { useGetUserGroupPermissions } from '@/api-queries/user-groups/user-group-permissions';
+import GoodsReceivingForm from './goods-receiving-form';
+import { GoodsReceivingFilter, useGetGoodsReceivingList, GoodsReceivingDetails } from '@/api-queries/goods-receiving';
+import GRVInvoiceDialog from './invoice/invoice-dialog';
 
-type GRVItemsList = {
-    companyStockDetailId: string;
-    description: string;
-    priceType: string;
-    unitPrice: number;
-    quantity: number;
-    discountPercentage: number;
-    gp: number;
-    markup: number;
-    lineTotal: number;
-    code?: string;
-    type?: string;
-    additionalCost?: number;
-    discount?: number;
-    total?: number;
-};
+const GoodsReceiving = () => {
+    const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
+    const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
-const columns = [
-    {
-        key: 'code',
-        label: 'Code',
-    },
-    {
-        key: 'description',
-        label: 'Description',
-    },
-    {
-        key: 'type',
-        label: 'Type',
-    },
-    {
-        key: 'unitPrice',
-        label: 'Unit Price',
-    },
-    {
-        key: 'additionalCost',
-        label: 'Additional Cost',
-    },
-    {
-        key: 'quantity',
-        label: 'Quantity',
-    },
-    {
-        key: 'discount',
-        label: 'Discount (%)',
-    },
-    {
-        key: 'total',
-        label: 'Total',
-    },
-    {
-        key: 'delete',
-        label: 'Delete',
-    },
-];
+    const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
-export default function GoodsReceiving() {
-    const create = useCreateGoodsReceiving();
-    const form = useForm<GoodsReceivingSchema>({
-        resolver: zodResolver(goodsReceivingSchema),
-        defaultValues: {
-            companyCreditorId: '',
-            name: '',
-            transactionType: 'Purchase',
-            address: '',
-            telephone: '',
-            email: '',
-            taxNumber: '',
-            invoiceDiscountPercentage: 0,
-            grvDate: '',
-            supplierInvoiceNumber: '',
-            deliveryMethod: '',
-            orderNumber: '',
-            grvMemo: '',
-            deliveryNoteNumber: '',
-            sourceDocument: '',
-            invoiceInclusive: true,
-            warehouseId: '',
-            internalOrderNo: '',
-            documentGpPercentage: 0,
-            goodsTotal: 0,
-            discountAmount: 0,
-            taxAmount: 0,
-            totalQuantity: 0,
-            items: [],
-            timezone: moment.tz.guess(),
+    const initialFilters = {
+        search: '',
+    };
+
+    const [pagination, setPagination] = useState<PaginationState>({
+        pageIndex: 0,
+        pageSize: 10,
+    });
+
+    const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton } =
+        useTableFilters<GoodsReceivingFilter>(initialFilters);
+
+    const query = useGetGoodsReceivingList({
+        limit: pagination.pageSize,
+        offset: pagination.pageIndex * pagination.pageSize,
+        ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+    });
+
+    const { data: goodsReceivedVouchers, isLoading } = query;
+    const totalRowCount = query?.data?.data?.count || 0;
+
+    const columns: ColumnDef<GoodsReceivingDetails>[] = [
+        {
+            accessorKey: 'supplierInvoiceNumber',
+            header: (data) => <TableHeaderToggle {...data}>Invoice Details</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const grvDate = row.original.grvDate;
+                return (
+                    <>
+                        <div>{row.getValue('supplierInvoiceNumber') || 'N/A'}</div>
+                        <div>{grvDate ? moment(grvDate).format('Do MMM, YY') : 'N/A'}</div>
+                    </>
+                );
+            },
         },
-    });
 
-    const { handleSubmit } = form;
-
-    const onSubmit = (data: GoodsReceivingSchema) => {
-        create.mutate(data, {
-            onSuccess: (data) => {
-                if (data.success) {
-                    toast.success('GRV created successfully');
-                }
+        {
+            accessorKey: 'orderNumber',
+            header: (data) => <TableHeaderToggle {...data}>Order No.</TableHeaderToggle>,
+            cell: ({ row }) => <div>{row.getValue('orderNumber') || 'N/A'}</div>,
+        },
+        {
+            accessorKey: 'name',
+            header: (data) => <TableHeaderToggle {...data}>Supplier Details</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const name = `${row?.original?.name}`;
+                const email = `${row?.original?.email}`;
+                const address = `${row?.original?.address}`;
+                return (
+                    <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                            <User className="!h-4 !w-4" />
+                            {name || 'N/A'}
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <Mail className="!h-4 !w-4" /> {email || 'N/A'}
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <Phone className="!h-4 !w-4" /> {address || 'N/A'}
+                        </div>
+                    </div>
+                );
             },
-            onError: (error) => {
-                // @ts-ignore
-                toast.error(error?.response?.data?.message || 'Internal Server Error!');
+        },
+        {
+            accessorKey: 'totalQuantity',
+            header: 'Total Products',
+            cell: ({ row }) => {
+                const totalQuantity =
+                    row.original.CreditorGoodsReceivingOrderItems?.reduce(
+                        (acc, item) => acc + (item.quantity || 0),
+                        0,
+                    ) || 0;
+                return <div>{totalQuantity}</div>;
             },
-        });
-    };
+        },
+        {
+            accessorKey: 'totals',
+            header: 'Sale Amount',
+            cell: ({ row }) => {
+                const discount = row.original?.discountAmount;
+                const goodsTotal = `${row.original.goodsTotal}`;
 
-    const handleShowHints = () => {
-        console.log('Show Hints clicked for grv');
-    };
-
-    const handleAccept = () => {
-        handleSubmit(onSubmit)();
-    };
-
-    return (
-        <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)}>
-                <div className="grid grid-cols-2 gap-4 overflow-y-auto px-4 py-2 md:grid-cols-2 lg:grid-cols-4">
-                    <AccountDetailsForm />
-                    <GRVDetialsForm />
-                    <div className="space-y-1"></div>
-                    <TotalsForm />
-                </div>
-
-                <ItemsTable form={form} />
-
-                <div className="col-span-2 mt-4 flex justify-end lg:col-span-4">
-                    <AcceptHintActions onShowHints={handleShowHints} onAccept={handleAccept} />
-                </div>
-            </form>
-        </Form>
-    );
-}
-
-function AccountDetailsForm() {
-    const form = useFormContext<GoodsReceivingSchema>();
-    const [isCreditorDialogOpen, setIsCreditorDialogOpen] = useState(false);
-
-    return (
-        <div className="space-y-1">
-            <h3 className="text-sm font-semibold text-gray-700">Account Details</h3>
-            <div className="flex items-center gap-2">
-                <FormLabel className="w-28 shrink-0 text-xs">Name</FormLabel>
-                <div className="relative flex-grow">
-                    <FormField
-                        control={form.control}
-                        name="name"
-                        render={({ field }) => (
-                            <FormItem>
-                                <FormControl>
-                                    <Input
-                                        className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
-                                        readOnly
-                                        onClick={() => setIsCreditorDialogOpen(true)}
-                                        {...field}
-                                    />
-                                </FormControl>
-                                <FormMessage className="!-mt-2 !text-xs" />
-                            </FormItem>
-                        )}
-                    />
-                    <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 text-gray-500" />
-                </div>
-            </div>
-            <div className="space-y-2">
-                <FormLabel className="text-xs">Address Details</FormLabel>
-                <FormField
-                    control={form.control}
-                    name="address"
-                    render={({ field }) => (
-                        <FormItem>
-                            <FormControl>
-                                <Textarea className="border-input h-12 rounded-md border bg-white text-xs" {...field} />
-                            </FormControl>
-                            <FormMessage className="!-mt-2 !text-xs" />
-                        </FormItem>
-                    )}
-                />
-            </div>
-            <div className="flex items-center gap-2">
-                <FormLabel className="w-28 shrink-0 text-xs">Tel</FormLabel>
-                <FormField
-                    control={form.control}
-                    name="telephone"
-                    render={({ field }) => (
-                        <FormItem className="flex-grow">
-                            <FormControl>
-                                <Input
-                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
-                                    {...field}
-                                />
-                            </FormControl>
-                            <FormMessage className="!-mt-2 !text-xs" />
-                        </FormItem>
-                    )}
-                />
-            </div>
-            <div className="flex items-center gap-2">
-                <FormLabel className="w-28 shrink-0 text-xs">Email</FormLabel>
-                <FormField
-                    control={form.control}
-                    name="email"
-                    render={({ field }) => (
-                        <FormItem className="flex-grow">
-                            <FormControl>
-                                <Input
-                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
-                                    {...field}
-                                />
-                            </FormControl>
-                            <FormMessage className="!-mt-2 !text-xs" />
-                        </FormItem>
-                    )}
-                />
-            </div>
-            <div className="flex items-center gap-2">
-                <FormLabel className="w-28 shrink-0 text-xs">Tax</FormLabel>
-                <FormField
-                    control={form.control}
-                    name="taxNumber"
-                    render={({ field }) => (
-                        <FormItem className="flex-grow">
-                            <FormControl>
-                                <Input
-                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
-                                    {...field}
-                                />
-                            </FormControl>
-                            <FormMessage className="!-mt-2 !text-xs" />
-                        </FormItem>
-                    )}
-                />
-            </div>
-            <div className="flex items-center gap-2">
-                <FormLabel className="w-28 shrink-0 text-xs">GRV Disc (%)</FormLabel>
-                <FormField
-                    control={form.control}
-                    name="invoiceDiscountPercentage"
-                    render={({ field }) => (
-                        <FormItem className="flex-grow">
-                            <FormControl>
-                                <Input
-                                    type="number"
-                                    step="0.01"
-                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
-                                    {...field}
-                                />
-                            </FormControl>
-                            <FormMessage className="!-mt-2 !text-xs" />
-                        </FormItem>
-                    )}
-                />
-            </div>
-            {isCreditorDialogOpen && (
-                <CreditorDialog
-                    isOpen={isCreditorDialogOpen}
-                    onClose={() => setIsCreditorDialogOpen(false)}
-                    onSelectCreditor={(debtor) => {
-                        form.setValue('companyCreditorId', debtor.id);
-                        form.setValue('name', debtor.name);
-                        form.setValue('address', debtor.deliveryAddress || '');
-                        form.setValue('telephone', debtor?.telephoneNumberOne || '');
-                        form.setValue('email', debtor?.emailAddress || '');
-                        setIsCreditorDialogOpen(false);
-                    }}
-                />
-            )}
-        </div>
-    );
-}
-
-function GRVDetialsForm() {
-    const form = useFormContext<GoodsReceivingSchema>();
-    const today = new Date().toISOString().split('T')[0];
-    const grvInvoiceCount = useInvoiceCountState((state) => state.grvInvoiceCount);
-
-    useEffect(() => {
-        const newInvoiceNumber = generateInvoiceNumber('GRV', grvInvoiceCount + 1);
-        form.setValue('supplierInvoiceNumber', newInvoiceNumber);
-    }, [grvInvoiceCount]);
-
-    useEffect(() => {
-        form.setValue('grvDate', today, { shouldValidate: true });
-    }, [form, today]);
-
-    return (
-        <div className="space-y-1">
-            <h3 className="text-sm font-semibold text-gray-700">GRV Details</h3>
-
-            <div className="flex items-center gap-2">
-                <Label htmlFor="grvDate" className="w-28 shrink-0 text-xs">
-                    GRV Date
-                </Label>
-                <FormField
-                    control={form.control}
-                    name="grvDate"
-                    render={({ field }) => (
-                        <FormItem className="flex-grow">
-                            <FormControl>
-                                <Input
-                                    type="date"
-                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
-                                    {...field}
-                                    value={today}
-                                    readOnly
-                                />
-                            </FormControl>
-                            <FormMessage className="!-mt-2 !text-xs" />
-                        </FormItem>
-                    )}
-                />
-            </div>
-
-            <div className="flex items-center gap-2">
-                <FormLabel className="w-28 shrink-0 text-xs">Delivery Method</FormLabel>
-                <FormField
-                    control={form.control}
-                    name="deliveryMethod"
-                    render={({ field }) => (
-                        <FormItem className="flex-grow">
-                            <FormControl>
-                                <Input
-                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
-                                    {...field}
-                                />
-                            </FormControl>
-                            <FormMessage className="!-mt-2 !text-xs" />
-                        </FormItem>
-                    )}
-                />
-            </div>
-            <div className="flex items-center gap-2">
-                <FormLabel className="w-28 shrink-0 text-xs">Order Number</FormLabel>
-                <FormField
-                    control={form.control}
-                    name="orderNumber"
-                    render={({ field }) => (
-                        <FormItem className="flex-grow">
-                            <FormControl>
-                                <Input
-                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
-                                    {...field}
-                                />
-                            </FormControl>
-                            <FormMessage className="!-mt-2 !text-xs" />
-                        </FormItem>
-                    )}
-                />
-            </div>
-            <div className="flex items-center gap-2">
-                <FormLabel className="w-28 shrink-0 text-xs">Supplier Invoice Number</FormLabel>
-                <FormField
-                    control={form.control}
-                    name="supplierInvoiceNumber"
-                    render={({ field }) => (
-                        <FormItem className="flex-grow">
-                            <FormControl>
-                                <Input
-                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
-                                    {...field}
-                                />
-                            </FormControl>
-                            <FormMessage className="!-mt-2 !text-xs" />
-                        </FormItem>
-                    )}
-                />
-            </div>
-            <div className="flex items-center gap-2">
-                <FormLabel className="w-28 shrink-0 text-xs">GRV Memo</FormLabel>
-                <FormField
-                    control={form.control}
-                    name="grvMemo"
-                    render={({ field }) => (
-                        <FormItem className="flex-grow">
-                            <FormControl>
-                                <Input
-                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
-                                    {...field}
-                                />
-                            </FormControl>
-                            <FormMessage className="!-mt-2 !text-xs" />
-                        </FormItem>
-                    )}
-                />
-            </div>
-        </div>
-    );
-}
-
-function TotalsForm() {
-    const form = useFormContext<GoodsReceivingSchema>();
-    return (
-        <div className="space-y-1">
-            <h3 className="text-sm font-semibold text-gray-700">Totals</h3>
-            <div className="flex items-center gap-2">
-                <FormLabel className="w-28 shrink-0 text-xs">GRV Inclusive</FormLabel>
-                <FormField
-                    control={form.control}
-                    name="invoiceInclusive"
-                    render={({ field }) => (
-                        <FormItem className="flex-grow">
-                            <FormControl>
-                                <RadioGroup
-                                    onValueChange={(val) => field.onChange(val === 'yes')}
-                                    value={field.value ? 'yes' : 'no'}
-                                    className="flex space-x-4"
-                                >
-                                    <FormItem className="flex items-center gap-3">
-                                        <FormControl>
-                                            <RadioGroupItem value="yes" />
-                                        </FormControl>
-                                        <FormLabel className="font-normal">Yes</FormLabel>
-                                    </FormItem>
-                                    <FormItem className="flex items-center gap-3">
-                                        <FormControl>
-                                            <RadioGroupItem value="no" />
-                                        </FormControl>
-                                        <FormLabel className="font-normal">No</FormLabel>
-                                    </FormItem>
-                                </RadioGroup>
-                            </FormControl>
-                            <FormMessage className="!-mt-2 !text-xs" />
-                        </FormItem>
-                    )}
-                />
-            </div>
-
-            <div className="flex items-center gap-2">
-                <FormLabel className="w-28 shrink-0 text-xs">Goods Total</FormLabel>
-                <FormField
-                    control={form.control}
-                    name="goodsTotal"
-                    render={({ field }) => (
-                        <FormItem className="flex-grow">
-                            <FormControl>
-                                <Input
-                                    type="number"
-                                    step="0.01"
-                                    readOnly
-                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
-                                    {...field}
-                                />
-                            </FormControl>
-                            <FormMessage className="!-mt-2 !text-xs" />
-                        </FormItem>
-                    )}
-                />
-            </div>
-
-            <div className="flex items-center gap-2">
-                <FormLabel className="w-28 shrink-0 text-xs">Discount Amnt</FormLabel>
-                <FormField
-                    control={form.control}
-                    name="discountAmount"
-                    render={({ field }) => (
-                        <FormItem className="flex-grow">
-                            <FormControl>
-                                <Input
-                                    type="number"
-                                    step="0.01"
-                                    readOnly
-                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
-                                    {...field}
-                                />
-                            </FormControl>
-                            <FormMessage className="!-mt-2 !text-xs" />
-                        </FormItem>
-                    )}
-                />
-            </div>
-            <div className="flex items-center gap-2">
-                <FormLabel className="w-28 shrink-0 text-xs">Tax Amount</FormLabel>
-                <FormField
-                    control={form.control}
-                    name="taxAmount"
-                    render={({ field }) => (
-                        <FormItem className="flex-grow">
-                            <FormControl>
-                                <Input
-                                    type="number"
-                                    step="0.01"
-                                    readOnly
-                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
-                                    {...field}
-                                />
-                            </FormControl>
-                            <FormMessage className="!-mt-2 !text-xs" />
-                        </FormItem>
-                    )}
-                />
-            </div>
-
-            <div className="flex items-center gap-2">
-                <FormLabel className="w-28 shrink-0 text-xs">Collection Fee:</FormLabel>
-                <Input
-                    type="number"
-                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
-                    value={0}
-                    readOnly
-                />
-            </div>
-
-            <div className="flex items-center gap-2">
-                <FormLabel className="w-28 shrink-0 text-xs">Delivery Fee:</FormLabel>
-                <Input
-                    type="number"
-                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
-                    value={0}
-                    readOnly
-                />
-            </div>
-
-            <div className="flex items-center gap-2">
-                <FormLabel className="w-28 shrink-0 text-xs">Goods Total</FormLabel>
-                <FormField
-                    control={form.control}
-                    name="totalQuantity"
-                    render={({ field }) => (
-                        <FormItem className="flex-grow">
-                            <FormControl>
-                                <Input
-                                    type="number"
-                                    step="0.01"
-                                    readOnly
-                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
-                                    {...field}
-                                />
-                            </FormControl>
-                            <FormMessage className="!-mt-2 !text-xs" />
-                        </FormItem>
-                    )}
-                />
-            </div>
-        </div>
-    );
-}
-
-function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
-    const isOnline = useNetworkStore((state) => state?.online);
-    const [isItemDialogOpen, setIsItemDialogOpen] = useState(false);
-    const [collectionFee] = useState(0.0);
-    const [deliveryFee] = useState(0.0);
-
-    void useCompanyStockDetailsList({
-        limit: 1000,
-        offset: 0,
-    });
-
-    const companyCreditorId = form.watch('companyCreditorId') || '';
-    const items = form.watch('items') || [];
-
-    useEffect(() => {
-        const totalAmount = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
-        const goodsTotal = items.reduce((sum, item) => sum + item.lineTotal, 0);
-        const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
-
-        form.setValue('goodsTotal', goodsTotal);
-        form.setValue('totalQuantity', totalQuantity);
-
-        // const discountPercentage = form.getValues('invoiceDiscountPercentage') || 0;
-        const discountAmount = totalAmount - goodsTotal;
-        form.setValue('discountAmount', discountAmount);
-    }, [items, form]);
-
-    const handleSelectProduct = (product: StockDetails, companyStockPrice: CartItemPricingType) => {
-        const currentItems = form.getValues('items') || [];
-
-        const existingItemIndex = currentItems.findIndex((item) => item.companyStockDetailId === product.id);
-
-        if (existingItemIndex > -1) {
-            toast.error('This item is already in the cart!!');
-            return;
-        }
-
-        const lineTotal = companyStockPrice.priceInclusive * 1;
-
-        const newItem: GRVItemsList = {
-            companyStockDetailId: product.id,
-            description: product.description,
-            priceType: companyStockPrice.type.name,
-            unitPrice: companyStockPrice.priceInclusive,
-            quantity: 1,
-            discountPercentage: 0,
-            gp: 0,
-            markup: 0,
-            lineTotal: lineTotal,
-            code: product.itemCode,
-            type: companyStockPrice.type.name,
-            additionalCost: 0,
-            discount: 0,
-            total: lineTotal,
-        };
-
-        form.setValue('items', [...currentItems, newItem]);
-        setIsItemDialogOpen(false);
-    };
-
-    const updateItem = (index: number, updates: Partial<GRVItemsList>) => {
-        const currentItems = form.getValues('items');
-        const updatedItems = [...currentItems];
-
-        const item = { ...updatedItems[index], ...updates };
-        if ('quantity' in updates || 'discountPercentage' in updates) {
-            item.lineTotal = item.unitPrice * item.quantity * (1 - item.discountPercentage / 100);
-        }
-
-        updatedItems[index] = item;
-        form.setValue('items', updatedItems);
-    };
-
-    const removeItem = (index: number) => {
-        const currentItems = form.getValues('items');
-        const updatedItems = currentItems.filter((_, i) => i !== index);
-        form.setValue('items', updatedItems);
-    };
-
-    return (
-        <div className="mt-4 p-2">
-            <div>
-                <div className="mb-2 flex w-full justify-end gap-2">
-                    <Button onClick={() => setIsItemDialogOpen(true)} variant="outline" type="button">
-                        <CirclePlus className="h-6 w-6 text-gray-600" />
-                        <span className="text-xs">Add</span>
+                return (
+                    <div className="space-y-1">
+                        <div className="flex w-full items-center justify-between gap-2">
+                            <div>Sub Total:</div>
+                            <div>
+                                {currencySymbol} {+goodsTotal + discount}
+                            </div>
+                        </div>
+                        <div className="flex w-full items-center justify-between gap-2">
+                            <div>Discount:</div>
+                            <div>
+                                {currencySymbol} {discount}
+                            </div>
+                        </div>
+                        <Separator />
+                        <div className="flex w-full items-center justify-between text-[13px] font-bold">
+                            <div>Total:</div>{' '}
+                            <div>
+                                {currencySymbol} {goodsTotal}
+                            </div>
+                        </div>
+                    </div>
+                );
+            },
+        },
+        {
+            id: 'view',
+            header: () => <div className="text-center">View</div>,
+            cell: ({ row }) => (
+                <div className="flex items-center justify-center gap-1">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={(e) => onViewInvoice(row.original)}
+                        className="h-8 w-8 p-0"
+                        title="View Invoice"
+                    >
+                        <Eye className="h-4 w-4" />
                     </Button>
                 </div>
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            {columns.map((col) => (
-                                <TableHead key={col.key}>{col.label}</TableHead>
-                            ))}
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {items.map((item, index) => (
-                            <ProductList
-                                key={`${item.companyStockDetailId}-${index}`}
-                                item={item}
-                                index={index}
-                                onUpdate={updateItem}
-                                onRemove={removeItem}
-                            />
-                        ))}
-                    </TableBody>
-                </Table>
+            ),
+        },
+    ];
 
-                <FormField
-                    control={form.control}
-                    name="items"
-                    render={() => (
-                        <FormItem>
-                            <FormMessage className="!my-2 ml-1 !text-xs" />
-                        </FormItem>
-                    )}
-                />
-            </div>
+    const [printData, setPrintData] = useState<GoodsReceivingDetails | null>(null);
 
-            {isItemDialogOpen && (
-                <ProductSelection
-                    isOpen={isItemDialogOpen}
-                    onClose={() => setIsItemDialogOpen(false)}
-                    onSelectProduct={handleSelectProduct}
-                    companyDebtorId={companyCreditorId}
-                    key={companyCreditorId}
-                    isOnline={isOnline}
-                />
-            )}
-        </div>
-    );
-}
+    const onViewInvoice = (data: GoodsReceivingDetails) => {
+        setPrintData(data);
+    };
 
-function ProductList({
-    item,
-    index,
-    onUpdate,
-    onRemove,
-}: {
-    item: GRVItemsList;
-    index: number;
-    onUpdate: (index: number, updates: Partial<GRVItemsList>) => void;
-    onRemove: (index: number) => void;
-}) {
+    const onClose = () => {
+        setPrintData(null);
+    };
+
+    const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === 'Enter') handleApplyFilters();
+    };
+
+    const handleClearSearch = () => {
+        clearFilters();
+    };
+
+    const handleApplyFilters = () => {
+        handleFilters(filters);
+    };
+
+    const [open, setOpen] = useState(false);
+
+    const onAddData = () => {
+        setOpen(true);
+    };
+
+    const onClosePermissionDenied = () => {
+        setIsPermissionDeniedOpen(false);
+    };
+
     return (
-        <TableRow>
-            <TableCell>{item.code}</TableCell>
-            <TableCell>{item.description}</TableCell>
-            <TableCell>{item.type}</TableCell>
-            <TableCell>{item.unitPrice}</TableCell>
-            <TableCell>{item.additionalCost || 0}</TableCell>
-            <TableCell>
-                <Input
-                    type="number"
-                    value={item.quantity}
-                    onChange={(e) => onUpdate(index, { quantity: Number(e.target.value) || 1 })}
-                    min={1}
-                    className="h-6 w-16 p-1 text-right text-xs"
-                />
-            </TableCell>
-            <TableCell>
-                <Input
-                    type="number"
-                    value={item.discountPercentage}
-                    onChange={(e) => onUpdate(index, { discountPercentage: Number(e.target.value) || 0 })}
-                    min={0}
-                    max={100}
-                    className="h-6 w-16 p-1 text-right text-xs"
-                />
-            </TableCell>
-            <TableCell>{item.lineTotal.toFixed(2)}</TableCell>
-            <TableCell>
-                <Button
-                    variant="ghost"
-                    size="icon"
-                    type="button"
-                    className="h-6 w-6 text-red-500 hover:text-red-700"
-                    onClick={() => onRemove(index)}
-                >
-                    <Trash2Icon className="h-4 w-4" />
-                    <span className="sr-only">Remove item</span>
-                </Button>
-            </TableCell>
-        </TableRow>
+        <PageLoader isLoading={isLoading}>
+            {open ? (
+                <GoodsReceivingForm onClose={() => setOpen(false)} />
+            ) : (
+                <div className="space-y-4 px-2">
+                    <div className="flex items-center justify-between"></div>
+
+                    <div className="item-center my-2 flex w-full justify-between space-y-2">
+                        <div className="text-lg font-bold">Goods Received Vouchers</div>
+                    </div>
+
+                    <DataTable
+                        query={query}
+                        data={goodsReceivedVouchers?.data?.rows || []}
+                        columns={columns}
+                        pagination={pagination}
+                        setPagination={setPagination}
+                        totalRowCount={totalRowCount}
+                    >
+                        <div className="flex items-center justify-between">
+                            <div className="mt-2 flex w-full items-center gap-2">
+                                <Input
+                                    placeholder="Search by grv number"
+                                    value={filters.search || ''}
+                                    onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+                                    onKeyDown={handleKeyDown}
+                                    className="!max-w-sm"
+                                />
+
+                                <FilterActionButtons
+                                    onApplyFilters={handleApplyFilters}
+                                    onClearClick={handleClearSearch}
+                                    showClearButton={showClearButton}
+                                />
+                            </div>
+
+                            <Button
+                                onClick={() => {
+                                    if (
+                                        hasPermission(
+                                            userGroupPermissions,
+                                            SYSTEM_MODULES.CASHIER.GOODS_RECEIVING.code,
+                                            [SYSTEM_PERMISSIONS.CREATE],
+                                        )
+                                    ) {
+                                        onAddData();
+                                    } else {
+                                        setIsPermissionDeniedOpen(true);
+                                        return;
+                                    }
+                                }}
+                                className="flex items-center gap-2"
+                            >
+                                <Plus className="h-4 w-4" />
+                                Add GRV
+                            </Button>
+                        </div>
+                    </DataTable>
+
+                    <ViewAccessDeniedDialog
+                        open={isPermissionDeniedOpen}
+                        onClose={onClosePermissionDenied}
+                        options={{ description: "You don't have access to add/update the user group." }}
+                    />
+
+                    {printData && <GRVInvoiceDialog printData={printData} onClose={onClose} />}
+                </div>
+            )}
+        </PageLoader>
     );
-}
+};
+
+export default GoodsReceiving;

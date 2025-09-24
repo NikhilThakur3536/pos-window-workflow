@@ -3,13 +3,14 @@ import { getApiKey } from '@/utils/helpers';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import moment from 'moment-timezone';
 import { z } from 'zod';
+import { StockDetails } from '../company/stock-details';
 
 const validTimezones = moment.tz.names();
 
 // --------------------------------------- Goods Receiving ---------------------------------------
 
 export const goodsReceivingBaseSchema = z.object({
-    companyCreditorId: z.string().uuid(),
+    companyCreditorId: z.string(),
     name: z.string().min(1, 'Supplier name is required'),
     transactionType: z.string().min(1, 'Transaction type is required'),
     address: z.string().min(1, 'Address is required'),
@@ -40,17 +41,18 @@ export const goodsReceivingBaseSchema = z.object({
     items: z
         .array(
             z.object({
-                companyStockDetailId: z.string().uuid(),
+                companyStockDetailId: z.string(),
                 description: z.string().min(1, 'Description is required'),
                 priceType: z.string().min(1, 'Price type is required'),
                 unitPrice: z.number().min(0),
                 quantity: z.number().int('Quantity must be a whole number').min(1, 'Quantity must be at least 1'),
                 discountPercentage: z.number().min(0).max(100),
+                discount: z.number().min(0),
                 gp: z.number().min(0).max(100),
                 markup: z.number().min(0).max(100),
                 lineTotal: z.number().min(0),
-                // companyStockPricingId: z.string().uuid(),
-                // companyStockPricingTypeId: z.string().uuid(),
+                // companyStockPricingId: z.string(),
+                // companyStockPricingTypeId: z.string(),
             }),
         )
         .min(1, 'At least one item is required'),
@@ -70,24 +72,82 @@ export type GoodsReceivingSchema = z.infer<typeof goodsReceivingSchema>;
 export interface GoodsReceivingFilter {
     limit?: number;
     offset?: number;
-    searchKey?: string;
+    search?: string;
     status?: string;
+}
+
+export interface GoodsReceivingCartItem {
+    companyStockDetailId: string;
+    description: string;
+    priceType: string;
+    unitPrice: number;
+    quantity: number;
+    discount: number;
+    discountPercentage: number;
+    gp: number;
+    markup: number;
+    lineTotal: number;
+    code?: string;
+    type?: string;
+    additionalCost?: number;
+    // companyStockPricingId?: string;
+    // companyStockPricingTypeId?: string;
+}
+export interface GoodsReceivingItem extends GoodsReceivingCartItem {
+    CompanyStockDetail: StockDetails;
+}
+
+export interface GoodsReceivingDetails {
+    id: string;
+    createdAt: string;
+    updatedAt: string;
+    companyId: string;
+    domainId: string;
+    timezone: string;
+    companyCreditorId: string;
+    name: string;
+    transactionType: string;
+    address: string;
+    telephone: string;
+    email: string;
+    taxNumber: string;
+    invoiceDiscountPercentage: number;
+    grvDate: string;
+    supplierInvoiceNumber: string;
+    deliveryMethod: string;
+    orderNumber: string;
+    grvMemo: string;
+    deliveryNoteNumber: string;
+    sourceDocument: string;
+    invoiceInclusive: boolean;
+    warehouseId: string;
+    internalOrderNo: string;
+    documentGpPercentage: number;
+    goodsTotal: number;
+    discountAmount: number;
+    taxAmount: number;
+    totalQuantity: number;
+    CreditorGoodsReceivingOrderItems: GoodsReceivingItem[];
 }
 
 export interface GetGoodsReceivingListResponse {
     success: boolean;
     message: string;
-    count: number;
-    data: GoodsReceivingSchema[];
+    data: {
+        count: number;
+        rows: GoodsReceivingDetails[];
+    };
 }
 
 export interface GetGoodsReceivingByIdResponse {
     success: boolean;
-    data: GoodsReceivingSchema;
+    data: GoodsReceivingDetails;
 }
 
 export interface MutateGoodsReceivingResponse {
     success: boolean;
+    message: string;
+    data: GoodsReceivingDetails;
 }
 
 export async function getGoodsReceivingList(props: GoodsReceivingFilter): Promise<GetGoodsReceivingListResponse> {
