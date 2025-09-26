@@ -247,7 +247,7 @@ const GoodsReceiving = () => {
                     <ViewAccessDeniedDialog
                         open={isPermissionDeniedOpen}
                         onClose={onClosePermissionDenied}
-                        options={{ description: "You don't have access to add/update the user group." }}
+                        options={{ description: "You don't have access to add/update the tax rates." }}
                     />
 
                     {printData && <GRVInvoiceDialog printData={printData} onClose={onClose} />}

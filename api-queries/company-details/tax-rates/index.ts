@@ -93,7 +93,7 @@ export const useGetTaxRateById = (id: string) => {
     });
 };
 
-// Tax Rates Create
+// Tax Rate Create
 
 export const taxRateBaseSchema = z.object({
     type: z.enum(['TAX-RATE', 'TAX-RATE-VARIATION']),
@@ -111,7 +111,7 @@ export const taxRateBaseSchema = z.object({
     default: z.boolean(),
     userSelectable: z.boolean(),
     taxRatePercent: z.number().min(0, 'Percentage is required'),
-    taxAgencyId: z.string().optional(),
+    taxAgencyId: z.string().min(1, 'Tax agency is required'),
 });
 
 export const taxRateCreateSchema = taxRateBaseSchema

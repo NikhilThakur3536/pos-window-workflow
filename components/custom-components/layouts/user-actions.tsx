@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button';
 import { ArrowLeftRight, LogOut } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
 import { CompanySelection } from './company-selection';
-import { Company } from '@/api-queries/company';
+import { Company } from '@/api-queries/company-details';
 import { clearDB } from '@/offline/db';
 
 const UserActions = () => {

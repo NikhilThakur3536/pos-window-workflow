@@ -370,7 +370,7 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
             <ViewAccessDeniedDialog
                 open={isPermissionDeniedOpen}
                 onClose={onClosePermissionDenied}
-                options={{ description: "You don't have access to add/update the user group." }}
+                options={{ description: "You don't have access to add/update the inventories." }}
             />
         </PageLoader>
     );

@@ -1,5 +1,5 @@
 import { UserLoginResponse, useUserLogin } from '@/api-queries/auth';
-import { Company } from '@/api-queries/company';
+import { Company } from '@/api-queries/company-details';
 import { CompanySelection } from '@/components/custom-components/layouts/company-selection';
 import { Button } from '@/components/ui/button';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';

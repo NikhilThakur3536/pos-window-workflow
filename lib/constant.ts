@@ -19,6 +19,9 @@ export const DISCOUNT_TYPES = {
     PERCENTAGE: 'PERCENTAGE',
 };
 
+// Bank Account Types
+export const bankAccountTypes = ['Current', 'Savings', 'Cash Credit', 'Overdraft (OD)', 'NRE', 'NRO'] as const;
+
 // Permissions
 
 export const SYSTEM_PERMISSIONS = {

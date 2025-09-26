@@ -1,7 +1,7 @@
 import { axiosInstance, handleError, axiosNetworkInstance, apiUrls } from '@/api-queries';
 import { CreateStockDetailsSchema, UpdateStockDetailsSchema } from '@/schema/company/stock-details';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Company } from '.';
+import { Company } from '../company-details';
 import { getApiKey, getIDBKey } from '@/utils/helpers';
 import { getDBData, setDBData } from '@/offline/db';
 import { CartItemPricingType } from '../point-of-sale';

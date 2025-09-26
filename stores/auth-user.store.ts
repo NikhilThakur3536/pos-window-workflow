@@ -1,5 +1,5 @@
 import { User } from '@/api-queries/auth';
-import { Company } from '@/api-queries/company';
+import { Company } from '@/api-queries/company-details';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 

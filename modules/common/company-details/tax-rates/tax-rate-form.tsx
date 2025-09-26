@@ -24,7 +24,10 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Separator } from '@/components/ui/separator';
-import { useGetTaxReportPositions } from '@/api-queries/company-details/tax-rates/tax-report-positions';
+import {
+    TaxReportPositionDetails,
+    useGetTaxReportPositions,
+} from '@/api-queries/company-details/tax-rates/tax-report-positions';
 import { useGetTaxControlAccounts } from '@/api-queries/company-details/tax-rates/tax-control-accounts';
 import { TaxAgencyDetails, useGetTaxAgencies } from '@/api-queries/company-details/tax-rates/tax-agencies';
 
@@ -247,7 +250,7 @@ const TaxRateForm = ({ open, editData, onClose }: TaxRateFormProps) => {
                                                     </SelectContent>
                                                 </Select>
                                             </FormControl>
-                                            <FormMessage className="!-mt-2 !text-xs" />
+                                            <FormMessage className="text-[10px]" />
                                         </FormItem>
                                     )}
                                 />
@@ -324,7 +327,7 @@ const TaxRateForm = ({ open, editData, onClose }: TaxRateFormProps) => {
                                                     </SelectTrigger>
                                                     <SelectContent>
                                                         {taxReportPositions &&
-                                                            taxReportPositions.map((data: TaxAgencyDetails) => (
+                                                            taxReportPositions.map((data: TaxReportPositionDetails) => (
                                                                 <SelectItem key={data.id} value={data.id}>
                                                                     {data.description} ({data.code})
                                                                 </SelectItem>
