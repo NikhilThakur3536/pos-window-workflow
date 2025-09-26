@@ -15,7 +15,6 @@ import { useGetUserGroupPermissions } from '@/api-queries/user-groups/user-group
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { Input } from '@/components/ui/input';
-import moment from 'moment';
 
 const CompaniesList = () => {
     const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
@@ -46,8 +45,6 @@ const CompaniesList = () => {
     });
     const { data: companies, isLoading } = query;
     const totalRowCount = query?.data?.count || 0;
-
-    console.log(companies);
 
     const columns: ColumnDef<Company>[] = [
         {

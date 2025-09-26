@@ -24,6 +24,8 @@ import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { bankAccountTypes } from '@/lib/constant';
 import { LanguageDetails, useGetLanguages } from '@/api-queries/system/languages';
 import { CharacterSetDetails, useGetCharacterSets } from '@/api-queries/system/character-sets';
+import { useGetCompanyStates } from '@/api-queries/locations/state';
+import { useGetLocationConfigurations } from '@/api-queries/locations/config';
 
 interface CompanyDetailFormProps {
     open: boolean;
@@ -34,7 +36,8 @@ interface CompanyDetailFormProps {
 const CompanyDetailForm = ({ open, editData, onClose }: CompanyDetailFormProps) => {
     const languages = useGetLanguages({})?.data?.data;
     const characterSets = useGetCharacterSets({})?.data?.data;
-
+    const isStateAllowed = useGetLocationConfigurations({})?.data?.data?.rows?.[0]?.showState === 'dropdown';
+    const states = useGetCompanyStates({})?.data?.data?.rows;
     const createItemData = useCreateCompany();
     const updateItemData = useUpdateCompany();
 
@@ -369,68 +372,9 @@ const CompanyDetailForm = ({ open, editData, onClose }: CompanyDetailFormProps) 
                                 </div>
                             </div>
 
-                            {/* Contact Details */}
                             <div>
-                                <h2 className="mb-2 text-sm font-semibold text-blue-700">Contact Details</h2>
+                                <h2 className="mb-2 text-sm font-semibold text-blue-700">Address & Contact</h2>
                                 <div className="grid grid-cols-4 items-start gap-3">
-                                    <FormField
-                                        control={control}
-                                        name="stateId"
-                                        render={({ field }) => (
-                                            <FormItem className="gap-1">
-                                                <Label className="gap-1 text-xs">State / Province</Label>
-                                                <FormControl>
-                                                    <Input {...field} className="!h-7 text-xs" />
-                                                </FormControl>
-                                                <FormMessage className="text-[10px]" />
-                                            </FormItem>
-                                        )}
-                                    />
-
-                                    <FormField
-                                        control={control}
-                                        name="telephone"
-                                        render={({ field }) => (
-                                            <FormItem className="gap-1">
-                                                <Label className="gap-1 text-xs">
-                                                    Telephone <MandatoryField parentFontSize={true} />
-                                                </Label>
-                                                <FormControl>
-                                                    <Input {...field} className="!h-7 text-xs" />
-                                                </FormControl>
-                                                <FormMessage className="text-[10px]" />
-                                            </FormItem>
-                                        )}
-                                    />
-
-                                    <FormField
-                                        control={control}
-                                        name="faxNumber"
-                                        render={({ field }) => (
-                                            <FormItem className="gap-1">
-                                                <Label className="gap-1 text-xs">Fax Number</Label>
-                                                <FormControl>
-                                                    <Input {...field} className="!h-7 text-xs" />
-                                                </FormControl>
-                                                <FormMessage className="text-[10px]" />
-                                            </FormItem>
-                                        )}
-                                    />
-
-                                    <FormField
-                                        control={control}
-                                        name="emailAddress"
-                                        render={({ field }) => (
-                                            <FormItem className="gap-1">
-                                                <Label className="gap-1 text-xs">Email Address</Label>
-                                                <FormControl>
-                                                    <Input type="email" {...field} className="!h-7 text-xs" />
-                                                </FormControl>
-                                                <FormMessage className="text-[10px]" />
-                                            </FormItem>
-                                        )}
-                                    />
-
                                     <FormField
                                         control={control}
                                         name="addressLineOne"
@@ -483,6 +427,81 @@ const CompanyDetailForm = ({ open, editData, onClose }: CompanyDetailFormProps) 
                                                 <Label className="gap-1 text-xs">Address Line 4</Label>
                                                 <FormControl>
                                                     <Input {...field} className="!h-7 text-xs" />
+                                                </FormControl>
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
+
+                                    {isStateAllowed && (
+                                        <FormField
+                                            control={control}
+                                            name="stateId"
+                                            render={({ field }) => (
+                                                <FormItem className="gap-1">
+                                                    <Label className="gap-1 text-xs">
+                                                        State <MandatoryField parentFontSize={true} />
+                                                    </Label>
+
+                                                    <FormControl>
+                                                        <Select onValueChange={field.onChange} value={field.value}>
+                                                            <SelectTrigger className="!h-7 text-xs">
+                                                                <SelectValue placeholder="Select company state" />
+                                                            </SelectTrigger>
+                                                            <SelectContent>
+                                                                {states &&
+                                                                    states.map((data) => (
+                                                                        <SelectItem key={data.id} value={data.id}>
+                                                                            {data.name}
+                                                                        </SelectItem>
+                                                                    ))}
+                                                            </SelectContent>
+                                                        </Select>
+                                                    </FormControl>
+                                                    <FormMessage className="text-[10px]" />
+                                                </FormItem>
+                                            )}
+                                        />
+                                    )}
+
+                                    <FormField
+                                        control={control}
+                                        name="telephone"
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">
+                                                    Telephone <MandatoryField parentFontSize={true} />
+                                                </Label>
+                                                <FormControl>
+                                                    <Input {...field} className="!h-7 text-xs" />
+                                                </FormControl>
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
+
+                                    <FormField
+                                        control={control}
+                                        name="faxNumber"
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">Fax Number</Label>
+                                                <FormControl>
+                                                    <Input {...field} className="!h-7 text-xs" />
+                                                </FormControl>
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
+
+                                    <FormField
+                                        control={control}
+                                        name="emailAddress"
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">Email Address</Label>
+                                                <FormControl>
+                                                    <Input type="email" {...field} className="!h-7 text-xs" />
                                                 </FormControl>
                                                 <FormMessage className="text-[10px]" />
                                             </FormItem>

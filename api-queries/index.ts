@@ -68,6 +68,92 @@ export const apiUrls = {
             },
         },
     },
+
+    // Locations
+    locationConfigurations: {
+        list: {
+            url: '/api/domain/locationConfiguration/list',
+            method: 'post',
+        },
+        listForCompany: {
+            url: '/api/company/locationConfiguration/list',
+            method: 'post',
+        },
+        create: {
+            url: '/api/domain/locationConfiguration/create',
+            method: 'post',
+        },
+        update: {
+            url: '/api/domain/locationConfiguration/update',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/domain/locationConfiguration/remove',
+            method: 'post',
+        },
+    },
+    regions: {
+        list: {
+            url: '/api/domain/region/list',
+            method: 'post',
+        },
+        listForCompany: {
+            url: '/api/company/region/list',
+            method: 'post',
+        },
+    },
+    subRegions: {
+        list: {
+            url: '/api/domain/subRegion/list',
+            method: 'post',
+        },
+        listForCompany: {
+            url: '/api/company/subRegion/list',
+            method: 'post',
+        },
+    },
+    countries: {
+        list: {
+            url: '/api/domain/country/list',
+            method: 'post',
+        },
+        listForCompany: {
+            url: '/api/company/country/list',
+            method: 'post',
+        },
+    },
+    states: {
+        list: {
+            url: '/api/domain/state/list',
+            method: 'post',
+        },
+        listForCompany: {
+            url: '/api/company/state/list',
+            method: 'post',
+        },
+    },
+    districts: {
+        list: {
+            url: '/api/domain/district/list',
+            method: 'post',
+        },
+        listForCompany: {
+            url: '/api/company/district/list',
+            method: 'post',
+        },
+    },
+    areas: {
+        list: {
+            url: '/api/domain/area/list',
+            method: 'post',
+        },
+        listForCompany: {
+            url: '/api/company/area/list',
+            method: 'post',
+        },
+    },
+
+    // Companies & Users
     debtors: {
         list: {
             url: '/api/company/debtor/all',
