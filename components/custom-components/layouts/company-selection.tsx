@@ -49,20 +49,20 @@ export function CompanySelection({ isOpen, onClose, onSelectCompany, token }: Co
 
     const companyColumns = [
         {
+            key: 'companyIdentificationNumber',
+            label: 'CIN',
+            className: 'flex-1',
+            render: (row: Company) => row.companyIdentificationNumber || '--',
+        },
+        {
             key: 'companyName',
             label: 'Name',
             render: (row: Company) => row.companyName || '--',
         },
         {
-            key: 'storeContactName',
-            label: 'Store Contact Person',
-            render: (row: Company) => row.storeContactName || '--',
-        },
-        {
-            key: 'companyIdentificationNumber',
-            label: 'CIN',
-            className: 'flex-1',
-            render: (row: Company) => row.companyIdentificationNumber || '--',
+            key: 'bankAccountNumber',
+            label: 'Bank Account No.',
+            render: (row: Company) => row.bankAccountNumber || '--',
         },
         {
             key: 'companyRegistrationNumber',

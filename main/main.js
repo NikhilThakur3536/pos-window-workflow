@@ -294,10 +294,6 @@ app.on('will-uninstall', async (event) => {
 });
 
 ipcMain.handle('get-device-id', async () => {
-    const deviceId = machineIdSync(true);
-    const hexPart = deviceId.replace(/-/g, '').slice(0, 12);
-    const timestamp = BigInt(Date.now());
-    const invoiceId = (BigInt('0x' + hexPart) + timestamp).toString(36).toUpperCase();
-
-    return invoiceId;
+    console.log(machineIdSync(true));
+    return machineIdSync(true);
 });

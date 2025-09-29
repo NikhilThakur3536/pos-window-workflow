@@ -64,6 +64,12 @@ export const SYSTEM_MODULES = {
                     code: '60850',
                 },
             },
+            DEFAULT_TABLES: {
+                code: '100000',
+                TILLS: {
+                    code: '100010',
+                },
+            },
             MENU_ACCESS_AND_SECURITY: { code: '90000' },
             MODULE_PARAMETERS: {
                 code: '60200',

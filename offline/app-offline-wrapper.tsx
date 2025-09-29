@@ -6,11 +6,13 @@ import useInitialListFetching from './initial-lists-fetching';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import useSyncOfflineData from './sync-offline-data';
 import { useInvoiceCountState } from '@/stores/invoice-count.store';
-import { generateUniqueUUID } from '@/utils/helpers';
+import { generateUniqueInvoiceId, generateUniqueUUID } from '@/utils/helpers';
+import { useTerminalConfigsState } from '@/stores/terminal.store';
 
 const AppOfflineWrapper = ({ children }: { children: React.ReactNode }) => {
     const { online, setOnline } = useNetworkStore();
     const { setTerminalId } = useInvoiceCountState();
+    const { setUniqueDeviceId } = useTerminalConfigsState();
 
     const { isLoggedIn } = useAuthUser();
     const pollingInterval = useRef<NodeJS.Timeout | null>(null);
@@ -81,17 +83,22 @@ const AppOfflineWrapper = ({ children }: { children: React.ReactNode }) => {
 
             if (!terminalId) {
                 if (isElectronApp) {
-                    terminalId = generateUniqueUUID();
-                    setTerminalId(terminalId);
-                } else if (isElectron) {
                     (async () => {
-                        const id = await (window as any).electronAPI?.getDeviceId();
+                        const deviceID = await (window as any).electronAPI?.getDeviceId();
 
-                        if (id && typeof id === 'string') {
-                            terminalId = id.replace(/-/g, '').toUpperCase();
+                        if (deviceID && typeof deviceID === 'string') {
+                            setUniqueDeviceId(deviceID?.toUpperCase());
+                            const hexPart = deviceID.replace(/-/g, '').slice(0, 12);
+                            const timestamp = BigInt(Date.now());
+                            const terminalId = (BigInt('0x' + hexPart) + timestamp).toString(36).toUpperCase();
                             setTerminalId(terminalId);
                         }
                     })();
+                } else {
+                    const deviceId = generateUniqueUUID();
+                    setUniqueDeviceId(deviceId?.toUpperCase());
+                    terminalId = generateUniqueInvoiceId();
+                    setTerminalId(terminalId);
                 }
             }
         }

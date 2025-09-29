@@ -19,6 +19,10 @@ export function generateUUIDForData(): string {
 }
 
 export function generateUniqueUUID(): string {
+    return crypto.randomUUID();
+}
+
+export function generateUniqueInvoiceId(): string {
     const uuid = crypto.randomUUID();
     const hex = uuid.replace(/-/g, '').slice(0, 12);
     const timestamp = BigInt(Date.now());

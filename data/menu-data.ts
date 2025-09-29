@@ -33,6 +33,7 @@ import {
     Users,
     ShoppingCartIcon,
     BuildingIcon,
+    Table,
 } from 'lucide-react';
 
 export interface TopMenuItem {
@@ -122,6 +123,11 @@ const MENU_DATA: {
                         label: 'Company Details',
                         href: '/utilities/set-up/company-details',
                         icon: BuildingIcon,
+                    },
+                    {
+                        label: 'Default Tables',
+                        href: '/utilities/set-up/masters',
+                        icon: Table,
                     },
                 ],
             },

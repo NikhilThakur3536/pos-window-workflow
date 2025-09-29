@@ -1,0 +1,182 @@
+import moment from 'moment-timezone';
+import { useForm } from 'react-hook-form';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Form, FormItem, FormField, FormControl, FormMessage } from '@/components/ui/form';
+
+// APIs & Types
+import {
+    TillDetails,
+    TillCreateSchema,
+    TillUpdateSchema,
+    tillCreateSchema,
+    tillUpdateSchema,
+    useCreateTill,
+    useUpdateTill,
+} from '@/api-queries/masters/tills';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { toast } from 'sonner';
+import { Textarea } from '@/components/ui/textarea';
+import { useAuthUser } from '@/stores/auth-user.store';
+import MandatoryField from '@/components/dynamic-form/mandatory-fields';
+import { Checkbox } from '@/components/ui/checkbox';
+
+interface TillFormProps {
+    open: boolean;
+    onClose: () => void;
+    editData: TillDetails | null;
+}
+
+const TillForm = ({ open, editData, onClose }: TillFormProps) => {
+    const createItemData = useCreateTill();
+    const updateItemData = useUpdateTill();
+
+    const isEditing = !!editData;
+
+    const form = useForm<TillCreateSchema | TillUpdateSchema>({
+        resolver: zodResolver(isEditing ? tillUpdateSchema : tillCreateSchema),
+        defaultValues: {
+            name: editData?.name || '',
+            code: editData?.code || '',
+            terminalId: editData?.terminalId || '',
+            ...(editData ? { id: editData.id } : { timezone: moment.tz.guess() }),
+        },
+    });
+
+    const { handleSubmit, control } = form;
+
+    function onSubmit(values: TillCreateSchema | TillUpdateSchema) {
+        if (editData) {
+            if (!editData.id) return toast.error('Till ID is required');
+
+            return updateItemData.mutate(values as TillUpdateSchema, {
+                onSuccess: (data) => {
+                    if (data.success) {
+                        toast.success('Till updated successfully');
+                        form.reset();
+                        onClose();
+                    } else {
+                        toast.error('Till updation failed');
+                    }
+                },
+                onError: (error) => {
+                    // @ts-ignore
+                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                },
+            });
+        }
+
+        createItemData.mutate(values as TillCreateSchema, {
+            onSuccess: (data) => {
+                if (data.success) {
+                    toast.success('Till created successfully');
+                    form.reset();
+                    onClose();
+                } else {
+                    toast.error('Till creation failed');
+                }
+            },
+            onError: (error) => {
+                // @ts-ignore
+                toast.error(error?.response.data.message || 'Internal Server Error!');
+            },
+        });
+    }
+
+    function onOpenChange() {
+        form.reset();
+        onClose();
+    }
+
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="sm:max-w-[540px]">
+                <DialogHeader>
+                    <DialogTitle>{isEditing ? 'Edit Till' : 'Register New Till'}</DialogTitle>
+                </DialogHeader>
+
+                <Form {...form}>
+                    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+                        <div className="mb-0 grid gap-6 py-4">
+                            <div className="flex items-start gap-4">
+                                <Label htmlFor="name" className="min-w-[120px] text-sm font-medium">
+                                    Till Name <MandatoryField />
+                                </Label>
+                                <div className="flex-1">
+                                    <FormField
+                                        control={control}
+                                        name="name"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormControl>
+                                                    <Input placeholder="eg : Till 3" {...field} />
+                                                </FormControl>
+                                                <FormMessage className="!-mt-1 !text-xs" />
+                                            </FormItem>
+                                        )}
+                                    />
+                                    <FormMessage />
+                                </div>
+                            </div>
+
+                            <div className="flex items-start gap-4">
+                                <Label htmlFor="code" className="min-w-[120px] text-sm font-medium">
+                                    Till Code <MandatoryField />
+                                </Label>
+                                <div className="flex-1">
+                                    <FormField
+                                        control={control}
+                                        name="code"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormControl>
+                                                    <Input placeholder="eg : TILL0003" {...field} />
+                                                </FormControl>
+                                                <FormMessage className="!-mt-1 !text-xs" />
+                                            </FormItem>
+                                        )}
+                                    />
+                                    <FormMessage />
+                                </div>
+                            </div>
+
+                            <div className="flex items-start gap-4">
+                                <Label htmlFor="terminalId" className="mt-2 min-w-[120px] text-sm font-medium">
+                                    Terminal ID :
+                                </Label>
+                                <div className="flex-1">
+                                    <FormField
+                                        control={control}
+                                        name="terminalId"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormControl>
+                                                    <Input placeholder="eg : JDHDHDH-1HDIHDKJD-HDHD" {...field} />
+                                                </FormControl>
+                                                <FormMessage className="!-mt-1 !text-xs" />
+                                            </FormItem>
+                                        )}
+                                    />
+                                    <FormMessage />
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="flex justify-end gap-3">
+                            <Button type="button" variant="outline" onClick={onClose}>
+                                Cancel
+                            </Button>
+                            <Button type="submit" className="bg-blue-600 hover:bg-blue-700">
+                                {editData ? 'Update Till' : 'Register Till'}
+                            </Button>
+                        </div>
+                    </form>
+                </Form>
+            </DialogContent>
+        </Dialog>
+    );
+};
+
+export default TillForm;

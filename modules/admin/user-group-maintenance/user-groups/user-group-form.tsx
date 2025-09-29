@@ -21,6 +21,7 @@ import { toast } from 'sonner';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuthUser } from '@/stores/auth-user.store';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
+import { Checkbox } from '@/components/ui/checkbox';
 
 interface UserGroupFormProps {
     open: boolean;
@@ -42,6 +43,7 @@ const UserGroupForm = ({ open, editData, onClose }: UserGroupFormProps) => {
             name: editData?.name || '',
             groupCode: editData?.groupCode || '',
             description: editData?.description || '',
+            isTerminalLock: editData?.isTerminalLock || false,
             ...(editData ? { id: editData.id } : { timezone: moment.tz.guess(), companyId, domainId }),
         },
     });
@@ -100,7 +102,7 @@ const UserGroupForm = ({ open, editData, onClose }: UserGroupFormProps) => {
 
                 <Form {...form}>
                     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-                        <div className="grid gap-6 py-4">
+                        <div className="mb-0 grid gap-6 py-4">
                             <div className="flex items-start gap-4">
                                 <Label htmlFor="name" className="min-w-[120px] text-sm font-medium">
                                     Group Name <MandatoryField />
@@ -165,6 +167,23 @@ const UserGroupForm = ({ open, editData, onClose }: UserGroupFormProps) => {
                                         )}
                                     />
                                 </div>
+                            </div>
+
+                            <div className="flex items-start justify-end gap-4">
+                                <FormField
+                                    control={control}
+                                    name="isTerminalLock"
+                                    render={({ field }) => (
+                                        <FormItem className="flex items-center gap-2">
+                                            <FormControl>
+                                                <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                                            </FormControl>
+                                            <Label className="text-sm" htmlFor="isTerminalLock">
+                                                Terminal Lock?
+                                            </Label>
+                                        </FormItem>
+                                    )}
+                                />
                             </div>
                         </div>
 

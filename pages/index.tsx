@@ -21,6 +21,7 @@ const Dashboard: NextPageWithLayout = () => {
     const [activeModule, setActiveModule] = useState<string | null>(null);
     const isOnline = useNetworkStore((state) => state.online);
     const isAuthenticated = useAuthUser((state) => state.isLoggedIn);
+    console.log('isAuthenticated', isAuthenticated);
 
     const companyUserGroupId = useAuthUser((state) => state.user?.companyUserGroups?.[0]?.groupId);
     const { refetch } = useGetUsersPermissions({ companyUserGroupId }, isOnline, false);

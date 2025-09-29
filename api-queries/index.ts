@@ -1,6 +1,7 @@
 import { API_BASE_URL } from '@/lib/constant';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { useNetworkStore } from '@/stores/network.store';
+import { useTerminalConfigsState } from '@/stores/terminal.store';
 import axios, { AxiosError } from 'axios';
 import { toast } from 'sonner';
 
@@ -19,9 +20,11 @@ axiosInstance.interceptors.request.use((config) => {
     // When Online
     const token = useAuthUser.getState().user?.token;
     const companyId = useAuthUser.getState().company?.id;
+    const terminalId = useTerminalConfigsState.getState().uniqueDeviceId;
 
     if (token) config.headers.Authorization = `Bearer ${token}`;
     if (companyId) config.headers['Company-Id'] = companyId;
+    if (terminalId) config.headers['Terminal-Id'] = terminalId;
     return config;
 });
 
@@ -150,6 +153,32 @@ export const apiUrls = {
         listForCompany: {
             url: '/api/company/area/list',
             method: 'post',
+        },
+    },
+
+    // Masters
+    masters: {
+        tills: {
+            list: {
+                url: '/api/company/debtor/all',
+                method: 'post',
+            },
+            get: {
+                url: '/api/company/debtor/get',
+                method: 'post',
+            },
+            create: {
+                url: '/api/company/debtor/create',
+                method: 'post',
+            },
+            update: {
+                url: '/api/company/debtor/update',
+                method: 'post',
+            },
+            delete: {
+                url: '/api/company/debtor/delete',
+                method: 'post',
+            },
         },
     },
 

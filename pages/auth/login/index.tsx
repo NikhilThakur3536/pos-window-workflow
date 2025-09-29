@@ -1,6 +1,7 @@
 import { UserLoginResponse, useUserLogin } from '@/api-queries/auth';
 import { Company } from '@/api-queries/company-details';
 import { CompanySelection } from '@/components/custom-components/layouts/company-selection';
+import { GetTerminalId } from '@/components/system-settings/terminal-id';
 import { Button } from '@/components/ui/button';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input, PasswordInput } from '@/components/ui/input';
@@ -75,6 +76,8 @@ const LoginPage: NextPageWithLayout = () => {
         }
     };
 
+    const [showTerminalId, setShowTerminalId] = useState(false);
+
     return (
         <>
             <div className="p-8">
@@ -148,13 +151,19 @@ const LoginPage: NextPageWithLayout = () => {
 
                 <div className="mt-6 border-t border-gray-200 pt-6 text-center">
                     <p className="text-xs text-gray-500">
-                        {"Don't have an account? "}
-                        <Button asChild variant="link" className="text-blue-600 hover:text-blue-800 hover:underline">
-                            <Link href="/signup">Create one here</Link>
+                        {'Register your terminal? '}
+                        <Button
+                            variant="link"
+                            className="text-blue-600 hover:text-blue-800 hover:underline"
+                            onClick={() => setShowTerminalId(true)}
+                        >
+                            Fetch Terminal ID
                         </Button>
                     </p>
                 </div>
             </div>
+
+            {showTerminalId && <GetTerminalId isOpen={showTerminalId} onClose={() => setShowTerminalId(false)} />}
 
             {loggedInData && (
                 <CompanySelection

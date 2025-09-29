@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Edit, Trash2, Plus, UserCog } from 'lucide-react';
+import { Edit, Trash2, Plus, UserCog, Check, X } from 'lucide-react';
 import UserGroupForm from './user-group-form';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef } from '@tanstack/react-table';
@@ -75,6 +75,22 @@ const UserGroups = () => {
                 return (
                     <div className="max-w-[250px] truncate" title={value}>
                         {value || 'N/A'}
+                    </div>
+                );
+            },
+        },
+        {
+            accessorKey: 'isTerminalLock',
+            header: () => <div className="text-center">Terminal Lock?</div>,
+            cell: ({ row }) => {
+                const isTerminalLock = row.original.isTerminalLock;
+                return (
+                    <div className="mx-auto w-max text-center">
+                        {isTerminalLock ? (
+                            <Check className="h-5 w-5 text-green-700" />
+                        ) : (
+                            <X className="h-5 w-5 text-red-600" />
+                        )}
                     </div>
                 );
             },

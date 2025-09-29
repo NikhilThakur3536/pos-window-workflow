@@ -25,6 +25,7 @@ export interface UserGroupDetails {
     companyId: string;
     domainId: string;
     description: string;
+    isTerminalLock: boolean;
     timezone: string;
     createdAt: string;
     updatedAt: string;
@@ -81,6 +82,7 @@ export const useGetUserGroupById = (id: string) => {
 export const userGroupBaseSchema = z.object({
     name: z.string().min(1, 'Group name is required'),
     groupCode: z.string().min(1, 'Group code is required'),
+    isTerminalLock: z.boolean(),
     description: z.string().optional(),
 });
 

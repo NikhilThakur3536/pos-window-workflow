@@ -4,11 +4,12 @@ import { AUTH_TOKEN_KEY } from '@/lib/constant';
 import ConfirmDialog from '@/components/confirm-dialog';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Button } from '@/components/ui/button';
-import { ArrowLeftRight, LogOut } from 'lucide-react';
+import { ArrowLeftRight, Laptop, LogOut } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
 import { CompanySelection } from './company-selection';
 import { Company } from '@/api-queries/company-details';
 import { clearDB } from '@/offline/db';
+import { GetTerminalId } from '@/components/system-settings/terminal-id';
 
 const UserActions = () => {
     const [logoutConfirmModal, setLogoutConfirmModal] = useState(false);
@@ -33,6 +34,8 @@ const UserActions = () => {
     }
 
     const firstLetter = userDetails?.firstName?.charAt(0)?.toUpperCase() || 'A';
+
+    const [showTerminalId, setShowTerminalId] = useState(false);
 
     return (
         <>
@@ -69,6 +72,11 @@ const UserActions = () => {
                         <Separator />
 
                         <div className="flex flex-col gap-2">
+                            <Button className="w-full" variant="secondary" onClick={() => setShowTerminalId(true)}>
+                                Get Terminal ID
+                                <Laptop />
+                            </Button>
+
                             {isAdmin && (
                                 <Button className="w-full" onClick={() => setIsDialogOpen(true)}>
                                     Switch Company
@@ -88,6 +96,8 @@ const UserActions = () => {
                     </div>
                 </PopoverContent>
             </Popover>
+
+            {showTerminalId && <GetTerminalId isOpen={showTerminalId} onClose={() => setShowTerminalId(false)} />}
 
             {isDialogOpen && (
                 <CompanySelection
