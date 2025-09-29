@@ -30,6 +30,8 @@ interface UserGroupFormProps {
 }
 
 const UserGroupForm = ({ open, editData, onClose }: UserGroupFormProps) => {
+    const isAdmin = editData?.name?.toLowerCase() === 'admin';
+
     const createItemData = useCreateUserGroup();
     const updateItemData = useUpdateUserGroup();
     const companyId = useAuthUser((state) => state?.user?.companyId);
@@ -169,22 +171,24 @@ const UserGroupForm = ({ open, editData, onClose }: UserGroupFormProps) => {
                                 </div>
                             </div>
 
-                            <div className="flex items-start justify-end gap-4">
-                                <FormField
-                                    control={control}
-                                    name="isTerminalLock"
-                                    render={({ field }) => (
-                                        <FormItem className="flex items-center gap-2">
-                                            <FormControl>
-                                                <Checkbox checked={field.value} onCheckedChange={field.onChange} />
-                                            </FormControl>
-                                            <Label className="text-sm" htmlFor="isTerminalLock">
-                                                Terminal Lock?
-                                            </Label>
-                                        </FormItem>
-                                    )}
-                                />
-                            </div>
+                            {isAdmin ? null : (
+                                <div className="flex items-start justify-end gap-4">
+                                    <FormField
+                                        control={control}
+                                        name="isTerminalLock"
+                                        render={({ field }) => (
+                                            <FormItem className="flex items-center gap-2">
+                                                <FormControl>
+                                                    <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                                                </FormControl>
+                                                <Label className="text-sm" htmlFor="isTerminalLock">
+                                                    Terminal Lock?
+                                                </Label>
+                                            </FormItem>
+                                        )}
+                                    />
+                                </div>
+                            )}
                         </div>
 
                         <div className="flex justify-end gap-3">

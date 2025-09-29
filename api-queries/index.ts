@@ -160,23 +160,23 @@ export const apiUrls = {
     masters: {
         tills: {
             list: {
-                url: '/api/company/debtor/all',
+                url: '/api/company/till/list',
                 method: 'post',
             },
             get: {
-                url: '/api/company/debtor/get',
+                url: '/api/company/till/get',
                 method: 'post',
             },
             create: {
-                url: '/api/company/debtor/create',
+                url: '/api/company/till/create',
                 method: 'post',
             },
             update: {
-                url: '/api/company/debtor/update',
+                url: '/api/company/till/update',
                 method: 'post',
             },
             delete: {
-                url: '/api/company/debtor/delete',
+                url: '/api/company/till/delete',
                 method: 'post',
             },
         },
@@ -607,6 +607,28 @@ export const apiUrls = {
         delete: {
             url: (id: string) => `/api/company/users/${id}`,
             method: 'delete',
+        },
+    },
+    userTills: {
+        list: {
+            url: '/api/company/tillAssign/list',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/tillAssign/get',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/tillAssign/create',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/tillAssign/update',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/tillAssign/delete',
+            method: 'post',
         },
     },
     userGroupPermissions: {

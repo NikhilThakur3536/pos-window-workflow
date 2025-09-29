@@ -15,6 +15,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { toast } from 'sonner';
 
 const LoginPage: NextPageWithLayout = () => {
     const authStore = useAuthUser();
@@ -30,8 +31,8 @@ const LoginPage: NextPageWithLayout = () => {
 
     const [loggedInData, setLoggedInData] = useState<UserLoginResponse | null>(null);
 
-    const onSubmit = (data: LoginSchema) => {
-        loginFn.mutate(data, {
+    const onSubmit = (values: LoginSchema) => {
+        return loginFn.mutate(values, {
             onSuccess: (data) => {
                 const { user, token } = data.data;
 
@@ -53,6 +54,10 @@ const LoginPage: NextPageWithLayout = () => {
                     authStore.setCompany(user.company);
                     router.push('/');
                 }
+            },
+            onError: (error) => {
+                // @ts-ignore
+                toast.error(error?.response?.data?.message || 'Internal Server Error!');
             },
         });
     };
@@ -88,6 +93,7 @@ const LoginPage: NextPageWithLayout = () => {
                     <h1 className="mb-2 text-xl font-semibold text-gray-800">Sign In</h1>
                     <p className="text-sm text-gray-600">Enter your credentials to access your account</p>
                 </div>
+
                 <Form {...form}>
                     <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
                         <FormField

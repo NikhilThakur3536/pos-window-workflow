@@ -58,8 +58,5 @@ export const userLoginFn = async (data: LoginFnPayload): Promise<UserLoginRespon
 export const useUserLogin = () => {
     return useMutation({
         mutationFn: userLoginFn,
-        onError: (error) => {
-            handleError('Login failed', error);
-        },
     });
 };

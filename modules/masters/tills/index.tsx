@@ -48,15 +48,15 @@ const Tills = () => {
 
     const columns: ColumnDef<TillDetails>[] = [
         {
-            accessorKey: 'code',
-            header: (data) => <TableHeaderToggle {...data}>Till Code</TableHeaderToggle>,
-            cell: ({ row }) => <div>{row.getValue('code')}</div>,
+            accessorKey: 'tillNumber',
+            header: (data) => <TableHeaderToggle {...data}>Till Number</TableHeaderToggle>,
+            cell: ({ row }) => <div>{row.getValue('tillNumber')}</div>,
         },
         {
             accessorKey: 'name',
             header: (data) => <TableHeaderToggle {...data}>Till Name</TableHeaderToggle>,
             cell: ({ row }) => {
-                const value = row.getValue('description') as string;
+                const value = row.getValue('name') as string;
                 return <div>{value || 'N/A'}</div>;
             },
         },

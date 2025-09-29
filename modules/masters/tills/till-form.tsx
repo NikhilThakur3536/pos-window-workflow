@@ -18,10 +18,7 @@ import {
 } from '@/api-queries/masters/tills';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
-import { Textarea } from '@/components/ui/textarea';
-import { useAuthUser } from '@/stores/auth-user.store';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
-import { Checkbox } from '@/components/ui/checkbox';
 
 interface TillFormProps {
     open: boolean;
@@ -39,7 +36,7 @@ const TillForm = ({ open, editData, onClose }: TillFormProps) => {
         resolver: zodResolver(isEditing ? tillUpdateSchema : tillCreateSchema),
         defaultValues: {
             name: editData?.name || '',
-            code: editData?.code || '',
+            tillNumber: editData?.tillNumber || '',
             terminalId: editData?.terminalId || '',
             ...(editData ? { id: editData.id } : { timezone: moment.tz.guess() }),
         },
@@ -122,13 +119,13 @@ const TillForm = ({ open, editData, onClose }: TillFormProps) => {
                             </div>
 
                             <div className="flex items-start gap-4">
-                                <Label htmlFor="code" className="min-w-[120px] text-sm font-medium">
-                                    Till Code <MandatoryField />
+                                <Label htmlFor="tillNumber" className="min-w-[120px] text-sm font-medium">
+                                    Till Number <MandatoryField />
                                 </Label>
                                 <div className="flex-1">
                                     <FormField
                                         control={control}
-                                        name="code"
+                                        name="tillNumber"
                                         render={({ field }) => (
                                             <FormItem>
                                                 <FormControl>

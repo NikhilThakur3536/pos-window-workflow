@@ -22,7 +22,7 @@ export interface TillDetails {
     companyId: string;
     domainId: string;
     name: string;
-    code: string;
+    tillNumber: string;
     terminalId: string;
     timezone: string;
     createdAt: string;
@@ -82,7 +82,7 @@ export const useGetTillById = (id: string) => {
 
 export const tillBaseSchema = z.object({
     name: z.string().min(1, 'Name is required'),
-    code: z.string().min(1, 'Code is required'),
+    tillNumber: z.string().min(1, 'Till Number is required'),
     terminalId: z.string().min(1, 'Terminal ID is required'),
 });
 
@@ -128,12 +128,11 @@ export const tillUpdateSchema = tillBaseSchema.extend({ id: z.string() });
 export type TillUpdateSchema = z.infer<typeof tillUpdateSchema>;
 
 export async function updateTill(data: TillUpdateSchema): Promise<MutateTillResponse> {
-    const { id, ...payload } = data;
     return (
         await axiosInstance({
             url: apiUrls.masters.tills.update.url,
             method: apiUrls.masters.tills.update.method,
-            data: payload,
+            data,
         })
     ).data;
 }
@@ -155,6 +154,7 @@ export async function removeTill(id: string): Promise<MutateTillResponse> {
         await axiosInstance({
             url: apiUrls.masters.tills.delete.url,
             method: apiUrls.masters.tills.delete.method,
+            data: { id },
         })
     ).data;
 }

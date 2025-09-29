@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Edit, Trash2, Plus } from 'lucide-react';
+import { Edit, Trash2, Plus, Wallet } from 'lucide-react';
 import UserForm from './user-form';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef } from '@tanstack/react-table';
@@ -16,6 +16,7 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { Input } from '@/components/ui/input';
+import UserTills from '../user-tills';
 
 const Users = () => {
     const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
@@ -92,6 +93,31 @@ const Users = () => {
             header: () => <div className="text-center">Actions</div>,
             cell: ({ row }) => (
                 <div className="flex items-center justify-center gap-1">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={(e) => {
+                            if (
+                                hasPermission(
+                                    userGroupPermissions,
+                                    SYSTEM_MODULES.UTILITIES.SETUP.MODULE_PARAMETERS.USER_GROUP_AND_MAINTENANCE.USERS
+                                        .code,
+                                    [SYSTEM_PERMISSIONS.CREATE, SYSTEM_PERMISSIONS.UPDATE],
+                                    true,
+                                )
+                            ) {
+                                e.stopPropagation();
+                                onTillSelection(row.original);
+                            } else {
+                                setIsPermissionDeniedOpen(true);
+                                return;
+                            }
+                        }}
+                        className="h-8 w-8 p-0 text-green-700"
+                        title="Assign Tills"
+                    >
+                        <Wallet className="h-4 w-4" />
+                    </Button>
                     <Button
                         variant="ghost"
                         size="sm"
@@ -197,11 +223,29 @@ const Users = () => {
         setIsPermissionDeniedOpen(false);
     };
 
+    // Till Assignment
+
+    const [selectedUserTill, setSelectedUserTill] = useState<UserDetails | null>(null);
+
+    const onTillSelectionClose = () => {
+        setEditData(null);
+        setSelectedItem(null);
+        setSelectedUserTill(null);
+    };
+
+    const onTillSelection = (data: UserDetails) => {
+        setEditData(null);
+        setSelectedItem(null);
+        setSelectedUserTill(data);
+    };
+
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-4 px-2">
                 {open ? (
                     <UserForm onClose={onClose} editData={editData} key={editData?.id || null} />
+                ) : selectedUserTill ? (
+                    <UserTills user={selectedUserTill} key={selectedUserTill?.id} onBack={onTillSelectionClose} />
                 ) : (
                     <>
                         <DataTable
