@@ -72,6 +72,11 @@ const Users = () => {
 
     const columns: ColumnDef<UserDetails>[] = [
         {
+            accessorKey: 'staffNumber',
+            header: (data) => <TableHeaderToggle {...data}>Staff Number</TableHeaderToggle>,
+            cell: ({ row }) => <div>{row.original.staffNumber}</div>,
+        },
+        {
             accessorKey: 'initials',
             header: (data) => <TableHeaderToggle {...data}>Initials</TableHeaderToggle>,
             cell: ({ row }) => <div>{row.getValue('initials') || 'N/A'}</div>,

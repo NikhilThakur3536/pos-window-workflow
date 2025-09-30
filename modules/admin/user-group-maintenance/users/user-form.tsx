@@ -61,7 +61,7 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
             firstName: editData?.firstName || '',
             surname: editData?.surname || undefined,
             initials: editData?.initials || undefined,
-            staffNumber: editData?.staffNumber ? String(editData?.staffNumber) : '',
+            staffNumber: editData?.staffNumber || 0,
             idNumber: editData?.idNumber ? String(editData?.idNumber) : '',
             addressOne: editData?.addressOne || undefined,
             addressTwo: editData?.addressTwo || undefined,
@@ -173,6 +173,7 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
                                         <FormField
                                             control={control}
                                             name="staffNumber"
+                                            disabled={isEditing}
                                             render={({ field }) => (
                                                 <FormItem>
                                                     <FormControl>

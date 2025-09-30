@@ -139,7 +139,7 @@ export const userBaseSchema = z.object({
     surname: z.string().optional(),
     initials: z.string().optional(),
     email: z.email('Invalid email address'),
-    staffNumber: z.string().min(1, 'Staff number is required'),
+    staffNumber: z.number().min(1, 'Invalid Staff Number'),
     idNumber: z.string().min(1, 'ID number is required'),
     addressOne: z.string().optional(),
     addressTwo: z.string().optional(),
