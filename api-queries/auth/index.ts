@@ -1,6 +1,6 @@
-import { axiosInstance, handleError } from '@/api-queries';
+import { axiosInstance } from '@/api-queries';
 import { useMutation } from '@tanstack/react-query';
-import { UserGroupDetails } from '../user-groups';
+import { UserDetails } from '../user';
 import { Company } from '../company-details';
 
 type LoginFnPayload = {
@@ -8,39 +8,9 @@ type LoginFnPayload = {
     password: string;
 };
 
-export interface User {
-    id: string;
-    timezone: string;
-    staffNumber: number;
-    firstName: string;
-    surname: string;
-    initials: string;
-    idNumber: string;
-    addressOne: string;
-    addressTwo: string;
-    addressThree: string;
-    postCode: string;
-    telephone: string;
-    cellPHone: string;
-    email: string;
+export interface User extends UserDetails {
     company: Company;
-    reportAccessLevelId: string;
-    administrator: boolean;
     currency: { code: string; symbol: string };
-    pinNumber: string;
-    forcePasswordChange: string;
-    forcePasswordChangeEveryXDays: number;
-    useClassicMenu: boolean;
-    askForPinContinuously: boolean;
-    enableSystemNotifications: boolean;
-    systemLanguageId: string;
-    systemCharacterSetId: string;
-    status: string;
-    domainId: string;
-    companyId: string;
-    createdAt: string;
-    updatedAt: string;
-    companyUserGroups: { groupId: string; group: UserGroupDetails }[];
 }
 
 export interface UserLoginResponse {

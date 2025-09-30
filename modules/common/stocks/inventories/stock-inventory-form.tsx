@@ -178,7 +178,7 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
                                                         {warehouses &&
                                                             warehouses.map((data: WarehouseDetails) => (
                                                                 <SelectItem key={data.id} value={data.id}>
-                                                                    {data.description} ({data.groupCode})
+                                                                    {data.warehouse} ({data.groupCode})
                                                                 </SelectItem>
                                                             ))}
                                                     </SelectContent>

@@ -17,6 +17,7 @@ import {
     userUpdateSchema,
     useCreateUser,
     useUpdateUser,
+    userTypeMenu,
 } from '@/api-queries/user';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
@@ -26,6 +27,11 @@ import { useGetCharacterSets } from '@/api-queries/system/character-sets';
 import { useGetUserGroups } from '@/api-queries/user-groups';
 import { useAuthUser } from '@/stores/auth-user.store';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
+import { useGetWarehouses, WarehouseDetails } from '@/api-queries/warehouse';
+import { useDebtorList } from '@/api-queries/debtor';
+import { X } from 'lucide-react';
+import { CompanyCreditor } from '@/types';
+import { useEffect } from 'react';
 
 interface UserFormProps {
     onClose: () => void;
@@ -33,6 +39,9 @@ interface UserFormProps {
 }
 
 const UserForm = ({ editData, onClose }: UserFormProps) => {
+    const userDetails = useAuthUser((state) => state.user);
+    const authUserType = useAuthUser((state) => state.user?.userType);
+
     const createItemData = useCreateUser();
     const updateItemData = useUpdateUser();
 
@@ -59,7 +68,7 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
             addressThree: editData?.addressThree || undefined,
             postCode: editData?.postCode || undefined,
             telephone: editData?.telephone || '',
-            cellPhone: editData?.cellPhone || '',
+            cellPhone: editData?.cellPhone || undefined,
             email: editData?.email || '',
             reportAccessLevelId: editData?.reportAccessLevelId || undefined,
             administrator: editData?.administrator || false,
@@ -75,15 +84,38 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
             systemLanguageId: editData?.systemLanguageId || undefined,
             systemCharacterSetId: editData?.systemCharacterSetId || undefined,
             ...(editData ? { id: editData.id } : { timezone: moment.tz.guess(), password: '', companyId, domainId }),
+
+            // User Type Related
+
+            userType:
+                editData?.userType ||
+                (authUserType === 'COMPANY-DEBTOR-USER'
+                    ? 'COMPANY-DEBTOR-USER'
+                    : authUserType === 'WAREHOUSE-USER'
+                      ? 'WAREHOUSE-USER'
+                      : 'COMPANY-USER'),
+
+            companyDebtorId:
+                editData?.userType === 'COMPANY-DEBTOR-USER'
+                    ? editData?.companyDebtorId
+                    : authUserType === 'COMPANY-DEBTOR-USER'
+                      ? userDetails?.companyDebtor.id
+                      : undefined,
+
+            warehouseId:
+                editData?.userType === 'WAREHOUSE-USER'
+                    ? editData?.warehouseId
+                    : authUserType === 'WAREHOUSE-USER'
+                      ? userDetails?.warehouse.id
+                      : undefined,
         },
     });
 
-    const { handleSubmit, control } = form;
+    const { handleSubmit, control, watch } = form;
 
     function onSubmit(values: UserCreateSchema | UserUpdateSchema) {
         if (editData) {
             if (!editData.id) return toast.error('User ID is required');
-
             return updateItemData.mutate(values as UserUpdateSchema, {
                 onSuccess: (data) => {
                     if (data.success) {
@@ -100,7 +132,6 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
                 },
             });
         }
-
         createItemData.mutate(values as UserCreateSchema, {
             onSuccess: (data) => {
                 if (data.success) {
@@ -118,9 +149,14 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
         });
     }
 
+    // User Types
+
+    const warehouses = useGetWarehouses({})?.data?.data;
+    const companyDebtors = useDebtorList({})?.data?.data?.rows;
+
     return (
         <Form {...form}>
-            <form onSubmit={handleSubmit(onSubmit)}>
+            <form onSubmit={handleSubmit(onSubmit, (err) => console.log(err))}>
                 <div className="my-4 grid w-full gap-6 md:grid-cols-2">
                     <div className="grid gap-6">
                         <Card className="gap-2 overflow-hidden pt-0 !pb-3">
@@ -406,6 +442,135 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
                                     </div>
                                 )}
 
+                                {authUserType === 'COMPANY-USER' && (
+                                    <div className="flex items-center gap-4">
+                                        <Label htmlFor="groupId" className="min-w-[120px] text-sm font-medium">
+                                            User Type <MandatoryField />
+                                        </Label>
+                                        <div className="flex-1">
+                                            <FormField
+                                                control={form.control}
+                                                name="userType"
+                                                render={({ field }) => (
+                                                    <FormItem className="relative max-w-72">
+                                                        <Select
+                                                            onValueChange={(val) => {
+                                                                field.onChange(val);
+                                                                form.setValue('companyDebtorId', undefined);
+                                                                form.setValue('warehouseId', undefined);
+                                                            }}
+                                                            value={field.value}
+                                                            disabled={!!editData}
+                                                        >
+                                                            <FormControl>
+                                                                <SelectTrigger>
+                                                                    <SelectValue placeholder="Select user type" />
+                                                                </SelectTrigger>
+                                                            </FormControl>
+                                                            <SelectContent>
+                                                                {userTypeMenu?.map((data) => (
+                                                                    <SelectItem key={data.value} value={data.value}>
+                                                                        {data.label}
+                                                                    </SelectItem>
+                                                                ))}
+                                                            </SelectContent>
+                                                        </Select>
+                                                        <FormMessage className="!-mt-1 !text-xs" />
+                                                    </FormItem>
+                                                )}
+                                            />
+                                        </div>
+                                    </div>
+                                )}
+
+                                {authUserType === 'COMPANY-USER' &&
+                                    (form.watch('userType') === 'COMPANY-DEBTOR-USER' ? (
+                                        <div className="flex items-center gap-4">
+                                            <Label htmlFor="groupId" className="min-w-[120px] text-sm font-medium">
+                                                Debtors <MandatoryField />
+                                            </Label>
+                                            <div className="flex-1">
+                                                {companyDebtors && (
+                                                    <FormField
+                                                        control={form.control}
+                                                        name="companyDebtorId"
+                                                        render={({ field }) => (
+                                                            <FormItem className="relative max-w-72">
+                                                                <Select
+                                                                    onValueChange={field.onChange}
+                                                                    value={field.value}
+                                                                    disabled={!!editData}
+                                                                >
+                                                                    <FormControl>
+                                                                        <SelectTrigger>
+                                                                            <SelectValue placeholder="Select company debtors" />
+                                                                        </SelectTrigger>
+                                                                    </FormControl>
+                                                                    <SelectContent>
+                                                                        {companyDebtors?.map(
+                                                                            (data: CompanyCreditor) => (
+                                                                                <SelectItem
+                                                                                    key={data.id}
+                                                                                    value={data.id}
+                                                                                >
+                                                                                    {data.name}{' '}
+                                                                                    {data?.accountNumber
+                                                                                        ? `- ${data?.accountNumber}`
+                                                                                        : ''}
+                                                                                </SelectItem>
+                                                                            ),
+                                                                        )}
+                                                                    </SelectContent>
+                                                                </Select>
+                                                                <FormMessage className="!-mt-1 !text-xs" />
+                                                            </FormItem>
+                                                        )}
+                                                    />
+                                                )}
+                                            </div>
+                                        </div>
+                                    ) : form.watch('userType') === 'WAREHOUSE-USER' ? (
+                                        <div className="flex items-center gap-4">
+                                            <Label htmlFor="groupId" className="min-w-[120px] text-sm font-medium">
+                                                Warehouses <MandatoryField />
+                                            </Label>
+                                            <div className="flex-1">
+                                                {warehouses && (
+                                                    <FormField
+                                                        control={form.control}
+                                                        name="warehouseId"
+                                                        render={({ field }) => (
+                                                            <FormItem className="relative max-w-72">
+                                                                <Select
+                                                                    onValueChange={field.onChange}
+                                                                    value={field.value}
+                                                                    disabled={!!editData}
+                                                                >
+                                                                    <FormControl>
+                                                                        <SelectTrigger>
+                                                                            <SelectValue placeholder="Select warehouse" />
+                                                                        </SelectTrigger>
+                                                                    </FormControl>
+                                                                    <SelectContent>
+                                                                        {warehouses?.map((data: WarehouseDetails) => (
+                                                                            <SelectItem key={data.id} value={data.id}>
+                                                                                {data.warehouse}{' '}
+                                                                                {data?.groupCode
+                                                                                    ? `- ${data?.groupCode}`
+                                                                                    : ''}
+                                                                            </SelectItem>
+                                                                        ))}
+                                                                    </SelectContent>
+                                                                </Select>
+                                                                <FormMessage className="!-mt-1 !text-xs" />
+                                                            </FormItem>
+                                                        )}
+                                                    />
+                                                )}
+                                            </div>
+                                        </div>
+                                    ) : null)}
+
                                 <div className="flex items-center gap-4">
                                     <Label htmlFor="groupId" className="min-w-[120px] text-sm font-medium">
                                         User Group:
@@ -416,10 +581,10 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
                                                 control={form.control}
                                                 name="groupId"
                                                 render={({ field }) => (
-                                                    <FormItem>
+                                                    <FormItem className="relative max-w-72">
                                                         <Select onValueChange={field.onChange} value={field.value}>
                                                             <FormControl>
-                                                                <SelectTrigger className="max-w-72">
+                                                                <SelectTrigger>
                                                                     <SelectValue placeholder="Select user group" />
                                                                 </SelectTrigger>
                                                             </FormControl>
@@ -431,28 +596,30 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
                                                                     </SelectItem>
                                                                 ))}
                                                             </SelectContent>
+
+                                                            {field.value && (
+                                                                <X
+                                                                    onClick={(e) => {
+                                                                        e.preventDefault();
+                                                                        e.stopPropagation();
+                                                                        field.onChange('');
+                                                                    }}
+                                                                    className="absolute top-1/2 right-5 z-10 -translate-y-1/2 cursor-pointer text-xs text-red-500"
+                                                                    size={16}
+                                                                />
+                                                            )}
                                                         </Select>
                                                         <FormMessage />
                                                     </FormItem>
                                                 )}
                                             />
                                         )}
-                                        <FormField
-                                            control={control}
-                                            name="reportAccessLevelId"
-                                            render={({ field }) => (
-                                                <FormItem>
-                                                    <FormControl></FormControl>
-                                                    <FormMessage className="!-mt-1 !text-xs" />
-                                                </FormItem>
-                                            )}
-                                        />
                                     </div>
                                 </div>
 
                                 <div className="flex items-center gap-4">
                                     <Label htmlFor="reportAccessLevelId" className="min-w-[120px] text-sm font-medium">
-                                        Report Access Level:
+                                        Report Access:
                                     </Label>
                                     <div className="flex-1">
                                         {reportAccessLevels && (
@@ -480,16 +647,6 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
                                                 )}
                                             />
                                         )}
-                                        <FormField
-                                            control={control}
-                                            name="reportAccessLevelId"
-                                            render={({ field }) => (
-                                                <FormItem>
-                                                    <FormControl></FormControl>
-                                                    <FormMessage className="!-mt-1 !text-xs" />
-                                                </FormItem>
-                                            )}
-                                        />
                                     </div>
                                 </div>
 
@@ -695,16 +852,6 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
                                                 )}
                                             />
                                         )}
-                                        <FormField
-                                            control={control}
-                                            name="reportAccessLevelId"
-                                            render={({ field }) => (
-                                                <FormItem>
-                                                    <FormControl></FormControl>
-                                                    <FormMessage className="!-mt-1 !text-xs" />
-                                                </FormItem>
-                                            )}
-                                        />
                                     </div>
                                 </div>
 
@@ -738,16 +885,6 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
                                                 )}
                                             />
                                         )}
-                                        <FormField
-                                            control={control}
-                                            name="reportAccessLevelId"
-                                            render={({ field }) => (
-                                                <FormItem>
-                                                    <FormControl></FormControl>
-                                                    <FormMessage className="!-mt-1 !text-xs" />
-                                                </FormItem>
-                                            )}
-                                        />
                                     </div>
                                 </div>
                             </div>

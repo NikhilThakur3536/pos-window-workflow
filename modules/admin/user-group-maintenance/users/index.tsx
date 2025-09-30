@@ -4,7 +4,7 @@ import { Edit, Trash2, Plus, Wallet } from 'lucide-react';
 import UserForm from './user-form';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef } from '@tanstack/react-table';
-import { useGetUsers, useRemoveUser, UserDetails, FilterProps } from '@/api-queries/user';
+import { useGetUsers, useRemoveUser, UserDetails, FilterProps, userTypeMenu } from '@/api-queries/user';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { DataTable } from '@/components/dynamic-table/data-table';
 import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
@@ -17,6 +17,9 @@ import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { Input } from '@/components/ui/input';
 import UserTills from '../user-tills';
+import { useGetWarehouses } from '@/api-queries/warehouse';
+import { useDebtorList } from '@/api-queries/debtor';
+import SelectPopover from '@/components/select-popover';
 
 const Users = () => {
     const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
@@ -27,8 +30,13 @@ const Users = () => {
     const [selectedItem, setSelectedItem] = useState<UserDetails | null>(null);
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 
-    const initialFilters = {
+    const authUser = useAuthUser((state) => state.user);
+
+    const initialFilters: FilterProps = {
         search: '',
+        userType: '',
+        warehouseId: '',
+        companyDebtorId: '',
     };
 
     const {
@@ -47,6 +55,17 @@ const Users = () => {
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        ...(appliedFilters?.userType ? { userType: appliedFilters?.userType } : {}),
+        ...(authUser?.userType === 'COMPANY-DEBTOR-USER'
+            ? { companyDebtorId: authUser.companyDebtorId }
+            : appliedFilters?.companyDebtorId
+              ? { companyDebtorId: appliedFilters?.companyDebtorId }
+              : {}),
+        ...(authUser?.userType === 'WAREHOUSE-USER'
+            ? { warehouseId: authUser.warehouseId }
+            : appliedFilters?.warehouseId
+              ? { warehouseId: appliedFilters?.warehouseId }
+              : {}),
     });
     const { data: users, isLoading } = query;
     const totalRowCount = query?.data?.count || 0;
@@ -63,6 +82,19 @@ const Users = () => {
             cell: ({ row }) => {
                 const name = `${row.original.firstName || ''} ${row.original.surname || ''}`;
                 return <div>{name}</div>;
+            },
+        },
+        {
+            accessorKey: 'userType',
+            header: 'User Type',
+            cell: ({ row }) => {
+                const userType =
+                    row.original.userType === 'COMPANY-DEBTOR-USER'
+                        ? 'Company Debtor'
+                        : row.original.userType === 'WAREHOUSE-USER'
+                          ? 'Company Debtor'
+                          : 'Company';
+                return <div>{userType}</div>;
             },
         },
         {
@@ -191,6 +223,11 @@ const Users = () => {
         setOpen(false);
     };
 
+    // Filters
+
+    const warehouses = useGetWarehouses({})?.data?.data;
+    const companyDebtors = useDebtorList({})?.data?.data?.rows;
+
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Enter') handleApplyFilters();
     };
@@ -202,6 +239,8 @@ const Users = () => {
     const handleApplyFilters = () => {
         handleFilters(filters);
     };
+
+    // Delete Users
 
     const { mutate: removeUser } = useRemoveUser();
 
@@ -264,8 +303,51 @@ const Users = () => {
                                         value={filters.search || ''}
                                         onChange={(e) => setFilters({ ...filters, search: e.target.value })}
                                         onKeyDown={handleKeyDown}
-                                        className="!max-w-sm"
+                                        className="!max-w-xs"
                                     />
+
+                                    {userTypeMenu && authUser?.userType === 'COMPANY-USER' && (
+                                        <>
+                                            <SelectPopover
+                                                title="User Type"
+                                                options={userTypeMenu}
+                                                selectedValue={filters.userType}
+                                                onSelect={(val) =>
+                                                    setFilters({
+                                                        ...filters,
+                                                        userType: val,
+                                                        warehouseId: '',
+                                                        companyDebtorId: '',
+                                                    })
+                                                }
+                                            />
+
+                                            {warehouses && filters.userType === 'WAREHOUSE-USER' && (
+                                                <SelectPopover
+                                                    title="User Type"
+                                                    options={warehouses?.map((data) => ({
+                                                        label: `${data?.warehouse} ${data?.groupCode ? `(${data?.groupCode})` : ''}`,
+                                                        value: data?.id,
+                                                    }))}
+                                                    selectedValue={filters.warehouseId}
+                                                    onSelect={(val) => setFilters({ ...filters, warehouseId: val })}
+                                                />
+                                            )}
+
+                                            {companyDebtors && filters.userType === 'COMPANY-DEBTOR-USER' && (
+                                                <SelectPopover
+                                                    title="Company Debtors"
+                                                    options={companyDebtors?.map((data) => ({
+                                                        label: `${data?.name} ${data?.accountNumber ? `(${data?.accountNumber})` : ''}`,
+                                                        value: data?.id,
+                                                    }))}
+                                                    selectedValue={filters.companyDebtorId}
+                                                    onSelect={(val) => setFilters({ ...filters, companyDebtorId: val })}
+                                                />
+                                            )}
+                                        </>
+                                    )}
+
                                     <FilterActionButtons
                                         onApplyFilters={handleApplyFilters}
                                         onClearClick={handleClearSearch}

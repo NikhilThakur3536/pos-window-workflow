@@ -1,3 +1,4 @@
+import { useAuthUser } from '@/stores/auth-user.store';
 import type { LucideIcon } from 'lucide-react';
 import {
     ArrowRightLeft,
@@ -49,6 +50,8 @@ export interface SubmenuAction {
     subMenuItems?: SubmenuAction[];
 }
 
+const authUserType = useAuthUser.getState().user?.userType;
+
 const MENU_DATA: {
     topMenuItems: TopMenuItem[];
     actionsByTabId: Record<string, SubmenuAction[]>;
@@ -68,9 +71,13 @@ const MENU_DATA: {
     ],
     actionsByTabId: {
         'processing': [
-            { label: 'New Processing', href: '/', icon: FileText },
-            { label: 'Edit Processing', href: '/', icon: FileText },
-            { label: 'Open Processing Modal', href: '/', icon: MonitorDot },
+            ...(authUserType === 'COMPANY-USER'
+                ? [
+                      { label: 'New Processing', href: '/', icon: FileText },
+                      { label: 'Edit Processing', href: '/', icon: FileText },
+                      { label: 'Open Processing Modal', href: '/', icon: MonitorDot },
+                  ]
+                : []),
             { label: 'Good Receivings', href: '/processing/goods-receiving', icon: TruckElectricIcon },
         ],
         'debtors': [

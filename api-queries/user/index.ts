@@ -7,8 +7,26 @@ import { UserGroupDetails } from '../user-groups';
 import { GetUserGroupPermissionResponse } from '../user-groups/user-group-permissions';
 import { getDBData, setDBData } from '@/offline/db';
 import { useRouter } from 'next/router';
+import { error } from 'console';
+import { CompanyCreditor } from '@/types';
+import { WarehouseDetails } from '../warehouse';
 
 const validTimezones = moment.tz.names();
+
+export const userTypeMenu = [
+    {
+        value: 'COMPANY-USER',
+        label: 'Company',
+    },
+    {
+        value: 'COMPANY-DEBTOR-USER',
+        label: 'Company Debtor',
+    },
+    {
+        value: 'WAREHOUSE-USER',
+        label: 'Warehouse',
+    },
+];
 
 // --------------------------------------- Users ---------------------------------------
 
@@ -20,7 +38,14 @@ export type FilterProps = {
     search?: string;
     status?: string;
     companyId?: string;
+    userType?: UserTypesType | '';
+    companyDebtorId?: string;
+    warehouseId?: string;
 };
+
+export const userTypesEnum = z.enum(['COMPANY-USER', 'COMPANY-DEBTOR-USER', 'WAREHOUSE-USER']);
+
+export type UserTypesType = z.infer<typeof userTypesEnum>;
 
 export interface UserDetails {
     id: string;
@@ -49,6 +74,11 @@ export interface UserDetails {
     systemLanguageId?: string;
     systemCharacterSetId?: string;
     companyUserGroups: { groupId: string; group: UserGroupDetails }[];
+    userType: UserTypesType;
+    companyDebtorId: string;
+    warehouseId: string;
+    companyDebtor: CompanyCreditor;
+    warehouse: WarehouseDetails;
     status?: 'ACTIVE' | 'INACTIVE';
     domainId?: string;
     companyId?: string;
@@ -119,6 +149,9 @@ export const userBaseSchema = z.object({
     cellPhone: z.string().optional(),
     reportAccessLevelId: z.string().optional(),
     groupId: z.string().optional(),
+    userType: userTypesEnum,
+    companyDebtorId: z.string().optional(),
+    warehouseId: z.string().optional(),
     administrator: z.boolean().optional(),
     forcePasswordChangeEveryXDays: z.number().optional(),
     pinNumber: z.string().optional(),
@@ -140,7 +173,31 @@ export const userCreateSchema = userBaseSchema
     .refine((data) => validTimezones.includes(data.timezone), {
         path: ['timezone'],
         message: 'Invalid timezone',
-    });
+    })
+    .refine(
+        (data) => {
+            if (data.userType === 'COMPANY-DEBTOR-USER') {
+                return !!data.companyDebtorId;
+            }
+            return true;
+        },
+        {
+            message: 'Debtor is required for Company Debtor User',
+            path: ['companyDebtorId'],
+        },
+    )
+    .refine(
+        (data) => {
+            if (data.userType === 'WAREHOUSE-USER') {
+                return !!data.warehouseId;
+            }
+            return true;
+        },
+        {
+            message: 'Warehouse is required for Warehouse User',
+            path: ['warehouseId'],
+        },
+    );
 
 export type UserCreateSchema = z.infer<typeof userCreateSchema>;
 
