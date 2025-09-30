@@ -1,4 +1,3 @@
-import { useAuthUser } from '@/stores/auth-user.store';
 import type { LucideIcon } from 'lucide-react';
 import {
     ArrowRightLeft,
@@ -50,12 +49,12 @@ export interface SubmenuAction {
     subMenuItems?: SubmenuAction[];
 }
 
-const authUserType = useAuthUser.getState().user?.userType;
-
-const MENU_DATA: {
+export const getMenuData = (
+    authUserType: string | undefined,
+): {
     topMenuItems: TopMenuItem[];
     actionsByTabId: Record<string, SubmenuAction[]>;
-} = {
+} => ({
     topMenuItems: [
         { id: 'processing', label: 'Processing' },
         { id: 'debtors', label: 'Debtors' },
@@ -188,6 +187,6 @@ const MENU_DATA: {
         ],
         'shortcuts': [{ label: 'My Shortcuts', href: '/', icon: ClipboardList }],
     },
-};
+});
 
-export default MENU_DATA;
+export default getMenuData;

@@ -6,7 +6,7 @@ import {
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Menubar, MenubarMenu, MenubarTrigger } from '@/components/ui/menubar';
-import MENU_DATA from '@/data/menu-data';
+import getMenuData from '@/data/menu-data';
 import { cn } from '@/lib/utils';
 import Link from 'next/link';
 import { useRouter } from 'next/router';
@@ -19,6 +19,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     const router = useRouter();
     const isAuthenticated = useAuthUser((state) => state.isLoggedIn);
     const isElectronApp = process.env.NEXT_PUBLIC_IS_ELECTRON_APP === 'true';
+
+    const authUserType = useAuthUser((state) => state.user?.userType);
+
+    const MENU_DATA = getMenuData(authUserType);
 
     const [hasMounted, setHasMounted] = useState(false);
     useEffect(() => {

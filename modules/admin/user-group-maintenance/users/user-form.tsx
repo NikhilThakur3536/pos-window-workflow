@@ -177,7 +177,15 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
                                             render={({ field }) => (
                                                 <FormItem>
                                                     <FormControl>
-                                                        <Input placeholder="Staff Number" {...field} />
+                                                        <Input
+                                                            type="number"
+                                                            placeholder="Staff Number"
+                                                            {...field}
+                                                            value={field.value || ''}
+                                                            onChange={(e) =>
+                                                                field.onChange(e.target.valueAsNumber || '')
+                                                            }
+                                                        />
                                                     </FormControl>
                                                     <FormMessage className="!-mt-1 !text-xs" />
                                                 </FormItem>
