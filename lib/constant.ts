@@ -35,14 +35,16 @@ export const SYSTEM_PERMISSIONS = {
 export const SYSTEM_MODULES = {
     CASHIER: {
         code: '50500',
-        GOODS_RECEIVING: { code: '50503' },
         MAINTENANCE: { code: '50501' },
+        DEBIT_NOTES: { code: '50502' },
+        GOODS_RECEIVING: { code: '50503' },
         RECEIPTS: { code: '50504' },
     },
     POINT_OF_SALE: {
         code: '80000',
         ACCOUNT_SALES: { code: '50600' },
         CASH_SALE: { code: '80200' },
+        CREDIT_NOTES: { code: '50650' },
         POS_SETUP: {
             code: '120000',
             SLIP_DETAILS_AND_LAYBYE_CONTRACTS: { code: '82700' },

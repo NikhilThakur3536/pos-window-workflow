@@ -12,9 +12,9 @@ import { ListOnlyTable } from '@/components/list-only-table';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { Check, Eye, Loader2, X } from 'lucide-react';
+import { Check, Eye, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ProductDetailsDialog } from '../cash-sales/product-details';
+import { ProductDetailsDialog } from '../point-of-sale/cash-sales/product-details';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 

@@ -11,7 +11,6 @@ import FilterActionButtons from '@/components/custom-components/filter-action-bu
 import { useAuthUser } from '@/stores/auth-user.store';
 import moment from 'moment';
 import { Separator } from '@/components/ui/separator';
-import { AccountSaleInvoiceType } from '@/api-queries/point-of-sale/account-sales/account-sales';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
 import { useGetUserGroupPermissions } from '@/api-queries/user-groups/user-group-permissions';
@@ -60,7 +59,6 @@ const GoodsReceiving = () => {
                 );
             },
         },
-
         {
             accessorKey: 'orderNumber',
             header: (data) => <TableHeaderToggle {...data}>Order No.</TableHeaderToggle>,

@@ -677,6 +677,42 @@ export const apiUrls = {
             method: 'post',
         },
     },
+    debitNotes: {
+        list: {
+            url: '/api/company/debitNote/list',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/debitNote/create',
+            method: 'post',
+        },
+        syncCreated: {
+            url: '/api/company/pos/debitNote/sync',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/debitNote/get',
+            method: 'post',
+        },
+    },
+    creditNotes: {
+        list: {
+            url: '/api/company/creditNote/list',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/creditNote/create',
+            method: 'post',
+        },
+        syncCreated: {
+            url: '/api/company/pos/creditNote/sync',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/creditNote/get',
+            method: 'post',
+        },
+    },
 
     // Point of sale
 

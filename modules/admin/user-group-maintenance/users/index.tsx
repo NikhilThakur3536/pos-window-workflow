@@ -97,7 +97,7 @@ const Users = () => {
                     row.original.userType === 'COMPANY-DEBTOR-USER'
                         ? 'Company Debtor'
                         : row.original.userType === 'WAREHOUSE-USER'
-                          ? 'Company Debtor'
+                          ? 'Warehouse'
                           : 'Company';
                 return <div>{userType}</div>;
             },

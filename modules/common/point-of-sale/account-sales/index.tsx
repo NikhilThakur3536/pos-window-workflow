@@ -8,9 +8,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Form } from '@/components/ui/form';
 import { ChevronDown, MinusIcon, PlusIcon, Trash2Icon } from 'lucide-react';
-import { ProductSelection } from '../hoc/product-selection';
+import { ProductSelection } from '../../hoc/product-selection';
 // import { SerialNumber } from '../cash-sales/cash-sales-types';
-import { PriceLevelDialog } from '../hoc/price-level-dialog';
+import { PriceLevelDialog } from '../../hoc/price-level-dialog';
 import { toast } from 'sonner';
 import moment from 'moment-timezone';
 
@@ -149,7 +149,7 @@ const AccountSales = () => {
     useEffect(() => {
         const formattedCartItems: CartItemReponse[] = cartItems.map((item) => ({
             companyStockDetailId: item.id,
-            companyStockPricingId: item?.companyStockPricingTypeId || '',
+            companyStockPricingId: item?.companyStockPricingId || '',
             quantity: item.quantity,
             discount: item.discount,
             unitPrice: item.unitPrice,
@@ -174,7 +174,7 @@ const AccountSales = () => {
             discount: 0,
             unitPrice: companyStockPrice?.priceInclusive || 0,
             lineTotal: companyStockPrice?.priceInclusive || 0,
-            companyStockPricingTypeId: companyStockPrice?.id,
+            companyStockPricingId: companyStockPrice?.id,
             type: companyStockPrice?.type,
         };
 
@@ -203,7 +203,7 @@ const AccountSales = () => {
     //                 selectedSerialNumber: serialNumber.serial,
     //                 discount: 0,
     //                 lineTotal: selectedProductForSerialNumber.unitPrice - 0,
-    //                 companyStockPricingTypeId: '',
+    //                 companyStockPricingId: '',
     //             };
     //             setCartItems((prevItems) => [...prevItems, newCartItem]);
     //         }
@@ -221,7 +221,7 @@ const AccountSales = () => {
                         const newUnitPrice = priceType.priceInclusive || 0;
                         return {
                             ...item,
-                            companyStockPricingTypeId: priceType.id,
+                            companyStockPricingId: priceType.id,
                             unitPrice: newUnitPrice,
                             lineTotal: calculateLineTotal({
                                 ...item,
@@ -368,7 +368,7 @@ const AccountSales = () => {
                 },
             },
             {
-                key: 'companyStockPricingTypeId',
+                key: 'companyStockPricingId',
                 label: 'Price Type',
                 className: 'w-[100px] text-right',
                 render: (item: AccountSaleCartItem) =>
@@ -377,7 +377,7 @@ const AccountSales = () => {
                             <div className="relative flex-grow">
                                 <Input
                                     value={
-                                        cartItems.find((cartItem) => cartItem.id === item.id)?.companyStockPricingTypeId
+                                        cartItems.find((cartItem) => cartItem.id === item.id)?.companyStockPricingId
                                             ? cartItems.find((cartItem) => cartItem.id === item.id)?.type?.name ||
                                               'Unknown'
                                             : item.type?.name || 'No Price Type'
@@ -580,20 +580,14 @@ const AccountSales = () => {
                             setPrintData({
                                 accountSales: values,
                                 cartItems: cartItems.map((item) => {
-                                    const {
-                                        quantity,
-                                        discount,
-                                        unitPrice,
-                                        companyStockPricingTypeId,
-                                        type,
-                                        ...product
-                                    } = item;
+                                    const { quantity, discount, unitPrice, companyStockPricingId, type, ...product } =
+                                        item;
                                     return {
                                         quantity,
                                         discount,
                                         unitPrice,
                                         lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
-                                        companyStockPricingTypeId,
+                                        companyStockPricingId,
                                         type: item?.type,
                                         CompanyStockDetail: product,
                                     };
@@ -612,20 +606,14 @@ const AccountSales = () => {
                                 CompanyDebtor: selectedDebtor,
                                 id: generateUUIDForData(),
                                 DebtorInvoicingOrderItems: cartItems.map((item) => {
-                                    const {
-                                        quantity,
-                                        discount,
-                                        unitPrice,
-                                        companyStockPricingTypeId,
-                                        type,
-                                        ...product
-                                    } = item;
+                                    const { quantity, discount, unitPrice, companyStockPricingId, type, ...product } =
+                                        item;
                                     return {
                                         quantity,
                                         discount,
                                         unitPrice,
                                         lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
-                                        companyStockPricingTypeId,
+                                        companyStockPricingId,
                                         type: item?.type,
                                         CompanyStockDetail: product,
                                     };
@@ -746,7 +734,7 @@ const AccountSales = () => {
         <PageLoader isLoading={isAccountSalePending || isQuotationPending || isSaleOrderPending}>
             <div className="flex flex-col bg-gray-100">
                 <Form {...form}>
-                    <form onSubmit={handleSubmit(onSubmit, (err) => console.log(err))} className="flex flex-col">
+                    <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col">
                         <InvoiceDetailsForm
                             control={control}
                             setValue={setValue}

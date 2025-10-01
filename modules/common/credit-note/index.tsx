@@ -1,0 +1,259 @@
+import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Eye, Mail, Phone, Plus, User } from 'lucide-react';
+import { TableHeaderToggle } from '@/components/table';
+import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
+import { PageLoader } from '@/components/custom-components/PageLoader';
+import { DataTable } from '@/components/dynamic-table/data-table';
+import useTableFilters from '@/components/list-only-table/use-table-filters';
+import { Input } from '@/components/ui/input';
+import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
+import { useAuthUser } from '@/stores/auth-user.store';
+import moment from 'moment';
+import { Separator } from '@/components/ui/separator';
+import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
+import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
+import { useGetUserGroupPermissions } from '@/api-queries/user-groups/user-group-permissions';
+import CreditNoteForm from './credit-note-form';
+import { FilterProps, useGetCreditNotes, CreditNotesDetails, CreditNoteInvoiceType } from '@/api-queries/credit-note';
+import CreditNoteInvoiceDialog from './invoice/invoice-dialog';
+
+const CreditNote = () => {
+    const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
+    const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
+
+    const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
+
+    const initialFilters = {
+        search: '',
+    };
+
+    const [pagination, setPagination] = useState<PaginationState>({
+        pageIndex: 0,
+        pageSize: 10,
+    });
+
+    const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton } =
+        useTableFilters<FilterProps>(initialFilters);
+
+    const query = useGetCreditNotes({
+        limit: pagination.pageSize,
+        offset: pagination.pageIndex * pagination.pageSize,
+        ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+    });
+
+    const { data: creditNotes, isLoading } = query;
+    const totalRowCount = query?.data?.data?.count || 0;
+
+    const columns: ColumnDef<CreditNotesDetails>[] = [
+        {
+            accessorKey: 'supplierInvoiceNumber',
+            header: (data) => <TableHeaderToggle {...data}>Invoice Details</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const creditNoteDate = row.original.creditNoteDate;
+                return (
+                    <>
+                        <div>{row.original.creditNoteNumber || 'N/A'}</div>
+                        <div>{creditNoteDate ? moment(creditNoteDate).format('Do MMM, YY') : 'N/A'}</div>
+                    </>
+                );
+            },
+        },
+        {
+            accessorKey: 'orderNumber',
+            header: (data) => <TableHeaderToggle {...data}>Order No.</TableHeaderToggle>,
+            cell: ({ row }) => <div>{row.getValue('orderNumber') || 'N/A'}</div>,
+        },
+        {
+            accessorKey: 'name',
+            header: (data) => <TableHeaderToggle {...data}>Supplier Details</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const name = `${row?.original?.name}`;
+                const email = `${row?.original?.email}`;
+                const address = `${row?.original?.address}`;
+                return (
+                    <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                            <User className="!h-4 !w-4" />
+                            {name || 'N/A'}
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <Mail className="!h-4 !w-4" /> {email || 'N/A'}
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <Phone className="!h-4 !w-4" /> {address || 'N/A'}
+                        </div>
+                    </div>
+                );
+            },
+        },
+        {
+            accessorKey: 'totalQuantity',
+            header: 'Total Products',
+            cell: ({ row }) => {
+                const totalQuantity =
+                    row.original.creditNoteItems?.reduce((acc, item) => acc + (item.quantity || 0), 0) || 0;
+                return <div>{totalQuantity}</div>;
+            },
+        },
+        {
+            accessorKey: 'totals',
+            header: 'Sale Amount',
+            cell: ({ row }) => {
+                const discount = row.original?.discountAmount;
+                const goodsTotal = `${row.original.goodsTotal}`;
+
+                return (
+                    <div className="space-y-1">
+                        <div className="flex w-full items-center justify-between gap-2">
+                            <div>Sub Total:</div>
+                            <div>
+                                {currencySymbol} {+goodsTotal + discount}
+                            </div>
+                        </div>
+                        <div className="flex w-full items-center justify-between gap-2">
+                            <div>Discount:</div>
+                            <div>
+                                {currencySymbol} {discount}
+                            </div>
+                        </div>
+                        <Separator />
+                        <div className="flex w-full items-center justify-between text-[13px] font-bold">
+                            <div>Total:</div>{' '}
+                            <div>
+                                {currencySymbol} {goodsTotal}
+                            </div>
+                        </div>
+                    </div>
+                );
+            },
+        },
+        {
+            id: 'view',
+            header: () => <div className="text-center">View</div>,
+            cell: ({ row }) => (
+                <div className="flex items-center justify-center gap-1">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={(e) => onViewInvoice(row.original)}
+                        className="h-8 w-8 p-0"
+                        title="View Invoice"
+                    >
+                        <Eye className="h-4 w-4" />
+                    </Button>
+                </div>
+            ),
+        },
+    ];
+
+    const [printData, setPrintData] = useState<CreditNoteInvoiceType | null>(null);
+
+    const onViewInvoice = (data: CreditNotesDetails) => {
+        setPrintData({
+            creditNote: data,
+            cartItems: data.creditNoteItems,
+            accountNumber: data.CompanyDebtor.accountNumber,
+        });
+    };
+
+    const onClose = () => {
+        setPrintData(null);
+    };
+
+    const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === 'Enter') handleApplyFilters();
+    };
+
+    const handleClearSearch = () => {
+        clearFilters();
+    };
+
+    const handleApplyFilters = () => {
+        handleFilters(filters);
+    };
+
+    const [open, setOpen] = useState(false);
+
+    const onAddData = () => {
+        setOpen(true);
+    };
+
+    const onClosePermissionDenied = () => {
+        setIsPermissionDeniedOpen(false);
+    };
+
+    return (
+        <PageLoader isLoading={isLoading}>
+            {open ? (
+                <CreditNoteForm onClose={() => setOpen(false)} />
+            ) : (
+                <div className="space-y-4 px-2">
+                    <div className="flex items-center justify-between"></div>
+
+                    <div className="item-center my-2 flex w-full justify-between space-y-2">
+                        <div className="text-lg font-bold">Credit Notes</div>
+                    </div>
+
+                    <DataTable
+                        query={query}
+                        data={creditNotes?.data?.rows || []}
+                        columns={columns}
+                        pagination={pagination}
+                        setPagination={setPagination}
+                        totalRowCount={totalRowCount}
+                    >
+                        <div className="flex items-center justify-between">
+                            <div className="mt-2 flex w-full items-center gap-2">
+                                <Input
+                                    placeholder="Search by credit note number"
+                                    value={filters.search || ''}
+                                    onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+                                    onKeyDown={handleKeyDown}
+                                    className="!max-w-sm"
+                                />
+
+                                <FilterActionButtons
+                                    onApplyFilters={handleApplyFilters}
+                                    onClearClick={handleClearSearch}
+                                    showClearButton={showClearButton}
+                                />
+                            </div>
+
+                            <Button
+                                onClick={() => {
+                                    if (
+                                        hasPermission(
+                                            userGroupPermissions,
+                                            SYSTEM_MODULES.POINT_OF_SALE.CREDIT_NOTES.code,
+                                            [SYSTEM_PERMISSIONS.CREATE],
+                                        )
+                                    ) {
+                                        onAddData();
+                                    } else {
+                                        setIsPermissionDeniedOpen(true);
+                                        return;
+                                    }
+                                }}
+                                className="flex items-center gap-2"
+                            >
+                                <Plus className="h-4 w-4" />
+                                Create Credit Note
+                            </Button>
+                        </div>
+                    </DataTable>
+
+                    <ViewAccessDeniedDialog
+                        open={isPermissionDeniedOpen}
+                        onClose={onClosePermissionDenied}
+                        options={{ description: "You don't have access to add/update the tax rates." }}
+                    />
+
+                    {printData && <CreditNoteInvoiceDialog printData={printData} onClose={onClose} />}
+                </div>
+            )}
+        </PageLoader>
+    );
+};
+
+export default CreditNote;

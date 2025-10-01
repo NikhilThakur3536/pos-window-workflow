@@ -38,7 +38,8 @@ export interface AccountSaleCartItemBase {
     lineTotal: number;
     unitPrice: number;
     isNewRow?: boolean;
-    companyStockPricingTypeId?: string;
+    priceType?: string;
+    companyStockPricingId?: string;
     type: {
         name: string;
     };

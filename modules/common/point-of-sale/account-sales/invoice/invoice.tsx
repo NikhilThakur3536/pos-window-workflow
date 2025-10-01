@@ -1,9 +1,6 @@
 import React from 'react';
 import { useAuthUser } from '@/stores/auth-user.store';
-import { accountSaleFieldMap, AnyInvoiceType } from '@/api-queries/point-of-sale/account-sales/types';
-import { AccountSalesDetails } from '@/api-queries/point-of-sale/account-sales/account-sales';
-import { QuotationsDetails } from '@/api-queries/point-of-sale/account-sales/quotations';
-import { SaleOrdersDetails } from '@/api-queries/point-of-sale/account-sales/sale-order';
+import { AnyInvoiceType } from '@/api-queries/point-of-sale/account-sales/types';
 import moment from 'moment';
 
 export interface AccountSalesInvoiceProps {

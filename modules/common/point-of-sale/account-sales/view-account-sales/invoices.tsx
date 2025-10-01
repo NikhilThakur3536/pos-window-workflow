@@ -48,8 +48,6 @@ const ViewAccountSalesInvoice = () => {
     const { data: invoices, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
 
-    console.log(invoices);
-
     const columns: ColumnDef<AccountSalesDetails>[] = [
         {
             accessorKey: 'invoiceNumber',

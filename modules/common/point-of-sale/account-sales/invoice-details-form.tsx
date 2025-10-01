@@ -13,8 +13,8 @@ import {
     StoreDepartmentDetails,
     useGetStoreDepartmentsOffline,
 } from '@/api-queries/store-departments';
-import { DebtorDialog } from '../hoc/debtor-dialog';
-import { RepDialog } from '../hoc/rep-dialog';
+import { DebtorDialog } from '../../hoc/debtor-dialog';
+import { RepDialog } from '../../hoc/rep-dialog';
 import { CompanyCreditor } from '@/types';
 import { useGetWarehouses, useGetWarehousesOffline, WarehouseDetails } from '@/api-queries/warehouse';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';

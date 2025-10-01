@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { type CompanyCreditor } from '@/types';
 import { ChevronDownIcon, UserIcon, XIcon } from 'lucide-react';
 import { Label } from '@/components/ui/label';
-import { DebtorDialog } from '../hoc/debtor-dialog';
+import { DebtorDialog } from '../../hoc/debtor-dialog';
 
 interface DebtorSelectionProps {
     selectedDebtor: CompanyCreditor | null;

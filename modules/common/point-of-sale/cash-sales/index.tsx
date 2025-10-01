@@ -12,7 +12,7 @@ import CustomerInfo from './actions/customer-info';
 import SuspendSale from './actions/suspend-sale';
 import CreditCharge from './actions/credit-charge';
 import PaymentScreen from './actions/payment-screen';
-import { RepSelection } from '../hoc/rep-selection';
+import { RepSelection } from '../../hoc/rep-selection';
 import SuspendedCashSales from './suspended';
 import { CompanyStockDetailsListResponse, StockDetails } from '@/api-queries/company/stock-details';
 import { CompanyCreditor } from '@/types';
@@ -33,7 +33,7 @@ import { TENDER_TYPES } from '@/lib/constant';
 import moment from 'moment-timezone';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { useCreateVoidedSales, VoidSaleCreateSchema } from '@/api-queries/point-of-sale/void-cash-sales';
-import { ProductSearchSelection } from '../hoc/product-search-selection';
+import { ProductSearchSelection } from '../../hoc/product-search-selection';
 import {
     SuspendedSaleCreateSchema,
     SuspendedSaleCustomerSchema,

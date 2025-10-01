@@ -34,6 +34,8 @@ import {
     ShoppingCartIcon,
     BuildingIcon,
     Table,
+    FileDown,
+    FileUp,
 } from 'lucide-react';
 
 export interface TopMenuItem {
@@ -78,6 +80,7 @@ export const getMenuData = (
                   ]
                 : []),
             { label: 'Good Receivings', href: '/processing/goods-receiving', icon: TruckElectricIcon },
+            { label: 'Debit Note', href: '/processing/debit-note', icon: FileDown },
         ],
         'debtors': [
             { label: 'Maintenance', href: '/debtors/maintenance', icon: UserCog },
@@ -166,6 +169,7 @@ export const getMenuData = (
                     },
                 ],
             },
+            { label: 'Credit Note', href: '/processing/credit-note', icon: FileUp },
             {
                 label: 'POS Set Up',
                 icon: Wrench,

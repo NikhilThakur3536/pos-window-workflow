@@ -78,6 +78,7 @@ export interface GoodsReceivingFilter {
 
 export interface GoodsReceivingCartItem {
     companyStockDetailId: string;
+    companyStockPricingId?: string;
     description: string;
     priceType: string;
     unitPrice: number;
