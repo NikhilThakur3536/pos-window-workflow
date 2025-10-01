@@ -236,7 +236,7 @@ const DebitNote = () => {
                                 className="flex items-center gap-2"
                             >
                                 <Plus className="h-4 w-4" />
-                                Create Credit Note
+                                Create Debit Note
                             </Button>
                         </div>
                     </DataTable>
