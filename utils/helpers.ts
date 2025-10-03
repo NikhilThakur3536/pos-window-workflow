@@ -36,3 +36,16 @@ export function generateInvoiceNumber(type: 'AS' | 'CS' | 'GRV' | 'DN' | 'CN', c
     const paddedCount = count.toString().padStart(6, '0');
     return `${type}-${terminalId}-${paddedCount}`;
 }
+
+export function cleanDataPaylod<T extends object>(values: T): Partial<T> {
+    const cleanedValues: Partial<T> = {};
+
+    (Object.keys(values) as (keyof T)[]).forEach((key) => {
+        const val = values[key];
+        if (val !== '' && val !== undefined) {
+            (cleanedValues as T)[key] = val;
+        }
+    });
+
+    return cleanedValues;
+}

@@ -20,9 +20,10 @@ import {
     CartItemReponse,
     AccountSalesDetails,
     GetAccountSaleResponse,
+    AccountSaleCreateSchema,
 } from '@/api-queries/point-of-sale/account-sales/account-sales';
-import { useCreateSaleOrder } from '@/api-queries/point-of-sale/account-sales/sale-order';
-import { useCreateQuotation } from '@/api-queries/point-of-sale/account-sales/quotations';
+import { SaleOrderCreateSchema, useCreateSaleOrder } from '@/api-queries/point-of-sale/account-sales/sale-order';
+import { QuotationCreateSchema, useCreateQuotation } from '@/api-queries/point-of-sale/account-sales/quotations';
 
 import { CompanyStockDetailsListResponse, StockDetails } from '@/api-queries/company/stock-details';
 import { CartItemPricingType } from '@/api-queries/point-of-sale';
@@ -31,7 +32,7 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import { useNetworkStore } from '@/stores/network.store';
 import { useInvoiceCountState } from '@/stores/invoice-count.store';
 import { getDBData, setDBData } from '@/offline/db';
-import { generateUUIDForData, getIDBKey } from '@/utils/helpers';
+import { cleanDataPaylod, generateUUIDForData, getIDBKey } from '@/utils/helpers';
 import { apiUrls } from '@/api-queries';
 import { CompanyCreditor } from '@/types';
 import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives';
@@ -563,8 +564,11 @@ const AccountSales = () => {
     function onSubmit(values: AnyAccountSale) {
         if (!selectedDebtor) return;
 
+        const cleanedPayload: Partial<AnyAccountSale> = cleanDataPaylod(values);
+
         if ('invoiceDate' in values) {
-            createAccountSale(values, {
+            const asValues = cleanedPayload as AccountSaleCreateSchema;
+            createAccountSale(asValues, {
                 onSuccess: async (data) => {
                     if (data.success) {
                         toast.success('Account Sale created successfully');
@@ -578,7 +582,7 @@ const AccountSales = () => {
                             // Offline Print data
 
                             setPrintData({
-                                accountSales: values,
+                                accountSales: asValues,
                                 cartItems: cartItems.map((item) => {
                                     const { quantity, discount, unitPrice, companyStockPricingId, type, ...product } =
                                         item;
@@ -602,7 +606,7 @@ const AccountSales = () => {
                             )) as GetAccountSaleResponse;
 
                             const offlineAccountSale: AccountSalesDetails = {
-                                ...values,
+                                ...(cleanedPayload as AccountSaleCreateSchema),
                                 CompanyDebtor: selectedDebtor,
                                 id: generateUUIDForData(),
                                 DebtorInvoicingOrderItems: cartItems.map((item) => {
@@ -618,7 +622,7 @@ const AccountSales = () => {
                                         CompanyStockDetail: product,
                                     };
                                 }),
-                                createdAt: values.invoiceDate,
+                                createdAt: asValues.invoiceDate,
                                 notSynced: true,
                                 ...(selectedRep ? { representativeId: selectedRep.id } : {}),
                                 ...(selectedRep ? { SalesRepresentative: selectedRep } : {}),
@@ -649,7 +653,7 @@ const AccountSales = () => {
                                 data: {
                                     count: offlineStockDetailsData?.data?.count,
                                     rows: offlineStockDetailsData?.data?.rows?.map((row) => {
-                                        const cartItem = values.items.find(
+                                        const cartItem = (cleanedPayload as AccountSaleCreateSchema).items.find(
                                             (item) => item.companyStockDetailId === row.id,
                                         );
                                         if (cartItem)
@@ -678,7 +682,8 @@ const AccountSales = () => {
         }
 
         if ('salesOrderDate' in values) {
-            createSaleOrder(values, {
+            const soValues = cleanedPayload as SaleOrderCreateSchema;
+            createSaleOrder(soValues, {
                 onSuccess: async (data) => {
                     if (data.success) {
                         toast.success('Sale order created successfully');
@@ -700,7 +705,8 @@ const AccountSales = () => {
         }
 
         if ('quotationDate' in values) {
-            createQuotation(values, {
+            const pqValues = cleanedPayload as QuotationCreateSchema;
+            createQuotation(pqValues as QuotationCreateSchema, {
                 onSuccess: async (data) => {
                     if (data.success) {
                         toast.success('Price Quotations created successfully');

@@ -32,7 +32,7 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import { useNetworkStore } from '@/stores/network.store';
 import { useInvoiceCountState } from '@/stores/invoice-count.store';
 import { getDBData, setDBData } from '@/offline/db';
-import { generateUUIDForData, getIDBKey } from '@/utils/helpers';
+import { cleanDataPaylod, generateUUIDForData, getIDBKey } from '@/utils/helpers';
 import { apiUrls } from '@/api-queries';
 import { CompanyCreditor } from '@/types';
 import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives';
@@ -70,7 +70,6 @@ const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
             items: [],
             creditNoteDate: new Date().toISOString().split('T')[0],
             creditNoteNumber: '',
-            creditNoteMemo: '',
             creditNoteInclusive: 'Yes',
         },
     });
@@ -542,7 +541,9 @@ const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
     function onSubmit(values: CreditNoteCreateSchema) {
         if (!selectedDebtor) return;
 
-        createCreditNote(values, {
+        const cleanedPayload = cleanDataPaylod(values);
+
+        createCreditNote(cleanedPayload as CreditNoteCreateSchema, {
             onSuccess: async (data) => {
                 if (data.success) {
                     toast.success('Credit Note created successfully');
