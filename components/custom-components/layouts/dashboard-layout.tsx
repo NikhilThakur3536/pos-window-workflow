@@ -14,6 +14,7 @@ import type React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { useAuthUser } from '@/stores/auth-user.store';
 import UserActions from './user-actions';
+import { APP_VERSION } from '@/lib/constant';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
     const router = useRouter();
@@ -86,7 +87,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                             <div className="flex items-center gap-2">
                                 <img src="/assets/images/logo.jpg" className="!h-6 rounded-full" />
 
-                                <span className="font-medium">Retail - SAAS</span>
+                                <span className="font-medium">
+                                    Retail SAAS - <b className="text-[#ED8D68]">{APP_VERSION}</b>
+                                </span>
                             </div>
                         </div>
                         <UserActions />

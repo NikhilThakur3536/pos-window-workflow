@@ -153,7 +153,7 @@ const DebitNote = () => {
         setPrintData({
             debitNote: data,
             cartItems: data.debitNoteItems,
-            accountNumber: data.CompanyDebtor.accountNumber,
+            accountNumber: data.CompanyCreditor.accountNumber,
         });
     };
 

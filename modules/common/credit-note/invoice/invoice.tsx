@@ -27,9 +27,9 @@ const CreditNoteInvoice = ({ printData }: CreditNoteInvoiceProps) => {
             <div className="flex-1 overflow-auto px-8 text-sm leading-relaxed print:px-8 print:py-4">
                 <div className="mb-6 flex items-center justify-between">
                     <div>
-                        <p className="font-bold">D/Note No: {creditNote.creditNoteNumber}</p>
+                        <p className="font-bold">C/Note No: {creditNote.creditNoteNumber}</p>
 
-                        <p> D/Note Date: {moment(creditNote.creditNoteDate).format('DD-MM-YYYY')}</p>
+                        <p> C/Note Date: {moment(creditNote.creditNoteDate).format('DD-MM-YYYY')}</p>
 
                         <p>Order No: {creditNote.orderNumber || 'N/A'}</p>
 

@@ -5,6 +5,7 @@ import type { NextPageWithLayout } from '@/types/next-page.types';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { useGetUsersPermissions } from '@/api-queries/user';
 import { useNetworkStore } from '@/stores/network.store';
+import { APP_VERSION } from '@/lib/constant';
 
 const modules = [
     { id: 'accounting', name: 'ACCOUNTING', icon: Calculator, color: 'text-blue-600' },
@@ -78,8 +79,8 @@ const Dashboard: NextPageWithLayout = () => {
             <div className="absolute right-0 bottom-0 left-0 bg-slate-800/90 text-white backdrop-blur-sm">
                 <div className="flex items-center justify-between px-6 py-3">
                     <div className="space-y-1 text-xs">
-                        <div>Application: Infooware Retail - SaaS Business Test 10</div>
-                        <div>Version: 2024.4.0.1 (23/05/2024 11:26:08)</div>
+                        <div>Application: Infooware Retail POS</div>
+                        <div>Version: {APP_VERSION}</div>
                     </div>
                     <div className="flex items-center gap-3">
                         <div className="text-right">

@@ -268,7 +268,7 @@ const UserGroups = () => {
                             <div className="flex items-center justify-between">
                                 <div className="mt-2 flex w-full items-center gap-2">
                                     <Input
-                                        placeholder="Search by tax rate name..."
+                                        placeholder="Search by user groups..."
                                         value={filters.search || ''}
                                         onChange={(e) => setFilters({ ...filters, search: e.target.value })}
                                         onKeyDown={handleKeyDown}

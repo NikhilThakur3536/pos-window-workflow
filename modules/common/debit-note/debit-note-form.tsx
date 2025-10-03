@@ -573,7 +573,7 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
                         setPrintData({
                             debitNote: data.data,
                             cartItems: data.data.debitNoteItems,
-                            accountNumber: data.data.CompanyDebtor.accountNumber,
+                            accountNumber: data.data.CompanyCreditor.accountNumber,
                         });
                     } else {
                         // Offline Print data
@@ -603,7 +603,7 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
 
                         const offlineDebitNote: DebitNotesDetails = {
                             ...values,
-                            CompanyDebtor: selectedCreditor,
+                            CompanyCreditor: selectedCreditor,
                             id: generateUUIDForData(),
                             debitNoteItems: cartItems.map((item) => {
                                 const { quantity, discount, unitPrice, companyStockPricingId, type, ...product } = item;

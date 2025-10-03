@@ -237,7 +237,7 @@ const DebitNoteDetailsForm = ({
 
                     <div className="flex items-center gap-2">
                         <Label htmlFor="debitNoteDate" className="w-28 shrink-0 text-xs">
-                            D/Note Date
+                            D/Note Date <MandatoryField />
                         </Label>
                         <FormField
                             control={control}
