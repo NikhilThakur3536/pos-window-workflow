@@ -31,7 +31,7 @@ export function generateUniqueInvoiceId(): string {
     return shortId;
 }
 
-export function generateInvoiceNumber(type: 'AS' | 'CS' | 'GRV' | 'DN' | 'CN', count: number) {
+export function generateInvoiceNumber(type: 'AS' | 'CS' | 'GRV' | 'DN' | 'CN' | 'DR', count: number) {
     const terminalId = useInvoiceCountState.getState().terminalId;
     const paddedCount = count.toString().padStart(6, '0');
     return `${type}-${terminalId}-${paddedCount}`;

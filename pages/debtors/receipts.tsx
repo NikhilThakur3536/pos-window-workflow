@@ -1,11 +1,17 @@
 import React from 'react';
 import type { NextPageWithLayout } from '@/types/next-page.types';
-import DebtorReceipt from '@/modules/common/debtors/receipts';
+import DebtorReceipts from '@/modules/common/debtors/receipts';
+import PermissionGuard from '@/components/permission-guards/PermissionGuard';
+import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 
-const DebtorReceipts: NextPageWithLayout = () => {
-    return <DebtorReceipt />;
+const DebtorReceiptsPage: NextPageWithLayout = () => {
+    return (
+        <PermissionGuard module={SYSTEM_MODULES?.DEBTORS.RECEIPTS.code} permission={[SYSTEM_PERMISSIONS?.READ]}>
+            <DebtorReceipts />
+        </PermissionGuard>
+    );
 };
 
-DebtorReceipts.layoutType = 'dashboard';
+DebtorReceiptsPage.layoutType = 'dashboard';
 
-export default DebtorReceipts;
+export default DebtorReceiptsPage;

@@ -1,375 +1,377 @@
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Textarea } from '@/components/ui/textarea';
-import { CheckCircle, FileText, RefreshCw, Settings } from 'lucide-react';
 import { useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { Trash2, Plus, Mail, Phone, User, MapPin, CreditCard, Eye } from 'lucide-react';
+import DebtorReceiptForm from './debtor-receipt-form';
+import { TableHeaderToggle } from '@/components/table';
+import { type ColumnDef } from '@tanstack/react-table';
+import { PageLoader } from '@/components/custom-components/PageLoader';
+import { DataTable } from '@/components/dynamic-table/data-table';
+import {
+    useGetDebtorReceipts,
+    FilterProps,
+    DebtorReceiptDetails,
+    useRemoveDebtorReceipt,
+} from '@/api-queries/debtor/receipts';
+import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
+import { toast } from 'sonner';
+import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
+import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
+import { useGetUserGroupPermissions } from '@/api-queries/user-groups/user-group-permissions';
+import useTableFilters from '@/components/list-only-table/use-table-filters';
+import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
+import { Input } from '@/components/ui/input';
+import moment from 'moment';
+import { Separator } from '@/components/ui/separator';
+import { useAuthUser } from '@/stores/auth-user.store';
+import DebtorReceiptDialog from './invoice/invoice-dialog';
 
-const DebtorReceipt = () => {
-    const [receiptData, setReceiptData] = useState({
-        receivedFrom: '',
-        name: '',
-        address: '',
-        receiptDate: '28/07/2025',
-        referenceNumber: '',
-        narrative2nd: '',
-        rep: '0',
-        sumOf: '0.00',
-        discount: '0.00',
-        taxType: '',
-        actualCreditOnAccount: '0.00',
-    });
+const DebtorReceipts = () => {
+    const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
+    const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
-    const [balanceDetails, setBalanceDetails] = useState({
-        current: '',
-        days30: '',
-        days60: '',
-        days90: '',
-        days120: '',
-        days150: '',
-        days180: '',
-        paymentsUnallocated: '',
-        total: '',
-        dateLastPayment: '',
-        amountLastPayment: '',
-        settlementDiscountPercent: '',
-        settlementDiscountAmount: '',
-    });
+    const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
+    const [selectedItem, setSelectedItem] = useState<DebtorReceiptDetails | null>(null);
+    const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 
-    const [lastReceiptDetails] = useState({
-        accountNumber: '848',
-        lastReceiptNumber: '7',
-        receiptDate: '28/07/2025',
-        amount: 'R 5,000.00',
+    const initialFilters = {
+        search: '',
+    };
+
+    const {
+        filters,
+        setFilters,
+        handleFilters,
+        clearFilters,
+        appliedFilters,
+        showClearButton,
+        pagination,
+        setPagination,
+    } = useTableFilters<FilterProps>(initialFilters);
+
+    const query = useGetDebtorReceipts({
+        limit: pagination.pageSize,
+        offset: pagination.pageIndex * pagination.pageSize,
+        ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
     });
+    const { data: debtorReceipts, isLoading } = query;
+    const totalRowCount = query?.data?.data?.count || 0;
+
+    const columns: ColumnDef<DebtorReceiptDetails>[] = [
+        {
+            accessorKey: 'referenceNumber',
+            header: (data) => <TableHeaderToggle {...data}>Receipt Details</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const receiptDate = row.original.receiptDate;
+                return (
+                    <>
+                        <div>{row.getValue('referenceNumber') || 'N/A'}</div>
+                        <div>{receiptDate ? moment(receiptDate).format('Do MMM, YY') : 'N/A'}</div>
+                    </>
+                );
+            },
+        },
+
+        {
+            accessorKey: 'orderNumber',
+            header: (data) => <TableHeaderToggle {...data}>Order No.</TableHeaderToggle>,
+            cell: ({ row }) => <div>{row.getValue('orderNumber') || 'N/A'}</div>,
+        },
+        {
+            accessorKey: 'SalesRepresentative',
+            header: 'Representative',
+            cell: ({ row }) => {
+                const salesRepresentative = row?.original?.SalesRepresentative;
+
+                return salesRepresentative ? (
+                    <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                            <User className="!h-4 !w-4" />
+                            {salesRepresentative?.name || 'N/A'}
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <Mail className="!h-4 !w-4" /> {salesRepresentative?.email || 'N/A'}
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <Phone className="!h-4 !w-4" /> {salesRepresentative?.cellNumber || 'N/A'}
+                        </div>
+                    </div>
+                ) : (
+                    'N/A'
+                );
+            },
+        },
+        {
+            accessorKey: 'name',
+            header: (data) => <TableHeaderToggle {...data}>Customer Details</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const name = `${row.original.name}`;
+                const address = `${row.original.address}`;
+                return (
+                    <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                            <User className="!h-4 !w-4" />
+                            {name || 'N/A'}
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                            <MapPin className="!h-4 !w-4" /> {address || 'N/A'}
+                        </div>
+                    </div>
+                );
+            },
+        },
+        {
+            accessorKey: 'accountNumber',
+            header: (data) => <TableHeaderToggle {...data}>Account Number</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const accountNo = `${row.original.CompanyDebtor.accountNumber}`;
+                return (
+                    <div className="flex items-center gap-2">
+                        <CreditCard className="!h-4 !w-4" />
+                        {accountNo}
+                    </div>
+                );
+            },
+        },
+        {
+            accessorKey: 'totals',
+            header: 'Sale Amount',
+            cell: ({ row }) => {
+                const amount = +row.original.amount;
+                const discount = +(row?.original?.discount || 0);
+                const manualDiscount = row.original?.manualDiscount || 0;
+                const actualCreditOnAccount = +row?.original.actualCreditOnAccount;
+
+                const couponAmount = row.original?.couponAmount;
+                const coupon = row?.original?.Coupon?.description;
+                const voucherAmount = row.original?.voucherAmount;
+                const voucher = row?.original?.Voucher?.description;
+
+                const tenderValue = row?.original?.tenderValue;
+
+                return (
+                    <div className="space-y-1">
+                        <div className="flex w-full items-center justify-between gap-2">
+                            <div>Sub Total:</div>
+                            <div>
+                                {currencySymbol} {amount.toFixed(2)}
+                            </div>
+                        </div>
+                        <div className="flex w-full items-center justify-between gap-2">
+                            <div>Discount:</div>
+                            <div>
+                                - {currencySymbol} {discount?.toFixed(2)}
+                            </div>
+                        </div>
+
+                        <div className="flex w-full items-center justify-between gap-2">
+                            <div>Actual Credit:</div>{' '}
+                            <div>
+                                {currencySymbol} {actualCreditOnAccount.toFixed(2)}
+                            </div>
+                        </div>
+
+                        <div className="flex w-full items-center justify-between gap-2">
+                            <div>Manual Discount:</div>
+                            <div>
+                                - {currencySymbol} {manualDiscount?.toFixed(2)}
+                            </div>
+                        </div>
+
+                        {couponAmount ? (
+                            <div className="flex w-full items-center justify-between gap-2">
+                                <div>{coupon || 'Coupon Discount'}:</div>
+                                <div>
+                                    - {currencySymbol} {couponAmount?.toFixed(2)}
+                                </div>
+                            </div>
+                        ) : null}
+
+                        {voucherAmount ? (
+                            <div className="flex w-full items-center justify-between gap-2">
+                                <div>{voucher || 'Voucher Discount'}:</div>
+                                <div>
+                                    - {currencySymbol} {voucherAmount?.toFixed(2)}
+                                </div>
+                            </div>
+                        ) : null}
+
+                        <Separator />
+                        <div className="flex w-full items-center justify-between text-[13px] font-bold">
+                            <div>Total:</div>{' '}
+                            <div>
+                                {currencySymbol} {tenderValue.toFixed(2)}
+                            </div>
+                        </div>
+                    </div>
+                );
+            },
+        },
+        {
+            id: 'actions',
+            header: () => <div className="text-center">Actions</div>,
+            cell: ({ row }) => (
+                <div className="flex items-center justify-center gap-1">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={(e) => onViewInvoice(row.original)}
+                        className="h-8 w-8 p-0"
+                        title="View Receipt"
+                    >
+                        <Eye className="h-4 w-4" />
+                    </Button>
+
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={(e) => {
+                            if (
+                                hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS.RECEIPTS.code, [
+                                    SYSTEM_PERMISSIONS.DELETE,
+                                ])
+                            ) {
+                                e.preventDefault();
+                                setSelectedItem(row.original);
+                                setIsDeleteOpen(true);
+                            } else {
+                                setIsPermissionDeniedOpen(true);
+                                return;
+                            }
+                        }}
+                        className="h-8 w-8 p-0 text-red-600 hover:bg-red-50 hover:text-red-700"
+                    >
+                        <Trash2 className="h-4 w-4" />
+                    </Button>
+                </div>
+            ),
+        },
+    ];
+
+    const [open, setOpen] = useState(false);
+
+    const onAddData = () => {
+        setSelectedItem(null);
+        setOpen(true);
+    };
+
+    const onClose = () => {
+        setSelectedItem(null);
+        setOpen(false);
+    };
+
+    const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === 'Enter') handleApplyFilters();
+    };
+
+    const handleClearSearch = () => {
+        clearFilters();
+    };
+
+    const handleApplyFilters = () => {
+        handleFilters(filters);
+    };
+
+    const { mutate: removeUserGroup } = useRemoveDebtorReceipt();
+
+    const handleDelete = () => {
+        if (selectedItem?.id)
+            removeUserGroup(selectedItem?.id, {
+                onSuccess: () => {
+                    setSelectedItem(null);
+                    toast.success('Debtor Receipt deleted successfully');
+                },
+                onError: (error) => {
+                    // @ts-ignore
+                    toast.error(error?.response.data.message || 'Internal Server Error!');
+                },
+            });
+    };
+
+    const onClosePermissionDenied = () => {
+        setIsPermissionDeniedOpen(false);
+    };
+
+    // View Receipt
+
+    const [printData, setPrintData] = useState<DebtorReceiptDetails | null>(null);
+
+    const onViewInvoice = (data: DebtorReceiptDetails) => {
+        setPrintData(data);
+    };
+
+    const onCloseReceipt = () => {
+        setPrintData(null);
+    };
 
     return (
-        <div className="min-h-screen bg-gray-100">
-            <div className="p-4">
-                <div className="grid grid-cols-12 gap-4">
-                    <div className="col-span-9"></div>
-                    <div className="col-span-3">
-                        <div className="border border-gray-400 bg-gray-200 p-3">
-                            <h3 className="mb-3 bg-gray-300 px-2 py-1 text-sm font-medium text-gray-700">
-                                Last Receipt Details
-                            </h3>
-                            <div className="space-y-2">
-                                <div className="grid grid-cols-2 gap-2 text-xs">
-                                    <Label className="text-gray-600">Account Number</Label>
-                                    <span className="text-right">{lastReceiptDetails.accountNumber}</span>
-                                </div>
-                                <div className="grid grid-cols-2 gap-2 text-xs">
-                                    <Label className="text-gray-600">Last Receipt Number</Label>
-                                    <span className="text-right">{lastReceiptDetails.lastReceiptNumber}</span>
-                                </div>
-                                <div className="grid grid-cols-2 gap-2 text-xs">
-                                    <Label className="text-gray-600">Receipt date</Label>
-                                    <span className="text-right">{lastReceiptDetails.receiptDate}</span>
-                                </div>
-                                <div className="grid grid-cols-2 gap-2 text-xs">
-                                    <Label className="text-gray-600">Amount</Label>
-                                    <span className="text-right font-medium">{lastReceiptDetails.amount}</span>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Main Form Section */}
-                <div className="mt-6 grid grid-cols-2 gap-4">
-                    {/* Receipt Section */}
-                    <div className="border border-gray-400 bg-gray-200 p-4">
-                        <h3 className="mb-4 bg-gray-300 px-2 py-1 text-sm font-medium text-gray-700">Receipt</h3>
-                        <div className="space-y-4">
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label className="text-xs text-gray-600">Received From</Label>
-                                <div className="col-span-2">
-                                    <Select>
-                                        <SelectTrigger className="h-7 bg-white text-xs">
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="customer1">Customer 1</SelectItem>
-                                            <SelectItem value="customer2">Customer 2</SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label className="text-xs text-gray-600">Name</Label>
-                                <div className="col-span-2">
-                                    <Input
-                                        className="h-7 bg-white text-xs"
-                                        value={receiptData.name}
-                                        onChange={(e) => setReceiptData({ ...receiptData, name: e.target.value })}
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-3 items-start gap-2">
-                                <Label className="mt-1 text-xs text-gray-600">Address</Label>
-                                <div className="col-span-2">
-                                    <Textarea
-                                        className="resize-none bg-white text-xs"
-                                        rows={4}
-                                        value={receiptData.address}
-                                        onChange={(e) => setReceiptData({ ...receiptData, address: e.target.value })}
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label className="text-xs text-gray-600">Receipt date</Label>
-                                <div className="col-span-2">
-                                    <Select>
-                                        <SelectTrigger className="h-7 bg-white text-xs">
-                                            <SelectValue placeholder={receiptData.receiptDate} />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="28/07/2025">28/07/2025</SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label className="text-xs text-gray-600">Reference Number</Label>
-                                <div className="col-span-2">
-                                    <Input
-                                        className="h-7 bg-white text-xs"
-                                        value={receiptData.referenceNumber}
-                                        onChange={(e) =>
-                                            setReceiptData({ ...receiptData, referenceNumber: e.target.value })
-                                        }
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label className="text-xs text-gray-600">2nd Narrative</Label>
-                                <div className="col-span-2">
-                                    <Input
-                                        className="h-7 bg-white text-xs"
-                                        value={receiptData.narrative2nd}
-                                        onChange={(e) =>
-                                            setReceiptData({ ...receiptData, narrative2nd: e.target.value })
-                                        }
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label className="text-xs text-gray-600">Rep</Label>
-                                <div className="col-span-2">
-                                    <Select>
-                                        <SelectTrigger className="h-7 bg-white text-xs">
-                                            <SelectValue placeholder="0" />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="0">0</SelectItem>
-                                            <SelectItem value="1">1</SelectItem>
-                                        </SelectContent>
-                                    </Select>
-                                </div>
-                            </div>
-
-                            {/* Local Currency Section */}
-                            <div className="mt-4 bg-gray-300 p-3">
-                                <Label className="mb-2 block text-xs text-gray-600">Local Currency</Label>
-                                <div className="space-y-2">
-                                    <div className="grid grid-cols-3 items-center gap-2">
-                                        <Label className="text-xs text-gray-600">The Sum Of</Label>
-                                        <div className="col-span-2 text-right">
-                                            <span className="text-xs">{receiptData.sumOf}</span>
-                                        </div>
-                                    </div>
-                                    <div className="grid grid-cols-5 items-center gap-2">
-                                        <Label className="text-xs text-gray-600">Discount</Label>
-                                        <div className="text-right">
-                                            <span className="text-xs">{receiptData.discount}</span>
-                                        </div>
-                                        <Label className="text-xs text-gray-600">Tax Type</Label>
-                                        <div className="col-span-2">
-                                            <Select>
-                                                <SelectTrigger className="h-6 bg-white text-xs">
-                                                    <SelectValue />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    <SelectItem value="vat">VAT</SelectItem>
-                                                    <SelectItem value="exempt">Exempt</SelectItem>
-                                                </SelectContent>
-                                            </Select>
-                                        </div>
-                                    </div>
-                                    <div className="grid grid-cols-3 items-center gap-2">
-                                        <Label className="text-xs text-gray-600">Actual Credit On Account</Label>
-                                        <div className="col-span-2 text-right">
-                                            <span className="text-xs">{receiptData.actualCreditOnAccount}</span>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Balance Details Section */}
-                    <div className="border border-gray-400 bg-gray-200 p-4">
-                        <h3 className="mb-4 bg-gray-300 px-2 py-1 text-sm font-medium text-gray-700">
-                            Balance Details
-                        </h3>
-                        <div className="space-y-3">
-                            {[
-                                { label: 'Current', key: 'current' },
-                                { label: '30 Days', key: 'days30' },
-                                { label: '60 Days', key: 'days60' },
-                                { label: '90 Days', key: 'days90' },
-                                { label: '120 Days', key: 'days120' },
-                                { label: '150 Days', key: 'days150' },
-                                { label: '180 Days', key: 'days180' },
-                            ].map((item) => (
-                                <div key={item.key} className="grid grid-cols-3 items-center gap-2">
-                                    <Label className="text-xs text-gray-600">{item.label}</Label>
-                                    <div className="col-span-2">
-                                        <Input
-                                            className="h-7 bg-white text-xs"
-                                            value={balanceDetails[item.key as keyof typeof balanceDetails]}
-                                            onChange={(e) =>
-                                                setBalanceDetails({
-                                                    ...balanceDetails,
-                                                    [item.key]: e.target.value,
-                                                })
-                                            }
-                                        />
-                                    </div>
-                                </div>
-                            ))}
-
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label className="text-xs text-gray-600">Payments Unallocated</Label>
-                                <div className="col-span-2">
-                                    <Input
-                                        className="h-7 bg-white text-xs"
-                                        value={balanceDetails.paymentsUnallocated}
-                                        onChange={(e) =>
-                                            setBalanceDetails({
-                                                ...balanceDetails,
-                                                paymentsUnallocated: e.target.value,
-                                            })
-                                        }
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label className="text-xs font-medium text-gray-600">Total</Label>
-                                <div className="col-span-2">
-                                    <Input
-                                        className="h-7 bg-white text-xs font-medium"
-                                        value={balanceDetails.total}
-                                        onChange={(e) =>
-                                            setBalanceDetails({ ...balanceDetails, total: e.target.value })
-                                        }
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label className="text-xs text-gray-600">Date Last Payment</Label>
-                                <div className="col-span-2">
-                                    <Input
-                                        className="h-7 bg-white text-xs"
-                                        value={balanceDetails.dateLastPayment}
-                                        onChange={(e) =>
-                                            setBalanceDetails({ ...balanceDetails, dateLastPayment: e.target.value })
-                                        }
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label className="text-xs text-gray-600">Amount Last Payment</Label>
-                                <div className="col-span-2">
-                                    <Input
-                                        className="h-7 bg-white text-xs"
-                                        value={balanceDetails.amountLastPayment}
-                                        onChange={(e) =>
-                                            setBalanceDetails({ ...balanceDetails, amountLastPayment: e.target.value })
-                                        }
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label className="text-xs text-gray-600">Settlement Discount %</Label>
-                                <div className="col-span-2">
-                                    <Input
-                                        className="h-7 bg-white text-xs"
-                                        value={balanceDetails.settlementDiscountPercent}
-                                        onChange={(e) =>
-                                            setBalanceDetails({
-                                                ...balanceDetails,
-                                                settlementDiscountPercent: e.target.value,
-                                            })
-                                        }
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label className="text-xs text-gray-600">Settlement Discount Amount</Label>
-                                <div className="col-span-2">
-                                    <Input
-                                        className="h-7 bg-white text-xs"
-                                        value={balanceDetails.settlementDiscountAmount}
-                                        onChange={(e) =>
-                                            setBalanceDetails({
-                                                ...balanceDetails,
-                                                settlementDiscountAmount: e.target.value,
-                                            })
-                                        }
-                                    />
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                {/* Bottom Navigation */}
-                <div className="mt-8 flex justify-center gap-8">
-                    <Button
-                        variant="outline"
-                        className="flex h-16 w-32 flex-col items-center gap-2 bg-white hover:bg-gray-50"
+        <PageLoader isLoading={isLoading}>
+            {open ? (
+                <DebtorReceiptForm onClose={onClose} />
+            ) : (
+                <div className="space-y-2 p-4">
+                    <DataTable
+                        query={query}
+                        data={debtorReceipts?.data?.rows || []}
+                        columns={columns}
+                        pagination={pagination}
+                        setPagination={setPagination}
+                        totalRowCount={totalRowCount}
                     >
-                        <Settings className="h-6 w-6 text-gray-600" />
-                        <span className="text-xs">Account Maintenance</span>
-                    </Button>
-
-                    <Button
-                        variant="outline"
-                        className="flex h-16 w-32 flex-col items-center gap-2 bg-white hover:bg-gray-50"
-                    >
-                        <RefreshCw className="h-6 w-6 text-gray-600" />
-                        <span className="text-xs">Re-Allocate Payments</span>
-                    </Button>
-
-                    <Button
-                        variant="outline"
-                        className="flex h-16 w-32 flex-col items-center gap-2 bg-white hover:bg-gray-50"
-                    >
-                        <FileText className="h-6 w-6 text-gray-600" />
-                        <span className="text-xs">View Details</span>
-                    </Button>
-
-                    <Button className="flex h-16 w-32 flex-col items-center gap-2 bg-green-600 hover:bg-green-700">
-                        <CheckCircle className="h-6 w-6 text-white" />
-                        <span className="text-xs text-white">Process</span>
-                    </Button>
+                        <div className="flex items-center justify-between">
+                            <div className="mt-2 flex w-full items-center gap-2">
+                                <Input
+                                    placeholder="Search by debtor receipt number..."
+                                    value={filters.search || ''}
+                                    onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+                                    onKeyDown={handleKeyDown}
+                                    className="!max-w-sm"
+                                />
+                                <FilterActionButtons
+                                    onApplyFilters={handleApplyFilters}
+                                    onClearClick={handleClearSearch}
+                                    showClearButton={showClearButton}
+                                />
+                            </div>
+                            <Button
+                                onClick={() => {
+                                    if (
+                                        hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS.RECEIPTS.code, [
+                                            SYSTEM_PERMISSIONS.CREATE,
+                                        ])
+                                    ) {
+                                        onAddData();
+                                    } else {
+                                        setIsPermissionDeniedOpen(true);
+                                        return;
+                                    }
+                                }}
+                                className="flex items-center gap-2"
+                            >
+                                <Plus className="h-4 w-4" />
+                                Add Debtor Receipt
+                            </Button>
+                        </div>
+                    </DataTable>{' '}
                 </div>
-            </div>
-        </div>
+            )}
+
+            <DeleteConfirmation
+                open={isDeleteOpen}
+                onClose={() => setIsDeleteOpen(false)}
+                title={`Are you sure you want to delete receipt ${selectedItem?.referenceNumber}`}
+                onConfirm={handleDelete}
+            />
+
+            <ViewAccessDeniedDialog
+                open={isPermissionDeniedOpen}
+                onClose={onClosePermissionDenied}
+                options={{ description: "You don't have access to add/update the debtor receipts." }}
+            />
+
+            {printData && <DebtorReceiptDialog printData={printData} onClose={onCloseReceipt} />}
+        </PageLoader>
     );
 };
 
-export default DebtorReceipt;
+export default DebtorReceipts;

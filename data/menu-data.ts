@@ -88,7 +88,7 @@ export const getMenuData = (
             { label: 'Cash Deposits', href: '/', icon: Wallet },
             { label: 'Deposit Refunds', href: '/', icon: HandCoins },
             { label: 'Journals', href: '/', icon: Calculator },
-            { label: 'Allocations', href: '/', icon: ArrowRightLeft },
+            { label: 'Allocations', href: '/debtors/allocations', icon: ArrowRightLeft },
             { label: 'Enquiries', href: '/', icon: FileSearch },
             { label: 'Reports', href: '/', icon: BarChart },
             { label: 'Interest Charging', href: '/', icon: CreditCard },

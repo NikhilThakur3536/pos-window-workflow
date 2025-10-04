@@ -205,6 +205,51 @@ export const apiUrls = {
             method: 'post',
         },
     },
+    debtorReceipts: {
+        list: {
+            url: '/api/company/debtorReceipts/all',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/debtorReceipts/get',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/debtorReceipts/create',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/debtorReceipts/update',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/debtorReceipts/remove',
+            method: 'post',
+        },
+    },
+    debtorReceiptAllocations: {
+        list: {
+            url: '/api/company/debtorReceiptAllocation/all',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/debtorReceiptAllocation/get',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/debtorReceiptAllocation/create',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/debtorReceiptAllocation/update',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/debtorReceiptAllocation/remove',
+            method: 'post',
+        },
+    },
+
     companies: {
         list: {
             url: '/api/domain/company/all',
