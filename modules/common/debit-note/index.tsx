@@ -204,7 +204,7 @@ const DebitNote = () => {
                         totalRowCount={totalRowCount}
                     >
                         <div className="flex items-center justify-between">
-                            <div className="mt-2 flex w-full items-center gap-2">
+                            <div className="flex w-full items-center gap-2">
                                 <Input
                                     placeholder="Search by debit note number"
                                     value={filters.search || ''}
