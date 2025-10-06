@@ -17,6 +17,7 @@ interface SelectPopoverProps {
     selectedValue?: string | null;
     onSelect: (value: any | null) => void;
     wrapperClass?: string;
+    disabled?: boolean;
 }
 
 export default function SelectPopover({
@@ -26,6 +27,7 @@ export default function SelectPopover({
     selectedValue,
     onSelect,
     wrapperClass,
+    disabled = false,
 }: SelectPopoverProps) {
     const [open, setOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
@@ -35,14 +37,14 @@ export default function SelectPopover({
     const filteredOptions = options.filter((option) => option.label.toLowerCase().includes(searchQuery.toLowerCase()));
 
     const handleClear = () => {
-        onSelect('');
+        if (!disabled) onSelect('');
     };
 
     return (
         <div className={cn('relative min-w-[200px]', wrapperClass || '')}>
             <Popover open={open} onOpenChange={setOpen}>
                 <PopoverTrigger asChild>
-                    <Button variant="outline" className="flex w-full items-center justify-between">
+                    <Button disabled={disabled} variant="outline" className="flex w-full items-center justify-between">
                         <div className="flex items-center gap-2">
                             {selectedOption ? selectedOption.label : onlyTitle || `Select ${title}`}
                         </div>
@@ -50,37 +52,39 @@ export default function SelectPopover({
                     </Button>
                 </PopoverTrigger>
 
-                <PopoverContent className="p-0">
-                    <Command>
-                        <CommandInput
-                            placeholder={`Search ${title || ''}`}
-                            onValueChange={(value) => setSearchQuery(value)}
-                        />
-                        <CommandList>
-                            {filteredOptions.length === 0 ? (
-                                <CommandEmpty>No results found.</CommandEmpty>
-                            ) : (
-                                filteredOptions.map((option) => (
-                                    <CommandItem
-                                        key={option.value}
-                                        value={option.label}
-                                        onSelect={() => {
-                                            onSelect(option.value);
-                                            setOpen(false);
-                                            setSearchQuery('');
-                                        }}
-                                        className={selectedValue === option.value ? 'bg-blue-100' : ''}
-                                    >
-                                        {option.label}
-                                    </CommandItem>
-                                ))
-                            )}
-                        </CommandList>
-                    </Command>
-                </PopoverContent>
+                {!disabled && (
+                    <PopoverContent className="p-0">
+                        <Command>
+                            <CommandInput
+                                placeholder={`Search ${title || ''}`}
+                                onValueChange={(value) => setSearchQuery(value)}
+                            />
+                            <CommandList>
+                                {filteredOptions.length === 0 ? (
+                                    <CommandEmpty>No results found.</CommandEmpty>
+                                ) : (
+                                    filteredOptions.map((option) => (
+                                        <CommandItem
+                                            key={option.value}
+                                            value={option.label}
+                                            onSelect={() => {
+                                                onSelect(option.value);
+                                                setOpen(false);
+                                                setSearchQuery('');
+                                            }}
+                                            className={selectedValue === option.value ? 'bg-blue-100' : ''}
+                                        >
+                                            {option.label}
+                                        </CommandItem>
+                                    ))
+                                )}
+                            </CommandList>
+                        </Command>
+                    </PopoverContent>
+                )}
             </Popover>
 
-            {selectedValue && (
+            {selectedValue && !disabled && (
                 <div className="absolute top-1/2 right-1 -translate-y-1/2 cursor-pointer" onClick={handleClear}>
                     <X className="h-4 w-4 text-red-500 hover:text-red-700" />
                 </div>

@@ -154,11 +154,11 @@ const Tills = () => {
         handleFilters(filters);
     };
 
-    const { mutate: removeUserGroup } = useRemoveTill();
+    const { mutate: removeTill } = useRemoveTill();
 
     const handleDelete = () => {
         if (selectedItem?.id)
-            removeUserGroup(selectedItem?.id, {
+            removeTill(selectedItem?.id, {
                 onSuccess: () => {
                     setSelectedItem(null);
                     toast.success('Till deleted successfully');

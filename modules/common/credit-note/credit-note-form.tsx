@@ -32,7 +32,7 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import { useNetworkStore } from '@/stores/network.store';
 import { useInvoiceCountState } from '@/stores/invoice-count.store';
 import { getDBData, setDBData } from '@/offline/db';
-import { cleanDataPaylod, generateUUIDForData, getIDBKey } from '@/utils/helpers';
+import { cleanDataPayload, generateUUIDForData, getIDBKey } from '@/utils/helpers';
 import { apiUrls } from '@/api-queries';
 import { CompanyCreditor } from '@/types';
 import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives';
@@ -541,7 +541,7 @@ const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
     function onSubmit(values: CreditNoteCreateSchema) {
         if (!selectedDebtor) return;
 
-        const cleanedPayload = cleanDataPaylod(values);
+        const cleanedPayload = cleanDataPayload(values);
 
         createCreditNote(cleanedPayload as CreditNoteCreateSchema, {
             onSuccess: async (data) => {
@@ -583,6 +583,7 @@ const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
                             ...values,
                             CompanyDebtor: selectedDebtor,
                             id: generateUUIDForData(),
+                            unallocatedAmount: values.goodsTotal,
                             creditNoteItems: cartItems.map((item) => {
                                 const { quantity, discount, unitPrice, companyStockPricingId, type, ...product } = item;
                                 return {

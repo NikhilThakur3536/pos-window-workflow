@@ -48,7 +48,7 @@ const DebitNote = () => {
     const columns: ColumnDef<DebitNotesDetails>[] = [
         {
             accessorKey: 'supplierInvoiceNumber',
-            header: (data) => <TableHeaderToggle {...data}>Invoice Details</TableHeaderToggle>,
+            header: (data) => <TableHeaderToggle {...data}>D/Note Details</TableHeaderToggle>,
             cell: ({ row }) => {
                 const debitNoteDate = row.original.debitNoteDate;
                 return (

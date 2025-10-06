@@ -37,7 +37,7 @@ export function generateInvoiceNumber(type: 'AS' | 'CS' | 'GRV' | 'DN' | 'CN' | 
     return `${type}-${terminalId}-${paddedCount}`;
 }
 
-export function cleanDataPaylod<T extends object>(values: T): Partial<T> {
+export function cleanDataPayload<T extends object>(values: T): Partial<T> {
     const cleanedValues: Partial<T> = {};
 
     (Object.keys(values) as (keyof T)[]).forEach((key) => {

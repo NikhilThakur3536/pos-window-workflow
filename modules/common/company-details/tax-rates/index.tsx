@@ -251,11 +251,11 @@ const TaxRates = () => {
         handleFilters(filters);
     };
 
-    const { mutate: removeUserGroup } = useRemoveTaxRate();
+    const { mutate: removeCompany } = useRemoveTaxRate();
 
     const handleDelete = () => {
         if (selectedItem?.id)
-            removeUserGroup(selectedItem?.id, {
+            removeCompany(selectedItem?.id, {
                 onSuccess: () => {
                     setSelectedItem(null);
                     toast.success('Tax rate deleted successfully');

@@ -17,6 +17,8 @@ import { useGetUserGroupPermissions } from '@/api-queries/user-groups/user-group
 import CreditNoteForm from './credit-note-form';
 import { FilterProps, useGetCreditNotes, CreditNotesDetails, CreditNoteInvoiceType } from '@/api-queries/credit-note';
 import CreditNoteInvoiceDialog from './invoice/invoice-dialog';
+import { useDebtorList } from '@/api-queries/debtor';
+import SelectPopover from '@/components/select-popover';
 
 const CreditNote = () => {
     const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
@@ -40,15 +42,18 @@ const CreditNote = () => {
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        ...(appliedFilters?.companyDebtorId ? { companyDebtorId: appliedFilters?.companyDebtorId } : {}),
     });
 
     const { data: creditNotes, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
 
+    const debtorList = useDebtorList({})?.data?.data?.rows;
+
     const columns: ColumnDef<CreditNotesDetails>[] = [
         {
             accessorKey: 'supplierInvoiceNumber',
-            header: (data) => <TableHeaderToggle {...data}>Invoice Details</TableHeaderToggle>,
+            header: (data) => <TableHeaderToggle {...data}>C/Note Details</TableHeaderToggle>,
             cell: ({ row }) => {
                 const creditNoteDate = row.original.creditNoteDate;
                 return (
@@ -212,6 +217,18 @@ const CreditNote = () => {
                                     onKeyDown={handleKeyDown}
                                     className="!max-w-sm"
                                 />
+
+                                {debtorList && (
+                                    <SelectPopover
+                                        title="Debtor"
+                                        options={debtorList?.map((debtor) => ({
+                                            value: debtor?.id,
+                                            label: `${debtor?.name} ( ${debtor?.accountNumber} )`,
+                                        }))}
+                                        selectedValue={filters.companyDebtorId}
+                                        onSelect={(val) => setFilters({ ...filters, companyDebtorId: val })}
+                                    />
+                                )}
 
                                 <FilterActionButtons
                                     onApplyFilters={handleApplyFilters}

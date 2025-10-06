@@ -18,6 +18,8 @@ export type FilterProps = {
     offset?: number;
     search?: string;
     status?: string;
+    companyDebtorId?: string;
+    isAllocationPending?: boolean;
 };
 
 export interface DiscountType {
@@ -30,6 +32,7 @@ export interface DebtorReceiptDetails extends DebtorReceiptCreateSchema, Discoun
     CompanyDebtor: CompanyCreditor;
     PosTenderType: TenderDetails;
     representativeId?: string;
+    unallocatedAmount: number;
     SalesRepresentative?: SalesRepresentativeDetails;
     notSynced?: boolean;
     invoiceDate: string;
@@ -98,9 +101,9 @@ export const debtorReceiptDetailsSchema = z.object({
     referenceNumber: z.string().min(1, 'Reference Number is required'),
     secondNarrative: z.string().optional(),
     salesRepresentativeId: z.string().optional(),
-    amount: z.number().min(0, 'Amount is required'),
+    amount: z.number().min(1, 'Amount is required'),
     discount: z.number().min(0).optional(),
-    actualCreditOnAccount: z.number().min(0, 'Actual Credit on Account is required'),
+    actualCreditOnAccount: z.number().min(1, 'Actual Credit on Account is required'),
     discountTaxTypeId: z.string().optional(),
 });
 

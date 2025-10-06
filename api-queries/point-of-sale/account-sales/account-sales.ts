@@ -21,6 +21,7 @@ export type FilterProps = {
     offset?: number;
     search?: string;
     status?: string;
+    companyDebtorId?: string;
 };
 
 export interface CartItemReponse {
@@ -60,6 +61,7 @@ export interface AccountSalesDetails extends AccountSaleCreateSchema {
     CompanyDebtor: CompanyCreditor;
     DebtorInvoicingOrderItems: AccountSaleInvoiceCartItem;
     representativeId?: string;
+    outstandingAmount: number;
     SalesRepresentative?: SalesRepresentativeDetails;
     createdAt: string;
     updatedAt?: string;

@@ -3,6 +3,10 @@ import { z } from 'zod';
 import { apiUrls, axiosInstance } from '@/api-queries';
 import moment from 'moment-timezone';
 import { getApiKey } from '@/utils/helpers';
+import { AccountSalesDetails } from '@/api-queries/point-of-sale/account-sales/account-sales';
+import { CreditNotesDetails } from '@/api-queries/credit-note';
+import { DebtorReceiptDetails } from '../receipts';
+import { UserDetails } from '@/api-queries/user';
 
 const validTimezones = moment.tz.names();
 
@@ -15,27 +19,18 @@ export type FilterProps = {
     offset?: number;
     search?: string;
     status?: string;
+    companyDebtorId?: string;
 };
 
 export interface DebtorAllocationDetails {
     id: string;
-    companyId: string;
-    type: string;
-    internalTaxId: number;
-    debtorAllocationId: number;
-    description: string;
-    taxOnly: boolean;
-    positionTaxReportOutput: string;
-    positionTaxReportInput: string;
-    startDate: string;
-    endDate: string;
-    priorityRate: boolean;
-    default: boolean;
-    userSelectable: boolean;
-    debtorAllocationPercent: number;
-    taxInputControlAccountId: string;
-    taxOutputControlAccountId: string;
-    taxAgencyId: string;
+    DebtorReceipt: DebtorReceiptDetails;
+    CreditNote: CreditNotesDetails;
+    DebtorInvoicingOrder: AccountSalesDetails;
+    AllocatedByUser: UserDetails;
+    allocatedAmount: number;
+    allocationDate: string;
+    allocatedBy: string;
     domainId: string;
     timezone: string;
     createdAt: string;
@@ -94,33 +89,30 @@ export const useGetDebtorAllocationById = (id: string) => {
 // Debtor Allocation Create
 
 export const debtorAllocationBaseSchema = z.object({
-    type: z.enum(['TAX-RATE', 'TAX-RATE-VARIATION']),
-    internalTaxId: z.number().min(1, 'Internal Tax ID is required'),
-    debtorAllocationId: z.number().min(1, 'Debtor Allocation ID is required'),
-    description: z.string().min(1, 'Description is required'),
-    positionTaxReportOutput: z.string().optional(),
-    positionTaxReportInput: z.string().optional(),
-    taxInputControlAccountId: z.string().optional(),
-    taxOutputControlAccountId: z.string().optional(),
-    startDate: z.string().optional(),
-    endDate: z.string().optional(),
-    taxOnly: z.boolean(),
-    priorityRate: z.boolean(),
-    default: z.boolean(),
-    userSelectable: z.boolean(),
-    debtorAllocationPercent: z.number().min(0, 'Percentage is required'),
-    taxAgencyId: z.string().min(1, 'Tax agency is required'),
+    companyDebtorId: z.string().min(1, 'Debtor is required'),
+    allocationType: z.enum(['CREDIT_NOTE', 'DEBTOR_RECEIPT']),
+    debtorInvoicingOrderId: z.string().min(1, 'Invoice is required'),
+    debtorReceiptId: z.string().optional(),
+    creditNoteId: z.string().optional(),
+    allocatedAmount: z.number().min(1, 'Allocated Amount is required'),
+    allocationDate: z.string().min(1, 'Allocation Date is required'),
 });
 
 export const debtorAllocationCreateSchema = debtorAllocationBaseSchema
     .extend({
         timezone: z.string(),
-        companyId: z.string().min(1, 'Company id is required'),
-        domainId: z.string().min(1, 'Domain id is required'),
     })
     .refine((data) => validTimezones.includes(data.timezone), {
         path: ['timezone'],
         message: 'Invalid timezone',
+    })
+    .refine((data) => data.allocationType !== 'CREDIT_NOTE' || !!data.creditNoteId, {
+        message: 'Credit Note ID is required when Allocation Type is CREDIT_NOTE',
+        path: ['creditNoteId'],
+    })
+    .refine((data) => data.allocationType !== 'DEBTOR_RECEIPT' || !!data.debtorReceiptId, {
+        message: 'Debtor Invoicing Order ID is required when Allocation Type is DEBTOR_RECEIPT',
+        path: ['debtorReceiptId'],
     });
 
 export type DebtorAllocationCreateSchema = z.infer<typeof debtorAllocationCreateSchema>;
@@ -132,11 +124,12 @@ export type MutateDebtorAllocationResponse = {
 export async function createDebtorAllocation(
     data: DebtorAllocationCreateSchema,
 ): Promise<MutateDebtorAllocationResponse> {
+    const { allocationType, companyDebtorId, ...payload } = data;
     return (
         await axiosInstance({
             url: apiUrls.debtorReceiptAllocations.create.url,
             method: apiUrls.debtorReceiptAllocations.create.method,
-            data,
+            data: payload,
         })
     ).data;
 }
@@ -147,6 +140,9 @@ export const useCreateDebtorAllocation = () => {
         mutationFn: createDebtorAllocation,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.debtorReceiptAllocations)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.creditNotes)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.debtorReceipts)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.accountSales)] });
         },
     });
 };
@@ -181,12 +177,12 @@ export const useUpdateDebtorAllocation = () => {
 
 // Debtor Allocation Delete
 
-export async function removeDebtorAllocation(id: string): Promise<MutateDebtorAllocationResponse> {
+export async function removeDebtorAllocation(allocationId: string): Promise<MutateDebtorAllocationResponse> {
     return (
         await axiosInstance({
             url: apiUrls.debtorReceiptAllocations.delete.url,
             method: apiUrls.debtorReceiptAllocations.delete.method,
-            data: { id },
+            data: { allocationId },
         })
     ).data;
 }
@@ -197,6 +193,9 @@ export const useRemoveDebtorAllocation = () => {
         mutationFn: removeDebtorAllocation,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.debtorReceiptAllocations)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.creditNotes)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.debtorReceipts)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.accountSales)] });
         },
     });
 };

@@ -32,7 +32,7 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import { useNetworkStore } from '@/stores/network.store';
 import { useInvoiceCountState } from '@/stores/invoice-count.store';
 import { getDBData, setDBData } from '@/offline/db';
-import { cleanDataPaylod, generateUUIDForData, getIDBKey } from '@/utils/helpers';
+import { cleanDataPayload, generateUUIDForData, getIDBKey } from '@/utils/helpers';
 import { apiUrls } from '@/api-queries';
 import { CompanyCreditor } from '@/types';
 import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives';
@@ -564,7 +564,7 @@ const AccountSales = () => {
     function onSubmit(values: AnyAccountSale) {
         if (!selectedDebtor) return;
 
-        const cleanedPayload: Partial<AnyAccountSale> = cleanDataPaylod(values);
+        const cleanedPayload: Partial<AnyAccountSale> = cleanDataPayload(values);
 
         if ('invoiceDate' in values) {
             const asValues = cleanedPayload as AccountSaleCreateSchema;
@@ -608,6 +608,7 @@ const AccountSales = () => {
                             const offlineAccountSale: AccountSalesDetails = {
                                 ...(cleanedPayload as AccountSaleCreateSchema),
                                 CompanyDebtor: selectedDebtor,
+                                outstandingAmount: values.goodsTotal,
                                 id: generateUUIDForData(),
                                 DebtorInvoicingOrderItems: cartItems.map((item) => {
                                     const { quantity, discount, unitPrice, companyStockPricingId, type, ...product } =

@@ -234,11 +234,11 @@ const CompaniesList = () => {
         handleFilters(filters);
     };
 
-    const { mutate: removeUserGroup } = useRemoveCompany();
+    const { mutate: removeCompanyDetails } = useRemoveCompany();
 
     const handleDelete = () => {
         if (selectedItem?.id)
-            removeUserGroup(selectedItem?.id, {
+            removeCompanyDetails(selectedItem?.id, {
                 onSuccess: () => {
                     setSelectedItem(null);
                     toast.success('Company deleted successfully');

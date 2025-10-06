@@ -21,6 +21,8 @@ export type FilterProps = {
     offset?: number;
     search?: string;
     status?: string;
+    companyDebtorId?: string;
+    isAllocationPending?: boolean;
 };
 
 export interface CartItemReponse {
@@ -59,6 +61,7 @@ export interface CreditNotesDetails extends CreditNoteCreateSchema {
     id: string;
     CompanyDebtor: CompanyCreditor;
     creditNoteItems: CreditNoteInvoiceCartItem;
+    unallocatedAmount: number;
     representativeId?: string;
     SalesRepresentative?: SalesRepresentativeDetails;
     createdAt: string;

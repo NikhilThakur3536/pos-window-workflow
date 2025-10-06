@@ -111,11 +111,11 @@ const UserTills = ({ user, onBack }: UserTillsProp) => {
         handleFilters(filters);
     };
 
-    const { mutate: removeUserGroup } = useRemoveUserTill();
+    const { mutate: removeUserTills } = useRemoveUserTill();
 
     const handleDelete = (id: string) => {
         if (id)
-            removeUserGroup(id, {
+            removeUserTills(id, {
                 onSuccess: () => {
                     toast.success('User Till deleted successfully');
                 },

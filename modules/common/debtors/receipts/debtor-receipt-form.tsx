@@ -14,7 +14,7 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import { useInvoiceCountState } from '@/stores/invoice-count.store';
 import { useNetworkStore } from '@/stores/network.store';
 import { CompanyCreditor } from '@/types';
-import { cleanDataPaylod, generateInvoiceNumber } from '@/utils/helpers';
+import { cleanDataPayload, generateInvoiceNumber } from '@/utils/helpers';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ChevronDown, FileText, LogOut, RefreshCw, Settings } from 'lucide-react';
@@ -164,7 +164,7 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
     const [showPaymentScreen, setShowPaymentScreen] = useState(false);
 
     function onSubmit(values: DebtorReceiptDetailsSchema) {
-        const cleanedPayload = cleanDataPaylod(values);
+        const cleanedPayload = cleanDataPayload(values);
         setReceiptDetails(cleanedPayload as DebtorReceiptDetailsSchema);
         setShowPaymentScreen(true);
     }
@@ -333,8 +333,8 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
                                                 <FormControl>
                                                     <Input
                                                         {...field}
-                                                        readOnly
                                                         type="date"
+                                                        max={new Date().toISOString().split('T')[0]}
                                                         className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
                                                     />
                                                 </FormControl>

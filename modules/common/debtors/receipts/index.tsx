@@ -24,6 +24,8 @@ import moment from 'moment';
 import { Separator } from '@/components/ui/separator';
 import { useAuthUser } from '@/stores/auth-user.store';
 import DebtorReceiptDialog from './invoice/invoice-dialog';
+import { useDebtorList } from '@/api-queries/debtor';
+import SelectPopover from '@/components/select-popover';
 
 const DebtorReceipts = () => {
     const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
@@ -52,9 +54,12 @@ const DebtorReceipts = () => {
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        ...(appliedFilters?.companyDebtorId ? { companyDebtorId: appliedFilters?.companyDebtorId } : {}),
     });
     const { data: debtorReceipts, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
+
+    const debtorList = useDebtorList({})?.data?.data?.rows;
 
     const columns: ColumnDef<DebtorReceiptDetails>[] = [
         {
@@ -132,6 +137,15 @@ const DebtorReceipts = () => {
                     </div>
                 );
             },
+        },
+        {
+            accessorKey: 'unallocatedAmount',
+            header: (data) => <TableHeaderToggle {...data}>Unallocated Amount</TableHeaderToggle>,
+            cell: ({ row }) => (
+                <div className="font-bold text-red-700">
+                    {currencySymbol} {row.original.unallocatedAmount?.toFixed(2) || '0.00'}
+                </div>
+            ),
         },
         {
             accessorKey: 'totals',
@@ -272,11 +286,11 @@ const DebtorReceipts = () => {
         handleFilters(filters);
     };
 
-    const { mutate: removeUserGroup } = useRemoveDebtorReceipt();
+    const { mutate: removeDebtorReceipt } = useRemoveDebtorReceipt();
 
     const handleDelete = () => {
         if (selectedItem?.id)
-            removeUserGroup(selectedItem?.id, {
+            removeDebtorReceipt(selectedItem?.id, {
                 onSuccess: () => {
                     setSelectedItem(null);
                     toast.success('Debtor Receipt deleted successfully');
@@ -318,8 +332,8 @@ const DebtorReceipts = () => {
                         setPagination={setPagination}
                         totalRowCount={totalRowCount}
                     >
-                        <div className="flex items-center justify-between">
-                            <div className="mt-2 flex w-full items-center gap-2">
+                        <div className="mt-2 flex items-center justify-between">
+                            <div className="flex w-full items-center gap-2">
                                 <Input
                                     placeholder="Search by debtor receipt number..."
                                     value={filters.search || ''}
@@ -327,6 +341,19 @@ const DebtorReceipts = () => {
                                     onKeyDown={handleKeyDown}
                                     className="!max-w-sm"
                                 />
+
+                                {debtorList && (
+                                    <SelectPopover
+                                        title="Debtor"
+                                        options={debtorList?.map((debtor) => ({
+                                            value: debtor?.id,
+                                            label: `${debtor?.name} ( ${debtor?.accountNumber} )`,
+                                        }))}
+                                        selectedValue={filters.companyDebtorId}
+                                        onSelect={(val) => setFilters({ ...filters, companyDebtorId: val })}
+                                    />
+                                )}
+
                                 <FilterActionButtons
                                     onApplyFilters={handleApplyFilters}
                                     onClearClick={handleClearSearch}

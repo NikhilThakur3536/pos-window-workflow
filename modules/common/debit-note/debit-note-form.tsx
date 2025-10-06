@@ -32,7 +32,7 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import { useNetworkStore } from '@/stores/network.store';
 import { useInvoiceCountState } from '@/stores/invoice-count.store';
 import { getDBData, setDBData } from '@/offline/db';
-import { cleanDataPaylod, generateUUIDForData, getIDBKey } from '@/utils/helpers';
+import { cleanDataPayload, generateUUIDForData, getIDBKey } from '@/utils/helpers';
 import { apiUrls } from '@/api-queries';
 import { CompanyCreditor } from '@/types';
 import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives';
@@ -563,7 +563,7 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
     function onSubmit(values: DebitNoteCreateSchema) {
         if (!selectedCreditor) return;
 
-        const cleanedPayload = cleanDataPaylod(values);
+        const cleanedPayload = cleanDataPayload(values);
 
         createDebitNote(cleanedPayload as DebitNoteCreateSchema, {
             onSuccess: async (data) => {
