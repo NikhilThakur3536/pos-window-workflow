@@ -248,6 +248,10 @@ export const apiUrls = {
             url: '/api/company/debtorReceiptAllocation/remove',
             method: 'post',
         },
+        summary: {
+            url: '/api/company/debtorReceiptAllocation/balanceSummary',
+            method: 'post',
+        },
     },
 
     companies: {

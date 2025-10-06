@@ -34,6 +34,7 @@ import { TenderDetails } from '@/api-queries/point-of-sale/tenders';
 import PaymentScreen from '../../point-of-sale/cash-sales/actions/payment-screen';
 import { TENDER_TYPES } from '@/lib/constant';
 import { toast } from 'sonner';
+import { DebtorAllocationSummaryDetails, useGetDebtorAllocationSummary } from '@/api-queries/debtor/allocations';
 
 export interface PaymentSuccessType {
     netAmountToPay: number;
@@ -50,32 +51,7 @@ export interface PaymentSuccessType {
 const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
     const isOnline = useNetworkStore((state) => state?.online);
 
-    const [balanceDetails, setBalanceDetails] = useState({
-        current: '',
-        days30: '',
-        days60: '',
-        days90: '',
-        days120: '',
-        days150: '',
-        days180: '',
-        total: 0,
-        dateLastPayment: '',
-        amountLastPayment: '',
-        unallocatedAmount: 0,
-        settlementDiscountAmount: 0,
-        settlementDiscountPercentage: 0,
-    });
-
-    const [lastReceiptDetails] = useState({
-        accountNumber: '848',
-        lastReceiptNumber: '7',
-        receiptDate: '28/07/2025',
-        amount: '5,000.00',
-    });
-
     // Form
-
-    const queryClient = useQueryClient();
 
     const { debtorReceiptCount, setDebtorReceiptCount } = useInvoiceCountState();
 
@@ -237,6 +213,45 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
         },
         [],
     );
+
+    // Balance Details and Last Payment
+    const initialBalanceDetails = {
+        current: 0,
+        thirtyDays: 0,
+        sixtyDays: 0,
+        ninetyDays: 0,
+        oneTwentyDays: 0,
+        oneFiftyDays: 0,
+        oneEightyDays: 0,
+        totalBalance: 0,
+        dateLastPayment: '',
+        amountLastPayment: 0,
+        paymentsUnallocated: 0,
+        settlementDiscountAmount: 0,
+        settlementDiscountPercentage: 0,
+        lastReceiptNumber: '',
+        receiptDate: '',
+    };
+
+    const [balanceDetails, setBalanceDetails] = useState<DebtorAllocationSummaryDetails>(initialBalanceDetails);
+
+    const { data: debtorAllocationSummaryDetails } = useGetDebtorAllocationSummary(watch('companyDebtorId'));
+
+    useEffect(() => {
+        if (debtorAllocationSummaryDetails) {
+            const balanceDetailsData = debtorAllocationSummaryDetails?.data;
+            setBalanceDetails({
+                ...balanceDetailsData,
+                amountLastPayment: balanceDetailsData?.amountLastPayment || 0,
+                lastReceiptNumber: balanceDetails?.lastReceiptNumber || 'N/A',
+                dateLastPayment: balanceDetails?.dateLastPayment || 'N/A',
+            });
+        } else {
+            setBalanceDetails(initialBalanceDetails);
+        }
+    }, [debtorAllocationSummaryDetails]);
+
+    console.log(debtorAllocationSummaryDetails);
 
     return (
         <PageLoader isLoading={isPending}>
@@ -548,12 +563,12 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
 
                                         {[
                                             { label: 'Current', key: 'current' },
-                                            { label: '30 Days', key: 'days30' },
-                                            { label: '60 Days', key: 'days60' },
-                                            { label: '90 Days', key: 'days90' },
-                                            { label: '120 Days', key: 'days120' },
-                                            { label: '150 Days', key: 'days150' },
-                                            { label: '180 Days', key: 'days180' },
+                                            { label: '30 Days', key: 'thirtyDays' },
+                                            { label: '60 Days', key: 'sixtyDays' },
+                                            { label: '90 Days', key: 'ninetyDays' },
+                                            { label: '120 Days', key: 'oneTwentyDays' },
+                                            { label: '150 Days', key: 'oneFiftyDays' },
+                                            { label: '180 Days', key: 'oneEightyDays' },
                                         ].map((item) => (
                                             <div key={item.key} className="flex items-center gap-2">
                                                 <Label className="w-28 shrink-0 text-xs">{item.label}</Label>
@@ -561,12 +576,6 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
                                                     className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
                                                     value={balanceDetails[item.key as keyof typeof balanceDetails]}
                                                     readOnly
-                                                    onChange={(e) =>
-                                                        setBalanceDetails({
-                                                            ...balanceDetails,
-                                                            [item.key]: e.target.value,
-                                                        })
-                                                    }
                                                 />
                                             </div>
                                         ))}
@@ -574,35 +583,22 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
                                         <div className="flex items-center gap-2">
                                             <Label className="w-28 shrink-0 text-xs">Total</Label>
                                             <Input
-                                                type="number"
-                                                step="0.1"
                                                 className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
-                                                value={balanceDetails.total}
-                                                onChange={(e) =>
-                                                    setBalanceDetails({ ...balanceDetails, total: +e.target.value })
-                                                }
+                                                value={balanceDetails.totalBalance}
                                                 readOnly
                                             />
                                         </div>
 
                                         <div className="flex items-center gap-2">
                                             <Label
-                                                htmlFor="unallocatedAmount"
+                                                htmlFor="paymentsUnallocated"
                                                 className="inline-block w-28 shrink-0 text-xs"
                                             >
                                                 Payment Unallocated
                                             </Label>
                                             <Input
-                                                type="number"
-                                                step="0.1"
                                                 readOnly
-                                                value={balanceDetails.unallocatedAmount}
-                                                onChange={(e) =>
-                                                    setBalanceDetails({
-                                                        ...balanceDetails,
-                                                        unallocatedAmount: +e.target.value,
-                                                    })
-                                                }
+                                                value={balanceDetails.paymentsUnallocated}
                                                 className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
                                             />
                                         </div>
@@ -616,14 +612,6 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
                                             </Label>
                                             <Input
                                                 value={balanceDetails.settlementDiscountPercentage}
-                                                onChange={(e) =>
-                                                    setBalanceDetails({
-                                                        ...balanceDetails,
-                                                        settlementDiscountPercentage: +e.target.value,
-                                                    })
-                                                }
-                                                type="number"
-                                                step="0.1"
                                                 readOnly
                                                 className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
                                             />
@@ -638,14 +626,6 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
                                             </Label>
                                             <Input
                                                 value={balanceDetails.settlementDiscountAmount}
-                                                onChange={(e) =>
-                                                    setBalanceDetails({
-                                                        ...balanceDetails,
-                                                        settlementDiscountAmount: +e.target.value,
-                                                    })
-                                                }
-                                                type="number"
-                                                step="0.1"
                                                 readOnly
                                                 className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
                                             />
@@ -659,7 +639,7 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
                                             <div className="flex items-center gap-2">
                                                 <Label className="w-28 shrink-0 text-xs">Account Number</Label>
                                                 <Input
-                                                    value={lastReceiptDetails.accountNumber}
+                                                    value={selectedDebtor?.accountNumber || ''}
                                                     className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
                                                     readOnly
                                                 />
@@ -668,7 +648,7 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
                                             <div className="flex items-center gap-2">
                                                 <Label className="w-28 shrink-0 text-xs">Last Receipt Number</Label>
                                                 <Input
-                                                    value={lastReceiptDetails.lastReceiptNumber}
+                                                    value={balanceDetails.lastReceiptNumber}
                                                     className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
                                                     readOnly
                                                 />
@@ -677,7 +657,7 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
                                             <div className="flex items-center gap-2">
                                                 <Label className="w-28 shrink-0 text-xs">Receipt Date</Label>
                                                 <Input
-                                                    value={lastReceiptDetails.receiptDate}
+                                                    value={balanceDetails.receiptDate}
                                                     className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
                                                     readOnly
                                                 />
@@ -688,7 +668,7 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
                                                     Amount ( in {currencySymbol} )
                                                 </Label>
                                                 <Input
-                                                    value={lastReceiptDetails.amount}
+                                                    value={balanceDetails.amountLastPayment}
                                                     className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
                                                     readOnly
                                                 />

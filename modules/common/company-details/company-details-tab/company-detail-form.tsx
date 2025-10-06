@@ -120,7 +120,7 @@ const CompanyDetailForm = ({ open, editData, onClose }: CompanyDetailFormProps) 
             <DialogContent className="sm:max-w-[1080px]">
                 <DialogHeader>
                     <DialogTitle className="font-semibold">
-                        {isEditing ? 'Edit Tax Rate' : 'Add New Tax Rate'}
+                        {isEditing ? 'Edit Company Details' : 'Add Company Details'}
                     </DialogTitle>
                 </DialogHeader>
 

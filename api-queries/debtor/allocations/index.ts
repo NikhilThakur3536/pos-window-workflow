@@ -202,3 +202,46 @@ export const useRemoveDebtorAllocation = () => {
         },
     });
 };
+
+// Debtor Allocation Get By Id
+
+export interface DebtorAllocationSummaryDetails {
+    amountLastPayment: number;
+    current: number;
+    dateLastPayment?: string;
+    ninetyDays: number;
+    oneEightyDays: number;
+    oneFiftyDays: number;
+    oneTwentyDays: number;
+    paymentsUnallocated: number;
+    sixtyDays: number;
+    thirtyDays: number;
+    totalBalance: number;
+    settlementDiscountAmount?: number;
+    settlementDiscountPercentage?: number;
+    lastReceiptNumber: string;
+    receiptDate: string;
+}
+
+export interface GetDebtorAllcoationSummary {
+    success: boolean;
+    data: DebtorAllocationSummaryDetails;
+}
+
+export async function getDebtorAllocationSummary(companyDebtorId: string): Promise<GetDebtorAllcoationSummary> {
+    return (
+        await axiosInstance({
+            url: apiUrls.debtorReceiptAllocations.summary.url,
+            method: apiUrls.debtorReceiptAllocations.summary.method,
+            data: { companyDebtorId },
+        })
+    ).data;
+}
+
+export const useGetDebtorAllocationSummary = (id: string) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.debtorReceiptAllocations), id],
+        queryFn: async () => await getDebtorAllocationSummary(id),
+        enabled: !!id,
+    });
+};
