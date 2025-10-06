@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Trash2, Plus, Mail, Phone, User, MapPin, CreditCard, Eye } from 'lucide-react';
+import { Trash2, Plus, Mail, Phone, User, MapPin, CreditCard, Eye, FileSymlink } from 'lucide-react';
 import DebtorReceiptForm from './debtor-receipt-form';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef } from '@tanstack/react-table';
@@ -26,6 +26,7 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import DebtorReceiptDialog from './invoice/invoice-dialog';
 import { useDebtorList } from '@/api-queries/debtor';
 import SelectPopover from '@/components/select-popover';
+import DebtorAllocationForm from '../allocations/debtor-allocation-form';
 
 const DebtorReceipts = () => {
     const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
@@ -34,6 +35,7 @@ const DebtorReceipts = () => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
     const [selectedItem, setSelectedItem] = useState<DebtorReceiptDetails | null>(null);
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+    const [isDebtorAllocationOpen, setIsDebtorAllocationOpen] = useState(false);
 
     const initialFilters = {
         search: '',
@@ -236,6 +238,31 @@ const DebtorReceipts = () => {
                         <Eye className="h-4 w-4" />
                     </Button>
 
+                    {row.original.unallocatedAmount > 0 && (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={(e) => {
+                                if (
+                                    hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS.ALLOCATIONS.code, [
+                                        SYSTEM_PERMISSIONS.CREATE,
+                                    ])
+                                ) {
+                                    e.preventDefault();
+                                    setSelectedItem(row.original);
+                                    setIsDebtorAllocationOpen(true);
+                                } else {
+                                    setIsPermissionDeniedOpen(true);
+                                    return;
+                                }
+                            }}
+                            title="Allocate Receipt"
+                            className="h-8 w-8 p-0 text-green-700 hover:bg-green-50 hover:text-green-500"
+                        >
+                            <FileSymlink className="h-4 w-4" />
+                        </Button>
+                    )}
+
                     <Button
                         variant="ghost"
                         size="sm"
@@ -390,10 +417,24 @@ const DebtorReceipts = () => {
                 onConfirm={handleDelete}
             />
 
+            {isDebtorAllocationOpen && selectedItem && (
+                <DebtorAllocationForm
+                    open={isDebtorAllocationOpen}
+                    onClose={() => setIsDebtorAllocationOpen(false)}
+                    preDefinedValues={{
+                        type: 'DEBTOR_RECEIPT',
+                        debtorReceipt: selectedItem,
+                    }}
+                    key={selectedItem?.id}
+                />
+            )}
+
             <ViewAccessDeniedDialog
                 open={isPermissionDeniedOpen}
                 onClose={onClosePermissionDenied}
-                options={{ description: "You don't have access to add/update the debtor receipts." }}
+                options={{
+                    description: `You don't have access to ${isDebtorAllocationOpen ? 'allocate debtor receipt' : 'add/update the debtor receipts'}.`,
+                }}
             />
 
             {printData && <DebtorReceiptDialog printData={printData} onClose={onCloseReceipt} />}

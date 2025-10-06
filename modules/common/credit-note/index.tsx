@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Eye, Mail, Phone, Plus, User } from 'lucide-react';
+import { Eye, Mail, Phone, Plus, User, FileSymlink } from 'lucide-react';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -19,12 +19,15 @@ import { FilterProps, useGetCreditNotes, CreditNotesDetails, CreditNoteInvoiceTy
 import CreditNoteInvoiceDialog from './invoice/invoice-dialog';
 import { useDebtorList } from '@/api-queries/debtor';
 import SelectPopover from '@/components/select-popover';
+import DebtorAllocationForm from '../debtors/allocations/debtor-allocation-form';
 
 const CreditNote = () => {
     const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
+    const [selectedItem, setSelectedItem] = useState<CreditNotesDetails | null>(null);
+    const [isDebtorAllocationOpen, setIsDebtorAllocationOpen] = useState(false);
 
     const initialFilters = {
         search: '',
@@ -47,6 +50,8 @@ const CreditNote = () => {
 
     const { data: creditNotes, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
+
+    console.log(creditNotes);
 
     const debtorList = useDebtorList({})?.data?.data?.rows;
 
@@ -147,6 +152,31 @@ const CreditNote = () => {
                     >
                         <Eye className="h-4 w-4" />
                     </Button>
+
+                    {row.original.unallocatedAmount > 0 && (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={(e) => {
+                                if (
+                                    hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS.ALLOCATIONS.code, [
+                                        SYSTEM_PERMISSIONS.CREATE,
+                                    ])
+                                ) {
+                                    e.preventDefault();
+                                    setSelectedItem(row.original);
+                                    setIsDebtorAllocationOpen(true);
+                                } else {
+                                    setIsPermissionDeniedOpen(true);
+                                    return;
+                                }
+                            }}
+                            title="Allocate Receipt"
+                            className="h-8 w-8 p-0 text-green-700 hover:bg-green-50 hover:text-green-500"
+                        >
+                            <FileSymlink className="h-4 w-4" />
+                        </Button>
+                    )}
                 </div>
             ),
         },
@@ -260,10 +290,24 @@ const CreditNote = () => {
                         </div>
                     </DataTable>
 
+                    {isDebtorAllocationOpen && selectedItem && (
+                        <DebtorAllocationForm
+                            open={isDebtorAllocationOpen}
+                            onClose={() => setIsDebtorAllocationOpen(false)}
+                            preDefinedValues={{
+                                type: 'CREDIT_NOTE',
+                                creditNote: selectedItem,
+                            }}
+                            key={selectedItem?.id}
+                        />
+                    )}
+
                     <ViewAccessDeniedDialog
                         open={isPermissionDeniedOpen}
                         onClose={onClosePermissionDenied}
-                        options={{ description: "You don't have access to add/update the tax rates." }}
+                        options={{
+                            description: `You don't have access to ${isDebtorAllocationOpen ? 'allocate credit note' : 'add/update the credit note'}.`,
+                        }}
                     />
 
                     {printData && <CreditNoteInvoiceDialog printData={printData} onClose={onClose} />}

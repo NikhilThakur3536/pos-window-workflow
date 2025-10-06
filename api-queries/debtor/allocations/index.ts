@@ -88,9 +88,12 @@ export const useGetDebtorAllocationById = (id: string) => {
 
 // Debtor Allocation Create
 
+export const allocationTypeEnum = z.enum(['CREDIT_NOTE', 'DEBTOR_RECEIPT']);
+export type AllocationTypesType = z.infer<typeof allocationTypeEnum>;
+
 export const debtorAllocationBaseSchema = z.object({
     companyDebtorId: z.string().min(1, 'Debtor is required'),
-    allocationType: z.enum(['CREDIT_NOTE', 'DEBTOR_RECEIPT']),
+    allocationType: allocationTypeEnum,
     debtorInvoicingOrderId: z.string().min(1, 'Invoice is required'),
     debtorReceiptId: z.string().optional(),
     creditNoteId: z.string().optional(),

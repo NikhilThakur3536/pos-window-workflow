@@ -31,36 +31,69 @@ import SelectPopover from '@/components/select-popover';
 interface DebtorAllocationFormProps {
     open: boolean;
     onClose: () => void;
+    preDefinedValues?:
+        | {
+              type: 'CREDIT_NOTE';
+              creditNote: CreditNotesDetails;
+              debtorReceipt?: never;
+          }
+        | {
+              type: 'DEBTOR_RECEIPT';
+              debtorReceipt: DebtorReceiptDetails;
+              creditNote?: never;
+          };
 }
 
-const DebtorAllocationForm = ({ open, onClose }: DebtorAllocationFormProps) => {
+const DebtorAllocationForm = ({ open, onClose, preDefinedValues }: DebtorAllocationFormProps) => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
+    const isPreDefined = !!preDefinedValues;
+    const isPredefinedDebtorReceipt = preDefinedValues?.type === 'DEBTOR_RECEIPT';
 
     const createItemData = useCreateDebtorAllocation();
 
     const form = useForm<DebtorAllocationCreateSchema>({
         resolver: zodResolver(debtorAllocationCreateSchema),
         defaultValues: {
-            companyDebtorId: '',
+            companyDebtorId: preDefinedValues
+                ? isPredefinedDebtorReceipt
+                    ? preDefinedValues?.debtorReceipt?.CompanyDebtor?.id
+                    : preDefinedValues?.creditNote?.CompanyDebtor?.id
+                : '',
             debtorInvoicingOrderId: '',
-            debtorReceiptId: '',
+            debtorReceiptId: isPredefinedDebtorReceipt ? preDefinedValues?.debtorReceipt?.id : '',
             creditNoteId: '',
             allocatedAmount: 0,
-            allocationType: 'DEBTOR_RECEIPT',
+            allocationType: preDefinedValues?.type || 'DEBTOR_RECEIPT',
             allocationDate: new Date().toISOString().split('T')[0],
             timezone: moment.tz.guess(),
         },
     });
     const { handleSubmit, control, watch, setValue } = form;
 
-    const debtors = useDebtorList({})?.data?.data?.rows;
+    // Amounts
+    const isDebtorReceipts = watch('allocationType') === 'DEBTOR_RECEIPT';
+
+    const debtors = preDefinedValues
+        ? [
+              isPredefinedDebtorReceipt
+                  ? preDefinedValues?.debtorReceipt?.CompanyDebtor
+                  : preDefinedValues?.creditNote?.CompanyDebtor,
+          ]
+        : useDebtorList({})?.data?.data?.rows;
     const companyDebtorId = watch('companyDebtorId');
 
     const invoices = useGetAccountSales(companyDebtorId ? { companyDebtorId } : {})?.data?.data?.rows;
-    const debtorReceipts = useGetDebtorReceipts(companyDebtorId ? { companyDebtorId, isAllocationPending: true } : {})
-        ?.data?.data?.rows;
-    const creditNotes = useGetCreditNotes(companyDebtorId ? { companyDebtorId, isAllocationPending: true } : {})?.data
-        ?.data?.rows;
+
+    const debtorReceipts = preDefinedValues
+        ? isPredefinedDebtorReceipt
+            ? [preDefinedValues?.debtorReceipt]
+            : []
+        : useGetDebtorReceipts(companyDebtorId ? { companyDebtorId, isAllocationPending: true } : {})?.data?.data?.rows;
+    const creditNotes = preDefinedValues
+        ? !isPredefinedDebtorReceipt
+            ? [preDefinedValues?.creditNote]
+            : []
+        : useGetCreditNotes(companyDebtorId ? { companyDebtorId, isAllocationPending: true } : {})?.data?.data?.rows;
 
     function onSubmit(values: DebtorAllocationCreateSchema) {
         const payload = cleanDataPayload(values);
@@ -93,12 +126,13 @@ const DebtorAllocationForm = ({ open, onClose }: DebtorAllocationFormProps) => {
     ];
 
     useEffect(() => {
-        setValue('creditNoteId', '');
-        setValue('debtorReceiptId', '');
+        setValue('creditNoteId', preDefinedValues?.type === 'CREDIT_NOTE' ? preDefinedValues?.creditNote?.id : '');
+        setValue(
+            'debtorReceiptId',
+            preDefinedValues?.type === 'DEBTOR_RECEIPT' ? preDefinedValues?.debtorReceipt?.id : '',
+        );
     }, [watch('allocationType')]);
 
-    // Amounts
-    const isDebtorReceipts = watch('allocationType') === 'DEBTOR_RECEIPT';
     const invoiceId = watch('debtorInvoicingOrderId');
     const receiptId = isDebtorReceipts ? watch('debtorReceiptId') : watch('creditNoteId');
     const invoiceAmount = invoiceId ? invoices?.find((invoice) => invoice?.id === invoiceId)?.outstandingAmount : 0;
@@ -139,6 +173,7 @@ const DebtorAllocationForm = ({ open, onClose }: DebtorAllocationFormProps) => {
                                             <FormControl>
                                                 {debtors && (
                                                     <SelectPopover
+                                                        disabled={isPreDefined}
                                                         options={debtors.map((data: CompanyCreditor) => ({
                                                             label: `${data.name} (${data.accountNumber})`,
                                                             value: data.id,
@@ -192,7 +227,11 @@ const DebtorAllocationForm = ({ open, onClose }: DebtorAllocationFormProps) => {
                                             </Label>
 
                                             <FormControl>
-                                                <Select onValueChange={field.onChange} value={field.value}>
+                                                <Select
+                                                    onValueChange={field.onChange}
+                                                    value={field.value}
+                                                    disabled={isPreDefined}
+                                                >
                                                     <SelectTrigger className="!h-7 text-xs">
                                                         <SelectValue placeholder="Select allocation type" />
                                                     </SelectTrigger>
@@ -223,10 +262,10 @@ const DebtorAllocationForm = ({ open, onClose }: DebtorAllocationFormProps) => {
                                                 <FormControl>
                                                     {debtorReceipts && (
                                                         <SelectPopover
-                                                            disabled={!companyDebtorId}
-                                                            options={debtorReceipts.map(
+                                                            disabled={!companyDebtorId || isPreDefined}
+                                                            options={debtorReceipts?.map(
                                                                 (data: DebtorReceiptDetails) => ({
-                                                                    label: `${data.referenceNumber} (${moment(data.receiptDate).format('DD-MM-YY')})`,
+                                                                    label: `${data?.referenceNumber} (${moment(data.receiptDate).format('DD-MM-YY')})`,
                                                                     value: data.id,
                                                                 }),
                                                             )}
