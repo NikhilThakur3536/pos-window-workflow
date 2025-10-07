@@ -62,7 +62,6 @@ export async function getLocationConfigurations(
 ): Promise<GetLocationConfigurationsResponse> {
     const isDomain = useAuthUser.getState().user?.companyUserGroups?.[0]?.group?.name?.toLowerCase() === 'domain';
 
-    console.log('isDomain', isDomain);
     return (
         await axiosInstance({
             url: apiUrls.locationConfigurations[isDomain ? 'list' : 'listForCompany'].url,

@@ -26,6 +26,7 @@ import { LanguageDetails, useGetLanguages } from '@/api-queries/system/languages
 import { CharacterSetDetails, useGetCharacterSets } from '@/api-queries/system/character-sets';
 import { useGetCompanyStates } from '@/api-queries/locations/state';
 import { useGetLocationConfigurations } from '@/api-queries/locations/config';
+import { cleanDataPayload } from '@/utils/helpers';
 
 interface CompanyDetailFormProps {
     open: boolean;
@@ -46,7 +47,7 @@ const CompanyDetailForm = ({ open, editData, onClose }: CompanyDetailFormProps) 
     const form = useForm<CompanyCreateSchema | CompanyUpdateSchema>({
         resolver: zodResolver(isEditing ? companyUpdateSchema : companyCreateSchema),
         defaultValues: {
-            ...(editData ? { id: editData.id } : { timezone: moment.tz.guess }),
+            ...(editData ? { id: editData.id } : { timezone: moment.tz.guess() }),
             companyIdentificationNumber: editData?.companyIdentificationNumber || 0,
             companyName: editData?.companyName || '',
             addressLineOne: editData?.addressLineOne || '',
@@ -73,17 +74,19 @@ const CompanyDetailForm = ({ open, editData, onClose }: CompanyDetailFormProps) 
     const { handleSubmit, control } = form;
 
     function onSubmit(values: CompanyCreateSchema | CompanyUpdateSchema) {
-        if (editData) {
-            if (!editData.id) return toast.error('Tax Rate ID is required');
+        const payload = cleanDataPayload(values);
 
-            return updateItemData.mutate(values as CompanyUpdateSchema, {
+        if (editData) {
+            if (!editData.id) return toast.error('Company Details ID is required');
+
+            return updateItemData.mutate(payload as CompanyUpdateSchema, {
                 onSuccess: (data) => {
                     if (data.success) {
-                        toast.success('Tax Rate updated successfully');
+                        toast.success('Company Details updated successfully');
                         form.reset();
                         onClose();
                     } else {
-                        toast.error('Tax Rate updation failed');
+                        toast.error('Company Details updation failed');
                     }
                 },
                 onError: (error) => {
@@ -93,14 +96,14 @@ const CompanyDetailForm = ({ open, editData, onClose }: CompanyDetailFormProps) 
             });
         }
 
-        createItemData.mutate(values as CompanyCreateSchema, {
+        createItemData.mutate(payload as CompanyCreateSchema, {
             onSuccess: (data) => {
                 if (data.success) {
-                    toast.success('Tax Rate created successfully');
+                    toast.success('Company Details created successfully');
                     form.reset();
                     onClose();
                 } else {
-                    toast.error('Tax Rate creation failed');
+                    toast.error('Company Details creation failed');
                 }
             },
             onError: (error) => {
@@ -439,9 +442,7 @@ const CompanyDetailForm = ({ open, editData, onClose }: CompanyDetailFormProps) 
                                             name="stateId"
                                             render={({ field }) => (
                                                 <FormItem className="gap-1">
-                                                    <Label className="gap-1 text-xs">
-                                                        State <MandatoryField parentFontSize={true} />
-                                                    </Label>
+                                                    <Label className="gap-1 text-xs">State</Label>
 
                                                     <FormControl>
                                                         <Select onValueChange={field.onChange} value={field.value}>
