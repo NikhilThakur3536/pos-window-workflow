@@ -11,7 +11,6 @@ import DeleteConfirmation from '@/components/custom-components/DeleteConfirmatio
 import { toast } from 'sonner';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
-import { useGetUserGroupPermissions } from '@/api-queries/user-groups/user-group-permissions';
 import { useAuthUser } from '@/stores/auth-user.store';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
@@ -20,9 +19,10 @@ import UserTills from '../user-tills';
 import { useGetWarehouses } from '@/api-queries/warehouse';
 import { useDebtorList } from '@/api-queries/debtor';
 import SelectPopover from '@/components/select-popover';
+import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 
 const Users = () => {
-    const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
+    const userGroupPermissions = useUsersPermissions();
     const companyId = useAuthUser((state) => state?.company?.id);
 
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);

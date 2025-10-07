@@ -13,13 +13,15 @@ import moment from 'moment';
 import { Separator } from '@/components/ui/separator';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
-import { useGetUserGroupPermissions } from '@/api-queries/user-groups/user-group-permissions';
 import GoodsReceivingForm from './goods-receiving-form';
 import { GoodsReceivingFilter, useGetGoodsReceivingList, GoodsReceivingDetails } from '@/api-queries/goods-receiving';
 import GRVInvoiceDialog from './invoice/invoice-dialog';
+import ImportModule from '@/components/import-sheets/import-module';
+import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 
 const GoodsReceiving = () => {
-    const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
+    const userGroupPermissions = useUsersPermissions();
+
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
@@ -219,26 +221,39 @@ const GoodsReceiving = () => {
                                 />
                             </div>
 
-                            <Button
-                                onClick={() => {
-                                    if (
-                                        hasPermission(
-                                            userGroupPermissions,
-                                            SYSTEM_MODULES.CASHIER.GOODS_RECEIVING.code,
-                                            [SYSTEM_PERMISSIONS.CREATE],
-                                        )
-                                    ) {
-                                        onAddData();
-                                    } else {
-                                        setIsPermissionDeniedOpen(true);
-                                        return;
-                                    }
-                                }}
-                                className="flex items-center gap-2"
-                            >
-                                <Plus className="h-4 w-4" />
-                                Add GRV
-                            </Button>
+                            <div className="flex items-center gap-2">
+                                <ImportModule
+                                    module="GRV"
+                                    route="grv"
+                                    noLabel
+                                    hasPermission={hasPermission(
+                                        userGroupPermissions,
+                                        SYSTEM_MODULES.CASHIER.GOODS_RECEIVING.code,
+                                        [SYSTEM_PERMISSIONS.CREATE],
+                                    )}
+                                />
+
+                                <Button
+                                    onClick={() => {
+                                        if (
+                                            hasPermission(
+                                                userGroupPermissions,
+                                                SYSTEM_MODULES.CASHIER.GOODS_RECEIVING.code,
+                                                [SYSTEM_PERMISSIONS.CREATE],
+                                            )
+                                        ) {
+                                            onAddData();
+                                        } else {
+                                            setIsPermissionDeniedOpen(true);
+                                            return;
+                                        }
+                                    }}
+                                    className="flex items-center gap-2"
+                                >
+                                    <Plus className="h-4 w-4" />
+                                    Add GRV
+                                </Button>
+                            </div>
                         </div>
                     </DataTable>
 

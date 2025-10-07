@@ -13,16 +13,16 @@ import moment from 'moment';
 import { Separator } from '@/components/ui/separator';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
-import { useGetUserGroupPermissions } from '@/api-queries/user-groups/user-group-permissions';
 import CreditNoteForm from './credit-note-form';
 import { FilterProps, useGetCreditNotes, CreditNotesDetails, CreditNoteInvoiceType } from '@/api-queries/credit-note';
 import CreditNoteInvoiceDialog from './invoice/invoice-dialog';
 import { useDebtorList } from '@/api-queries/debtor';
 import SelectPopover from '@/components/select-popover';
 import DebtorAllocationForm from '../debtors/allocations/debtor-allocation-form';
+import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 
 const CreditNote = () => {
-    const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
+    const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';

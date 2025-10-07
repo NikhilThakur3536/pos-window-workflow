@@ -12,16 +12,17 @@ import { toast } from 'sonner';
 import UserGroupSettings from './user-group-settings';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
-import { useGetUserGroupPermissions, FilterProps } from '@/api-queries/user-groups/user-group-permissions';
+import { FilterProps } from '@/api-queries/user-groups/user-group-permissions';
 import { useAuthUser } from '@/stores/auth-user.store';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { Input } from '@/components/ui/input';
+import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 
 const UserGroups = () => {
     const authUser = useAuthUser((state) => state.user?.companyUserGroups?.[0]?.group?.name);
 
-    const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
+    const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
     const [selectedItem, setSelectedItem] = useState<UserGroupDetails | null>(null);

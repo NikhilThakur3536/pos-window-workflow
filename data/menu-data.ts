@@ -36,6 +36,8 @@ import {
     Table,
     FileDown,
     FileUp,
+    Archive,
+    Database,
 } from 'lucide-react';
 
 export interface TopMenuItem {
@@ -111,8 +113,9 @@ export const getMenuData = (
             { label: 'Month End', href: '/', icon: CalendarDays },
         ],
         'stock': [
-            { label: 'View Stock', href: '/stocks', icon: ShoppingCart },
+            { label: 'View Stocks', href: '/stocks', icon: ShoppingCart },
             { label: 'Add Stock Item', href: '/stocks?action=true', icon: ClipboardCheck },
+            { label: 'Stock Inventory', href: '/stocks/inventory', icon: Archive },
         ],
         'ledger': [
             { label: 'View Ledger', href: '/', icon: Book },
@@ -139,6 +142,11 @@ export const getMenuData = (
                         icon: Table,
                     },
                 ],
+            },
+            {
+                label: 'Data Import Center',
+                href: '/utilities/data-import-center',
+                icon: Database,
             },
         ],
         'support': [{ label: 'Help Center', href: '/', icon: LifeBuoy }],

@@ -16,7 +16,6 @@ import DeleteConfirmation from '@/components/custom-components/DeleteConfirmatio
 import { toast } from 'sonner';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
-import { useGetUserGroupPermissions } from '@/api-queries/user-groups/user-group-permissions';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { Input } from '@/components/ui/input';
@@ -24,9 +23,10 @@ import moment from 'moment';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { useDebtorList } from '@/api-queries/debtor';
 import SelectPopover from '@/components/select-popover';
+import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 
 const DebtorReceiptAllocations = () => {
-    const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
+    const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';

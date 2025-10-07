@@ -7,9 +7,9 @@ import { UserGroupDetails } from '../user-groups';
 import { GetUserGroupPermissionResponse } from '../user-groups/user-group-permissions';
 import { getDBData, setDBData } from '@/offline/db';
 import { useRouter } from 'next/router';
-import { error } from 'console';
 import { CompanyCreditor } from '@/types';
 import { WarehouseDetails } from '../warehouse';
+import { useAuthUser } from '@/stores/auth-user.store';
 
 const validTimezones = moment.tz.names();
 
@@ -280,15 +280,16 @@ export type PermissionFilterProps = {
 };
 
 export async function getUsersPermissions(
-    props: PermissionFilterProps,
+    companyUserGroupId: string,
     online: boolean,
 ): Promise<GetUserGroupPermissionResponse> {
     if (online) {
         const response = await axiosNetworkInstance({
             url: apiUrls.userGroupPermissions.list.url,
             method: apiUrls.userGroupPermissions.list.method,
-            params: props,
+            params: { companyUserGroupId },
         });
+
         await setDBData(`db_${getApiKey(apiUrls.userGroupPermissions)}`, response.data);
         return response.data;
     } else {
@@ -301,11 +302,13 @@ export async function getUsersPermissions(
     }
 }
 
-export const useGetUsersPermissions = (props: PermissionFilterProps, online: boolean, enabled: boolean = true) => {
+export const useGetUsersPermissions = (online: boolean, enabled: boolean = true) => {
     const router = useRouter();
+    const companyUserGroupId = useAuthUser.getState().user?.companyUserGroups?.[0]?.groupId || '';
+
     return useQuery({
-        queryKey: [getApiKey(apiUrls.userGroupPermissions), props, online, router.asPath],
-        queryFn: async () => await getUsersPermissions(props, online),
+        queryKey: [getApiKey(apiUrls.userGroupPermissions), companyUserGroupId, online, router.asPath],
+        queryFn: async () => await getUsersPermissions(companyUserGroupId, online),
         networkMode: 'always',
         enabled,
     });

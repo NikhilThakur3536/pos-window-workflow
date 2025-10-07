@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Edit, Trash2, Plus, Check, X, User, Mail, Code, CreditCard, ArrowLeft } from 'lucide-react';
+import { Edit, Trash2, Plus, Check, X, User, Mail, Code, CreditCard, ArrowLeft, Box, QrCode } from 'lucide-react';
 import StockInventoryForm from './stock-inventory-form';
 import { type ColumnDef } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -9,7 +9,6 @@ import DeleteConfirmation from '@/components/custom-components/DeleteConfirmatio
 import { toast } from 'sonner';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
-import { useGetUserGroupPermissions } from '@/api-queries/user-groups/user-group-permissions';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { Input } from '@/components/ui/input';
@@ -19,15 +18,20 @@ import {
     useGetStockInventoryByStockId,
     useRemoveStockInventory,
     FilterPropsByStock,
+    useGetStockInventories,
 } from '@/api-queries/company/stock-inventories';
 import { useRouter } from 'next/router';
+import SelectPopover from '@/components/select-popover';
+import { useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
+import ImportModule from '@/components/import-sheets/import-module';
+import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 
 interface StockInventoriesProps {
-    stockId: string;
+    stockId?: string;
 }
 
 const StockInventories = ({ stockId }: StockInventoriesProps) => {
-    const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
+    const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
     const router = useRouter();
 
@@ -49,46 +53,57 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
         setPagination,
     } = useTableFilters<FilterPropsByStock>(initialFilters);
 
-    const query = useGetStockInventoryByStockId({
-        ...(stockId ? { companyStockDetailId: stockId } : {}),
-        limit: pagination.pageSize,
-        offset: pagination.pageIndex * pagination.pageSize,
-        ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
-    });
+    const query = stockId
+        ? useGetStockInventoryByStockId({
+              ...(stockId ? { companyStockDetailId: stockId } : {}),
+              limit: pagination.pageSize,
+              offset: pagination.pageIndex * pagination.pageSize,
+              ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+          })
+        : useGetStockInventories({
+              limit: pagination.pageSize,
+              offset: pagination.pageIndex * pagination.pageSize,
+              ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+              ...(appliedFilters?.companyStockDetailId
+                  ? { companyStockDetailId: appliedFilters?.companyStockDetailId }
+                  : {}),
+          });
     const { data: stockInventories, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
     const tableData = useMemo(() => stockInventories?.data?.rows || [], [stockInventories?.data?.rows]);
 
+    const stockDetails = stockId ? [] : useCompanyStockDetailsList({})?.data?.data?.rows;
+
     const columns: ColumnDef<StockInventoryDetails>[] = [
-        {
-            accessorKey: 'companyDebtor',
-            header: 'Debtor Details',
-            cell: ({ row }) => {
-                const name = `${row.original.companyDebtor.name}`;
-                const email = `${row.original.companyDebtor.emailAddress}`;
-                const accountNumber = `${row.original.companyDebtor.accountNumber}`;
-                return (
-                    <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                            <User className="!h-4 !w-4" />
-                            {name || 'N/A'}
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <Mail className="!h-4 !w-4" /> {email || 'N/A'}
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <CreditCard className="!h-4 !w-4" /> {accountNumber || 'N/A'}
-                        </div>
-                    </div>
-                );
-            },
-        },
+        ...(stockId
+            ? []
+            : [
+                  {
+                      accessorKey: 'CompanyStockDetail.description',
+                      header: 'Stock Details',
+                      cell: ({ row }: { row: { original: StockInventoryDetails } }) => {
+                          const name = row?.original?.CompanyStockDetail?.description || 'N/A';
+                          const itemCode = row?.original?.CompanyStockDetail?.itemCode || 'N/A';
+                          return (
+                              <div className="space-y-1">
+                                  <div className="flex items-center gap-2">
+                                      <Box className="!h-4 !w-4" />
+                                      {name || 'N/A'}
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                      <QrCode className="!h-4 !w-4" /> {itemCode || 'N/A'}
+                                  </div>
+                              </div>
+                          );
+                      },
+                  },
+              ]),
         {
             accessorKey: 'warehouse',
             header: 'Warehouse Details',
             cell: ({ row }) => {
-                const name = `${row.original.warehouse.name}`;
-                const groupCode = `${row.original.warehouse.groupCode}`;
+                const name = row?.original?.warehouse?.name || 'N/A';
+                const groupCode = row?.original?.warehouse?.groupCode || 'N/A';
                 return (
                     <div className="space-y-1">
                         <div className="flex items-center gap-2">
@@ -105,7 +120,7 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
         {
             accessorKey: 'location',
             header: 'Location',
-            cell: ({ row }) => <div>{row.getValue('location')}</div>,
+            cell: ({ row }) => <div>{row.getValue('location') || 'N/A'}</div>,
         },
         {
             accessorKey: 'batchNumber',
@@ -116,7 +131,7 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
             accessorKey: 'expiryDate',
             header: 'Expiry Date',
             cell: ({ row }) => {
-                const expiry = row.original.expiryDate;
+                const expiry = row?.original?.expiryDate;
                 return <div>{expiry ? moment(expiry).format('DD MMM, YY') : 'N/A'}</div>;
             },
         },
@@ -306,6 +321,22 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                                     onKeyDown={handleKeyDown}
                                     className="!max-w-sm"
                                 />
+                                {stockId ? null : (
+                                    <SelectPopover
+                                        title="product"
+                                        selectedValue={filters.companyStockDetailId}
+                                        options={
+                                            stockDetails
+                                                ? stockDetails?.map((stock) => ({
+                                                      value: stock?.id,
+                                                      label: `${stock?.description} (${stock?.itemCode})`,
+                                                  }))
+                                                : []
+                                        }
+                                        onSelect={(val) => setFilters({ ...filters, companyStockDetailId: val })}
+                                    />
+                                )}
+
                                 <FilterActionButtons
                                     onApplyFilters={handleApplyFilters}
                                     onClearClick={handleClearSearch}
@@ -314,13 +345,26 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                             </div>
 
                             <div className="flex items-center gap-2">
-                                <Button
-                                    variant="secondary"
-                                    onClick={() => router.push('/stocks')}
-                                    className="flex items-center gap-2"
-                                >
-                                    <ArrowLeft className="h-4 w-4" /> Back
-                                </Button>
+                                {stockId ? (
+                                    <Button
+                                        variant="secondary"
+                                        onClick={() => router.push('/stocks')}
+                                        className="flex items-center gap-2"
+                                    >
+                                        <ArrowLeft className="h-4 w-4" /> Back
+                                    </Button>
+                                ) : null}
+
+                                <ImportModule
+                                    module="Company_Stock_Inventory"
+                                    route="companyStockInventory"
+                                    noLabel
+                                    hasPermission={hasPermission(
+                                        userGroupPermissions,
+                                        SYSTEM_MODULES?.STOCK.MAINTENANCE.STOCK_INVENTORY.code,
+                                        [SYSTEM_PERMISSIONS.CREATE],
+                                    )}
+                                />
 
                                 <Button
                                     onClick={() => {
@@ -353,7 +397,7 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                     open={open}
                     onClose={onClose}
                     editData={editData}
-                    companyStockDetailId={stockId}
+                    companyStockDetailId={stockId || ''}
                     key={editData?.id || null}
                 />
             )}

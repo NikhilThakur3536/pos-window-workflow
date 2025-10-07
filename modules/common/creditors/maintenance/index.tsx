@@ -8,7 +8,6 @@ import { ColumnDef } from '@tanstack/react-table';
 import { Edit, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import MaintenanceModal from './maintenance-modal';
-import { useGetUserGroupPermissions } from '@/api-queries/user-groups/user-group-permissions';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
@@ -16,9 +15,10 @@ import FilterActionButtons from '@/components/custom-components/filter-action-bu
 import { Input } from '@/components/ui/input';
 import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
 import { toast } from 'sonner';
+import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 
 const Maintenance = () => {
-    const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
+    const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
     const initialFilters = {

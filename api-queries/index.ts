@@ -43,6 +43,32 @@ axiosNetworkInstance.interceptors.request.use((config) => {
     return config;
 });
 
+// Form Data
+
+export const axiosFormDataInstance = axios.create({
+    baseURL: `${API_BASE_URL}/api`,
+    headers: {
+        'Content-Type': 'multipart/form-data',
+    },
+});
+
+axiosFormDataInstance.interceptors.request.use((config) => {
+    const { online } = useNetworkStore.getState();
+    if (!online) {
+        return Promise.reject(new Error('Offline mode — API call skipped'));
+    }
+
+    const token = useAuthUser.getState().user?.token;
+    const companyId = useAuthUser.getState().company?.id;
+    const terminalId = useTerminalConfigsState.getState().uniqueDeviceId;
+
+    if (token) config.headers.Authorization = `Bearer ${token}`;
+    if (companyId) config.headers['Company-Id'] = companyId;
+    if (terminalId) config.headers['Terminal-Id'] = terminalId;
+
+    return config;
+});
+
 export const handleError = (message: string, error: unknown) => {
     if (error instanceof Error) toast.error(message, { description: error.message });
     else if (error instanceof AxiosError) toast.error(message, { description: error.response?.data?.error });

@@ -23,8 +23,9 @@ import { toast } from 'sonner';
 import { useAuthUser } from '@/stores/auth-user.store';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { useGetWarehouses, WarehouseDetails } from '@/api-queries/warehouse';
-import { useDebtorList } from '@/api-queries/debtor';
-import { CompanyCreditor } from '@/types';
+import { cleanDataPayload } from '@/utils/helpers';
+import { StockDetails, useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
+import SelectPopover from '@/components/select-popover';
 
 interface StockInventoryFormProps {
     open: boolean;
@@ -36,12 +37,13 @@ interface StockInventoryFormProps {
 const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: StockInventoryFormProps) => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
     const warehouses = useGetWarehouses({})?.data?.data;
-    const debtors = useDebtorList({})?.data?.data?.rows;
 
     const createItemData = useCreateStockInventory();
     const updateItemData = useUpdateStockInventory();
     const companyId = useAuthUser((state) => state?.user?.companyId);
     const domainId = useAuthUser((state) => state?.user?.domainId);
+
+    const stockDetails = companyStockDetailId ? [] : useCompanyStockDetailsList({})?.data?.data?.rows;
 
     const isEditing = !!editData;
 
@@ -50,7 +52,6 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
         defaultValues: {
             companyStockDetailId,
             warehouseId: editData?.warehouseId || '',
-            companyDebtorId: editData?.companyDebtorId || '',
             location: editData?.location || '',
             batchNumber: editData?.batchNumber || '',
             expiryDate: editData?.expiryDate ? moment(editData.expiryDate).format('YYYY-MM-DD') : '',
@@ -73,10 +74,11 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
     const { handleSubmit, control } = form;
 
     function onSubmit(values: StockInventoryCreateSchema | StockInventoryUpdateSchema) {
+        const payload = cleanDataPayload(values);
         if (editData) {
             if (!editData.id) return toast.error('Stock ID is required');
 
-            return updateItemData.mutate(values as StockInventoryUpdateSchema, {
+            return updateItemData.mutate(payload as StockInventoryUpdateSchema, {
                 onSuccess: (data) => {
                     if (data.success) {
                         toast.success('Stock Inventory updated successfully');
@@ -93,7 +95,7 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
             });
         }
 
-        createItemData.mutate(values as StockInventoryCreateSchema, {
+        createItemData.mutate(payload as StockInventoryCreateSchema, {
             onSuccess: (data) => {
                 if (data.success) {
                     toast.success('Stock Inventory added successfully');
@@ -131,34 +133,32 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
                     >
                         <div className="max-h-[70vh] space-y-2 overflow-auto">
                             <div className="grid grid-cols-3 items-start gap-3">
-                                <FormField
-                                    control={control}
-                                    name="companyDebtorId"
-                                    render={({ field }) => (
-                                        <FormItem className="gap-1">
-                                            <Label className="gap-1 text-xs">
-                                                Debtor <MandatoryField />
-                                            </Label>
+                                {!companyStockDetailId && stockDetails ? (
+                                    <FormField
+                                        control={control}
+                                        name="companyStockDetailId"
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">
+                                                    Products <MandatoryField />
+                                                </Label>
 
-                                            <FormControl>
-                                                <Select onValueChange={field.onChange} value={field.value}>
-                                                    <SelectTrigger className="!h-7 text-xs">
-                                                        <SelectValue placeholder="Select debtor" />
-                                                    </SelectTrigger>
-                                                    <SelectContent>
-                                                        {debtors &&
-                                                            debtors.map((data: CompanyCreditor) => (
-                                                                <SelectItem key={data.id} value={data.id}>
-                                                                    {data.name} ({data.accountNumber})
-                                                                </SelectItem>
-                                                            ))}
-                                                    </SelectContent>
-                                                </Select>
-                                            </FormControl>
-                                            <FormMessage className="text-[10px]" />
-                                        </FormItem>
-                                    )}
-                                />
+                                                <FormControl>
+                                                    <SelectPopover
+                                                        options={stockDetails.map((data: StockDetails) => ({
+                                                            label: `${data.description} (${data.itemCode})`,
+                                                            value: data.id,
+                                                        }))}
+                                                        title="product"
+                                                        selectedValue={field.value}
+                                                        onSelect={field.onChange}
+                                                    />
+                                                </FormControl>
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
+                                ) : null}
 
                                 <FormField
                                     control={control}

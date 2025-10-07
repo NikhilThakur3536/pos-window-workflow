@@ -7,7 +7,6 @@ import { Edit, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import MaintenanceModal from './maintenance-modal';
 import { FilterProps, useDebtor, useDebtorList, useDeleteDebtorFn } from '@/api-queries/debtor';
-import { useGetUserGroupPermissions } from '@/api-queries/user-groups/user-group-permissions';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -16,9 +15,10 @@ import { toast } from 'sonner';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { Input } from '@/components/ui/input';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
+import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 
 const Maintenance = () => {
-    const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
+    const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
     const initialFilters = {

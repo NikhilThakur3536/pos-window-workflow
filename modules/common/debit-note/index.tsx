@@ -13,13 +13,13 @@ import moment from 'moment';
 import { Separator } from '@/components/ui/separator';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
-import { useGetUserGroupPermissions } from '@/api-queries/user-groups/user-group-permissions';
 import DebitNoteForm from './debit-note-form';
 import { FilterProps, useGetDebitNotes, DebitNotesDetails, DebitNoteInvoiceType } from '@/api-queries/debit-note';
 import DebitNoteInvoiceDialog from './invoice/invoice-dialog';
+import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 
 const DebitNote = () => {
-    const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
+    const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';

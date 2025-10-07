@@ -5,6 +5,7 @@ import moment from 'moment-timezone';
 import { getApiKey } from '@/utils/helpers';
 import { CompanyCreditor } from '@/types';
 import { WarehouseDetails } from '../warehouse';
+import { StockDetails } from './stock-details';
 
 const validTimezones = moment.tz.names();
 
@@ -17,6 +18,7 @@ export type FilterProps = {
     offset?: number;
     search?: string;
     status?: string;
+    companyStockDetailId?: string;
 };
 
 export interface StockInventoryDetails {
@@ -24,6 +26,7 @@ export interface StockInventoryDetails {
     companyId: string;
     domainId: string;
     companyStockDetailId: string;
+    CompanyStockDetail: StockDetails;
     warehouseId: string;
     warehouse: WarehouseDetails;
     companyDebtorId: string;
@@ -136,12 +139,11 @@ export const useGetStockInventoryByStockId = (props: FilterPropsByStock) => {
 export const stockInventoryBaseSchema = z.object({
     companyStockDetailId: z.string().min(1, 'Company Stock Detail ID is required'),
     warehouseId: z.string().min(1, 'Warehouse ID is required'),
-    companyDebtorId: z.string().min(1, 'Debtor ID is required'),
     location: z.string().min(1, 'Location is required'),
     batchNumber: z.string().min(1, 'Batch Number is required'),
-    expiryDate: z.string().min(1, 'Expiry Date is required'),
-    lastRestockDate: z.string().min(1, 'Last Restock Date is required'),
-    lastSaleDate: z.string().min(1, 'Last Sale Date is required'),
+    expiryDate: z.string().optional(),
+    lastRestockDate: z.string().optional(),
+    lastSaleDate: z.string().optional(),
 
     stockOnHand: z.number().int().min(0, 'Invalid Stock On Hand'),
     reservedStock: z.number().int().min(0, 'Invalid Reserved Stock'),

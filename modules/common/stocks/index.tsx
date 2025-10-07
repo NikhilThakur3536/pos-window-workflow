@@ -6,7 +6,6 @@ import { parseAsBoolean, useQueryState } from 'nuqs';
 import { useState } from 'react';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
-import { useGetUserGroupPermissions } from '@/api-queries/user-groups/user-group-permissions';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { DataTable } from '@/components/dynamic-table/data-table';
 import { ColumnDef } from '@tanstack/react-table';
@@ -14,11 +13,13 @@ import { TableHeaderToggle } from '@/components/table';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { Input } from '@/components/ui/input';
 import { useRouter } from 'next/router';
+import ImportModule from '@/components/import-sheets/import-module';
+import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 
 export default function StocksList() {
     const router = useRouter();
 
-    const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
+    const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
     const initialFilters = {
@@ -224,25 +225,40 @@ export default function StocksList() {
                                     />
                                 </div>
 
-                                <Button
-                                    onClick={() => {
-                                        if (
-                                            hasPermission(userGroupPermissions, SYSTEM_MODULES.STOCK.MAINTENANCE.code, [
-                                                SYSTEM_PERMISSIONS.CREATE,
-                                            ])
-                                        ) {
-                                            setAction(true);
-                                        } else {
-                                            setIsPermissionDeniedOpen(true);
-                                            return;
-                                        }
-                                    }}
-                                    variant="outline"
-                                    className="h-auto px-6"
-                                >
-                                    <PlusIcon className="h-5 w-5" />
-                                    Add
-                                </Button>
+                                <div className="flex items-center gap-2">
+                                    <ImportModule
+                                        module="Company_Stock_Details"
+                                        route="companyStockDetail"
+                                        noLabel
+                                        hasPermission={hasPermission(
+                                            userGroupPermissions,
+                                            SYSTEM_MODULES.STOCK.MAINTENANCE.code,
+                                            [SYSTEM_PERMISSIONS.CREATE],
+                                        )}
+                                    />
+
+                                    <Button
+                                        onClick={() => {
+                                            if (
+                                                hasPermission(
+                                                    userGroupPermissions,
+                                                    SYSTEM_MODULES.STOCK.MAINTENANCE.code,
+                                                    [SYSTEM_PERMISSIONS.CREATE],
+                                                )
+                                            ) {
+                                                setAction(true);
+                                            } else {
+                                                setIsPermissionDeniedOpen(true);
+                                                return;
+                                            }
+                                        }}
+                                        variant="outline"
+                                        className="h-auto px-6"
+                                    >
+                                        <PlusIcon className="h-5 w-5" />
+                                        Add
+                                    </Button>
+                                </div>
                             </div>
                         </DataTable>
                     </div>

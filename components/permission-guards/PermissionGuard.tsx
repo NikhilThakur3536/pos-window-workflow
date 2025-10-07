@@ -14,9 +14,10 @@ export interface PermissionGuardProps {
 export default function PermissionGuard({ module, permission, children, accessDeniedOptions }: PermissionGuardProps) {
     const isOnline = useNetworkStore((state) => state.online);
 
-    const companyUserGroupId = useAuthUser((state) => state.user?.companyUserGroups?.[0]?.groupId);
-    const { data, isLoading } = useGetUsersPermissions({ companyUserGroupId }, isOnline);
+    const { data, isLoading } = useGetUsersPermissions(isOnline);
     const userModulePermissions = data?.data?.rows;
+
+    console.log(userModulePermissions);
 
     const isAllowed = Array.isArray(module)
         ? module.every((m) => hasPermission(userModulePermissions, m, permission))

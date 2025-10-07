@@ -23,6 +23,9 @@ import { Eye, Pencil, Shield, Trash2, Check, X } from 'lucide-react';
 import clsx from 'clsx';
 import { Card } from '@/components/ui/card';
 import { JSX } from 'react';
+import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
+import { useGetUsersPermissions } from '@/api-queries/user';
+import { useNetworkStore } from '@/stores/network.store';
 
 interface UserGroupSettingsFormProps {
     onClose: () => void;
@@ -37,6 +40,9 @@ const UserGroupSettingsForm = ({
     selectedUserGroup,
     module,
 }: UserGroupSettingsFormProps) => {
+    const isOnline = useNetworkStore((state) => state.online);
+    const { refetch: refetchUserPermissions } = useGetUsersPermissions(isOnline, false);
+
     const createItemData = useCreateUserGroupPermission();
     const updateItemData = useUpdateUserGroupPermission();
     const companyId = useAuthUser((state) => state?.user?.companyId);
@@ -82,6 +88,7 @@ const UserGroupSettingsForm = ({
                 onSuccess: (data) => {
                     if (data.success) {
                         toast.success('User Group Permission updated successfully');
+                        refetchUserPermissions();
                         form.reset();
                         onClose();
                     } else {
@@ -106,6 +113,7 @@ const UserGroupSettingsForm = ({
                 onSuccess: (data) => {
                     if (data.success) {
                         toast.success('User Group Permission created successfully');
+                        refetchUserPermissions();
                         form.reset();
                         onClose();
                     } else {

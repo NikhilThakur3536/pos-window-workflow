@@ -151,7 +151,7 @@ export const useCreateUserGroupPermission = () => {
     return useMutation({
         mutationFn: createUserGroupPermission,
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.userGroupPermissions)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.userGroupPermissions)], exact: false });
         },
     });
 };
@@ -180,7 +180,7 @@ export const useUpdateUserGroupPermission = () => {
     return useMutation({
         mutationFn: updateUserGroupPermission,
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.userGroupPermissions)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.userGroupPermissions)], exact: false });
         },
     });
 };
@@ -201,7 +201,7 @@ export const useRemoveUserGroupPermission = () => {
     return useMutation({
         mutationFn: removeUserGroupPermission,
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.userGroupPermissions)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.userGroupPermissions)], exact: false });
         },
     });
 };

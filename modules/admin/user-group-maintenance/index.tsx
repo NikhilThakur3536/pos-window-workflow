@@ -3,13 +3,13 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import UserGroups from './user-groups';
 import Users from './users';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
-import { useGetUserGroupPermissions } from '@/api-queries/user-groups/user-group-permissions';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import { useAuthUser } from '@/stores/auth-user.store';
+import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 
 const UserGroupMaintenance = () => {
     const authUser = useAuthUser((state) => state.user?.companyUserGroups?.[0]?.group?.name);
-    const userGroupPermissions = useGetUserGroupPermissions({})?.data?.data?.rows;
+    const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
     const [activeTab, setActiveTab] = useState<string>('groups');
     const [deniedMessage, setDeniedMessage] = useState('');
