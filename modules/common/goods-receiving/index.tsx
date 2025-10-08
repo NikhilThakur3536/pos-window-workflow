@@ -14,10 +14,16 @@ import { Separator } from '@/components/ui/separator';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
 import GoodsReceivingForm from './goods-receiving-form';
-import { GoodsReceivingFilter, useGetGoodsReceivingList, GoodsReceivingDetails } from '@/api-queries/goods-receiving';
+import {
+    GoodsReceivingFilter,
+    useGetGoodsReceivingList,
+    GoodsReceivingDetails,
+    getGoodsReceivingList,
+} from '@/api-queries/goods-receiving';
 import GRVInvoiceDialog from './invoice/invoice-dialog';
 import ImportModule from '@/components/import-sheets/import-module';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
+import ExportSheets from '@/components/export-sheets';
 
 const GoodsReceiving = () => {
     const userGroupPermissions = useUsersPermissions();
@@ -184,6 +190,16 @@ const GoodsReceiving = () => {
         setIsPermissionDeniedOpen(false);
     };
 
+    // Export
+
+    async function downloadCSV() {
+        getGoodsReceivingList({
+            isCsv: true,
+            csvLabel: 'Goods_Received_Vouchers',
+            ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        });
+    }
+
     return (
         <PageLoader isLoading={isLoading}>
             {open ? (
@@ -222,6 +238,8 @@ const GoodsReceiving = () => {
                             </div>
 
                             <div className="flex items-center gap-2">
+                                <ExportSheets downloadCSV={downloadCSV} />
+
                                 <ImportModule
                                     module="GRV"
                                     route="grv"

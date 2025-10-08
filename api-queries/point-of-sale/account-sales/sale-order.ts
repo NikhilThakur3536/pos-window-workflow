@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { apiUrls, axiosInstance, axiosNetworkInstance } from '../..';
+import { apiUrls, axiosDownloadCSV, axiosInstance, axiosNetworkInstance } from '../..';
 import moment from 'moment-timezone';
 import { getApiKey, getIDBKey, getMutateIDBKey } from '@/utils/helpers';
 import { getDBData, setDBData } from '@/offline/db';
@@ -21,6 +21,8 @@ export type FilterProps = {
     offset?: number;
     search?: string;
     status?: string;
+    isCsv?: boolean;
+    csvLabel?: string;
 };
 
 export interface CartItemReponse {
@@ -71,14 +73,18 @@ export interface GetSaleOrderResponse {
     data: { count: number; rows: SaleOrdersDetails[] };
 }
 
-export async function getSaleOrders(props: FilterProps): Promise<GetSaleOrderResponse> {
-    return (
-        await axiosInstance({
-            url: apiUrls.saleOrders.list.url,
-            method: apiUrls.saleOrders.list.method,
-            data: props,
-        })
-    ).data;
+export async function getSaleOrders(props: FilterProps): Promise<GetSaleOrderResponse | void> {
+    if (props?.isCsv) {
+        axiosDownloadCSV({ filters: props, key: 'saleOrders', label: props?.csvLabel });
+    } else {
+        return (
+            await axiosInstance({
+                url: apiUrls.saleOrders.list.url,
+                method: apiUrls.saleOrders.list.method,
+                data: props,
+            })
+        ).data;
+    }
 }
 
 export const useGetSaleOrders = (props: FilterProps) => {

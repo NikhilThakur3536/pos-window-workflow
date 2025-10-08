@@ -1,4 +1,4 @@
-import { apiUrls, axiosInstance } from '@/api-queries';
+import { apiUrls, axiosDownloadCSV, axiosInstance } from '@/api-queries';
 import { getApiKey } from '@/utils/helpers';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import moment from 'moment-timezone';
@@ -44,8 +44,13 @@ export const goodsReceivingBaseSchema = z.object({
                 companyStockDetailId: z.string(),
                 description: z.string().min(1, 'Description is required'),
                 priceType: z.string().min(1, 'Price type is required'),
+                originalUnitPrice: z.number().min(0),
                 unitPrice: z.number().min(0),
-                quantity: z.number().int('Quantity must be a whole number').min(1, 'Quantity must be at least 1'),
+                quantity: z.number().int('Quantity  cannot have decimal values').min(1, 'Quantity must be at least 1'),
+                freeStock: z
+                    .number()
+                    .int('Free stock cannot have decimal values')
+                    .min(0, 'Free stock can not be less than 0'),
                 discountPercentage: z.number().min(0).max(100),
                 discount: z.number().min(0),
                 gp: z.number().min(0).max(100),
@@ -74,6 +79,8 @@ export interface GoodsReceivingFilter {
     offset?: number;
     search?: string;
     status?: string;
+    isCsv?: boolean;
+    csvLabel?: string;
 }
 
 export interface GoodsReceivingCartItem {
@@ -82,7 +89,9 @@ export interface GoodsReceivingCartItem {
     description: string;
     priceType: string;
     unitPrice: number;
+    originalUnitPrice: number;
     quantity: number;
+    freeStock: number;
     discount: number;
     discountPercentage: number;
     gp: number;
@@ -151,14 +160,20 @@ export interface MutateGoodsReceivingResponse {
     data: GoodsReceivingDetails;
 }
 
-export async function getGoodsReceivingList(props: GoodsReceivingFilter): Promise<GetGoodsReceivingListResponse> {
-    return (
-        await axiosInstance({
-            url: apiUrls.goodsReceiving.list.url,
-            method: apiUrls.goodsReceiving.list.method,
-            data: props,
-        })
-    ).data;
+export async function getGoodsReceivingList(
+    props: GoodsReceivingFilter,
+): Promise<GetGoodsReceivingListResponse | void> {
+    if (props?.isCsv) {
+        axiosDownloadCSV({ filters: props, key: 'goodsReceiving', label: props?.csvLabel });
+    } else {
+        return (
+            await axiosInstance({
+                url: apiUrls.goodsReceiving.list.url,
+                method: apiUrls.goodsReceiving.list.method,
+                data: props,
+            })
+        ).data;
+    }
 }
 
 export const useGetGoodsReceivingList = (props: GoodsReceivingFilter) => {

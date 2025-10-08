@@ -1,4 +1,4 @@
-import { axiosInstance, handleError, axiosNetworkInstance, apiUrls } from '@/api-queries';
+import { axiosInstance, handleError, axiosNetworkInstance, apiUrls, axiosDownloadCSV } from '@/api-queries';
 import { CreateStockDetailsSchema, UpdateStockDetailsSchema } from '@/schema/company/stock-details';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Company } from '../company-details';
@@ -14,6 +14,8 @@ export interface StockDetailsQuery {
     offset?: number;
     status?: string;
     search?: string;
+    isCsv?: boolean;
+    csvLabel?: string;
 }
 
 export interface Domain {
@@ -141,14 +143,20 @@ export type CompanyStockDetailsListResponse = {
     };
 };
 
-export const companyStockDetailsList = async (params: StockDetailsQuery): Promise<CompanyStockDetailsListResponse> => {
-    return (
-        await axiosInstance({
-            url: apiUrls.stocks.list.url,
-            method: apiUrls.stocks.list.method,
-            params,
-        })
-    ).data;
+export const companyStockDetailsList = async (
+    params: StockDetailsQuery,
+): Promise<CompanyStockDetailsListResponse | void> => {
+    if (params?.isCsv) {
+        axiosDownloadCSV({ filters: params, key: 'stocks', label: params?.csvLabel });
+    } else {
+        return (
+            await axiosInstance({
+                url: apiUrls.stocks.list.url,
+                method: apiUrls.stocks.list.method,
+                params,
+            })
+        ).data;
+    }
 };
 
 export const useCompanyStockDetailsList = (params: StockDetailsQuery) => {

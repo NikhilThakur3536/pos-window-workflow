@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { apiUrls, axiosInstance } from '..';
+import { apiUrls, axiosDownloadCSV, axiosInstance } from '..';
 import moment from 'moment-timezone';
 import { getApiKey } from '@/utils/helpers';
 import { StockDetails } from '../company/stock-details';
@@ -19,6 +19,8 @@ export type FilterProps = {
     search?: string;
     status?: string;
     isPlaced?: boolean;
+    isCsv?: boolean;
+    csvLabel?: string;
 };
 
 export interface SuspendedSalesDetails extends SuspendedSaleCreateSchema {
@@ -66,14 +68,18 @@ export interface GetSuspendedSaleResponse {
     data: { count: number; rows: SuspendedSalesDetails[] };
 }
 
-export async function getSuspendedSales(props: FilterProps): Promise<GetSuspendedSaleResponse> {
-    return (
-        await axiosInstance({
-            url: apiUrls.suspendedSales.list.url,
-            method: apiUrls.suspendedSales.list.method,
-            data: props,
-        })
-    ).data;
+export async function getSuspendedSales(props: FilterProps): Promise<GetSuspendedSaleResponse | void> {
+    if (props?.isCsv) {
+        axiosDownloadCSV({ filters: props, key: 'suspendedSales', label: props?.csvLabel });
+    } else {
+        return (
+            await axiosInstance({
+                url: apiUrls.suspendedSales.list.url,
+                method: apiUrls.suspendedSales.list.method,
+                data: props,
+            })
+        ).data;
+    }
 }
 
 export const useGetSuspendedSales = (props: FilterProps) => {

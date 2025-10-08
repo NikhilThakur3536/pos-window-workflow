@@ -1,7 +1,12 @@
-import { StockDetails, StockDetailsQuery, useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
+import {
+    companyStockDetailsList,
+    StockDetails,
+    StockDetailsQuery,
+    useCompanyStockDetailsList,
+} from '@/api-queries/company/stock-details';
 import { Button } from '@/components/ui/button';
 import StockDialog from '@/modules/common/stocks/stock-dialog';
-import { Check, Edit, PackagePlus, PlusIcon, Trash2, X } from 'lucide-react';
+import { Check, ClipboardList, Edit, PackagePlus, PlusIcon, Trash2, X } from 'lucide-react';
 import { parseAsBoolean, useQueryState } from 'nuqs';
 import { useState } from 'react';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
@@ -15,6 +20,7 @@ import { Input } from '@/components/ui/input';
 import { useRouter } from 'next/router';
 import ImportModule from '@/components/import-sheets/import-module';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
+import ExportSheets from '@/components/export-sheets';
 
 export default function StocksList() {
     const router = useRouter();
@@ -132,6 +138,18 @@ export default function StocksList() {
                     </Button>
 
                     <Button
+                        onClick={() => {
+                            router.push(`/stocks/${row.original.id}/inventory/logs`);
+                        }}
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 w-8 p-0"
+                        title="Inventory Logs"
+                    >
+                        <ClipboardList className="h-4 w-4" />
+                    </Button>
+
+                    <Button
                         variant="ghost"
                         size="sm"
                         onClick={(e) => {
@@ -194,6 +212,16 @@ export default function StocksList() {
         setIsPermissionDeniedOpen(false);
     };
 
+    // Export
+
+    async function downloadCSV() {
+        companyStockDetailsList({
+            isCsv: true,
+            csvLabel: 'Company_Stock_Details',
+            ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        });
+    }
+
     return (
         <div className="p-2">
             {action ? (
@@ -226,6 +254,8 @@ export default function StocksList() {
                                 </div>
 
                                 <div className="flex items-center gap-2">
+                                    <ExportSheets downloadCSV={downloadCSV} />
+
                                     <ImportModule
                                         module="Company_Stock_Details"
                                         route="companyStockDetail"

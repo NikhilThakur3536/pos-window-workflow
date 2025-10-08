@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { apiUrls, axiosInstance, axiosNetworkInstance } from '..';
+import { apiUrls, axiosDownloadCSV, axiosInstance, axiosNetworkInstance } from '..';
 import moment from 'moment-timezone';
 import { getApiKey, getIDBKey, getMutateIDBKey } from '@/utils/helpers';
 import { getDBData, setDBData } from '@/offline/db';
@@ -22,6 +22,8 @@ export type FilterProps = {
     offset?: number;
     search?: string;
     status?: string;
+    isCsv?: boolean;
+    csvLabel?: string;
 };
 
 export interface DiscountType {
@@ -82,14 +84,18 @@ export interface GetCashSaleResponse {
     data: { count: number; rows: CashSalesDetails[] };
 }
 
-export async function getCashSales(props: FilterProps): Promise<GetCashSaleResponse> {
-    return (
-        await axiosInstance({
-            url: apiUrls.cashSales.list.url,
-            method: apiUrls.cashSales.list.method,
-            data: props,
-        })
-    ).data;
+export async function getCashSales(props: FilterProps): Promise<GetCashSaleResponse | void> {
+    if (props?.isCsv) {
+        axiosDownloadCSV({ filters: props, key: 'cashSales', label: props?.csvLabel });
+    } else {
+        return (
+            await axiosInstance({
+                url: apiUrls.cashSales.list.url,
+                method: apiUrls.cashSales.list.method,
+                data: props,
+            })
+        ).data;
+    }
 }
 
 export const useGetCashSales = (props: FilterProps) => {

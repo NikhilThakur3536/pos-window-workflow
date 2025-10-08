@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Edit, Trash2, Plus, Check, X, User, Mail, Code, CreditCard, ArrowLeft, Box, QrCode } from 'lucide-react';
+import { Edit, Trash2, Plus, User, Code, ArrowLeft, Box, QrCode } from 'lucide-react';
 import StockInventoryForm from './stock-inventory-form';
 import { type ColumnDef } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -17,14 +17,17 @@ import {
     StockInventoryDetails,
     useGetStockInventoryByStockId,
     useRemoveStockInventory,
-    FilterPropsByStock,
+    FilterProps,
     useGetStockInventories,
+    getStockInventories,
+    getStockInventoryByStockId,
 } from '@/api-queries/company/stock-inventories';
 import { useRouter } from 'next/router';
 import SelectPopover from '@/components/select-popover';
 import { useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
 import ImportModule from '@/components/import-sheets/import-module';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
+import ExportSheets from '@/components/export-sheets';
 
 interface StockInventoriesProps {
     stockId?: string;
@@ -51,7 +54,7 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
         showClearButton,
         pagination,
         setPagination,
-    } = useTableFilters<FilterPropsByStock>(initialFilters);
+    } = useTableFilters<FilterProps>(initialFilters);
 
     const query = stockId
         ? useGetStockInventoryByStockId({
@@ -300,10 +303,32 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
         setIsPermissionDeniedOpen(false);
     };
 
+    // Export
+
+    async function downloadCSV() {
+        const csvObject = {
+            isCsv: true,
+            csvLabel: 'Company_Stock_Inventory',
+        };
+        stockId
+            ? getStockInventoryByStockId({
+                  ...csvObject,
+                  ...(stockId ? { companyStockDetailId: stockId } : {}),
+                  ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+              })
+            : getStockInventories({
+                  ...csvObject,
+                  ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+                  ...(appliedFilters?.companyStockDetailId
+                      ? { companyStockDetailId: appliedFilters?.companyStockDetailId }
+                      : {}),
+              });
+    }
+
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-2 p-3">
-                {stockInventories && (
+                {stockInventories ? (
                     <DataTable
                         query={query}
                         data={tableData || []}
@@ -312,6 +337,8 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                         setPagination={setPagination}
                         totalRowCount={totalRowCount}
                     >
+                        <div className="text-lg font-bold">Stock Inventory</div>
+
                         <div className="flex items-center justify-between">
                             <div className="flex w-full items-center gap-2">
                                 <Input
@@ -355,6 +382,8 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                                     </Button>
                                 ) : null}
 
+                                <ExportSheets downloadCSV={downloadCSV} />
+
                                 <ImportModule
                                     module="Company_Stock_Inventory"
                                     route="companyStockInventory"
@@ -389,7 +418,7 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                             </div>
                         </div>
                     </DataTable>
-                )}
+                ) : null}
             </div>
 
             {open && (

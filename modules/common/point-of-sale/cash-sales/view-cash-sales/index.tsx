@@ -18,8 +18,10 @@ import {
     FilterProps,
     CashSaleInvoiceType,
     useGetCashSalesOffline,
+    getCashSales,
 } from '@/api-queries/point-of-sale/cash-sales';
 import { useNetworkStore } from '@/stores/network.store';
+import ExportSheets from '@/components/export-sheets';
 
 const ViewCashSales = () => {
     const isOnline = useNetworkStore((state) => state.online);
@@ -221,6 +223,16 @@ const ViewCashSales = () => {
         handleFilters(filters);
     };
 
+    // Export
+
+    async function downloadCSV() {
+        getCashSales({
+            isCsv: true,
+            csvLabel: 'Cash_Sales',
+            ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        });
+    }
+
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-4 px-2">
@@ -241,6 +253,8 @@ const ViewCashSales = () => {
                             onClearClick={handleClearSearch}
                             showClearButton={showClearButton}
                         />
+
+                        <ExportSheets downloadCSV={downloadCSV} />
                     </div>
                 </div>
 

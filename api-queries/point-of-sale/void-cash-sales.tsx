@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { apiUrls, axiosInstance } from '..';
+import { apiUrls, axiosDownloadCSV, axiosInstance } from '..';
 import moment from 'moment-timezone';
 import { getApiKey } from '@/utils/helpers';
 import { StockDetails } from '../company/stock-details';
@@ -17,6 +17,8 @@ export type FilterProps = {
     offset?: number;
     search?: string;
     status?: string;
+    isCsv?: boolean;
+    csvLabel?: string;
 };
 
 export interface VoidedSalesDetails extends VoidSaleCreateSchema {
@@ -60,14 +62,18 @@ export interface GetVoidSaleResponse {
     data: { count: number; rows: VoidedSalesDetails[] };
 }
 
-export async function getVoidedSales(props: FilterProps): Promise<GetVoidSaleResponse> {
-    return (
-        await axiosInstance({
-            url: apiUrls.voidedSales.list.url,
-            method: apiUrls.voidedSales.list.method,
-            data: props,
-        })
-    ).data;
+export async function getVoidedSales(props: FilterProps): Promise<GetVoidSaleResponse | void> {
+    if (props?.isCsv) {
+        axiosDownloadCSV({ filters: props, key: 'voidedSales', label: props?.csvLabel });
+    } else {
+        return (
+            await axiosInstance({
+                url: apiUrls.voidedSales.list.url,
+                method: apiUrls.voidedSales.list.method,
+                data: props,
+            })
+        ).data;
+    }
 }
 
 export const useGetVoidedSales = (props: FilterProps) => {

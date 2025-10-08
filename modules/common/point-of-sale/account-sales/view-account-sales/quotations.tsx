@@ -11,6 +11,7 @@ import {
     FilterProps,
     useGetQuotationsOffline,
     QuotationInvoiceType,
+    getQuotations,
 } from '@/api-queries/point-of-sale/account-sales/quotations';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { Input } from '@/components/ui/input';
@@ -20,6 +21,7 @@ import moment from 'moment';
 import { Separator } from '@/components/ui/separator';
 import AccountSalesInvoiceDialog from '../invoice/invoice-dialog';
 import { useNetworkStore } from '@/stores/network.store';
+import ExportSheets from '@/components/export-sheets';
 
 const ViewAccountSalesQuotations = () => {
     const isOnline = useNetworkStore((state) => state.online);
@@ -233,6 +235,16 @@ const ViewAccountSalesQuotations = () => {
         handleFilters(filters);
     };
 
+    // Export
+
+    async function downloadCSV() {
+        getQuotations({
+            isCsv: true,
+            csvLabel: 'Price_Quotations',
+            ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        });
+    }
+
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-4 px-2">
@@ -255,6 +267,8 @@ const ViewAccountSalesQuotations = () => {
                             onClearClick={handleClearSearch}
                             showClearButton={showClearButton}
                         />
+
+                        <ExportSheets downloadCSV={downloadCSV} />
                     </div>
                 </div>
 

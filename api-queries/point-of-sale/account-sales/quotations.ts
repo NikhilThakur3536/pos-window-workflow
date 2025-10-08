@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { apiUrls, axiosInstance, axiosNetworkInstance } from '../..';
+import { apiUrls, axiosDownloadCSV, axiosInstance, axiosNetworkInstance } from '../..';
 import moment from 'moment-timezone';
 import { getApiKey, getIDBKey, getMutateIDBKey } from '@/utils/helpers';
 import { getDBData, setDBData } from '@/offline/db';
@@ -21,6 +21,8 @@ export type FilterProps = {
     offset?: number;
     search?: string;
     status?: string;
+    isCsv?: boolean;
+    csvLabel?: string;
 };
 
 export interface CartItemReponse {
@@ -71,14 +73,18 @@ export interface GetQuotationResponse {
     data: { count: number; rows: QuotationsDetails[] };
 }
 
-export async function getQuotations(props: FilterProps): Promise<GetQuotationResponse> {
-    return (
-        await axiosInstance({
-            url: apiUrls.quotations.list.url,
-            method: apiUrls.quotations.list.method,
-            data: props,
-        })
-    ).data;
+export async function getQuotations(props: FilterProps): Promise<GetQuotationResponse | void> {
+    if (props?.isCsv) {
+        axiosDownloadCSV({ filters: props, key: 'quotations', label: props?.csvLabel });
+    } else {
+        return (
+            await axiosInstance({
+                url: apiUrls.quotations.list.url,
+                method: apiUrls.quotations.list.method,
+                data: props,
+            })
+        ).data;
+    }
 }
 
 export const useGetQuotations = (props: FilterProps) => {

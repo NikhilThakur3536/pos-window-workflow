@@ -15,7 +15,9 @@ import {
     FilterProps,
     SuspendedSaleInvoiceType,
     SuspendedSalesDetails,
+    getSuspendedSales,
 } from '@/api-queries/point-of-sale/suspended-sales';
+import ExportSheets from '@/components/export-sheets';
 
 const ViewSuspendedSales = () => {
     const initialFilters = {
@@ -121,6 +123,16 @@ const ViewSuspendedSales = () => {
         handleFilters(filters);
     };
 
+    // Export
+
+    async function downloadCSV() {
+        getSuspendedSales({
+            isCsv: true,
+            csvLabel: 'Suspended_Sales',
+            ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        });
+    }
+
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-4 px-2">
@@ -141,6 +153,8 @@ const ViewSuspendedSales = () => {
                             onClearClick={handleClearSearch}
                             showClearButton={showClearButton}
                         />
+
+                        <ExportSheets downloadCSV={downloadCSV} />
                     </div>
                 </div>
 

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { apiUrls, axiosInstance } from '..';
+import { apiUrls, axiosDownloadCSV, axiosInstance } from '..';
 import moment from 'moment-timezone';
 import { getApiKey } from '@/utils/helpers';
 import { CompanyCreditor } from '@/types';
@@ -19,6 +19,8 @@ export type FilterProps = {
     search?: string;
     status?: string;
     companyStockDetailId?: string;
+    isCsv?: boolean;
+    csvLabel?: string;
 };
 
 export interface StockInventoryDetails {
@@ -57,14 +59,18 @@ export interface GetStockInventoryResponse {
     };
 }
 
-export async function getStockInventories(props: FilterProps): Promise<GetStockInventoryResponse> {
-    return (
-        await axiosInstance({
-            url: apiUrls.stockInventories.list.url,
-            method: apiUrls.stockInventories.list.method,
-            params: props,
-        })
-    ).data;
+export async function getStockInventories(props: FilterProps): Promise<GetStockInventoryResponse | void> {
+    if (props?.isCsv) {
+        axiosDownloadCSV({ filters: props, key: 'stockInventories', label: props?.csvLabel });
+    } else {
+        return (
+            await axiosInstance({
+                url: apiUrls.stockInventories.list.url,
+                method: apiUrls.stockInventories.list.method,
+                params: props,
+            })
+        ).data;
+    }
 }
 
 export const useGetStockInventories = (props: FilterProps) => {
@@ -98,14 +104,6 @@ export const useGetStockInventoryById = (id: string) => {
 
 // Stock Inventory Get By Stock Id
 
-export type FilterPropsByStock = {
-    limit?: number;
-    offset?: number;
-    search?: string;
-    status?: string;
-    companyStockDetailId?: string;
-};
-
 export interface GetStockInventoryByStockIdResponse {
     success: boolean;
     message: string;
@@ -116,18 +114,22 @@ export interface GetStockInventoryByStockIdResponse {
 }
 
 export async function getStockInventoryByStockId(
-    props: FilterPropsByStock,
-): Promise<GetStockInventoryByStockIdResponse> {
-    return (
-        await axiosInstance({
-            url: apiUrls.stockInventories.getByStock.url,
-            method: apiUrls.stockInventories.getByStock.method,
-            data: props,
-        })
-    ).data;
+    props: FilterProps,
+): Promise<GetStockInventoryByStockIdResponse | void> {
+    if (props?.isCsv) {
+        axiosDownloadCSV({ filters: props, key: 'stockInventories', label: props?.csvLabel, listType: 'getByStock' });
+    } else {
+        return (
+            await axiosInstance({
+                url: apiUrls.stockInventories.getByStock.url,
+                method: apiUrls.stockInventories.getByStock.method,
+                data: props,
+            })
+        ).data;
+    }
 }
 
-export const useGetStockInventoryByStockId = (props: FilterPropsByStock) => {
+export const useGetStockInventoryByStockId = (props: FilterProps) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.stockInventories), props],
         queryFn: async () => await getStockInventoryByStockId(props),

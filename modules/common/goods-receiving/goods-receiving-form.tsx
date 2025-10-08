@@ -16,11 +16,11 @@ import { ProductSelection } from '@/modules/common/hoc/product-selection';
 import { useNetworkStore } from '@/stores/network.store';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowLeft, ChevronDownIcon, CirclePlus, Trash2Icon } from 'lucide-react';
-import { Dispatch, SetStateAction, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useForm, useFormContext, UseFormReturn } from 'react-hook-form';
 import { Label } from '@/components/ui/label';
 import { useInvoiceCountState } from '@/stores/invoice-count.store';
-import { generateInvoiceNumber } from '@/utils/helpers';
+import { cleanDataPayload, generateInvoiceNumber } from '@/utils/helpers';
 import { CartItemPricingType } from '@/api-queries/point-of-sale';
 import { toast } from 'sonner';
 import moment from 'moment-timezone';
@@ -42,6 +42,10 @@ const columns = [
         label: 'Type',
     },
     {
+        key: 'originalUnitPrice',
+        label: 'Original Unit Price',
+    },
+    {
         key: 'unitPrice',
         label: 'Unit Price',
     },
@@ -52,6 +56,10 @@ const columns = [
     {
         key: 'quantity',
         label: 'Quantity',
+    },
+    {
+        key: 'freeStock',
+        label: 'Free Stock',
     },
     {
         key: 'discount',
@@ -68,7 +76,7 @@ const columns = [
 ];
 
 export default function GoodsReceivingForm({ onClose }: { onClose: () => void }) {
-    const create = useCreateGoodsReceiving();
+    const createGRV = useCreateGoodsReceiving();
 
     const form = useForm<GoodsReceivingSchema>({
         resolver: zodResolver(goodsReceivingSchema),
@@ -108,20 +116,23 @@ export default function GoodsReceivingForm({ onClose }: { onClose: () => void })
     const [printData, setPrintData] = useState<GoodsReceivingDetails | null>(null);
 
     const onSubmit = (data: GoodsReceivingSchema) => {
-        create.mutate(data, {
-            onSuccess: (data) => {
-                if (data.success) {
-                    toast.success('GRV created successfully');
-                    setPrintData(data.data);
-                    setGRVInvoiceCount(grvInvoiceCount + 1);
-                    reset();
-                }
-            },
-            onError: (error) => {
-                // @ts-ignore
-                toast.error(error?.response?.data?.message || 'Internal Server Error!');
-            },
-        });
+        console.log(data);
+        const payload = cleanDataPayload(data);
+        console.log(payload);
+        // createGRV.mutate(payload as GoodsReceivingSchema, {
+        //     onSuccess: (data) => {
+        //         if (data.success) {
+        //             toast.success('GRV created successfully');
+        //             setPrintData(data.data);
+        //             setGRVInvoiceCount(grvInvoiceCount + 1);
+        //             reset();
+        //         }
+        //     },
+        //     onError: (error) => {
+        //         // @ts-ignore
+        //         toast.error(error?.response?.data?.message || 'Internal Server Error!');
+        //     },
+        // });
     };
 
     const handleShowHints = () => {
@@ -615,7 +626,9 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
             description: product.description,
             priceType: companyStockPrice.type.name,
             unitPrice: companyStockPrice.priceInclusive,
+            originalUnitPrice: companyStockPrice.priceInclusive,
             quantity: 1,
+            freeStock: 0,
             discountPercentage: 0,
             gp: 0,
             markup: 0,
@@ -635,10 +648,20 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
         const updatedItems = [...currentItems];
 
         const item = { ...updatedItems[index], ...updates };
-        if ('quantity' in updates || 'discountPercentage' in updates) {
-            const lineTotal = item.unitPrice * item.quantity * (1 - item.discountPercentage / 100);
+        if ('quantity' in updates || 'discountPercentage' in updates || 'freeStock' in updates) {
+            const originalUnitPrice = item.originalUnitPrice || item.unitPrice;
+
+            const totalItems = item.quantity + item.freeStock;
+            const baseAmount = originalUnitPrice * item.quantity;
+            const discountAmount = baseAmount * (item.discountPercentage / 100);
+            const lineTotal = baseAmount - discountAmount;
+
+            const effectiveUnitPrice =
+                totalItems > 0 ? (originalUnitPrice * item.quantity) / totalItems : originalUnitPrice;
+
+            item.unitPrice = effectiveUnitPrice;
             item.lineTotal = lineTotal;
-            item.discount = item.unitPrice * item.quantity - lineTotal;
+            item.discount = discountAmount;
         }
 
         updatedItems[index] = item;
@@ -670,13 +693,40 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
                     </TableHeader>
                     <TableBody>
                         {items.map((item, index) => (
-                            <ProductList
-                                key={`${item.companyStockDetailId}-${index}`}
-                                item={item}
-                                index={index}
-                                onUpdate={updateItem}
-                                onRemove={removeItem}
-                            />
+                            <Fragment key={`${item.companyStockDetailId}-${index}`}>
+                                <ProductList item={item} index={index} onUpdate={updateItem} onRemove={removeItem} />
+
+                                <FormField
+                                    control={form.control}
+                                    name="items"
+                                    render={({ fieldState }) => {
+                                        const itemError =
+                                            fieldState.error && Array.isArray(fieldState.error)
+                                                ? fieldState.error[index]
+                                                : null;
+
+                                        if (!itemError) return <></>;
+
+                                        return (
+                                            <TableRow>
+                                                <TableCell colSpan={columns.length} className="bg-red-50 py-1">
+                                                    <div className="ml-1 text-xs text-red-500">
+                                                        {itemError?.quantity?.message && (
+                                                            <>{itemError?.quantity?.message}</>
+                                                        )}
+                                                        {itemError.freeStock?.message && (
+                                                            <>
+                                                                {itemError?.quantity?.message ? ' |' : ''}{' '}
+                                                                {itemError?.freeStock?.message}
+                                                            </>
+                                                        )}
+                                                    </div>
+                                                </TableCell>
+                                            </TableRow>
+                                        );
+                                    }}
+                                />
+                            </Fragment>
                         ))}
                     </TableBody>
                 </Table>
@@ -684,7 +734,7 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
                 <FormField
                     control={form.control}
                     name="items"
-                    render={() => (
+                    render={({ fieldState }) => (
                         <FormItem>
                             <FormMessage className="!my-2 ml-1 !text-xs" />
                         </FormItem>
@@ -722,6 +772,7 @@ function ProductList({
             <TableCell>{item.code}</TableCell>
             <TableCell>{item.description}</TableCell>
             <TableCell>{item.type}</TableCell>
+            <TableCell>{(item.originalUnitPrice || item.unitPrice).toFixed(2)}</TableCell>
             <TableCell>{item.unitPrice.toFixed(2)}</TableCell>
             <TableCell>{item.additionalCost || 0}</TableCell>
             <TableCell>
@@ -730,6 +781,15 @@ function ProductList({
                     value={item.quantity}
                     onChange={(e) => onUpdate(index, { quantity: Number(e.target.value) || 1 })}
                     min={1}
+                    className="h-6 w-16 p-1 text-right text-xs"
+                />
+            </TableCell>
+            <TableCell>
+                <Input
+                    type="number"
+                    value={item.freeStock}
+                    step={1}
+                    onChange={(e) => onUpdate(index, { freeStock: Number(e.target.value) || 0 })}
                     className="h-6 w-16 p-1 text-right text-xs"
                 />
             </TableCell>

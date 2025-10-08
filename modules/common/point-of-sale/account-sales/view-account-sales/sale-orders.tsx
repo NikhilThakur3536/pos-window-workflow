@@ -11,6 +11,7 @@ import {
     useGetSaleOrders,
     useGetSaleOrdersOffline,
     SaleOrderInvoiceType,
+    getSaleOrders,
 } from '@/api-queries/point-of-sale/account-sales/sale-order';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { Input } from '@/components/ui/input';
@@ -20,6 +21,7 @@ import moment from 'moment';
 import { Separator } from '@/components/ui/separator';
 import AccountSalesInvoiceDialog from '../invoice/invoice-dialog';
 import { useNetworkStore } from '@/stores/network.store';
+import ExportSheets from '@/components/export-sheets';
 
 const ViewAccountSalesSaleOrder = () => {
     const isOnline = useNetworkStore((state) => state.online);
@@ -232,6 +234,16 @@ const ViewAccountSalesSaleOrder = () => {
         handleFilters(filters);
     };
 
+    // Export
+
+    async function downloadCSV() {
+        getSaleOrders({
+            isCsv: true,
+            csvLabel: 'Sale_Orders',
+            ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        });
+    }
+
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-4 px-2">
@@ -254,6 +266,8 @@ const ViewAccountSalesSaleOrder = () => {
                             onClearClick={handleClearSearch}
                             showClearButton={showClearButton}
                         />
+
+                        <ExportSheets downloadCSV={downloadCSV} />
                     </div>
                 </div>
 

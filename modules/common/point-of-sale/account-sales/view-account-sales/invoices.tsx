@@ -10,6 +10,7 @@ import {
     useGetAccountSales,
     FilterProps,
     useGetAccountSalesOffline,
+    getAccountSales,
 } from '@/api-queries/point-of-sale/account-sales/account-sales';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { Input } from '@/components/ui/input';
@@ -20,6 +21,7 @@ import { Separator } from '@/components/ui/separator';
 import AccountSalesInvoiceDialog from '../invoice/invoice-dialog';
 import { AccountSaleInvoiceType } from '@/api-queries/point-of-sale/account-sales/account-sales';
 import { useNetworkStore } from '@/stores/network.store';
+import ExportSheets from '@/components/export-sheets';
 
 const ViewAccountSalesInvoice = () => {
     const isOnline = useNetworkStore((state) => state.online);
@@ -232,6 +234,16 @@ const ViewAccountSalesInvoice = () => {
         handleFilters(filters);
     };
 
+    // Export
+
+    async function downloadCSV() {
+        getAccountSales({
+            isCsv: true,
+            csvLabel: 'Account_Sales_Invoice',
+            ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        });
+    }
+
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-4 px-2">
@@ -254,6 +266,8 @@ const ViewAccountSalesInvoice = () => {
                             onClearClick={handleClearSearch}
                             showClearButton={showClearButton}
                         />
+
+                        <ExportSheets downloadCSV={downloadCSV} />
                     </div>
                 </div>
 

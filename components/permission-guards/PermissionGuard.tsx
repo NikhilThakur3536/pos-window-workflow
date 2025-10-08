@@ -17,8 +17,6 @@ export default function PermissionGuard({ module, permission, children, accessDe
     const { data, isLoading } = useGetUsersPermissions(isOnline);
     const userModulePermissions = data?.data?.rows;
 
-    console.log(userModulePermissions);
-
     const isAllowed = Array.isArray(module)
         ? module.every((m) => hasPermission(userModulePermissions, m, permission))
         : hasPermission(userModulePermissions, module, permission);

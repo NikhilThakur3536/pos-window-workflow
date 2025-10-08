@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { apiUrls, axiosInstance, axiosNetworkInstance } from '../..';
+import { apiUrls, axiosDownloadCSV, axiosInstance, axiosNetworkInstance } from '../..';
 import moment from 'moment-timezone';
 import { getApiKey, getIDBKey, getMutateIDBKey } from '@/utils/helpers';
 import { getDBData, setDBData } from '@/offline/db';
@@ -22,6 +22,8 @@ export type FilterProps = {
     search?: string;
     status?: string;
     companyDebtorId?: string;
+    isCsv?: boolean;
+    csvLabel?: string;
 };
 
 export interface CartItemReponse {
@@ -74,14 +76,18 @@ export interface GetAccountSaleResponse {
     data: { count: number; rows: AccountSalesDetails[] };
 }
 
-export async function getAccountSales(props: FilterProps): Promise<GetAccountSaleResponse> {
-    return (
-        await axiosInstance({
-            url: apiUrls.accountSales.list.url,
-            method: apiUrls.accountSales.list.method,
-            data: props,
-        })
-    ).data;
+export async function getAccountSales(props: FilterProps): Promise<GetAccountSaleResponse | void> {
+    if (props?.isCsv) {
+        axiosDownloadCSV({ filters: props, key: 'accountSales', label: props?.csvLabel });
+    } else {
+        return (
+            await axiosInstance({
+                url: apiUrls.accountSales.list.url,
+                method: apiUrls.accountSales.list.method,
+                data: props,
+            })
+        ).data;
+    }
 }
 
 export const useGetAccountSales = (props: FilterProps) => {

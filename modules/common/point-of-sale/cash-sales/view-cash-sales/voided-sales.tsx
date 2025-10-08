@@ -15,7 +15,9 @@ import {
     VoidedSalesDetails,
     FilterProps,
     VoidSaleInvoiceType,
+    getVoidedSales,
 } from '@/api-queries/point-of-sale/void-cash-sales';
+import ExportSheets from '@/components/export-sheets';
 
 const ViewVoidedSales = () => {
     const initialFilters = {
@@ -119,6 +121,16 @@ const ViewVoidedSales = () => {
         handleFilters(filters);
     };
 
+    // Export
+
+    async function downloadCSV() {
+        getVoidedSales({
+            isCsv: true,
+            csvLabel: 'Void_Sales',
+            ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        });
+    }
+
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-4 px-2">
@@ -139,6 +151,8 @@ const ViewVoidedSales = () => {
                             onClearClick={handleClearSearch}
                             showClearButton={showClearButton}
                         />
+
+                        <ExportSheets downloadCSV={downloadCSV} />
                     </div>
                 </div>
 

@@ -4,6 +4,7 @@ import { useNetworkStore } from '@/stores/network.store';
 import { useTerminalConfigsState } from '@/stores/terminal.store';
 import axios, { AxiosError } from 'axios';
 import { toast } from 'sonner';
+import { ur } from 'zod/v4/locales';
 
 // Only Online
 
@@ -69,11 +70,15 @@ axiosFormDataInstance.interceptors.request.use((config) => {
     return config;
 });
 
+// Handle Error
+
 export const handleError = (message: string, error: unknown) => {
     if (error instanceof Error) toast.error(message, { description: error.message });
     else if (error instanceof AxiosError) toast.error(message, { description: error.response?.data?.error });
     else toast.error(message, { description: 'An unknown error occurred' });
 };
+
+// Query Keys & API Urls
 
 export const queryKeys = {
     CREDITOR: 'creditor',
@@ -440,6 +445,12 @@ export const apiUrls = {
         delete: {
             url: (id: string) => `/api/company/companyStockInventory/${id}`,
             method: 'delete',
+        },
+    },
+    stockInventoryLogs: {
+        list: {
+            url: '/api/company/companyStockInventory/logs',
+            method: 'post',
         },
     },
     taxRates: {
@@ -931,3 +942,49 @@ export const apiUrls = {
         },
     },
 } as const;
+
+// Download CSV
+
+type ApiUrlGroups = typeof apiUrls;
+
+type ApiSubKeys<K extends keyof ApiUrlGroups> = keyof ApiUrlGroups[K];
+
+export async function axiosDownloadCSV<
+    T extends object,
+    K extends keyof ApiUrlGroups,
+    S extends ApiSubKeys<K> | undefined = undefined,
+>({ filters, label, key, listType }: { filters: T; label?: string; key: K; listType?: S }) {
+    const effectiveKey = (listType || ('list' in apiUrls[key] ? 'list' : undefined)) as ApiSubKeys<K> | undefined;
+
+    if (!effectiveKey) {
+        throw new Error(`No valid subKey found for API key: ${String(key)}`);
+    }
+
+    const apiEntry = apiUrls[key][effectiveKey] as {
+        url: string;
+        method: string;
+    };
+
+    const response = await axiosInstance({
+        url: apiEntry.url,
+        method: apiEntry.method,
+        ...(apiEntry.method === 'get' ? { params: filters } : { data: filters }),
+        responseType: 'blob',
+        headers: {
+            Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        },
+    });
+
+    const blob = new Blob([response.data], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+
+    const blobUrl = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.style.display = 'none';
+    a.href = blobUrl;
+    a.download = `${label || 'Data'}_Report.xlsx`;
+    document.body.appendChild(a);
+    a.click();
+    window.URL.revokeObjectURL(blobUrl);
+}
