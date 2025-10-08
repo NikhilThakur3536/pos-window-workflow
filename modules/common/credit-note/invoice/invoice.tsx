@@ -57,7 +57,7 @@ const CreditNoteInvoice = ({ printData }: CreditNoteInvoiceProps) => {
                             <th className="p-2 text-left">Item Code</th>
                             <th className="p-2 text-left">Description</th>
                             <th className="p-2 text-right">
-                                Price Exclusive <br />
+                                Price Excl. <br />
                                 (in {currencySymbol})
                             </th>
                             <th className="p-2 text-right">Tax</th>

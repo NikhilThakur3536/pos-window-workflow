@@ -54,15 +54,20 @@ const GRVInvoice = ({ printData }: GRVInvoiceProps) => {
                             <th className="p-2 text-left">Item Code</th>
                             <th className="p-2 text-left">Description</th>
                             <th className="p-2 text-right">
-                                Price Exclusive <br />
+                                Price Excl. <br />
                                 (in {currencySymbol})
                             </th>
                             <th className="p-2 text-right">Tax</th>
+                            <th className="p-2 text-right">
+                                Price Incl. <br />
+                                (in {currencySymbol})
+                            </th>
                             <th className="p-2 text-right">
                                 Unit Price <br />
                                 (in {currencySymbol})
                             </th>
                             <th className="p-2 text-right">Qty</th>
+                            <th className="p-2 text-right">Free Stock</th>
                             <th className="p-2 text-right">
                                 Discount <br />
                                 (in {currencySymbol})
@@ -79,15 +84,19 @@ const GRVInvoice = ({ printData }: GRVInvoiceProps) => {
                                 <td className="p-2">{item.CompanyStockDetail.itemCode || 'N/A'}</td>
                                 <td className="p-2">{item.CompanyStockDetail.description || 'N/A'}</td>
                                 <td className="p-2 text-right">
-                                    {item.CompanyStockDetail.pricingTypes?.[0]?.priceExclusive || '0.00'}
+                                    {item.CompanyStockDetail.pricingTypes?.[0]?.priceExclusive?.toFixed(2) || '0.00'}
                                 </td>
                                 <td className="p-2 text-right">
                                     {item?.CompanyStockDetail?.subCategory?.taxRate?.description || 'N/A'}
                                     <br />
                                     {item?.CompanyStockDetail?.subCategory?.taxRate?.taxRatePercent || '0.00'}%
                                 </td>
+                                <td className="p-2 text-right">
+                                    {item.CompanyStockDetail.pricingTypes?.[0]?.priceInclusive?.toFixed(2) || '0.00'}
+                                </td>
                                 <td className="p-2 text-right">{item.unitPrice?.toFixed(2) ?? '0.00'}</td>
                                 <td className="p-2 text-right">{item.quantity ?? '1'}</td>
+                                <td className="p-2 text-right">{item.freeStock ?? '0'}</td>
                                 <td className="p-2 text-right">{item.discount?.toFixed(2) ?? '0.00'}</td>
                                 <td className="p-2 text-right">{item.lineTotal?.toFixed(2) ?? '0.00'}</td>
                             </tr>

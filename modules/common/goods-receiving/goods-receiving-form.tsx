@@ -116,23 +116,22 @@ export default function GoodsReceivingForm({ onClose }: { onClose: () => void })
     const [printData, setPrintData] = useState<GoodsReceivingDetails | null>(null);
 
     const onSubmit = (data: GoodsReceivingSchema) => {
-        console.log(data);
         const payload = cleanDataPayload(data);
-        console.log(payload);
-        // createGRV.mutate(payload as GoodsReceivingSchema, {
-        //     onSuccess: (data) => {
-        //         if (data.success) {
-        //             toast.success('GRV created successfully');
-        //             setPrintData(data.data);
-        //             setGRVInvoiceCount(grvInvoiceCount + 1);
-        //             reset();
-        //         }
-        //     },
-        //     onError: (error) => {
-        //         // @ts-ignore
-        //         toast.error(error?.response?.data?.message || 'Internal Server Error!');
-        //     },
-        // });
+
+        createGRV.mutate(payload as GoodsReceivingSchema, {
+            onSuccess: (data) => {
+                if (data.success) {
+                    toast.success('GRV created successfully');
+                    setPrintData(data.data);
+                    setGRVInvoiceCount(grvInvoiceCount + 1);
+                    reset();
+                }
+            },
+            onError: (error) => {
+                // @ts-ignore
+                toast.error(error?.response?.data?.message || 'Internal Server Error!');
+            },
+        });
     };
 
     const handleShowHints = () => {
@@ -597,7 +596,7 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
     const items = form.watch('items') || [];
 
     useMemo(() => {
-        const totalAmount = items.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
+        const totalAmount = items.reduce((sum, item) => sum + item.originalUnitPrice * item.quantity, 0);
         const goodsTotal = items.reduce((sum, item) => sum + item.lineTotal, 0);
         const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
 
@@ -605,6 +604,7 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
         form.setValue('totalQuantity', totalQuantity);
 
         // const discountPercentage = form.getValues('invoiceDiscountPercentage') || 0;
+
         const discountAmount = totalAmount - goodsTotal;
         form.setValue('discountAmount', discountAmount);
     }, [items, form]);
