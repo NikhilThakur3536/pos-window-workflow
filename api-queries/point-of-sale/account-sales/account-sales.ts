@@ -151,7 +151,7 @@ export const useGetAccountSaleById = (id: string) => {
 
 export const cartItemSchema = z.object({
     companyStockDetailId: z.string().min(1, 'Product is required'),
-    companyStockPricingId: z.string().min(1, 'Pricing type is required'),
+    companyStockPricingId: z.string().min(1, 'Invalid or no pricing found'),
     quantity: z.number().min(1, 'Quantity must be at least 1'),
     unitPrice: z.number().nonnegative(),
     discount: z.number().optional(),
@@ -166,6 +166,7 @@ export const accountSaleBaseSchema = z.object({
     telephone: z.string().optional(),
     email: z.email('Invalid email format').optional().or(z.literal('')),
     taxNumber: z.number().optional(),
+    approvedById: z.string().optional(),
 
     // Invoice Details
     invoiceDiscountPercentage: z.number().min(0, 'Invoice discount cannot be negative'),

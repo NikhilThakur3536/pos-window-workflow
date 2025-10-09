@@ -187,6 +187,7 @@ export const cashSalesBaseSchema = z.object({
     suspendedSaleId: z.string().optional(),
     totalPrice: z.number(),
     manualDiscount: z.number().optional(),
+    approvedById: z.string().optional(),
 
     // Payment Methods
     tenderTypeId: z.string(),

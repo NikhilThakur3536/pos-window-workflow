@@ -6,7 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { ListOnlyTable } from '@/components/list-only-table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Form } from '@/components/ui/form';
+import { Form, FormField } from '@/components/ui/form';
 import { ChevronDown, MinusIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 import { ProductSelection } from '../../hoc/product-selection';
 // import { SerialNumber } from '../cash-sales/cash-sales-types';
@@ -45,6 +45,8 @@ import {
     AnyAccountSale,
     AnyInvoiceType,
 } from '@/api-queries/point-of-sale/account-sales/types';
+import { UserDetails } from '@/api-queries/user';
+import SupervisorLogin from '../../hoc/supervisor-login';
 
 const AccountSales = () => {
     const [asType, setASType] = useState<AccountSalesType>('INVOICE');
@@ -134,6 +136,9 @@ const AccountSales = () => {
     const [selectedRep, setSelectedRep] = useState<SalesRepresentativeDetails | null>(null);
     const [isDebtorSelected, setIsDebtorSelected] = useState(false);
     const [isPriceLevelSelectionOpen, setIsPriceLevelSelectionOpen] = useState(false);
+
+    const [isInventoryZero, setIsInventoryZero] = useState(false);
+    const [supervisorDetails, setSupervisorDetails] = useState<UserDetails | null>(null);
 
     const [printData, setPrintData] = useState<AnyInvoiceType | null>(null);
 
@@ -428,9 +433,12 @@ const AccountSales = () => {
                                 className="h-6 w-6 bg-transparent"
                                 onClick={(e) => {
                                     e.preventDefault();
-                                    item.stockOnHand === item.quantity
-                                        ? toast.error('Max limit reached')
-                                        : handleCartQuantityChange(item.id, 1, item.selectedSerialNumber);
+                                    if (item.stockOnHand === item.quantity && !supervisorDetails) {
+                                        setIsInventoryZero(true);
+                                        toast.error('Max limit reached');
+                                    } else {
+                                        handleCartQuantityChange(item.id, 1, item.selectedSerialNumber);
+                                    }
                                 }}
                             >
                                 <PlusIcon className="h-3 w-3" />
@@ -559,6 +567,7 @@ const AccountSales = () => {
         setCartItems([]);
         setSelectedRep(null);
         setASInvoiceCount(asInvoiceCount + 1);
+        setSupervisorDetails(null);
     };
 
     function onSubmit(values: AnyAccountSale) {
@@ -568,164 +577,188 @@ const AccountSales = () => {
 
         if ('invoiceDate' in values) {
             const asValues = cleanedPayload as AccountSaleCreateSchema;
-            createAccountSale(asValues, {
-                onSuccess: async (data) => {
-                    if (data.success) {
-                        toast.success('Account Sale created successfully');
-                        if (isOnline) {
-                            setPrintData({
-                                accountSales: data.data,
-                                cartItems: data.data.DebtorInvoicingOrderItems,
-                                accountNumber: data.data.CompanyDebtor.accountNumber,
-                            });
-                        } else {
-                            // Offline Print data
+            createAccountSale(
+                { ...asValues, ...(supervisorDetails ? { approvedById: supervisorDetails?.id } : {}) },
+                {
+                    onSuccess: async (data) => {
+                        if (data.success) {
+                            toast.success('Account Sale created successfully');
+                            if (isOnline) {
+                                setPrintData({
+                                    accountSales: data.data,
+                                    cartItems: data.data.DebtorInvoicingOrderItems,
+                                    accountNumber: data.data.CompanyDebtor.accountNumber,
+                                });
+                            } else {
+                                // Offline Print data
 
-                            setPrintData({
-                                accountSales: asValues,
-                                cartItems: cartItems.map((item) => {
-                                    const { quantity, discount, unitPrice, companyStockPricingId, type, ...product } =
-                                        item;
-                                    return {
-                                        quantity,
-                                        discount,
-                                        unitPrice,
-                                        lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
-                                        companyStockPricingId,
-                                        type: item?.type,
-                                        CompanyStockDetail: product,
-                                    };
-                                }),
-                                accountNumber: selectedDebtor?.accountNumber,
-                            });
-
-                            // Saving data to indexedDB
-
-                            const offlineAccountSalesData = (await getDBData(
-                                getIDBKey(apiUrls.accountSales),
-                            )) as GetAccountSaleResponse;
-
-                            const offlineAccountSale: AccountSalesDetails = {
-                                ...(cleanedPayload as AccountSaleCreateSchema),
-                                CompanyDebtor: selectedDebtor,
-                                outstandingAmount: values.goodsTotal,
-                                id: generateUUIDForData(),
-                                DebtorInvoicingOrderItems: cartItems.map((item) => {
-                                    const { quantity, discount, unitPrice, companyStockPricingId, type, ...product } =
-                                        item;
-                                    return {
-                                        quantity,
-                                        discount,
-                                        unitPrice,
-                                        lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
-                                        companyStockPricingId,
-                                        type: item?.type,
-                                        CompanyStockDetail: product,
-                                    };
-                                }),
-                                createdAt: asValues.invoiceDate,
-                                notSynced: true,
-                                ...(selectedRep ? { representativeId: selectedRep.id } : {}),
-                                ...(selectedRep ? { SalesRepresentative: selectedRep } : {}),
-                            };
-
-                            const updateOfflineAccountSalesData: GetAccountSaleResponse = {
-                                success: true,
-                                message: 'Account Sale created successfully',
-                                data: {
-                                    rows: [offlineAccountSale, ...offlineAccountSalesData.data.rows],
-                                    count: offlineAccountSalesData?.data?.count + 1,
-                                },
-                            };
-
-                            await setDBData(getIDBKey(apiUrls.accountSales), updateOfflineAccountSalesData);
-                            queryClient.setQueryData(
-                                [getIDBKey(apiUrls.accountSales), false],
-                                updateOfflineAccountSalesData,
-                            );
-
-                            // Stock Update
-                            const offlineStockDetailsData = (await getDBData(
-                                getIDBKey(apiUrls.stocks),
-                            )) as CompanyStockDetailsListResponse;
-
-                            const updatedStockDetailsData: CompanyStockDetailsListResponse = {
-                                ...offlineStockDetailsData,
-                                data: {
-                                    count: offlineStockDetailsData?.data?.count,
-                                    rows: offlineStockDetailsData?.data?.rows?.map((row) => {
-                                        const cartItem = (cleanedPayload as AccountSaleCreateSchema).items.find(
-                                            (item) => item.companyStockDetailId === row.id,
-                                        );
-                                        if (cartItem)
-                                            return {
-                                                ...row,
-                                                stockOnHand: row.stockOnHand - cartItem.quantity,
-                                            };
-                                        else return row;
+                                setPrintData({
+                                    accountSales: asValues,
+                                    cartItems: cartItems.map((item) => {
+                                        const {
+                                            quantity,
+                                            discount,
+                                            unitPrice,
+                                            companyStockPricingId,
+                                            type,
+                                            ...product
+                                        } = item;
+                                        return {
+                                            quantity,
+                                            discount,
+                                            unitPrice,
+                                            lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
+                                            companyStockPricingId,
+                                            type: item?.type,
+                                            CompanyStockDetail: product,
+                                        };
                                     }),
-                                },
-                            };
+                                    accountNumber: selectedDebtor?.accountNumber,
+                                });
 
-                            await setDBData(getIDBKey(apiUrls.stocks), updatedStockDetailsData);
-                            queryClient.setQueryData([getIDBKey(apiUrls.stocks), false], updatedStockDetailsData);
+                                // Saving data to indexedDB
+
+                                const offlineAccountSalesData = (await getDBData(
+                                    getIDBKey(apiUrls.accountSales),
+                                )) as GetAccountSaleResponse;
+
+                                const offlineAccountSale: AccountSalesDetails = {
+                                    ...(cleanedPayload as AccountSaleCreateSchema),
+                                    CompanyDebtor: selectedDebtor,
+                                    outstandingAmount: values.goodsTotal,
+                                    id: generateUUIDForData(),
+                                    DebtorInvoicingOrderItems: cartItems.map((item) => {
+                                        const {
+                                            quantity,
+                                            discount,
+                                            unitPrice,
+                                            companyStockPricingId,
+                                            type,
+                                            ...product
+                                        } = item;
+                                        return {
+                                            quantity,
+                                            discount,
+                                            unitPrice,
+                                            lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
+                                            companyStockPricingId,
+                                            type: item?.type,
+                                            CompanyStockDetail: product,
+                                        };
+                                    }),
+                                    createdAt: asValues.invoiceDate,
+                                    notSynced: true,
+                                    ...(selectedRep ? { representativeId: selectedRep.id } : {}),
+                                    ...(selectedRep ? { SalesRepresentative: selectedRep } : {}),
+                                };
+
+                                const updateOfflineAccountSalesData: GetAccountSaleResponse = {
+                                    success: true,
+                                    message: 'Account Sale created successfully',
+                                    data: {
+                                        rows: [offlineAccountSale, ...offlineAccountSalesData.data.rows],
+                                        count: offlineAccountSalesData?.data?.count + 1,
+                                    },
+                                };
+
+                                await setDBData(getIDBKey(apiUrls.accountSales), updateOfflineAccountSalesData);
+                                queryClient.setQueryData(
+                                    [getIDBKey(apiUrls.accountSales), false],
+                                    updateOfflineAccountSalesData,
+                                );
+
+                                // Stock Update
+                                const offlineStockDetailsData = (await getDBData(
+                                    getIDBKey(apiUrls.stocks),
+                                )) as CompanyStockDetailsListResponse;
+
+                                const updatedStockDetailsData: CompanyStockDetailsListResponse = {
+                                    ...offlineStockDetailsData,
+                                    data: {
+                                        count: offlineStockDetailsData?.data?.count,
+                                        rows: offlineStockDetailsData?.data?.rows?.map((row) => {
+                                            const cartItem = (cleanedPayload as AccountSaleCreateSchema).items.find(
+                                                (item) => item.companyStockDetailId === row.id,
+                                            );
+                                            if (cartItem)
+                                                return {
+                                                    ...row,
+                                                    stockOnHand: row.stockOnHand - cartItem.quantity,
+                                                };
+                                            else return row;
+                                        }),
+                                    },
+                                };
+
+                                await setDBData(getIDBKey(apiUrls.stocks), updatedStockDetailsData);
+                                queryClient.setQueryData([getIDBKey(apiUrls.stocks), false], updatedStockDetailsData);
+                            }
+                            resetFormAndStatesAfterSubmission(form);
+                        } else {
+                            toast.error('Account Sales creation failed');
                         }
-                        resetFormAndStatesAfterSubmission(form);
-                    } else {
-                        toast.error('Account Sales creation failed');
-                    }
+                    },
+                    onError: (error) => {
+                        // @ts-ignore
+                        toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                    },
                 },
-                onError: (error) => {
-                    // @ts-ignore
-                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
-                },
-            });
+            );
         }
 
         if ('salesOrderDate' in values) {
             const soValues = cleanedPayload as SaleOrderCreateSchema;
-            createSaleOrder(soValues, {
-                onSuccess: async (data) => {
-                    if (data.success) {
-                        toast.success('Sale order created successfully');
-                        setPrintData({
-                            accountSales: data.data,
-                            cartItems: data.data.salesOrderItems,
-                            accountNumber: data.data.CompanyDebtor.accountNumber,
-                        });
-                        resetFormAndStatesAfterSubmission(form);
-                    } else {
-                        toast.error('Sale order creation failed');
-                    }
+            createSaleOrder(
+                { ...soValues, ...(supervisorDetails ? { approvedById: supervisorDetails?.id } : {}) },
+                {
+                    onSuccess: async (data) => {
+                        if (data.success) {
+                            toast.success('Sale order created successfully');
+                            setPrintData({
+                                accountSales: data.data,
+                                cartItems: data.data.salesOrderItems,
+                                accountNumber: data.data.CompanyDebtor.accountNumber,
+                            });
+                            resetFormAndStatesAfterSubmission(form);
+                        } else {
+                            toast.error('Sale order creation failed');
+                        }
+                    },
+                    onError: (error) => {
+                        // @ts-ignore
+                        toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                    },
                 },
-                onError: (error) => {
-                    // @ts-ignore
-                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
-                },
-            });
+            );
         }
 
         if ('quotationDate' in values) {
             const pqValues = cleanedPayload as QuotationCreateSchema;
-            createQuotation(pqValues as QuotationCreateSchema, {
-                onSuccess: async (data) => {
-                    if (data.success) {
-                        toast.success('Price Quotations created successfully');
-                        setPrintData({
-                            accountSales: data.data,
-                            cartItems: data.data.priceQuotationItems,
-                            accountNumber: data.data.CompanyDebtor.accountNumber,
-                        });
-                        resetFormAndStatesAfterSubmission(form);
-                    } else {
-                        toast.error('Price Quotations creation failed');
-                    }
+            createQuotation(
+                {
+                    ...pqValues,
+                    ...(supervisorDetails ? { approvedById: supervisorDetails?.id } : {}),
+                } as QuotationCreateSchema,
+                {
+                    onSuccess: async (data) => {
+                        if (data.success) {
+                            toast.success('Price Quotations created successfully');
+                            setPrintData({
+                                accountSales: data.data,
+                                cartItems: data.data.priceQuotationItems,
+                                accountNumber: data.data.CompanyDebtor.accountNumber,
+                            });
+                            resetFormAndStatesAfterSubmission(form);
+                        } else {
+                            toast.error('Price Quotations creation failed');
+                        }
+                    },
+                    onError: (error) => {
+                        // @ts-ignore
+                        toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                    },
                 },
-                onError: (error) => {
-                    // @ts-ignore
-                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
-                },
-            });
+            );
         }
     }
 
@@ -756,7 +789,25 @@ const AccountSales = () => {
 
                         <div className="mt-4 flex-1 overflow-hidden">
                             <div className="h-full overflow-y-auto">
-                                <ListOnlyTable columns={cartColumns} data={displayCartItems} staticTable={true} />
+                                <FormField
+                                    control={form.control}
+                                    name="items"
+                                    render={({ fieldState }) => {
+                                        const itemError =
+                                            fieldState.error && Array.isArray(fieldState.error)
+                                                ? fieldState.error
+                                                : null;
+
+                                        return (
+                                            <ListOnlyTable
+                                                columns={cartColumns}
+                                                data={displayCartItems}
+                                                staticTable={true}
+                                                itemError={itemError}
+                                            />
+                                        );
+                                    }}
+                                />
                             </div>
 
                             {/* Display cart items validation error */}
@@ -798,6 +849,14 @@ const AccountSales = () => {
                         onSelectPriceLevel={handleSelectPriceLevel}
                         companyStockDetailId={editingPriceLevelItem}
                         isOnline={isOnline}
+                    />
+                )}
+
+                {isInventoryZero && !supervisorDetails && (
+                    <SupervisorLogin
+                        open={isInventoryZero}
+                        onClose={() => setIsInventoryZero(false)}
+                        onSuccess={(user) => setSupervisorDetails(user)}
                     />
                 )}
             </div>

@@ -34,6 +34,7 @@ interface ListOnlyTableProps {
     showNoDataAlert?: boolean;
     showNoDataMessage?: string;
     staticTable?: boolean;
+    itemError?: any;
 }
 
 export function ListOnlyTable({
@@ -51,6 +52,7 @@ export function ListOnlyTable({
     showNoDataAlert = true,
     showNoDataMessage = 'No data found.',
     staticTable = false,
+    itemError,
 }: ListOnlyTableProps) {
     const isOnline = useNetworkStore((state) => state.online);
 
@@ -156,13 +158,37 @@ export function ListOnlyTable({
                                             ))}
                                         </TableRow>
 
-                                        {lineComment && (
-                                            <TableRow key={`${row.id}-comment`}>
-                                                <TableCell
-                                                    colSpan={columns.length}
-                                                    className="py-0 pb-2 text-sm font-semibold"
-                                                >
-                                                    {lineComment}
+                                        {(lineComment || (itemError && itemError[row.index])) && (
+                                            <TableRow key={`${row.id}-extra`}>
+                                                <TableCell colSpan={columns.length} className="py-0">
+                                                    {lineComment && (
+                                                        <div className="pb-1 text-sm font-semibold">{lineComment}</div>
+                                                    )}
+
+                                                    {itemError && itemError[row.index] && (
+                                                        <div className="bg-red-50 px-2 py-1 text-xs text-red-500">
+                                                            Error(s) in item {row.index + 1} -
+                                                            {Object.entries(itemError[row.index])
+                                                                .map(([key, val]) => {
+                                                                    const value = val as
+                                                                        | { message?: string }
+                                                                        | undefined;
+                                                                    return value?.message
+                                                                        ? { key, message: value.message }
+                                                                        : null;
+                                                                })
+                                                                .filter(
+                                                                    (v): v is { key: string; message: string } =>
+                                                                        v !== null,
+                                                                )
+                                                                .map((v, idx, arr) => (
+                                                                    <React.Fragment key={v.key}>
+                                                                        {v.message}
+                                                                        {idx < arr.length - 1 && ' | '}
+                                                                    </React.Fragment>
+                                                                ))}
+                                                        </div>
+                                                    )}
                                                 </TableCell>
                                             </TableRow>
                                         )}

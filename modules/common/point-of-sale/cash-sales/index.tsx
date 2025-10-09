@@ -47,6 +47,8 @@ import { getDBData, setDBData } from '@/offline/db';
 import { apiUrls } from '@/api-queries';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { useQueryClient } from '@tanstack/react-query';
+import { UserDetails } from '@/api-queries/user';
+import SupervisorLogin from '../../hoc/supervisor-login';
 
 export interface PaymentSuccessType {
     netAmountToPay: number;
@@ -82,6 +84,9 @@ export default function POSScreen() {
 
     const [selectedDebtor, setSelectedDebtor] = useState<CompanyCreditor | null>(null);
     const [selectedRep, setSelectedRep] = useState<SalesRepresentativeDetails | null>(null);
+
+    const [isInventoryZero, setIsInventoryZero] = useState(false);
+    const [supervisorDetails, setSupervisorDetails] = useState<UserDetails | null>(null);
 
     const [printData, setPrintData] = useState<CashSaleInvoiceType | null>(null);
 
@@ -160,7 +165,7 @@ export default function POSScreen() {
             if (existingItemIndex > -1) {
                 const updatedItems = [...prevItems];
                 const existingItem = updatedItems[existingItemIndex];
-                if (existingItem.quantity === formProduct.stockOnHand) {
+                if (existingItem.quantity === formProduct.stockOnHand && !supervisorDetails) {
                     toast.error('Max limit reached');
                     return prevItems;
                 }
@@ -262,6 +267,7 @@ export default function POSScreen() {
         setShowPaymentScreen(false);
         setPrintData(null);
         setCustomerData(null);
+        setSupervisorDetails(null);
     }, []);
 
     const getAppliedDiscountObj = (data: CashSalesDetails) => ({
@@ -329,6 +335,7 @@ export default function POSScreen() {
                 })),
                 ...(customerData ? { customer: customerData } : {}),
                 ...(selectedRep ? { representativeId: selectedRep?.id } : {}),
+                ...(supervisorDetails ? { approvedById: supervisorDetails?.id } : {}),
             };
 
             createCashSales(payload, {
@@ -558,11 +565,15 @@ export default function POSScreen() {
                             variant="outline"
                             size="icon"
                             className="h-6 w-6 bg-transparent"
-                            onClick={() =>
-                                item.stockOnHand === item.quantity
-                                    ? toast.error('Max limit reached')
-                                    : handleCartQuantityChange(item.id, 1, item.selectedSerialNumber)
-                            }
+                            onClick={(e) => {
+                                e.preventDefault();
+                                if (item.stockOnHand === item.quantity && !supervisorDetails) {
+                                    setIsInventoryZero(true);
+                                    toast.error('Max limit reached');
+                                } else {
+                                    handleCartQuantityChange(item.id, 1, item.selectedSerialNumber);
+                                }
+                            }}
                         >
                             <PlusIcon className="h-3 w-3" />
                             <span className="sr-only">Increase quantity</span>
@@ -960,6 +971,14 @@ export default function POSScreen() {
                             </div>
                         </div>
                     </div>
+                )}
+
+                {isInventoryZero && !supervisorDetails && (
+                    <SupervisorLogin
+                        open={isInventoryZero}
+                        onClose={() => setIsInventoryZero(false)}
+                        onSuccess={(user) => setSupervisorDetails(user)}
+                    />
                 )}
 
                 {printData && <CashSaleInvoiceDialog printData={printData} onClose={onCloseInvoice} />}
