@@ -2,6 +2,7 @@ import { z } from 'zod';
 import moment from 'moment-timezone';
 import { apiUrls, axiosInstance } from '..';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { StockDetails } from '../company/stock-details';
 
 const validTimezones = moment.tz.names();
 
@@ -9,21 +10,23 @@ const validTimezones = moment.tz.names();
 
 // Stock Contract Prices Listing
 
+export type DiscountTypesType =
+    | 'Discount per Product per Debtor'
+    | 'Discount per Department per Debtor'
+    | "Discount per Product per Debtor's Group"
+    | "Discount per Department per Debtor's group";
+
 export type FilterProps = {
     limit?: number;
     offset?: number;
-    searchKey?: string;
+    search?: string;
     status?: string;
+    discountType?: DiscountTypesType | '';
 };
 
 export interface StockContractPrice {
     id?: string;
-    discountType?:
-        | 'Discount per Product per Debtor'
-        | 'Discount per Department per Debtor'
-        | "Discount per Product per Debtor's Group"
-        | "Discount per Department per Debtor's group"
-        | undefined;
+    discountType?: DiscountTypesType | undefined;
     sellPriceExcl: number;
     sellPriceIncl: number;
     latestCost: number;
@@ -38,13 +41,21 @@ export interface StockContractPrice {
     minorDepartmentCode?: string;
     debtorGroupCode?: string;
     companyStockDetailId?: string;
+    sellPriceExclusive: string;
+    sellPriceInclusive: string;
+    appliesAtPOS: boolean;
+    companyDebtorId: string | null;
+    groupId: string | null;
+    majorDepartmentId: string | null;
+    minorDepartmentId: string | null;
+    CompanyStockDetail: StockDetails;
 }
 
 export interface GetStockContractPricesResponse {
     success: boolean;
     message: string;
     count: number;
-    data: StockContractPrice[];
+    rows: StockContractPrice[];
 }
 
 export async function getStockContractPrices(props: FilterProps): Promise<GetStockContractPricesResponse> {
@@ -57,10 +68,10 @@ export async function getStockContractPrices(props: FilterProps): Promise<GetSto
     return response.data;
 }
 
-export const useGetStockContractPrices = ({ limit, offset, searchKey }: FilterProps) => {
+export const useGetStockContractPrices = (props: FilterProps) => {
     return useQuery({
-        queryKey: ['stockContractPrices', limit, offset, searchKey],
-        queryFn: async () => await getStockContractPrices({ limit, offset, searchKey }),
+        queryKey: ['stockContractPrices', props],
+        queryFn: async () => await getStockContractPrices(props),
         staleTime: 10 * 60 * 1000,
         refetchOnWindowFocus: false,
     });

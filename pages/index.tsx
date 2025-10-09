@@ -24,7 +24,7 @@ const Dashboard: NextPageWithLayout = () => {
     const isAuthenticated = useAuthUser((state) => state.isLoggedIn);
 
     const companyUserGroupId = useAuthUser((state) => state.user?.companyUserGroups?.[0]?.groupId);
-    const { refetch } = useGetUsersPermissions({ companyUserGroupId }, isOnline, false);
+    const { refetch } = useGetUsersPermissions(isOnline, false);
 
     useEffect(() => {
         if (isAuthenticated) {
