@@ -453,6 +453,28 @@ export const apiUrls = {
             method: 'post',
         },
     },
+    contractPrices: {
+        list: {
+            url: '/api/company/companyStockContractPrice/all',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/companyStockContractPrice',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/companyStockContractPrice/create',
+            method: 'post',
+        },
+        update: {
+            url: (id: string) => `/api/company/companyStockContractPrice/update/${id}`,
+            method: 'put',
+        },
+        delete: {
+            url: (id: string) => `/api/company/companyStockContractPrice/delete/${id}`,
+            method: 'delete',
+        },
+    },
     taxRates: {
         list: {
             url: '/api/company/companyTaxRate',

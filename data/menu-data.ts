@@ -38,6 +38,7 @@ import {
     FileUp,
     Archive,
     Database,
+    File,
 } from 'lucide-react';
 
 export interface TopMenuItem {
@@ -116,6 +117,7 @@ export const getMenuData = (
             { label: 'View Stocks', href: '/stocks', icon: ShoppingCart },
             { label: 'Add Stock Item', href: '/stocks?action=true', icon: ClipboardCheck },
             { label: 'Stock Inventory', href: '/stocks/inventory', icon: Archive },
+            { label: 'Contract Price Maintenance', href: '/stocks/contract-prices', icon: File },
         ],
         'ledger': [
             { label: 'View Ledger', href: '/', icon: Book },
