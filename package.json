@@ -1,6 +1,6 @@
 {
     "name": "infooware-retail-pos",
-    "version": "0.0.3",
+    "version": "0.0.4",
     "description": "Infooware Retail POS",
     "main": "main/main.js",
     "private": true,

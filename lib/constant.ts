@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.0.3';
+export const APP_VERSION = '0.0.4';
 
 const API_BASE_URL = 'https://desktopretail.infoware.xyz';
 
