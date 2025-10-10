@@ -14,6 +14,8 @@ import {
     createPriceDiscountSchema,
     updatePriceDiscountSchema,
     StockContractPrice,
+    CreatePriceDiscountSchema,
+    UpdatePriceDiscountSchema,
 } from '@/api-queries/contract-prices';
 import { useDebtorList } from '@/api-queries/debtor';
 import { StockDetails, useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
@@ -37,147 +39,90 @@ const StockContractPriceForm = React.memo(({ open, onClose, editData }: StockCon
 
     const isEditing = !!editData;
 
-    const defaultValues = useMemo(
-        () => ({
+    const form = useForm({
+        resolver: zodResolver(isEditing ? updatePriceDiscountSchema : createPriceDiscountSchema),
+        defaultValues: {
+            ...(isEditing ? { contractPriceId: editData.id } : {}),
             discountType: editData?.discountType || 'Discount per Product per Debtor',
-            sellPriceExcl: editData?.sellPriceExcl ?? 0,
-            sellPriceIncl: editData?.sellPriceIncl ?? 0,
+            sellPriceExclusive: editData?.sellPriceExclusive ?? 0,
+            sellPriceInclusive: editData?.sellPriceInclusive ?? 0,
             latestCost: editData?.latestCost ?? 0,
-            profitAtLatestCost: editData?.profitAtLatestCost ?? undefined,
+            profit: editData?.profit ?? undefined,
             gpPercent: editData?.gpPercent ?? undefined,
             discountPercent: editData?.discountPercent ?? 0,
             startDate: editData?.startDate || format(new Date(), 'yyyy-MM-dd'),
             endDate: editData?.endDate ?? undefined,
-            debtorCode: editData?.debtorCode ?? undefined,
-            productCode: editData?.productCode ?? undefined,
-            departmentCode: editData?.departmentCode ?? undefined,
+            companyDebtorId: editData?.companyDebtorId ?? undefined,
             companyStockDetailId: editData?.companyStockDetailId ?? undefined,
             ...(editData?.discountType !== 'Discount per Product per Debtor'
-                ? { minorDepartmentCode: editData?.minorDepartmentCode ?? undefined }
+                ? {
+                      minorDepartmentId: editData?.minorDepartmentId ?? undefined,
+                      majorDepartmentId: editData?.majorDepartmentId ?? undefined,
+                  }
                 : {}),
-            debtorGroupCode: editData?.debtorGroupCode ?? undefined,
-            id: editData?.id ?? undefined,
-        }),
-        [editData],
-    );
-
-    const form = useForm({
-        resolver: zodResolver(isEditing ? updatePriceDiscountSchema : createPriceDiscountSchema),
-        mode: 'onSubmit',
-        reValidateMode: 'onSubmit',
-        defaultValues,
+            groupId: editData?.groupId ?? undefined,
+        },
     });
 
     const { handleSubmit, control, watch, formState, reset, setValue } = form;
     const discountType = watch('discountType');
 
-    useEffect(() => {
-        if (isEditing && editData?.companyStockDetailId) {
-            setValue('companyStockDetailId', editData.companyStockDetailId);
-        }
-    }, [editData, isEditing, setValue]);
+    const onSubmit = (values: CreatePriceDiscountSchema | UpdatePriceDiscountSchema) => {
+        if (isEditing) {
+            if (!editData.id) return toast.error('Tax Rate ID is required');
 
-    const isSubmitDisabled = useMemo(() => {
-        if (!formState.isValid) {
-            console.log('Form Errors:', formState.errors);
-            return true;
+            return updateItemData.mutate(values as UpdatePriceDiscountSchema, {
+                onSuccess: (data) => {
+                    if (data.success) {
+                        toast.success('Stock Contract Price updated successfully');
+                        reset();
+                        onClose();
+                    } else {
+                        toast.error('Stock Contract Price update failed');
+                    }
+                },
+                onError: (error: any) => {
+                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                },
+            });
         }
-
-        if (!isEditing) {
-            if (discountType === 'Discount per Product per Debtor') {
-                const debtorCode = form.getValues('debtorCode');
-                const productCode = form.getValues('productCode');
-                if (!debtorCode || !productCode) {
-                    if (!debtorCode) form.setError('debtorCode', { message: 'Debtor Code is required' });
-                    if (!productCode) form.setError('productCode', { message: 'Product Code is required' });
-                    return true;
+        createItemData.mutate(values as CreatePriceDiscountSchema, {
+            onSuccess: (data) => {
+                if (data.success) {
+                    toast.success('Stock Contract Price created successfully');
+                    reset();
+                    onClose();
+                } else {
+                    toast.error('Stock Contract Price creation failed');
                 }
-            } else if (discountType === 'Discount per Department per Debtor') {
-                if (!form.getValues('debtorCode')) {
-                    form.setError('debtorCode', { message: 'Debtor Code is required' });
-                    return true;
-                }
-            } else if (
-                discountType === "Discount per Product per Debtor's Group" ||
-                discountType === "Discount per Department per Debtor's group"
-            ) {
-                if (!form.getValues('debtorGroupCode')) {
-                    form.setError('debtorGroupCode', { message: 'Debtor Group Code is required' });
-                    return true;
-                }
-            }
-        } else {
-            if (!form.getValues('id')) {
-                form.setError('id', { message: 'ID is required for updating' });
-                return true;
-            }
-        }
-        return false;
-    }, [discountType, form, isEditing, formState.isValid, formState.errors]);
-
-    const debounce = (fn: Function, delay: number) => {
-        let timeoutId: NodeJS.Timeout;
-        return (...args: any[]) => {
-            clearTimeout(timeoutId);
-            timeoutId = setTimeout(() => fn(...args), delay);
-        };
+            },
+            onError: (error: any) => {
+                toast.error(error?.response?.data?.message || 'Internal Server Error!');
+            },
+        });
     };
 
-    const onSubmit = useCallback(
-        (values: any) => {
-            form.clearErrors(['debtorCode', 'productCode', 'debtorGroupCode', 'companyStockDetailId', 'id']);
-
-            if (values.discountType === 'Discount per Product per Debtor') {
-                delete values.minorDepartmentCode;
-            }
-
-            if (isEditing) {
-                if (!values.id) {
-                    toast.error('Stock Contract Price ID is required');
-                    return;
-                }
-                updateItemData.mutate(
-                    { id: values.id, ...values },
-                    {
-                        onSuccess: (data) => {
-                            if (data.success) {
-                                toast.success('Stock Contract Price updated successfully');
-                                reset();
-                                onClose();
-                            } else {
-                                toast.error('Stock Contract Price update failed');
-                            }
-                        },
-                        onError: (error: any) => {
-                            toast.error(error?.response?.data?.message || 'Internal Server Error!');
-                        },
-                    },
-                );
-            } else {
-                // Remove id from payload for create
-                delete values.id;
-                createItemData.mutate(values, {
-                    onSuccess: (data) => {
-                        if (data.success) {
-                            toast.success('Stock Contract Price created successfully');
-                            reset();
-                            onClose();
-                        } else {
-                            toast.error('Stock Contract Price creation failed');
-                        }
-                    },
-                    onError: (error: any) => {
-                        toast.error(error?.response?.data?.message || 'Internal Server Error!');
-                    },
-                });
-            }
-        },
-        [isEditing, createItemData, updateItemData, reset, onClose, form],
-    );
+    const companyStockDetailId = watch('companyStockDetailId');
 
     useEffect(() => {
-        return () => console.log('StockContractPriceForm unmounted');
-    }, [editData]);
+        if (companyStockDetailId) {
+            const selectedStock = stocks?.find((stock) => stock.id === companyStockDetailId);
+
+            setValue(
+                'sellPriceExclusive',
+                selectedStock?.pricingTypes?.find((type) => type?.isDefault)?.priceExclusive ||
+                    selectedStock?.pricingTypes?.[0]?.priceExclusive ||
+                    0,
+            );
+
+            setValue(
+                'sellPriceInclusive',
+                selectedStock?.pricingTypes?.find((type) => type?.isDefault)?.priceInclusive ||
+                    selectedStock?.pricingTypes?.[0]?.priceInclusive ||
+                    0,
+            );
+        }
+    }, [companyStockDetailId]);
 
     return (
         <>
@@ -194,8 +139,11 @@ const StockContractPriceForm = React.memo(({ open, onClose, editData }: StockCon
                         </DialogDescription>
                     </DialogHeader>
                     <Form {...form}>
-                        <form onSubmit={handleSubmit(onSubmit)}>
-                            <div className="max-h-[70vh] space-y-4 overflow-auto" onWheel={(e) => e.stopPropagation()}>
+                        <form onSubmit={handleSubmit(onSubmit, (err) => console.log(err))}>
+                            <div
+                                className="max-h-[70vh] space-y-4 overflow-auto pr-4 pb-4"
+                                onWheel={(e) => e.stopPropagation()}
+                            >
                                 <div>
                                     <FormField
                                         control={control}
@@ -209,6 +157,7 @@ const StockContractPriceForm = React.memo(({ open, onClose, editData }: StockCon
                                                 <FormControl>
                                                     {contractPricesDebtorFilters && (
                                                         <SelectPopover
+                                                            disabled={true}
                                                             options={contractPricesDebtorFilters.map((data) => ({
                                                                 label: data,
                                                                 value: data,
@@ -242,7 +191,7 @@ const StockContractPriceForm = React.memo(({ open, onClose, editData }: StockCon
                                                             const value = e.target.value
                                                                 ? parseFloat(e.target.value)
                                                                 : 0;
-                                                            debounce(() => field.onChange(value), 300)();
+                                                            field.onChange(value);
                                                         }}
                                                     />
                                                 </FormControl>
@@ -255,7 +204,7 @@ const StockContractPriceForm = React.memo(({ open, onClose, editData }: StockCon
                                         discountType === 'Discount per Department per Debtor') && (
                                         <FormField
                                             control={control}
-                                            name="debtorCode"
+                                            name="companyDebtorId"
                                             render={({ field }) => (
                                                 <FormItem className="gap-1">
                                                     <Label className="gap-1 text-xs">
@@ -284,7 +233,7 @@ const StockContractPriceForm = React.memo(({ open, onClose, editData }: StockCon
                                     {discountType === 'Discount per Product per Debtor' && (
                                         <FormField
                                             control={control}
-                                            name="productCode"
+                                            name="companyStockDetailId"
                                             render={({ field }) => (
                                                 <FormItem className="gap-1">
                                                     <Label className="gap-1 text-xs">
@@ -314,10 +263,10 @@ const StockContractPriceForm = React.memo(({ open, onClose, editData }: StockCon
                                         discountType === "Discount per Department per Debtor's group") && (
                                         <FormField
                                             control={control}
-                                            name="debtorGroupCode"
+                                            name="groupId"
                                             render={({ field }) => (
                                                 <FormItem>
-                                                    <Label htmlFor="debtorGroupCode">Debtor Group Code *</Label>
+                                                    <Label htmlFor="groupId">Debtor Group Code *</Label>
                                                     <FormControl>
                                                         <Input
                                                             placeholder="e.g., GROUP789"
@@ -330,25 +279,7 @@ const StockContractPriceForm = React.memo(({ open, onClose, editData }: StockCon
                                             )}
                                         />
                                     )}
-                                    {discountType !== 'Discount per Product per Debtor' && (
-                                        <FormField
-                                            control={control}
-                                            name="departmentCode"
-                                            render={({ field }) => (
-                                                <FormItem>
-                                                    <Label htmlFor="departmentCode">Department Code</Label>
-                                                    <FormControl>
-                                                        <Input
-                                                            placeholder="e.g., DEPT123"
-                                                            {...field}
-                                                            value={field.value ?? ''}
-                                                        />
-                                                    </FormControl>
-                                                    <FormMessage className="text-xs" />
-                                                </FormItem>
-                                            )}
-                                        />
-                                    )}
+
                                     {discountType === 'Discount per Product per Debtor' && (
                                         <FormField
                                             control={control}
@@ -366,7 +297,7 @@ const StockContractPriceForm = React.memo(({ open, onClose, editData }: StockCon
                                                                 const value = e.target.value
                                                                     ? parseFloat(e.target.value)
                                                                     : 0;
-                                                                debounce(() => field.onChange(value), 300)();
+                                                                field.onChange(value);
                                                             }}
                                                         />
                                                     </FormControl>
@@ -378,10 +309,10 @@ const StockContractPriceForm = React.memo(({ open, onClose, editData }: StockCon
                                     {discountType !== 'Discount per Product per Debtor' && (
                                         <FormField
                                             control={control}
-                                            name="minorDepartmentCode"
+                                            name="minorDepartmentId"
                                             render={({ field }) => (
                                                 <FormItem>
-                                                    <Label htmlFor="minorDepartmentCode">Minor Department Code</Label>
+                                                    <Label htmlFor="minorDepartmentId">Minor Department Code</Label>
                                                     <FormControl>
                                                         <Input
                                                             placeholder="e.g., MINOR456"
@@ -396,10 +327,10 @@ const StockContractPriceForm = React.memo(({ open, onClose, editData }: StockCon
                                     )}
                                     <FormField
                                         control={control}
-                                        name="sellPriceExcl"
+                                        name="sellPriceExclusive"
                                         render={({ field }) => (
                                             <FormItem>
-                                                <Label htmlFor="sellPriceExcl">Sell Price Excl. *</Label>
+                                                <Label htmlFor="sellPriceExclusive">Sell Price Excl. *</Label>
                                                 <FormControl>
                                                     <Input
                                                         type="number"
@@ -410,7 +341,7 @@ const StockContractPriceForm = React.memo(({ open, onClose, editData }: StockCon
                                                             const value = e.target.value
                                                                 ? parseFloat(e.target.value)
                                                                 : 0;
-                                                            debounce(() => field.onChange(value), 300)();
+                                                            field.onChange(value);
                                                         }}
                                                     />
                                                 </FormControl>
@@ -420,10 +351,10 @@ const StockContractPriceForm = React.memo(({ open, onClose, editData }: StockCon
                                     />
                                     <FormField
                                         control={control}
-                                        name="sellPriceIncl"
+                                        name="sellPriceInclusive"
                                         render={({ field }) => (
                                             <FormItem>
-                                                <Label htmlFor="sellPriceIncl">Sell Price Incl. *</Label>
+                                                <Label htmlFor="sellPriceInclusive">Sell Price Incl. *</Label>
                                                 <FormControl>
                                                     <Input
                                                         type="number"
@@ -434,7 +365,7 @@ const StockContractPriceForm = React.memo(({ open, onClose, editData }: StockCon
                                                             const value = e.target.value
                                                                 ? parseFloat(e.target.value)
                                                                 : 0;
-                                                            debounce(() => field.onChange(value), 300)();
+                                                            field.onChange(value);
                                                         }}
                                                     />
                                                 </FormControl>
@@ -458,7 +389,7 @@ const StockContractPriceForm = React.memo(({ open, onClose, editData }: StockCon
                                                             const value = e.target.value
                                                                 ? parseFloat(e.target.value)
                                                                 : 0;
-                                                            debounce(() => field.onChange(value), 300)();
+                                                            field.onChange(value);
                                                         }}
                                                     />
                                                 </FormControl>
@@ -468,10 +399,10 @@ const StockContractPriceForm = React.memo(({ open, onClose, editData }: StockCon
                                     />
                                     <FormField
                                         control={control}
-                                        name="profitAtLatestCost"
+                                        name="profit"
                                         render={({ field }) => (
                                             <FormItem>
-                                                <Label htmlFor="profitAtLatestCost">Profit @ Latest Cost *</Label>
+                                                <Label htmlFor="profit">Profit @ Latest Cost *</Label>
                                                 <FormControl>
                                                     <Input
                                                         type="number"
@@ -482,7 +413,7 @@ const StockContractPriceForm = React.memo(({ open, onClose, editData }: StockCon
                                                             const value = e.target.value
                                                                 ? parseFloat(e.target.value)
                                                                 : 0;
-                                                            debounce(() => field.onChange(value), 300)();
+                                                            field.onChange(value);
                                                         }}
                                                     />
                                                 </FormControl>
@@ -533,8 +464,8 @@ const StockContractPriceForm = React.memo(({ open, onClose, editData }: StockCon
                                         disabled={
                                             formState.isSubmitting ||
                                             createItemData.isPending ||
-                                            updateItemData.isPending ||
-                                            isSubmitDisabled
+                                            updateItemData.isPending
+                                            // isSubmitDisabled
                                         }
                                     >
                                         {formState.isSubmitting || createItemData.isPending || updateItemData.isPending

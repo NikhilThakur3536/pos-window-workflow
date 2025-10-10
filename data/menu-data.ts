@@ -39,6 +39,9 @@ import {
     Archive,
     Database,
     File,
+    Clipboard,
+    Grid,
+    User,
 } from 'lucide-react';
 
 export interface TopMenuItem {
@@ -191,6 +194,27 @@ export const getMenuData = (
                         icon: ScrollText,
                     },
                     { label: 'Define Scan Codes', href: '/point-of-sale/pos-set-up/define-scan-codes', icon: QrCode },
+                ],
+            },
+            {
+                label: 'Sales Report',
+                icon: Clipboard,
+                subMenuItems: [
+                    {
+                        label: 'Stock Wise Sales',
+                        href: '/point-of-sale/reports/stock-wise',
+                        icon: ShoppingCart,
+                    },
+                    {
+                        label: 'Category Wise Sales',
+                        href: '/point-of-sale/reports/category-wise',
+                        icon: Grid,
+                    },
+                    {
+                        label: 'Debtor Wise Sales',
+                        href: '/point-of-sale/reports/debtor-wise',
+                        icon: User,
+                    },
                 ],
             },
         ],

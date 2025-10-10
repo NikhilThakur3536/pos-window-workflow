@@ -22,11 +22,11 @@ import { type ColumnDef } from '@tanstack/react-table';
 import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import ImportModule from '@/components/import-sheets/import-module';
+import { useAuthUser } from '@/stores/auth-user.store';
 
 interface ContractPricesProps {}
 
 export const contractPricesDebtorFilters = [
-    'All',
     'Discount per Product per Debtor',
     'Discount per Department per Debtor',
     "Discount per Product per Debtor's Group",
@@ -34,6 +34,8 @@ export const contractPricesDebtorFilters = [
 ];
 
 const ContractPrices: React.FC<ContractPricesProps> = () => {
+    const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
+
     const [selectedItem, setSelectedItem] = useState<StockContractPrice | null>(null);
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
     const [isFormOpen, setIsFormOpen] = useState(false);
@@ -43,7 +45,7 @@ const ContractPrices: React.FC<ContractPricesProps> = () => {
 
     const initialFilters: FilterProps = {
         search: '',
-        discountType: 'Discount per Product per Debtor',
+        discountType: '',
     };
 
     const [pagination, setPagination] = useState<PaginationState>({
@@ -62,7 +64,7 @@ const ContractPrices: React.FC<ContractPricesProps> = () => {
     });
 
     const { data: contractPriceData, isLoading } = query;
-    const totalRowCount = query?.data?.count || 0;
+    const totalRowCount = query?.data?.data?.count || 0;
 
     const columns: ColumnDef<StockContractPrice>[] = [
         {
@@ -99,9 +101,24 @@ const ContractPrices: React.FC<ContractPricesProps> = () => {
             ),
         },
         {
-            accessorKey: 'discountPercent',
-            header: 'Discount ( % )',
-            cell: ({ row }) => <div>{row.original.discountPercent}</div>,
+            accessorKey: 'sellerPrice',
+            header: 'Selling Price',
+            cell: ({ row }) => (
+                <div>
+                    <div className="flex gap-1">
+                        Excl. :{' '}
+                        <div className="font-semibold">
+                            {currencySymbol} {row.original.sellPriceExclusive?.toFixed(2)}
+                        </div>
+                    </div>
+                    <div className="flex gap-1">
+                        Incl. :{' '}
+                        <div className="font-semibold">
+                            {currencySymbol} {row.original.sellPriceInclusive?.toFixed(2)}
+                        </div>
+                    </div>
+                </div>
+            ),
         },
         {
             id: 'actions',
@@ -231,14 +248,14 @@ const ContractPrices: React.FC<ContractPricesProps> = () => {
             <div className="space-y-2 p-3">
                 <DataTable
                     query={query}
-                    data={contractPriceData?.rows || []}
+                    data={contractPriceData?.data?.rows || []}
                     columns={columns}
                     pagination={pagination}
                     setPagination={setPagination}
                     totalRowCount={totalRowCount}
                 >
-                    <div className="flex items-center justify-between">
-                        <div className="mt-2 flex w-full items-center gap-2">
+                    <div className="mt-2 flex items-center justify-between">
+                        <div className="flex w-full items-center gap-2">
                             <Input
                                 placeholder="Search by stock ID, item code, or description..."
                                 value={filters.search || ''}
@@ -295,7 +312,14 @@ const ContractPrices: React.FC<ContractPricesProps> = () => {
                     </div>
                 </DataTable>
 
-                <StockContractPriceForm open={isFormOpen} onClose={handleFormClose} editData={selectedItem || null} />
+                {isFormOpen && (
+                    <StockContractPriceForm
+                        open={isFormOpen}
+                        onClose={handleFormClose}
+                        editData={selectedItem}
+                        key={selectedItem?.id || ''}
+                    />
+                )}
 
                 <DeleteConfirmation
                     open={isDeleteOpen}

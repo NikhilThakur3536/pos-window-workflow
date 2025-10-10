@@ -45,7 +45,7 @@ export default function SelectPopover({
             <Popover open={open} onOpenChange={setOpen}>
                 <PopoverTrigger asChild>
                     <Button disabled={disabled} variant="outline" className="flex w-full items-center justify-between">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 overflow-hidden">
                             {selectedOption ? selectedOption.label : onlyTitle || `Select ${title}`}
                         </div>
                         <ChevronDown className={`${selectedValue ? 'mr-2' : ''} h-4 w-4`} />

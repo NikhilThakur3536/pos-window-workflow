@@ -53,6 +53,12 @@ export const SYSTEM_MODULES = {
             DEFAULT_SCAN_CODES: { code: '83000' },
             DEFAULT_SETTINGS: { code: '82800' },
         },
+        SALES_REPORT: {
+            code: '60000',
+            STOCK_WISE_SALES: { code: '60010' },
+            CATEGORY_WISE_SALES: { code: '60020' },
+            DEBTOR_WISE_SALES: { code: '60030' },
+        },
     },
     UTILITIES: {
         code: '11000',

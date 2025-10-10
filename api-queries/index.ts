@@ -467,12 +467,12 @@ export const apiUrls = {
             method: 'post',
         },
         update: {
-            url: (id: string) => `/api/company/companyStockContractPrice/update/${id}`,
-            method: 'put',
+            url: '/api/company/companyStockContractPrice/update',
+            method: 'post',
         },
         delete: {
-            url: (id: string) => `/api/company/companyStockContractPrice/delete/${id}`,
-            method: 'delete',
+            url: '/api/company/companyStockContractPrice/delete',
+            method: 'post',
         },
     },
     taxRates: {
@@ -962,6 +962,14 @@ export const apiUrls = {
             url: '/api/company/posTenderType/delete',
             method: 'delete',
         },
+    },
+
+    // Reports
+
+    reports: {
+        stockWiseSales: '/api/company/report/stock-wise',
+        categoryWiseSales: '/api/company/report/category-wise-sales',
+        debtorWiseSales: '/api/company/report/debtor-wise-sales',
     },
 } as const;
 
