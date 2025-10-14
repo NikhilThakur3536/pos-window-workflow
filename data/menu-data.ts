@@ -42,6 +42,8 @@ import {
     Clipboard,
     Grid,
     User,
+    Star,
+    Award,
 } from 'lucide-react';
 
 export interface TopMenuItem {
@@ -214,6 +216,22 @@ export const getMenuData = (
                         label: 'Debtor Wise Sales',
                         href: '/point-of-sale/reports/debtor-wise',
                         icon: User,
+                    },
+                ],
+            },
+            {
+                label: 'Loyalty',
+                icon: Star,
+                subMenuItems: [
+                    {
+                        label: 'Memberships',
+                        href: '/loyalty/memberships',
+                        icon: Award,
+                    },
+                    {
+                        label: 'Cards',
+                        href: '/loyalty/cards',
+                        icon: CreditCard,
                     },
                 ],
             },

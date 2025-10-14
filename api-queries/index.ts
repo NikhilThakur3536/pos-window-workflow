@@ -4,7 +4,6 @@ import { useNetworkStore } from '@/stores/network.store';
 import { useTerminalConfigsState } from '@/stores/terminal.store';
 import axios, { AxiosError } from 'axios';
 import { toast } from 'sonner';
-import { ur } from 'zod/v4/locales';
 
 // Only Online
 
@@ -970,6 +969,98 @@ export const apiUrls = {
         stockWiseSales: '/api/company/report/stock-wise',
         categoryWiseSales: '/api/company/report/category-wise-sales',
         debtorWiseSales: '/api/company/report/debtor-wise-sales',
+    },
+
+    // Loyalty
+    loyalty: {
+        memberships: {
+            list: {
+                url: '/api/company/loyalty/membership/all',
+                method: 'post',
+            },
+            get: {
+                url: '/api/company/loyalty/membership/get',
+                method: 'post',
+            },
+            create: {
+                url: '/api/company/loyalty/membership/create',
+                method: 'post',
+            },
+            update: {
+                url: '/api/company/loyalty/membership/update',
+                method: 'post',
+            },
+            delete: {
+                url: '/api/company/loyalty/membership/delete',
+                method: 'post',
+            },
+        },
+        loyaltyCards: {
+            list: {
+                url: '/api/company/loyalty/loyaltyCard/all',
+                method: 'post',
+            },
+            get: {
+                url: '/api/company/loyalty/loyaltyCard/get',
+                method: 'post',
+            },
+            create: {
+                url: '/api/company/loyalty/loyaltyCard/create',
+                method: 'post',
+            },
+            update: {
+                url: '/api/company/loyalty/loyaltyCard/update',
+                method: 'post',
+            },
+            delete: {
+                url: '/api/company/loyalty/loyaltyCard/delete',
+                method: 'post',
+            },
+        },
+        debtorLoyaltyCards: {
+            list: {
+                url: '/api/company/loyalty/debtorLoyaltyCard/all',
+                method: 'post',
+            },
+            get: {
+                url: '/api/company/loyalty/debtorLoyaltyCard/get',
+                method: 'post',
+            },
+            create: {
+                url: '/api/company/loyalty/debtorLoyaltyCard/create',
+                method: 'post',
+            },
+            update: {
+                url: '/api/company/loyalty/debtorLoyaltyCard/update',
+                method: 'post',
+            },
+            delete: {
+                url: '/api/company/loyalty/debtorLoyaltyCard/delete',
+                method: 'post',
+            },
+        },
+        customerLoyaltyCards: {
+            list: {
+                url: '/api/company/loyalty/customerLoyaltyCard/all',
+                method: 'post',
+            },
+            get: {
+                url: '/api/company/loyalty/customerLoyaltyCard/get',
+                method: 'post',
+            },
+            create: {
+                url: '/api/company/loyalty/customerLoyaltyCard/create',
+                method: 'post',
+            },
+            update: {
+                url: '/api/company/loyalty/customerLoyaltyCard/update',
+                method: 'post',
+            },
+            delete: {
+                url: '/api/company/loyalty/customerLoyaltyCard/delete',
+                method: 'post',
+            },
+        },
     },
 } as const;
 

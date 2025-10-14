@@ -67,8 +67,6 @@ const SalesReports = ({ type }: { type: ReportsType }) => {
         handleFilters(filters);
     };
 
-    console.log(reports);
-
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-2 p-3">

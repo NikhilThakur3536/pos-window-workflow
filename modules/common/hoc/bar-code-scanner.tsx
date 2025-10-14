@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 
 interface BarcodeScannerProps {
     onScan: (code: string) => void;
@@ -6,9 +6,6 @@ interface BarcodeScannerProps {
 }
 
 export default function BarcodeScanner({ onScan, active = false }: BarcodeScannerProps) {
-    const barcodeRef = useRef('');
-    const timeoutRef = useRef<NodeJS.Timeout | null>(null);
-
     useEffect(() => {
         if (!active) return;
 
@@ -16,9 +13,6 @@ export default function BarcodeScanner({ onScan, active = false }: BarcodeScanne
         let timeoutId: NodeJS.Timeout;
 
         const handleKeyDown = (e: KeyboardEvent) => {
-            e.preventDefault();
-            e.stopPropagation();
-
             if (timeoutId) clearTimeout(timeoutId);
 
             if (e.key === 'Enter') {
