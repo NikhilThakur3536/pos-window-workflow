@@ -47,6 +47,7 @@ import {
 } from '@/api-queries/point-of-sale/account-sales/types';
 import { UserDetails } from '@/api-queries/user';
 import SupervisorLogin from '../../hoc/supervisor-login';
+import BarcodeScanner from '../../hoc/bar-code-scanner';
 
 const AccountSales = () => {
     const [asType, setASType] = useState<AccountSalesType>('INVOICE');
@@ -194,11 +195,27 @@ const AccountSales = () => {
             }
 
             setIsProductSelectionOpen(false);
+            setScannedBarcode('');
             return [...prevItems, newCartItem];
         });
 
         // }
     };
+
+    // Barcode Scan
+
+    const [scannedBarcode, setScannedBarcode] = useState<string>('');
+
+    const handleScannedProduct = (barcode: string) => {
+        setIsProductSelectionOpen(true);
+        setScannedBarcode(String(barcode));
+    };
+
+    // On product Selection close
+    function onProductSelectionClose() {
+        setIsProductSelectionOpen(false);
+        setScannedBarcode('');
+    }
 
     // const handleSelectSerialNumber = useCallback(
     //     (serialNumber: SerialNumber, selectedProductForSerialNumber: StockDetails) => {
@@ -825,12 +842,14 @@ const AccountSales = () => {
                 {isProductSelectionOpen && (
                     <ProductSelection
                         isOpen={isProductSelectionOpen}
-                        onClose={() => setIsProductSelectionOpen(false)}
+                        onClose={onProductSelectionClose}
                         onSelectProduct={handleSelectProduct}
                         companyDebtorId={companyDebtorId}
                         key={companyDebtorId || ''}
                         isOnline={isOnline}
                         isEmptyStockValidation={true}
+                        scannedBarcode={scannedBarcode}
+                        setScannedBarcode={setScannedBarcode}
                         // onSelectSerialNumber={handleSelectSerialNumber}
                         // isSerialNumberOpen={isSerialNumberModalOpen}
                         // setIsSerialNumberOpen={setIsSerialNumberModalOpen}
@@ -859,6 +878,8 @@ const AccountSales = () => {
                         onSuccess={(user) => setSupervisorDetails(user)}
                     />
                 )}
+
+                {selectedDebtor && <BarcodeScanner onScan={handleScannedProduct} active={true} />}
             </div>
         </PageLoader>
     );

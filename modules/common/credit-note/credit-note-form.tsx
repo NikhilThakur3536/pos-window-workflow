@@ -13,6 +13,7 @@ import { ProductSelection } from '../hoc/product-selection';
 import { PriceLevelDialog } from '../hoc/price-level-dialog';
 import { toast } from 'sonner';
 import moment from 'moment-timezone';
+import BarcodeScanner from '../hoc/bar-code-scanner';
 
 import {
     CreditNoteCartItem,
@@ -149,6 +150,7 @@ const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
             }
 
             setIsProductSelectionOpen(false);
+            setScannedBarcode('');
             return [...prevItems, newCartItem];
         });
 
@@ -200,6 +202,21 @@ const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
         setEditingPriceLevelItem('');
         setIsPriceLevelSelectionOpen(false);
     };
+
+    // Barcode Scan
+
+    const [scannedBarcode, setScannedBarcode] = useState<string>('');
+
+    const handleScannedProduct = (barcode: string) => {
+        setIsProductSelectionOpen(true);
+        setScannedBarcode(String(barcode));
+    };
+
+    // On product Selection close
+    function onProductSelectionClose() {
+        setIsProductSelectionOpen(false);
+        setScannedBarcode('');
+    }
 
     // Cart and Discounts
 
@@ -717,11 +734,13 @@ const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
                 {isProductSelectionOpen && (
                     <ProductSelection
                         isOpen={isProductSelectionOpen}
-                        onClose={() => setIsProductSelectionOpen(false)}
+                        onClose={onProductSelectionClose}
                         onSelectProduct={handleSelectProduct}
                         companyDebtorId={companyDebtorId}
                         key={companyDebtorId || ''}
                         isOnline={isOnline}
+                        scannedBarcode={scannedBarcode}
+                        setScannedBarcode={setScannedBarcode}
                         // onSelectSerialNumber={handleSelectSerialNumber}
                         // isSerialNumberOpen={isSerialNumberModalOpen}
                         // setIsSerialNumberOpen={setIsSerialNumberModalOpen}
@@ -750,6 +769,8 @@ const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
                         isOnline={isOnline}
                     />
                 )}
+
+                {selectedDebtor && <BarcodeScanner onScan={handleScannedProduct} active={true} />}
             </div>
         </PageLoader>
     );

@@ -58,6 +58,7 @@ export default function StocksList() {
 
     const columns: ColumnDef<StockDetails>[] = [
         { accessorKey: 'itemCode', header: (data) => <TableHeaderToggle {...data}>Code</TableHeaderToggle> },
+        { accessorKey: 'barcode', header: (data) => <TableHeaderToggle {...data}>Bar Code</TableHeaderToggle> },
         { accessorKey: 'description', header: (data) => <TableHeaderToggle {...data}>Description</TableHeaderToggle> },
         {
             accessorKey: 'category',
@@ -170,7 +171,8 @@ export default function StocksList() {
                     >
                         <Edit className="h-4 w-4" />
                     </Button>
-                    <Button
+
+                    {/* <Button
                         variant="ghost"
                         size="sm"
                         onClick={(e) => {
@@ -190,7 +192,7 @@ export default function StocksList() {
                         className="h-8 w-8 p-0 text-red-600 hover:bg-red-50 hover:text-red-700"
                     >
                         <Trash2 className="h-4 w-4" />
-                    </Button>
+                    </Button> */}
                 </div>
             ),
         },

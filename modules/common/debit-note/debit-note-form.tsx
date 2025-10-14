@@ -13,6 +13,7 @@ import { ProductSelection } from '../hoc/product-selection';
 import { PriceLevelDialog } from '../hoc/price-level-dialog';
 import { toast } from 'sonner';
 import moment from 'moment-timezone';
+import BarcodeScanner from '../hoc/bar-code-scanner';
 
 import {
     DebitNoteCartItem,
@@ -150,6 +151,7 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
             }
 
             setIsProductSelectionOpen(false);
+            setScannedBarcode('');
             return [...prevItems, newCartItem];
         });
 
@@ -201,6 +203,21 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
         setEditingPriceLevelItem('');
         setIsPriceLevelSelectionOpen(false);
     };
+
+    // Barcode Scan
+
+    const [scannedBarcode, setScannedBarcode] = useState<string>('');
+
+    const handleScannedProduct = (barcode: string) => {
+        setIsProductSelectionOpen(true);
+        setScannedBarcode(String(barcode));
+    };
+
+    // On product Selection close
+    function onProductSelectionClose() {
+        setIsProductSelectionOpen(false);
+        setScannedBarcode('');
+    }
 
     // Cart and Discounts
 
@@ -738,12 +755,14 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
                 {isProductSelectionOpen && (
                     <ProductSelection
                         isOpen={isProductSelectionOpen}
-                        onClose={() => setIsProductSelectionOpen(false)}
+                        onClose={onProductSelectionClose}
                         onSelectProduct={handleSelectProduct}
                         companyDebtorId={companyCreditorId}
                         key={companyCreditorId || ''}
                         isOnline={isOnline}
                         isEmptyStockValidation={true}
+                        scannedBarcode={scannedBarcode}
+                        setScannedBarcode={setScannedBarcode}
                         // onSelectSerialNumber={handleSelectSerialNumber}
                         // isSerialNumberOpen={isSerialNumberModalOpen}
                         // setIsSerialNumberOpen={setIsSerialNumberModalOpen}
@@ -772,6 +791,8 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
                         isOnline={isOnline}
                     />
                 )}
+
+                {selectedDebtor && <BarcodeScanner onScan={handleScannedProduct} active={true} />}
             </div>
         </PageLoader>
     );

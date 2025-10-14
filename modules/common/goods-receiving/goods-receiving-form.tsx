@@ -27,6 +27,7 @@ import moment from 'moment-timezone';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import { GoodsReceivingCartItem } from '@/api-queries/goods-receiving';
 import GRVInvoiceDialog from './invoice/invoice-dialog';
+import BarcodeScanner from '../hoc/bar-code-scanner';
 
 const columns = [
     {
@@ -641,7 +642,23 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
 
         form.setValue('items', [...currentItems, newItem]);
         setIsItemDialogOpen(false);
+        setScannedBarcode('');
     };
+
+    // Barcode Scan
+
+    const [scannedBarcode, setScannedBarcode] = useState<string>('');
+
+    const handleScannedProduct = (barcode: string) => {
+        setIsItemDialogOpen(true);
+        setScannedBarcode(String(barcode));
+    };
+
+    // On product Selection close
+    function onProductSelectionClose() {
+        setIsItemDialogOpen(false);
+        setScannedBarcode('');
+    }
 
     const updateItem = (index: number, updates: Partial<GoodsReceivingCartItem>) => {
         const currentItems = form.getValues('items');
@@ -745,13 +762,17 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
             {isItemDialogOpen && (
                 <ProductSelection
                     isOpen={isItemDialogOpen}
-                    onClose={() => setIsItemDialogOpen(false)}
+                    onClose={onProductSelectionClose}
                     onSelectProduct={handleSelectProduct}
                     companyDebtorId={companyCreditorId}
                     key={companyCreditorId}
                     isOnline={isOnline}
+                    scannedBarcode={scannedBarcode}
+                    setScannedBarcode={setScannedBarcode}
                 />
             )}
+
+            {companyCreditorId && <BarcodeScanner onScan={handleScannedProduct} active={true} />}
         </div>
     );
 }

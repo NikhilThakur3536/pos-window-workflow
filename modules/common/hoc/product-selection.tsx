@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Check, Eye, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Dispatch, SetStateAction, useCallback, useEffect, useMemo, useState } from 'react';
 import { ProductDetailsDialog } from '../point-of-sale/cash-sales/product-details';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -28,39 +28,9 @@ interface ProductSelectionProps {
     // setIsSerialNumberOpen?: Dispatch<SetStateAction<boolean>>;
     isOnline: boolean;
     isEmptyStockValidation?: boolean;
+    scannedBarcode?: string;
+    setScannedBarcode?: Dispatch<SetStateAction<string>>;
 }
-
-const categoryOptions = [
-    { value: 'electronics', label: 'Electronics' },
-    { value: 'clothing', label: 'Clothing' },
-    { value: 'home-garden', label: 'Home & Garden' },
-    { value: 'sports', label: 'Sports & Outdoors' },
-    { value: 'books', label: 'Books' },
-    { value: 'automotive', label: 'Automotive' },
-    { value: 'health-beauty', label: 'Health & Beauty' },
-    { value: 'toys-games', label: 'Toys & Games' },
-];
-
-const subcategoryOptions = [
-    { value: 'smartphones', label: 'Smartphones' },
-    { value: 'laptops', label: 'Laptops' },
-    { value: 'headphones', label: 'Headphones' },
-    { value: 'mens-clothing', label: "Men's Clothing" },
-    { value: 'womens-clothing', label: "Women's Clothing" },
-    { value: 'shoes', label: 'Shoes' },
-    { value: 'furniture', label: 'Furniture' },
-    { value: 'kitchen', label: 'Kitchen' },
-    { value: 'fitness', label: 'Fitness Equipment' },
-    { value: 'outdoor-gear', label: 'Outdoor Gear' },
-    { value: 'fiction', label: 'Fiction' },
-    { value: 'non-fiction', label: 'Non-Fiction' },
-];
-
-const initialFilters = {
-    search: '',
-    // selectedCategories: [] as string[],
-    // selectedSubcategories: [] as string[],
-};
 
 export function ProductSelection({
     isOpen,
@@ -72,7 +42,15 @@ export function ProductSelection({
     // onSelectSerialNumber,
     isOnline,
     isEmptyStockValidation = false,
+    scannedBarcode,
+    setScannedBarcode,
 }: ProductSelectionProps) {
+    const initialFilters = {
+        search: scannedBarcode || '',
+        // selectedCategories: [] as string[],
+        // selectedSubcategories: [] as string[],
+    };
+
     const [selectedProductInModal, setSelectedProductInModal] = useState<StockDetails | null>(null);
 
     const {
@@ -126,6 +104,7 @@ export function ProductSelection({
 
     const handleClearSearch = () => {
         clearFilters();
+        scannedBarcode && setScannedBarcode && setScannedBarcode('');
     };
 
     const handleApplyFilters = () => {
@@ -137,6 +116,14 @@ export function ProductSelection({
             clearFilters();
         }
     }, [isOpen]);
+
+    useEffect(() => {
+        setFilters(initialFilters);
+        handleFilters(initialFilters);
+        if (!scannedBarcode) {
+            clearFilters();
+        }
+    }, [scannedBarcode]);
 
     const { refetch } = useGetStockPrices(
         {

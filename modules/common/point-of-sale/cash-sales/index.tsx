@@ -49,6 +49,7 @@ import { PageLoader } from '@/components/custom-components/PageLoader';
 import { useQueryClient } from '@tanstack/react-query';
 import { UserDetails } from '@/api-queries/user';
 import SupervisorLogin from '../../hoc/supervisor-login';
+import BarcodeScanner from '../../hoc/bar-code-scanner';
 
 export interface PaymentSuccessType {
     netAmountToPay: number;
@@ -144,6 +145,7 @@ export default function POSScreen() {
         setFormComment('');
         setFormLineComment('');
         setIsProductSelectionModalOpen(false);
+        setScannedBarcode('');
     }, []);
 
     const handleAddProductToCart = useCallback(() => {
@@ -221,6 +223,21 @@ export default function POSScreen() {
     //     },
     //     [formDiscount, formLineComment],
     // );
+
+    // Barcode Scan
+
+    const [scannedBarcode, setScannedBarcode] = useState<string>('');
+
+    const handleScannedProduct = (barcode: string) => {
+        setIsProductSelectionModalOpen(true);
+        setScannedBarcode(String(barcode));
+    };
+
+    // On product Selection close
+    function onProductSelectionClose() {
+        setIsProductSelectionModalOpen(false);
+        setScannedBarcode('');
+    }
 
     const handleCartQuantityChange = useCallback((itemId: string, change: number, serialNumber?: string) => {
         setCartItems((prevItems) => {
@@ -817,11 +834,13 @@ export default function POSScreen() {
 
                                     <ProductSearchSelection
                                         isOpen={isProductSelectionModalOpen}
-                                        onClose={() => setIsProductSelectionModalOpen(false)}
+                                        onClose={onProductSelectionClose}
                                         onSelectProduct={handleSelectProductForForm}
                                         companyDebtorId={selectedDebtor?.id || null}
                                         trigger={customTrigger}
                                         isOnline={isOnline}
+                                        scannedBarcode={scannedBarcode}
+                                        key={scannedBarcode}
                                         // onSelectSerialNumber={handleSelectSerialNumber}
                                         // isSerialNumberOpen={isSerialNumberModalOpen}
                                         // setIsSerialNumberOpen={setIsSerialNumberModalOpen}
@@ -980,6 +999,8 @@ export default function POSScreen() {
                         onSuccess={(user) => setSupervisorDetails(user)}
                     />
                 )}
+
+                <BarcodeScanner onScan={handleScannedProduct} active={true} />
 
                 {printData && <CashSaleInvoiceDialog printData={printData} onClose={onCloseInvoice} />}
             </div>

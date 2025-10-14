@@ -11,9 +11,10 @@ import FilterActionButtons from '@/components/custom-components/filter-action-bu
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Check, Loader2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { Dispatch, SetStateAction, useEffect, useState } from 'react';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { cn } from '@/lib/utils';
+import { toast } from 'sonner';
 
 interface ProductSearchSelectionProps {
     isOpen: boolean;
@@ -24,37 +25,8 @@ interface ProductSearchSelectionProps {
     placeholder?: string;
     selectedProduct?: StockDetails | null;
     isOnline: boolean;
+    scannedBarcode?: string;
 }
-
-const categoryOptions = [
-    { value: 'electronics', label: 'Electronics' },
-    { value: 'clothing', label: 'Clothing' },
-    { value: 'home-garden', label: 'Home & Garden' },
-    { value: 'sports', label: 'Sports & Outdoors' },
-    { value: 'books', label: 'Books' },
-    { value: 'automotive', label: 'Automotive' },
-    { value: 'health-beauty', label: 'Health & Beauty' },
-    { value: 'toys-games', label: 'Toys & Games' },
-];
-
-const subcategoryOptions = [
-    { value: 'smartphones', label: 'Smartphones' },
-    { value: 'laptops', label: 'Laptops' },
-    { value: 'headphones', label: 'Headphones' },
-    { value: 'mens-clothing', label: "Men's Clothing" },
-    { value: 'womens-clothing', label: "Women's Clothing" },
-    { value: 'shoes', label: 'Shoes' },
-    { value: 'furniture', label: 'Furniture' },
-    { value: 'kitchen', label: 'Kitchen' },
-    { value: 'fitness', label: 'Fitness Equipment' },
-    { value: 'outdoor-gear', label: 'Outdoor Gear' },
-    { value: 'fiction', label: 'Fiction' },
-    { value: 'non-fiction', label: 'Non-Fiction' },
-];
-
-const initialFilters = {
-    search: '',
-};
 
 export function ProductSearchSelection({
     isOpen,
@@ -64,10 +36,17 @@ export function ProductSearchSelection({
     trigger,
     selectedProduct: externalSelectedProduct,
     isOnline,
+    scannedBarcode,
 }: ProductSearchSelectionProps) {
     const [selectedProduct, setSelectedProduct] = useState<StockDetails | null>(null);
     const [selectedDefectiveProduct, setSelectedDefectiveProduct] = useState<StockDetails | null>(null);
     const [internalOpen, setInternalOpen] = useState(false);
+
+    const initialFilters = {
+        search: scannedBarcode || '',
+        // selectedCategories: [] as string[],
+        // selectedSubcategories: [] as string[],
+    };
 
     const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton } =
         useTableFilters<StockDetailsQuery>(initialFilters);
@@ -168,6 +147,29 @@ export function ProductSearchSelection({
             setPopoverOpen(false);
         }
     };
+
+    useEffect(() => {
+        if (!scannedBarcode) {
+            clearFilters();
+            return;
+        }
+
+        const newFilters = { search: scannedBarcode };
+        setFilters(newFilters);
+        handleFilters(newFilters);
+    }, [scannedBarcode]);
+
+    useEffect(() => {
+        if (!isLoading && scannedBarcode) {
+            if (products?.data?.rows?.length) {
+                handleSelectAndClose(products.data.rows[0]);
+            } else {
+                toast.error('No product found for the matched barcode');
+                setSelectedProduct(null);
+                onClose();
+            }
+        }
+    }, [isLoading, products, scannedBarcode]);
 
     return (
         <>
