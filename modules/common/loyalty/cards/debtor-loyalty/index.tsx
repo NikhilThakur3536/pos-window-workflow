@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Edit, Trash2, Plus, User, CreditCard, Phone, QrCode, Star, Barcode, Wallet } from 'lucide-react';
+import { Edit, Trash2, Plus, User, CreditCard, Phone, QrCode, Star, Barcode, Wallet, Calendar } from 'lucide-react';
 import DebtorLoyaltyCardForm from './debtor-loyalty-card-form';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef } from '@tanstack/react-table';
@@ -20,6 +20,7 @@ import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { Input } from '@/components/ui/input';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
+import moment from 'moment';
 
 const DebtorLoyaltyCards = () => {
     const userGroupPermissions = useUsersPermissions();
@@ -53,21 +54,24 @@ const DebtorLoyaltyCards = () => {
 
     const columns: ColumnDef<DebtorLoyaltyCardDetails>[] = [
         {
-            accessorKey: 'membership',
-            header: (data) => <TableHeaderToggle {...data}>Membership Details</TableHeaderToggle>,
+            accessorKey: 'CompanyDebtor',
+            header: (data) => <TableHeaderToggle {...data}>Debtor Details</TableHeaderToggle>,
             cell: ({ row }) => {
-                const membership = row.original.membership;
-                const name = membership?.name;
-                const code = membership?.code;
-
+                const debtor = row.original.CompanyDebtor;
+                const name = debtor.name || 'N/A';
+                const accountNumber = debtor.accountNumber;
+                const contact = debtor.contact || 'N/A';
                 return (
                     <div className="space-y-1">
                         <div className="flex items-center gap-2">
-                            <Star className="!h-4 !w-4" />
+                            <User className="!h-4 !w-4" />
                             {name}
                         </div>
                         <div className="flex items-center gap-2">
-                            <QrCode className="!h-4 !w-4" /> {code}
+                            <CreditCard className="!h-4 !w-4" /> {accountNumber}
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <Phone className="!h-4 !w-4" /> {contact}
                         </div>
                     </div>
                 );
@@ -99,24 +103,47 @@ const DebtorLoyaltyCards = () => {
             },
         },
         {
-            accessorKey: 'CompanyDebtor',
-            header: (data) => <TableHeaderToggle {...data}>Debtor Details</TableHeaderToggle>,
+            accessorKey: 'membership',
+            header: (data) => <TableHeaderToggle {...data}>Membership Details</TableHeaderToggle>,
             cell: ({ row }) => {
-                const debtor = row.original.CompanyDebtor;
-                const name = debtor.name || 'N/A';
-                const accountNumber = debtor.accountNumber;
-                const contact = debtor.contact || 'N/A';
+                const membership = row.original.membership;
+                const name = membership?.name;
+                const code = membership?.code;
+
                 return (
                     <div className="space-y-1">
                         <div className="flex items-center gap-2">
-                            <User className="!h-4 !w-4" />
+                            <Star className="!h-4 !w-4" />
                             {name}
                         </div>
                         <div className="flex items-center gap-2">
-                            <CreditCard className="!h-4 !w-4" /> {accountNumber}
+                            <QrCode className="!h-4 !w-4" /> {code}
+                        </div>
+                    </div>
+                );
+            },
+        },
+        {
+            accessorKey: 'availablePoints',
+            header: (data) => <TableHeaderToggle {...data}>Points</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const availablePoints = row.original.availablePoints;
+                const issueDate = row.original.issueDate;
+                const expiryDate = row.original.expiryDate;
+
+                return (
+                    <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                            <div className="font-semibold">Available :</div>
+                            <div className="font-bold text-green-700">{availablePoints || 0}</div>
                         </div>
                         <div className="flex items-center gap-2">
-                            <Phone className="!h-4 !w-4" /> {contact}
+                            <div className="font-semibold"> Issue Date :</div>
+                            {issueDate ? moment(issueDate).format('DD/MM/YYYY') : 'N/A'}
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <div className="font-semibold"> Issue Date :</div>
+                            {expiryDate ? moment(expiryDate).format('DD/MM/YYYY') : 'N/A'}
                         </div>
                     </div>
                 );
@@ -239,7 +266,7 @@ const DebtorLoyaltyCards = () => {
                     totalRowCount={totalRowCount}
                 >
                     <div className="flex items-center justify-between">
-                        <div className="mt-2 flex w-full items-center gap-2">
+                        <div className="flex w-full items-center gap-2">
                             <Input
                                 placeholder="Search by debtor or card name..."
                                 value={filters.search || ''}

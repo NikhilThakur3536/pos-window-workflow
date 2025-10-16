@@ -166,12 +166,14 @@ export const useUpdateCustomerLoyaltyCard = () => {
 
 // Customer Loyalty Card Delete
 
-export async function removeCustomerLoyaltyCard(id: string): Promise<MutateCustomerLoyaltyCardResponse> {
+export async function removeCustomerLoyaltyCard(
+    customerLoyaltyCardId: string,
+): Promise<MutateCustomerLoyaltyCardResponse> {
     return (
         await axiosInstance({
             url: apiUrls.loyalty.customerLoyaltyCards.delete.url,
             method: apiUrls.loyalty.customerLoyaltyCards.delete.method,
-            data: { id },
+            data: { customerLoyaltyCardId },
         })
     ).data;
 }

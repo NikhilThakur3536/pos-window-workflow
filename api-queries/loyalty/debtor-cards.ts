@@ -94,13 +94,13 @@ export const debtorLoyaltyCardBaseSchema = z.object({
     debtorId: z.string().min(1, 'Debtor is required'),
     loyaltyCardId: z.string().min(1, 'Card is required'),
     membershipId: z.string().min(1, 'Membership is required'),
-    availablePoints: z.number().optional(),
     issueDate: z.string().optional(),
     expiryDate: z.string().optional(),
 });
 
 export const debtorLoyaltyCardCreateSchema = debtorLoyaltyCardBaseSchema
     .extend({
+        availablePoints: z.number().optional(),
         timezone: z.string(),
     })
     .refine((data) => validTimezones.includes(data.timezone), {
@@ -166,12 +166,12 @@ export const useUpdateDebtorLoyaltyCard = () => {
 
 // Debtor Loyalty Card Delete
 
-export async function removeDebtorLoyaltyCard(id: string): Promise<MutateDebtorLoyaltyCardResponse> {
+export async function removeDebtorLoyaltyCard(debtorLoyaltyCardId: string): Promise<MutateDebtorLoyaltyCardResponse> {
     return (
         await axiosInstance({
             url: apiUrls.loyalty.debtorLoyaltyCards.delete.url,
             method: apiUrls.loyalty.debtorLoyaltyCards.delete.method,
-            data: { id },
+            data: { debtorLoyaltyCardId },
         })
     ).data;
 }

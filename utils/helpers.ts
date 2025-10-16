@@ -1,8 +1,18 @@
 import { apiUrls } from '@/api-queries';
 import { useInvoiceCountState } from '@/stores/invoice-count.store';
 
-export const getApiKey = (value: any) => {
-    return (Object.keys(apiUrls) as Array<keyof typeof apiUrls>).find((key) => apiUrls[key] === value)!;
+export const getApiKey = (value: any, obj: any = apiUrls, parentKey = ''): string | undefined => {
+    for (const key in obj) {
+        const currentKey = parentKey ? `${parentKey}.${key}` : key;
+        if (obj[key] === value) {
+            return currentKey;
+        }
+        if (typeof obj[key] === 'object') {
+            const result = getApiKey(value, obj[key], currentKey);
+            if (result) return result;
+        }
+    }
+    return undefined;
 };
 
 export const getIDBKey = (value: any) => {

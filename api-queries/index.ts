@@ -283,6 +283,28 @@ export const apiUrls = {
             method: 'post',
         },
     },
+    b2cCustomers: {
+        list: {
+            url: '/api/company/customer/all',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/customer/get',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/customer/add',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/customer/edit',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/customer/delete',
+            method: 'post',
+        },
+    },
 
     companies: {
         list: {
@@ -983,11 +1005,11 @@ export const apiUrls = {
                 method: 'post',
             },
             create: {
-                url: '/api/company/loyalty/membership/create',
+                url: '/api/company/loyalty/membership/add',
                 method: 'post',
             },
             update: {
-                url: '/api/company/loyalty/membership/update',
+                url: '/api/company/loyalty/membership/edit',
                 method: 'post',
             },
             delete: {
@@ -1005,11 +1027,11 @@ export const apiUrls = {
                 method: 'post',
             },
             create: {
-                url: '/api/company/loyalty/loyaltyCard/create',
+                url: '/api/company/loyalty/loyaltyCard/add',
                 method: 'post',
             },
             update: {
-                url: '/api/company/loyalty/loyaltyCard/update',
+                url: '/api/company/loyalty/loyaltyCard/edit',
                 method: 'post',
             },
             delete: {
@@ -1027,11 +1049,11 @@ export const apiUrls = {
                 method: 'post',
             },
             create: {
-                url: '/api/company/loyalty/debtorLoyaltyCard/create',
+                url: '/api/company/loyalty/debtorLoyaltyCard/add',
                 method: 'post',
             },
             update: {
-                url: '/api/company/loyalty/debtorLoyaltyCard/update',
+                url: '/api/company/loyalty/debtorLoyaltyCard/edit',
                 method: 'post',
             },
             delete: {
@@ -1049,15 +1071,39 @@ export const apiUrls = {
                 method: 'post',
             },
             create: {
-                url: '/api/company/loyalty/customerLoyaltyCard/create',
+                url: '/api/company/loyalty/customerLoyaltyCard/add',
                 method: 'post',
             },
             update: {
-                url: '/api/company/loyalty/customerLoyaltyCard/update',
+                url: '/api/company/loyalty/customerLoyaltyCard/edit',
                 method: 'post',
             },
             delete: {
                 url: '/api/company/loyalty/customerLoyaltyCard/delete',
+                method: 'post',
+            },
+        },
+        transactions: {
+            list: {
+                url: '/api/company/loyalty/loyaltyTransaction',
+                method: 'get',
+            },
+        },
+        reports: {
+            transactionSummary: '/api/company/loyalty/report/transaction-summary',
+            pointsComparison: '/api/company/loyalty/report/points-comparison',
+            expiringDebtorCards: '/api/company/loyalty/report/expiringDebtorCards',
+            expiringCustomerCards: '/api/company/loyalty/report/expiringCustomerCards',
+        },
+        accountSaleLoyalty: {
+            checkout: {
+                url: '/api/company/debtorInvoicingOrder/checkout-loyalty',
+                method: 'post',
+            },
+        },
+        cashSaleLoyalty: {
+            checkout: {
+                url: '/api/company/posCashSaleOrder/checkout-loyalty',
                 method: 'post',
             },
         },

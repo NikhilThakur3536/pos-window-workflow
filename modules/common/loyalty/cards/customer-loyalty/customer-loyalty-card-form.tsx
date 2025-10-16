@@ -25,6 +25,7 @@ import { MembershipDetails, useGetMemberships } from '@/api-queries/loyalty/memb
 import { LoyaltyCardDetails, useGetLoyaltyCards } from '@/api-queries/loyalty/loyalty-cards';
 import SelectPopover from '@/components/select-popover';
 import { CompanyCreditor } from '@/types';
+import { B2CCustomerDetails, useGetB2CCustomers } from '@/api-queries/b2c-customers';
 
 interface CustomerLoyaltyCardFormProps {
     open: boolean;
@@ -33,7 +34,7 @@ interface CustomerLoyaltyCardFormProps {
 }
 
 const CustomerLoyaltyCardForm = ({ open, editData, onClose }: CustomerLoyaltyCardFormProps) => {
-    const debtors = useDebtorList({})?.data?.data?.rows;
+    const customers = useGetB2CCustomers({})?.data?.data?.rows;
     const memberships = useGetMemberships({})?.data?.data?.rows;
     const loyaltyCards = useGetLoyaltyCards({})?.data?.data?.rows;
 
@@ -132,7 +133,7 @@ const CustomerLoyaltyCardForm = ({ open, editData, onClose }: CustomerLoyaltyCar
                                                             label: `${data.name} (${data.code})`,
                                                             value: data.id,
                                                         }))}
-                                                        title="company debtor"
+                                                        title="membership"
                                                         selectedValue={field.value}
                                                         onSelect={field.onChange}
                                                     />
@@ -159,7 +160,7 @@ const CustomerLoyaltyCardForm = ({ open, editData, onClose }: CustomerLoyaltyCar
                                                             label: `${data.name} (${data.cardNumber})`,
                                                             value: data.id,
                                                         }))}
-                                                        title="company debtor"
+                                                        title="loyalty card"
                                                         selectedValue={field.value}
                                                         onSelect={field.onChange}
                                                     />
@@ -176,17 +177,17 @@ const CustomerLoyaltyCardForm = ({ open, editData, onClose }: CustomerLoyaltyCar
                                     render={({ field }) => (
                                         <FormItem className="gap-1">
                                             <Label className="gap-1 text-xs">
-                                                Company Debtor <MandatoryField />
+                                                B2C Customers <MandatoryField />
                                             </Label>
 
                                             <FormControl>
-                                                {debtors && (
+                                                {customers && (
                                                     <SelectPopover
-                                                        options={debtors.map((data: CompanyCreditor) => ({
-                                                            label: `${data.name} (${data.accountNumber})`,
+                                                        options={customers.map((data: B2CCustomerDetails) => ({
+                                                            label: `${data.name} (${data.phone})`,
                                                             value: data.id,
                                                         }))}
-                                                        title="company debtor"
+                                                        title="customer"
                                                         selectedValue={field.value}
                                                         onSelect={field.onChange}
                                                     />

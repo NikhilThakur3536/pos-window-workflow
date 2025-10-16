@@ -1,0 +1,114 @@
+import { DataTable } from '@/components/dynamic-table/data-table';
+import { Button } from '@/components/ui/button';
+import { Download } from 'lucide-react';
+import useTableFilters from '@/components/list-only-table/use-table-filters';
+import { PageLoader } from '@/components/custom-components/PageLoader';
+import { Input } from '@/components/ui/input';
+import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
+import {
+    type TransactionSummaryType,
+    type FilterProps,
+    getReports,
+    useGetReports,
+} from '@/api-queries/loyalty/reports';
+import { type ColumnDef } from '@tanstack/react-table';
+
+const ExpiringCustomerCards = () => {
+    const initialFilters = {
+        fromDate: '',
+        toDate: '',
+    };
+
+    const {
+        filters,
+        setFilters,
+        handleFilters,
+        clearFilters,
+        appliedFilters,
+        showClearButton,
+        pagination,
+        setPagination,
+    } = useTableFilters<FilterProps>({ ...initialFilters, sortBy: 'asc' });
+
+    const query = useGetReports({
+        reportUrl: 'expiringCustomerCards',
+        label: 'EXPIRING_CUSTOMER_CARDS',
+        payload: {
+            limit: pagination.pageSize,
+            offset: pagination.pageIndex * pagination.pageSize,
+            ...(appliedFilters?.fromDate ? { fromDate: appliedFilters?.fromDate } : {}),
+            ...(appliedFilters?.toDate ? { toDate: appliedFilters?.toDate } : {}),
+            ...(appliedFilters?.sortBy ? { sortBy: appliedFilters?.sortBy } : {}),
+        },
+    });
+
+    const { data: reports, isLoading } = query;
+    const totalRowCount = query?.data?.count || 0;
+
+    const columns: ColumnDef<TransactionSummaryType>[] = [];
+
+    async function downloadCSV() {
+        getReports({
+            reportUrl: 'expiringCustomerCards',
+            label: 'EXPIRING_CUSTOMER_CARDS',
+            payload: {
+                isCsv: true,
+                ...(appliedFilters?.fromDate ? { fromDate: appliedFilters?.fromDate } : {}),
+                ...(appliedFilters?.toDate ? { toDate: appliedFilters?.toDate } : {}),
+                ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+                ...(appliedFilters?.sortBy ? { sortBy: appliedFilters?.sortBy } : {}),
+            },
+        });
+    }
+
+    const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+        if (e.key === 'Enter') handleApplyFilters();
+    };
+
+    const handleClearSearch = () => {
+        clearFilters();
+    };
+
+    const handleApplyFilters = () => {
+        handleFilters(filters);
+    };
+
+    return (
+        <PageLoader isLoading={isLoading}>
+            <div className="space-y-2 p-3">
+                <DataTable
+                    query={query}
+                    data={reports?.data || []}
+                    columns={columns}
+                    pagination={pagination}
+                    setPagination={setPagination}
+                    totalRowCount={totalRowCount}
+                >
+                    <div className="flex items-center justify-between">
+                        <div className="flex w-full items-center gap-2">
+                            <Input
+                                placeholder="Search by card name..."
+                                value={filters.search || ''}
+                                onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+                                onKeyDown={handleKeyDown}
+                                className="!max-w-sm"
+                            />
+
+                            <FilterActionButtons
+                                onApplyFilters={handleApplyFilters}
+                                onClearClick={handleClearSearch}
+                                showClearButton={showClearButton}
+                            />
+                        </div>
+
+                        <Button onClick={downloadCSV} variant={'outline'} size={'sm'}>
+                            <Download /> Download
+                        </Button>
+                    </div>
+                </DataTable>
+            </div>
+        </PageLoader>
+    );
+};
+
+export default ExpiringCustomerCards;

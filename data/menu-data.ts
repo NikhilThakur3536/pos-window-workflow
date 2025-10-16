@@ -44,6 +44,7 @@ import {
     User,
     Star,
     Award,
+    NotepadText,
 } from 'lucide-react';
 
 export interface TopMenuItem {
@@ -232,6 +233,16 @@ export const getMenuData = (
                         label: 'Cards',
                         href: '/loyalty/cards',
                         icon: CreditCard,
+                    },
+                    {
+                        label: 'Transactions',
+                        href: '/loyalty/transactions',
+                        icon: Wallet,
+                    },
+                    {
+                        label: 'Reports',
+                        href: '/loyalty/reports/transaction-summary',
+                        icon: NotepadText,
                     },
                 ],
             },

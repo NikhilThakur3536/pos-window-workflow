@@ -1,3 +1,4 @@
+import { getApiKey } from '@/utils/helpers';
 import { apiUrls, axiosInstance } from '..';
 import { useQuery } from '@tanstack/react-query';
 
@@ -101,7 +102,7 @@ export async function getReports({ label, payload }: GetReportsPayload): Promise
 
 export const useGetReports = ({ label, payload }: GetReportsPayload) => {
     return useQuery({
-        queryKey: [label, { label, payload }],
+        queryKey: [getApiKey(apiUrls.reports[label]), { label, ...payload }],
         queryFn: async () => await getReports({ label, payload }),
     });
 };

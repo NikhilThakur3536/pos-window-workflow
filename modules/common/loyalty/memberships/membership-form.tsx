@@ -200,27 +200,6 @@ const MembershipForm = ({ open, editData, onClose }: MembershipFormProps) => {
                             </div>
 
                             <div className="flex items-start gap-4">
-                                <Label htmlFor="code" className="min-w-[120px] text-sm font-medium">
-                                    Code <MandatoryField />
-                                </Label>
-                                <div className="flex-1">
-                                    <FormField
-                                        control={control}
-                                        name="code"
-                                        render={({ field }) => (
-                                            <FormItem>
-                                                <FormControl>
-                                                    <Input placeholder="eg : STR_MANAGER" {...field} />
-                                                </FormControl>
-                                                <FormMessage className="!-mt-1 !text-xs" />
-                                            </FormItem>
-                                        )}
-                                    />
-                                    <FormMessage />
-                                </div>
-                            </div>
-
-                            <div className="flex items-start gap-4">
                                 <Label htmlFor="description" className="mt-2 min-w-[120px] text-sm font-medium">
                                     Description :
                                 </Label>

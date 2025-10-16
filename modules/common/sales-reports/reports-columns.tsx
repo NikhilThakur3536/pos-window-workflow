@@ -11,8 +11,6 @@ import { type ColumnDef } from '@tanstack/react-table';
 const getReportsColumns = (type: ReportsType): ColumnDef<SalesReportColumnsType>[] => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
-    console.log('type in report columns', type);
-
     const avgColumn: ColumnDef<SalesReportColumnsType> =
         type === 'debtorWiseSales'
             ? {

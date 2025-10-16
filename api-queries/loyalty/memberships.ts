@@ -154,12 +154,12 @@ export const useUpdateMembership = () => {
 
 // Membership Delete
 
-export async function removeMembership(id: string): Promise<MutateMembershipResponse> {
+export async function removeMembership(membershipId: string): Promise<MutateMembershipResponse> {
     return (
         await axiosInstance({
             url: apiUrls.loyalty.memberships.delete.url,
             method: apiUrls.loyalty.memberships.delete.method,
-            data: { id },
+            data: { membershipId },
         })
     ).data;
 }

@@ -20,9 +20,9 @@ export default function LoyaltyCardsTab({ children }: { children: React.ReactNod
         <div className="p-2">
             <Tabs defaultValue={currentPath} value={currentPath} className="flex h-full flex-col">
                 <TabsList className="!mx-auto flex gap-2 rounded-lg bg-blue-100 p-1">
-                    {tabRoutes.map((tab) => (
+                    {tabRoutes.map((tab, idx) => (
                         <TabsTrigger
-                            key={tab.value}
+                            key={idx}
                             value={tab.value}
                             onClick={() => handleTabChange(tab.value)}
                             className={clsx('rounded-md px-4 py-2 text-sm font-medium capitalize transition-all', {
@@ -35,7 +35,7 @@ export default function LoyaltyCardsTab({ children }: { children: React.ReactNod
                     ))}
                 </TabsList>
 
-                {children}
+                <div>{children}</div>
             </Tabs>
         </div>
     );

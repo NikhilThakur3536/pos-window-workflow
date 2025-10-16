@@ -45,7 +45,7 @@ export async function getLoyaltyCards(props: FilterProps): Promise<GetLoyaltyCar
         await axiosInstance({
             url: apiUrls.loyalty.loyaltyCards.list.url,
             method: apiUrls.loyalty.loyaltyCards.list.method,
-            params: props,
+            data: props,
         })
     ).data;
 }
@@ -152,12 +152,12 @@ export const useUpdateLoyaltyCard = () => {
 
 // Loyalty Card Delete
 
-export async function removeLoyaltyCard(id: string): Promise<MutateLoyaltyCardResponse> {
+export async function removeLoyaltyCard(loyaltyCardId: string): Promise<MutateLoyaltyCardResponse> {
     return (
         await axiosInstance({
             url: apiUrls.loyalty.loyaltyCards.delete.url,
             method: apiUrls.loyalty.loyaltyCards.delete.method,
-            data: { id },
+            data: { loyaltyCardId },
         })
     ).data;
 }

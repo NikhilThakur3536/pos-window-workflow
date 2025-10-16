@@ -48,10 +48,9 @@ const DebtorLoyaltyCardForm = ({ open, editData, onClose }: DebtorLoyaltyCardFor
             debtorId: editData?.debtorId || '',
             loyaltyCardId: editData?.loyaltyCardId || '',
             membershipId: editData?.membershipId || '',
-            availablePoints: editData?.availablePoints || 0,
             issueDate: editData?.issueDate ? moment(editData?.issueDate).format('yyyy-MM-DD') : '',
             expiryDate: editData?.expiryDate ? moment(editData?.expiryDate).format('yyyy-MM-DD') : '',
-            ...(editData ? { id: editData.id } : { timezone: moment.tz.guess() }),
+            ...(editData ? { id: editData.id } : { timezone: moment.tz.guess(), availablePoints: 0 }),
         },
     });
 
@@ -132,7 +131,7 @@ const DebtorLoyaltyCardForm = ({ open, editData, onClose }: DebtorLoyaltyCardFor
                                                             label: `${data.name} (${data.code})`,
                                                             value: data.id,
                                                         }))}
-                                                        title="company debtor"
+                                                        title="membership"
                                                         selectedValue={field.value}
                                                         onSelect={field.onChange}
                                                     />
@@ -159,7 +158,7 @@ const DebtorLoyaltyCardForm = ({ open, editData, onClose }: DebtorLoyaltyCardFor
                                                             label: `${data.name} (${data.cardNumber})`,
                                                             value: data.id,
                                                         }))}
-                                                        title="company debtor"
+                                                        title="loyalty card"
                                                         selectedValue={field.value}
                                                         onSelect={field.onChange}
                                                     />
@@ -197,31 +196,35 @@ const DebtorLoyaltyCardForm = ({ open, editData, onClose }: DebtorLoyaltyCardFor
                                     )}
                                 />
 
-                                <FormField
-                                    control={control}
-                                    name="availablePoints"
-                                    render={({ field }) => (
-                                        <FormItem className="gap-1">
-                                            <Label className="gap-1 text-xs">
-                                                Bonus Points <MandatoryField />
-                                            </Label>
+                                {isEditing ? (
+                                    <div></div>
+                                ) : (
+                                    <FormField
+                                        control={control}
+                                        name="availablePoints"
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">
+                                                    Bonus Points <MandatoryField />
+                                                </Label>
 
-                                            <FormControl>
-                                                <Input
-                                                    {...field}
-                                                    value={field.value || ''}
-                                                    onChange={(e) => {
-                                                        const value = e.target.valueAsNumber;
-                                                        field.onChange(value);
-                                                    }}
-                                                    type="number"
-                                                    className="h-7 text-xs"
-                                                />
-                                            </FormControl>
-                                            <FormMessage className="text-[10px]" />
-                                        </FormItem>
-                                    )}
-                                />
+                                                <FormControl>
+                                                    <Input
+                                                        {...field}
+                                                        value={field.value || ''}
+                                                        onChange={(e) => {
+                                                            const value = e.target.valueAsNumber;
+                                                            field.onChange(value);
+                                                        }}
+                                                        type="number"
+                                                        className="h-7 text-xs"
+                                                    />
+                                                </FormControl>
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
+                                )}
 
                                 <FormField
                                     control={control}
