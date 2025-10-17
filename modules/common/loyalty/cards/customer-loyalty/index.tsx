@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Edit, Trash2, Plus, User, CreditCard, Phone, QrCode, Star, Barcode, Wallet, Calendar } from 'lucide-react';
+import { Edit, Trash2, Plus, User, CreditCard, Phone, QrCode, Star, Barcode, Wallet, Mail } from 'lucide-react';
 import CustomerLoyaltyCardForm from './customer-loyalty-card-form';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef } from '@tanstack/react-table';
@@ -56,13 +56,13 @@ const CustomerLoyaltyCards = () => {
 
     const columns: ColumnDef<CustomerLoyaltyCardDetails>[] = [
         {
-            accessorKey: 'CompanyDebtor',
+            accessorKey: 'customer',
             header: (data) => <TableHeaderToggle {...data}>Customer Details</TableHeaderToggle>,
             cell: ({ row }) => {
-                const customer = row.original.CompanyDebtor;
+                const customer = row.original.customer;
                 const name = customer.name || 'N/A';
-                const accountNumber = customer.accountNumber;
-                const contact = customer.contact || 'N/A';
+                const email = customer.email || 'N/A';
+                const contact = customer.phone || 'N/A';
                 return (
                     <div className="space-y-1">
                         <div className="flex items-center gap-2">
@@ -70,10 +70,10 @@ const CustomerLoyaltyCards = () => {
                             {name}
                         </div>
                         <div className="flex items-center gap-2">
-                            <CreditCard className="!h-4 !w-4" /> {accountNumber}
+                            <Phone className="!h-4 !w-4" /> {contact}
                         </div>
                         <div className="flex items-center gap-2">
-                            <Phone className="!h-4 !w-4" /> {contact}
+                            <Mail className="!h-4 !w-4" /> {email}
                         </div>
                     </div>
                 );
@@ -140,11 +140,11 @@ const CustomerLoyaltyCards = () => {
                             <div className="font-bold text-green-700">{availablePoints || 0}</div>
                         </div>
                         <div className="flex items-center gap-2">
-                            <div className="font-semibold"> Issue Date :</div>
+                            <div className="font-semibold">Issue Date :</div>
                             {issueDate ? moment(issueDate).format('DD/MM/YYYY') : 'N/A'}
                         </div>
                         <div className="flex items-center gap-2">
-                            <div className="font-semibold"> Issue Date :</div>
+                            <div className="font-semibold">Expiry Date :</div>
                             {expiryDate ? moment(expiryDate).format('DD/MM/YYYY') : 'N/A'}
                         </div>
                     </div>

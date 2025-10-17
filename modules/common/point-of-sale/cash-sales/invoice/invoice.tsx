@@ -40,6 +40,13 @@ const CashSaleInvoice = ({ printData, type = 'CASH' }: InvoiceProps) => {
 
     const { cartItems, debtor, invoiceDate } = printData;
 
+    let loyaltyDiscountAmount = 0;
+    if ((printData as CashSaleInvoiceType).cashSales) {
+        ({
+            cashSales: { loyaltyDiscountAmount = 0 },
+        } = printData as CashSaleInvoiceType);
+    }
+
     const formatCurrency = (amount: number) => {
         return `${currencySymbol} ${amount ? amount.toFixed(2) : Number(0).toFixed(2)}`;
     };
@@ -240,7 +247,8 @@ const CashSaleInvoice = ({ printData, type = 'CASH' }: InvoiceProps) => {
                                                 cashSales.tenderValue +
                                                     (cashSales.manualDiscount || 0) +
                                                     (cashSales.couponAmount || 0) +
-                                                    (cashSales.voucherAmount || 0),
+                                                    (cashSales.voucherAmount || 0) +
+                                                    (loyaltyDiscountAmount || 0),
                                             )}
                                         </span>
                                     </div>
@@ -266,6 +274,16 @@ const CashSaleInvoice = ({ printData, type = 'CASH' }: InvoiceProps) => {
                                             <span>-{formatCurrency(cashSales.voucherAmount)}</span>
                                         </div>
                                     )}
+
+                                    {loyaltyDiscountAmount ? (
+                                        <div className="flex justify-between">
+                                            <span>Loyalty Discount:</span>
+                                            <span>
+                                                -{currencySymbol}{' '}
+                                                {loyaltyDiscountAmount.toFixed(2) ?? Number(0).toFixed(2)}
+                                            </span>
+                                        </div>
+                                    ) : null}
 
                                     <div style={{ marginTop: '6px', paddingTop: '6px', borderTop: '1px solid #000' }}>
                                         <div

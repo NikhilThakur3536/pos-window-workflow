@@ -2,6 +2,7 @@ import React from 'react';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { AnyInvoiceType } from '@/api-queries/point-of-sale/account-sales/types';
 import moment from 'moment';
+import { AccountSaleInvoiceType } from '@/api-queries/point-of-sale/account-sales/account-sales';
 
 export interface AccountSalesInvoiceProps {
     printData: AnyInvoiceType;
@@ -11,6 +12,10 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
     const companyDetails = useAuthUser((state) => state?.company);
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
     const { accountSales, cartItems, accountNumber } = printData;
+
+    const {
+        accountSales: { loyaltyDiscountAmount = 0 },
+    } = printData as AccountSaleInvoiceType;
 
     const getTypeValue = (type: 'DATE' | 'NUMBER' = 'NUMBER') =>
         'quotationNumber' in accountSales
@@ -132,6 +137,7 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
                                 {(
                                     +accountSales.goodsTotal +
                                     (accountSales.discountAmount ?? 0) +
+                                    +loyaltyDiscountAmount -
                                     (accountSales.taxAmount ?? 0)
                                 ).toFixed(2) ?? Number(0).toFixed(2)}
                             </span>
@@ -139,9 +145,17 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
                         <div className="flex justify-between">
                             <span>Discount:</span>
                             <span>
-                                {currencySymbol} {accountSales.discountAmount.toFixed(2) ?? Number(0).toFixed(2)}
+                                - {currencySymbol} {accountSales.discountAmount.toFixed(2) ?? Number(0).toFixed(2)}
                             </span>
                         </div>
+                        {loyaltyDiscountAmount ? (
+                            <div className="flex justify-between">
+                                <span>Loyalty Discount:</span>
+                                <span>
+                                    - {currencySymbol} {loyaltyDiscountAmount.toFixed(2) ?? Number(0).toFixed(2)}
+                                </span>
+                            </div>
+                        ) : null}
                         <div className="flex justify-between border-t pt-2 text-lg font-bold">
                             <span>Grand Total:</span>
                             <span>

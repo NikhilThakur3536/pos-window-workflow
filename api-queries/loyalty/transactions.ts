@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { apiUrls, axiosInstance } from '..';
 import { getApiKey } from '@/utils/helpers';
+import { CustomerLoyaltyCardDetails } from './customer-cards';
+import { DebtorLoyaltyCardDetails } from './debtor-cards';
 
 // --------------------------------------- LOYALTY TRANSACTIONS ---------------------------------------
 
@@ -21,6 +23,15 @@ export interface LoyaltyTransactionDetails {
     createdAt: string;
     updatedAt: string;
     status: 'ACTIVE' | 'INACTIVE';
+    transactionType: string;
+    debtorLoyaltyCardId: string | null;
+    debtorLoyaltyCard: DebtorLoyaltyCardDetails;
+    customerLoyaltyCardId: string | null;
+    customerLoyaltyCard: CustomerLoyaltyCardDetails;
+    points: string;
+    transactionDate: string;
+    referenceType: string;
+    remarks: string;
 }
 
 export interface GetLoyaltyTransactionResponse {

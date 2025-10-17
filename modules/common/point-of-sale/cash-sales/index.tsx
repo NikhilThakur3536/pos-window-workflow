@@ -50,6 +50,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { UserDetails } from '@/api-queries/user';
 import SupervisorLogin from '../../hoc/supervisor-login';
 import BarcodeScanner from '../../hoc/bar-code-scanner';
+import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
 
 export interface PaymentSuccessType {
     netAmountToPay: number;
@@ -60,6 +61,7 @@ export interface PaymentSuccessType {
     chequeReference: string;
     cardNumber: string;
     cardExpiryDate: string;
+    loyaltyPointRes?: LoyaltyPointRedemptionDetails;
     appliedDiscount: AppliedDiscountType;
 }
 
@@ -305,6 +307,7 @@ export default function POSScreen() {
             cardExpiryDate,
             manualDiscount,
             appliedDiscount,
+            loyaltyPointRes,
         }: PaymentSuccessType) => {
             const payload: CashSaleCreateSchema = {
                 ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
@@ -313,6 +316,12 @@ export default function POSScreen() {
                 tenderTypeId: selectedPaymentMethod?.id,
                 tenderType: selectedPaymentMethod?.type,
                 tenderValue: netAmountToPay,
+                ...(loyaltyPointRes
+                    ? {
+                          loyaltyCardNumber: loyaltyPointRes?.loyaltyCardNumber,
+                          loyaltyDiscountAmount: loyaltyPointRes?.redeemableValue,
+                      }
+                    : {}),
                 timezone: moment.tz.guess(),
                 ...(manualDiscount ? { manualDiscount } : {}),
                 ...(selectedPaymentMethod?.type === TENDER_TYPES?.CASH

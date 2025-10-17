@@ -17,6 +17,8 @@ import { PaymentSuccessType } from '../..';
 import moment from 'moment';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { AppliedDiscountType } from '@/api-queries/point-of-sale/cash-sales';
+import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
+import LoyaltyPointsRedemption from '@/modules/common/hoc/loyalty-points-redemption';
 
 interface PaymentScreenProps {
     cartTotal: number;
@@ -57,13 +59,17 @@ export default function PaymentScreen({
     // Discount
 
     const [manualDiscount, setManualDiscount] = useState<number>(0);
-
     const [appliedDiscounts, setAppliedDiscounts] = useState<AppliedDiscountType[]>([]);
 
+    // Loyalty Discount
+    const [loyaltyPointRes, setLoyaltyPointRes] = useState<LoyaltyPointRedemptionDetails | null>(null);
+    const [isLoyaltyRedemptionOpen, setIsLoyaltyRedemptionOpen] = useState(false);
+
     const totalAppliedDiscount = useMemo(() => {
+        const loyaltyDiscountAmount = loyaltyPointRes?.redeemableValue || 0;
         const couponVoucherSum = appliedDiscounts.reduce((sum, d) => sum + d.value, 0);
-        return manualDiscount + couponVoucherSum;
-    }, [manualDiscount, appliedDiscounts]);
+        return manualDiscount + couponVoucherSum + loyaltyDiscountAmount;
+    }, [manualDiscount, appliedDiscounts, loyaltyPointRes?.redeemableValue]);
 
     const handleManualDiscountChange = useCallback(
         (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -134,7 +140,7 @@ export default function PaymentScreen({
             return Math.max(0, calculatedChange);
         }
         return 0;
-    }, [selectedPaymentMethod, cashAmountTendered, netAmountToPay]);
+    }, [selectedPaymentMethod, cashAmountTendered, netAmountToPay, loyaltyPointRes?.redeemableValue]);
 
     const handleCheckout = useCallback(() => {
         if (selectedPaymentMethod) {
@@ -175,6 +181,7 @@ export default function PaymentScreen({
                 changeDue,
                 manualDiscount,
                 appliedDiscount: appliedDiscounts?.[0],
+                ...(loyaltyPointRes ? { loyaltyPointRes } : {}),
             });
         }
     }, [
@@ -186,6 +193,7 @@ export default function PaymentScreen({
         cardExpiryDate,
         netAmountToPay,
         onPaymentSuccess,
+        loyaltyPointRes?.redeemableValue,
     ]);
 
     return (
@@ -349,6 +357,25 @@ export default function PaymentScreen({
                         >
                             Select Coupon / Voucher
                         </Button>
+
+                        <div className="my-2 flex items-center gap-2">
+                            <div className="flex-1 border-t border-gray-300" />
+                            <span className="text-sm text-gray-500">or</span>
+                            <div className="flex-1 border-t border-gray-300" />
+                        </div>
+
+                        {isOnline && netAmountToPay !== 0 && (
+                            <div className="flex w-full justify-end">
+                                <Button
+                                    type="button"
+                                    variant="link"
+                                    className="!m-0 !h-max !p-0"
+                                    onClick={() => setIsLoyaltyRedemptionOpen(true)}
+                                >
+                                    Redeem Loyalty Points?
+                                </Button>
+                            </div>
+                        )}
                     </div>
                 </div>
 
@@ -390,7 +417,7 @@ export default function PaymentScreen({
                                         <li className="flex items-center justify-between text-sm">
                                             <span>Manual Discount</span>
                                             <span className="flex items-center gap-1">
-                                                -${manualDiscount.toFixed(2)}
+                                                -{currencySymbol} {manualDiscount.toFixed(2)}
                                                 <Button
                                                     variant="ghost"
                                                     size="icon"
@@ -419,6 +446,26 @@ export default function PaymentScreen({
                                             </span>
                                         </li>
                                     ))}
+
+                                    {loyaltyPointRes?.redeemableValue && (
+                                        <li className="flex items-center justify-between text-sm">
+                                            <span>
+                                                {loyaltyPointRes?.redeemPointsApplied} point
+                                                {loyaltyPointRes?.redeemPointsApplied <= 1 ? '' : 's'} redeemed
+                                            </span>
+                                            <span className="flex items-center gap-1">
+                                                -{currencySymbol} {loyaltyPointRes?.redeemableValue.toFixed(2)}
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="h-6 w-6 text-red-500 hover:text-red-700"
+                                                    onClick={() => setLoyaltyPointRes(null)}
+                                                >
+                                                    <Trash2Icon className="h-3 w-3" />
+                                                </Button>
+                                            </span>
+                                        </li>
+                                    )}
                                 </ul>
                             )}
                         </ScrollArea>
@@ -442,6 +489,16 @@ export default function PaymentScreen({
                     onSelectCoupon={handleSelectCoupon}
                     discounts={discounts}
                     isOnline={isOnline}
+                />
+            )}
+
+            {isLoyaltyRedemptionOpen && netAmountToPay !== 0 && (
+                <LoyaltyPointsRedemption
+                    open={isLoyaltyRedemptionOpen}
+                    onClose={() => setIsLoyaltyRedemptionOpen(false)}
+                    totalAmount={netAmountToPay}
+                    onApply={(val) => setLoyaltyPointRes(val)}
+                    saleType="CASH_SALE"
                 />
             )}
         </div>

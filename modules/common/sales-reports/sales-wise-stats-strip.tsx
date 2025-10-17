@@ -27,36 +27,39 @@ export function SalesWiseStatsStrip({ data, children }: SalesWiseStatsProps) {
                 <div className="flex items-center justify-between">
                     <div>{children || null}</div>
 
-                    <div className="flex items-center space-x-6">
-                        <div className="flex items-center space-x-2">
+                    <div>
+                        <div className="flex items-center justify-end gap-2 text-sm">
                             <Package2 className="h-4 w-4 text-gray-500" />
-                            <div>
-                                <span className="text-xs text-gray-500">Total Revenue</span>
-                                <div className="font-semibold">
-                                    {currencySymbol} {(totalRevenue || 0).toFixed(2)}
-                                </div>
+                            <span className="text-xs text-gray-500">Total Revenue :</span>
+                            <div className="font-semibold">
+                                {currencySymbol} {(totalRevenue || 0).toFixed(2)}
                             </div>
                         </div>
 
-                        <div className="flex items-center space-x-2">
-                            <ShoppingCart className="h-4 w-4 text-gray-500" />
-                            <div>
-                                <span className="text-xs text-gray-500">Total Quantity</span>
-                                <div className="font-semibold">{totalQuantity || 0}</div>
+                        <div className="flex items-center justify-between gap-2 text-sm">
+                            <div className="flex items-center gap-2">
+                                <ShoppingCart className="h-4 w-4 text-gray-500" />
+                                <span className="text-xs text-gray-500">Total Quantity :</span>
                             </div>
+                            <div className="font-semibold">{totalQuantity || 0}</div>
                         </div>
 
-                        <div className="flex items-center space-x-2">
-                            {isPositive ? (
-                                <ArrowUpRight className="h-4 w-4 text-green-500" />
-                            ) : (
-                                <ArrowDownRight className="h-4 w-4 text-red-500" />
-                            )}
-                            <div>
-                                <span className="text-xs text-gray-500">Distribution</span>
-                                <div className={cn('font-semibold', isPositive ? 'text-green-500' : 'text-red-500')}>
-                                    {totalPercent}%
-                                </div>
+                        <div className="flex items-center justify-between gap-2 text-sm">
+                            <div className="flex items-center gap-2">
+                                {isPositive ? (
+                                    <ArrowUpRight className="h-4 w-4 text-green-500" />
+                                ) : (
+                                    <ArrowDownRight className="h-4 w-4 text-red-500" />
+                                )}
+                                <span className="text-xs text-gray-500">Distribution :</span>
+                            </div>
+                            <div
+                                className={cn(
+                                    'self-end, font-semibold',
+                                    isPositive ? 'text-green-500' : 'text-red-500',
+                                )}
+                            >
+                                {totalPercent}%
                             </div>
                         </div>
                     </div>

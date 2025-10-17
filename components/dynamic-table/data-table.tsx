@@ -11,7 +11,7 @@ import { TableContent, TablePagination } from '@/components/table';
 import { UseQueryResult, UseSuspenseQueryResult } from '@tanstack/react-query';
 import DataTablePagination from '../list-only-table/data-table-pagination';
 import { DataTableViewOptions } from './table-view-options';
-import { ReactNode, useMemo, useCallback } from 'react';
+import { ReactNode, useMemo } from 'react';
 
 interface DataTableProps<TData, TQuery> {
     data?: TData[];

@@ -207,6 +207,10 @@ export const cashSalesBaseSchema = z.object({
     couponAmount: z.number().optional(),
     voucherId: z.string().optional(),
     voucherAmount: z.number().optional(),
+    loyaltyCardNumber: z.string().optional(),
+    loyaltyDiscountAmount: z.number().optional(),
+
+    // Cart Items
     items: z.array(cartItemSchema),
 
     // Customer

@@ -23,7 +23,7 @@ interface DateRangeSelectorProps {
     onClear: () => void;
 }
 
-const TableDateFilter: React.FC<DateRangeSelectorProps> = ({
+const DateFilter: React.FC<DateRangeSelectorProps> = ({
     from,
     to,
     onRangeChange,
@@ -175,7 +175,7 @@ const TableDateFilter: React.FC<DateRangeSelectorProps> = ({
         <div className="relative flex items-end gap-3">
             <div className="w-[140px]">
                 <Select value={selectedOption} onValueChange={(value) => handleOptionChange(value as DateRangeOption)}>
-                    <SelectTrigger className="pr-5 font-medium">
+                    <SelectTrigger className="h-7 pr-5 text-xs font-semibold">
                         <SelectValue placeholder="Select Day" />
                     </SelectTrigger>
                     <SelectContent>
@@ -183,7 +183,7 @@ const TableDateFilter: React.FC<DateRangeSelectorProps> = ({
                         <SelectItem value="week">This Week</SelectItem>
                         <SelectItem value="month">This Month</SelectItem>
                         <SelectItem value="3months">3 Months</SelectItem>
-                        <SelectItem value="custom">Custom Date</SelectItem>
+                        <SelectItem value="custom">Date Range</SelectItem>
                     </SelectContent>
                 </Select>
             </div>
@@ -196,7 +196,7 @@ const TableDateFilter: React.FC<DateRangeSelectorProps> = ({
                                 id="from-date"
                                 variant="outline"
                                 className={cn(
-                                    'w-[165px] justify-start gap-2 px-3 text-left font-normal',
+                                    'justify-start gap-2 px-3 text-left text-xs font-semibold',
                                     !dateRange.from && 'text-muted-foreground',
                                 )}
                             >
@@ -220,7 +220,7 @@ const TableDateFilter: React.FC<DateRangeSelectorProps> = ({
                                 id="to-date"
                                 variant="outline"
                                 className={cn(
-                                    'w-[165px] justify-start gap-2 px-3 text-left font-normal',
+                                    'w-[165px] justify-start gap-2 px-3 text-left text-xs font-semibold',
                                     !dateRange.to && 'text-muted-foreground',
                                 )}
                             >
@@ -256,4 +256,4 @@ const TableDateFilter: React.FC<DateRangeSelectorProps> = ({
     );
 };
 
-export default TableDateFilter;
+export default DateFilter;

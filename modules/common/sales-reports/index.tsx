@@ -8,6 +8,7 @@ import { PageLoader } from '@/components/custom-components/PageLoader';
 import { Input } from '@/components/ui/input';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { SalesWiseStatsStrip } from './sales-wise-stats-strip';
+import TableDateFilter from '@/components/table/table-date-filter';
 
 const SalesReports = ({ type }: { type: ReportsType }) => {
     const initialFilters = {
@@ -31,6 +32,7 @@ const SalesReports = ({ type }: { type: ReportsType }) => {
         payload: {
             limit: pagination.pageSize,
             offset: pagination.pageIndex * pagination.pageSize,
+            ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
             ...(appliedFilters?.fromDate ? { fromDate: appliedFilters?.fromDate } : {}),
             ...(appliedFilters?.toDate ? { toDate: appliedFilters?.toDate } : {}),
             ...(appliedFilters?.sortBy ? { sortBy: appliedFilters?.sortBy } : {}),
@@ -80,13 +82,7 @@ const SalesReports = ({ type }: { type: ReportsType }) => {
                 >
                     {reports ? (
                         <SalesWiseStatsStrip data={reports}>
-                            <div className="!mb-4 flex items-center gap-4">
-                                <h2 className="!m-0 text-2xl font-bold tracking-tight">{title}-wise Sales</h2>
-
-                                <Button onClick={downloadCSV} variant={'outline'} size={'sm'}>
-                                    <Download /> Download
-                                </Button>
-                            </div>
+                            <h2 className="!m-0 !mb-2 text-2xl font-bold tracking-tight">{title}-wise Sales</h2>
 
                             <div>
                                 <div className="flex w-full items-center gap-2">
@@ -97,11 +93,18 @@ const SalesReports = ({ type }: { type: ReportsType }) => {
                                         onKeyDown={handleKeyDown}
                                         className="!max-w-sm"
                                     />
+
+                                    <TableDateFilter filters={filters} setFilters={setFilters} />
+
                                     <FilterActionButtons
                                         onApplyFilters={handleApplyFilters}
                                         onClearClick={handleClearSearch}
                                         showClearButton={showClearButton}
                                     />
+
+                                    <Button onClick={downloadCSV} variant="outline">
+                                        <Download /> Download
+                                    </Button>
                                 </div>
                             </div>
                         </SalesWiseStatsStrip>

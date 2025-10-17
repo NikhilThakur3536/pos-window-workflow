@@ -4,7 +4,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { ChevronDown } from 'lucide-react';
-import { Dispatch, SetStateAction, useEffect, useState } from 'react';
+import { Dispatch, ReactNode, SetStateAction, useEffect, useState } from 'react';
 import { Control } from 'react-hook-form';
 import { FormField, FormItem, FormControl, FormMessage } from '@/components/ui/form';
 import { AccountSaleCreateSchema } from '@/api-queries/point-of-sale/account-sales/account-sales';
@@ -30,6 +30,7 @@ import {
 import { SaleOrderCreateSchema } from '@/api-queries/point-of-sale/account-sales/sale-order';
 import { QuotationCreateSchema } from '@/api-queries/point-of-sale/account-sales/quotations';
 import moment from 'moment';
+import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
 
 interface InvoiceDetailsFormProps {
     control: Control<AccountSaleCreateSchema | SaleOrderCreateSchema | QuotationCreateSchema>;
@@ -44,6 +45,8 @@ interface InvoiceDetailsFormProps {
     selectedRep: SalesRepresentativeDetails | null;
     asType: AccountSalesType;
     setASType: Dispatch<SetStateAction<AccountSalesType>>;
+    children?: ReactNode;
+    loyaltyRedemption: LoyaltyPointRedemptionDetails | null;
 }
 
 export const ACCOUNT_SALES_TYPES: { label: string; value: AccountSalesType }[] = [
@@ -62,6 +65,8 @@ const InvoiceDetailsForm = ({
     selectedRep,
     asType,
     setASType,
+    children,
+    loyaltyRedemption,
 }: InvoiceDetailsFormProps) => {
     const asInvoiceCount = useInvoiceCountState((state) => state.asInvoiceCount);
 
@@ -656,7 +661,7 @@ const InvoiceDetailsForm = ({
                                                 type="number"
                                                 step="0.01"
                                                 onChange={(e) => field.onChange(parseFloat(e.target.value) || 0)}
-                                                className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                                className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
                                             />
                                         </FormControl>
                                         <FormMessage className="!-mt-2 !text-xs" />
@@ -667,26 +672,18 @@ const InvoiceDetailsForm = ({
                     ) : null}
 
                     <div className="flex items-center gap-2">
-                        <Label htmlFor="goodsTotal" className="w-28 shrink-0 text-xs">
-                            Goods Total
-                        </Label>
-                        <FormField
-                            control={control}
-                            name="goodsTotal"
-                            render={({ field }) => (
-                                <FormItem className="flex-grow">
-                                    <FormControl>
-                                        <Input
-                                            {...field}
-                                            type="number"
-                                            step="0.01"
-                                            readOnly
-                                            className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
-                                        />
-                                    </FormControl>
-                                    <FormMessage className="!-mt-2 !text-xs" />
-                                </FormItem>
-                            )}
+                        <Label className="w-28 shrink-0 text-xs font-semibold">Goods Total</Label>
+                        <Input
+                            type="number"
+                            step="0.01"
+                            readOnly
+                            value={
+                                control._formValues.goodsTotal +
+                                control._formValues.discountAmount +
+                                (control._formValues.loyaltyDiscountAmount || 0) -
+                                control._formValues.taxAmount
+                            }
+                            className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
                         />
                     </div>
 
@@ -713,6 +710,31 @@ const InvoiceDetailsForm = ({
                             )}
                         />
                     </div>
+
+                    {asType === 'INVOICE' ? (
+                        <div className="flex items-center gap-2">
+                            <Label className="w-28 shrink-0 text-xs font-semibold">Loyalty Discount</Label>
+                            <FormField
+                                control={control}
+                                name="loyaltyDiscountAmount"
+                                render={({ field }) => (
+                                    <FormItem className="flex-grow">
+                                        <FormControl>
+                                            <Input
+                                                {...field}
+                                                value={field.value || 0}
+                                                type="number"
+                                                step="0.01"
+                                                readOnly
+                                                className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
+                                            />
+                                        </FormControl>
+                                        <FormMessage className="!-mt-2 !text-xs" />
+                                    </FormItem>
+                                )}
+                            />
+                        </div>
+                    ) : null}
 
                     <div className="flex items-center gap-2">
                         <Label htmlFor="taxAmount" className="w-28 shrink-0 text-xs">
@@ -761,6 +783,33 @@ const InvoiceDetailsForm = ({
                             )}
                         />
                     </div>
+
+                    <div className="flex items-center gap-2">
+                        <Label htmlFor="goodsTotal" className="w-28 shrink-0 text-xs">
+                            Payable Amount
+                        </Label>
+                        <FormField
+                            control={control}
+                            name="goodsTotal"
+                            render={({ field }) => (
+                                <FormItem className="flex-grow">
+                                    <FormControl>
+                                        <Input
+                                            {...field}
+                                            value={field.value}
+                                            type="number"
+                                            step="0.01"
+                                            readOnly
+                                            className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
+                                        />
+                                    </FormControl>
+                                    <FormMessage className="!-mt-2 !text-xs" />
+                                </FormItem>
+                            )}
+                        />
+                    </div>
+
+                    {children && children}
                 </div>
             </div>
 

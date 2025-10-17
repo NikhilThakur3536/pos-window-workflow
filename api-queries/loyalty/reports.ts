@@ -1,22 +1,31 @@
 import { getApiKey } from '@/utils/helpers';
 import { apiUrls, axiosInstance } from '..';
 import { useQuery } from '@tanstack/react-query';
+import { LoyaltyTransactionDetails } from './transactions';
+import { DebtorLoyaltyCardDetails } from './debtor-cards';
+import { CustomerLoyaltyCardDetails } from './customer-cards';
 
 export interface LoyaltyReportsType {}
 
-export interface TransactionSummaryType extends LoyaltyReportsType {}
+export interface TransactionSummaryType extends LoyaltyReportsType, LoyaltyTransactionDetails {}
 
-export interface PointsComparisonType extends LoyaltyReportsType {}
+export interface PointsComparisonType extends LoyaltyReportsType {
+    type: 'EARN' | 'REDEEM';
+    totalPoints: number;
+}
 
-export interface ExpiringDebtorCardsType extends LoyaltyReportsType {}
+export interface ExpiringDebtorCardsType extends LoyaltyReportsType, DebtorLoyaltyCardDetails {
+    isExpired: boolean;
+}
 
-export interface ExpiringCustomerCardsType extends LoyaltyReportsType {}
+export interface ExpiringCustomerCardsType extends LoyaltyReportsType, CustomerLoyaltyCardDetails {
+    isExpired: boolean;
+}
 
-export type SalesReportColumnsType =
-    | PointsComparisonType
-    | TransactionSummaryType
-    | ExpiringDebtorCardsType
-    | ExpiringCustomerCardsType;
+export type LoyaltyReportColumnsType = PointsComparisonType &
+    TransactionSummaryType &
+    ExpiringDebtorCardsType &
+    ExpiringCustomerCardsType;
 
 // <------- Reports Listing and Downloading ------> /
 
@@ -27,13 +36,15 @@ export type FilterProps = {
     search?: string;
     fromDate?: string;
     toDate?: string;
-    sortBy?: 'asc' | 'desc';
 };
 
 export interface GetReportsResponse {
     success: boolean;
-    count: number;
-    data: SalesReportColumnsType[];
+    message: string;
+    data: {
+        count: number;
+        rows: LoyaltyReportColumnsType[];
+    };
 }
 
 export type ReportsType = 'transactionSummary' | 'pointsComparison' | 'expiringDebtorCards' | 'expiringCustomerCards';

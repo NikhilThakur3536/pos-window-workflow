@@ -127,6 +127,7 @@ const ViewCashSales = () => {
                 const voucherAmount = row.original?.voucherAmount;
                 const totalPrice = row.original.totalPrice;
                 const voucher = row?.original?.Voucher?.description;
+                const loyaltyDiscount = row.original.loyaltyDiscountAmount || 0;
 
                 return (
                     <div className="space-y-1">
@@ -139,14 +140,14 @@ const ViewCashSales = () => {
                         <div className="flex w-full items-center justify-between gap-2">
                             <div>Discount:</div>
                             <div>
-                                {currencySymbol} {manualDiscount?.toFixed(2)}
+                                - {currencySymbol} {manualDiscount?.toFixed(2)}
                             </div>
                         </div>
                         {couponAmount ? (
                             <div className="flex w-full items-center justify-between gap-2">
                                 <div>{coupon || 'Coupon Discount'}:</div>
                                 <div>
-                                    {currencySymbol} {couponAmount?.toFixed(2)}
+                                    - {currencySymbol} {couponAmount?.toFixed(2)}
                                 </div>
                             </div>
                         ) : null}
@@ -154,7 +155,15 @@ const ViewCashSales = () => {
                             <div className="flex w-full items-center justify-between gap-2">
                                 <div>{voucher || 'Voucher Discount'}:</div>
                                 <div>
-                                    {currencySymbol} {voucherAmount?.toFixed(2)}
+                                    - {currencySymbol} {voucherAmount?.toFixed(2)}
+                                </div>
+                            </div>
+                        ) : null}
+                        {loyaltyDiscount ? (
+                            <div className="flex w-full items-center justify-between gap-2">
+                                <div>Loyalty Discount:</div>
+                                <div>
+                                    - {currencySymbol} {loyaltyDiscount?.toFixed(2)}
                                 </div>
                             </div>
                         ) : null}
@@ -163,7 +172,13 @@ const ViewCashSales = () => {
                             <div>Total:</div>{' '}
                             <div>
                                 {currencySymbol}{' '}
-                                {(+totalPrice - manualDiscount - (couponAmount || 0) - (voucherAmount || 0)).toFixed(2)}
+                                {(
+                                    +totalPrice -
+                                    manualDiscount -
+                                    (couponAmount || 0) -
+                                    (voucherAmount || 0) -
+                                    (loyaltyDiscount || 0)
+                                ).toFixed(2)}
                             </div>
                         </div>
                     </div>

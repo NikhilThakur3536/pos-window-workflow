@@ -163,13 +163,14 @@ const ViewAccountSalesInvoice = () => {
             cell: ({ row }) => {
                 const discount = row.original?.discountAmount;
                 const goodsTotal = `${row.original.goodsTotal}`;
+                const loyaltyDiscount = row.original.loyaltyDiscountAmount || 0;
 
                 return (
                     <div className="space-y-1">
                         <div className="flex w-full items-center justify-between gap-2">
                             <div>Sub Total:</div>
                             <div>
-                                {currencySymbol} {+goodsTotal + discount}
+                                {currencySymbol} {+goodsTotal + discount + loyaltyDiscount}
                             </div>
                         </div>
                         <div className="flex w-full items-center justify-between gap-2">
@@ -178,6 +179,14 @@ const ViewAccountSalesInvoice = () => {
                                 {currencySymbol} {discount}
                             </div>
                         </div>
+                        {loyaltyDiscount ? (
+                            <div className="flex w-full items-center justify-between gap-2">
+                                <div>Loyalty Discount:</div>
+                                <div>
+                                    {currencySymbol} {loyaltyDiscount}
+                                </div>
+                            </div>
+                        ) : null}
                         <Separator />
                         <div className="flex w-full items-center justify-between text-[13px] font-bold">
                             <div>Total:</div>{' '}

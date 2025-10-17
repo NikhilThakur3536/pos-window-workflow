@@ -6,6 +6,7 @@ import { getApiKey } from '@/utils/helpers';
 import { CompanyCreditor } from '@/types';
 import { LoyaltyCardDetails } from './loyalty-cards';
 import { MembershipDetails } from './memberships';
+import { B2CCustomerDetails } from '../b2c-customers';
 
 const validTimezones = moment.tz.names();
 
@@ -29,7 +30,7 @@ export interface CustomerLoyaltyCardDetails {
     updatedAt: string;
     status: 'ACTIVE' | 'INACTIVE';
     customerId: string;
-    CompanyDebtor: CompanyCreditor;
+    customer: B2CCustomerDetails;
     loyaltyCardId: string;
     loyaltyCard: LoyaltyCardDetails;
     membershipId: string;

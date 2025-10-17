@@ -189,10 +189,12 @@ export const accountSaleBaseSchema = z.object({
 
     // Cart Details
     goodsTotal: z.number().min(0, 'Goods total cannot be negative'),
+    loyaltyCardNumber: z.string().optional(),
     discountAmount: z.number().min(0, 'Discount amount cannot be negative'),
     taxAmount: z.number().min(0, 'Tax amount cannot be negative'),
     totalQuantity: z.number().min(0, 'Total quantity cannot be negative'),
     items: z.array(cartItemSchema).min(1, 'At least one product must be selected'),
+    loyaltyDiscountAmount: z.number().optional(),
 });
 
 export const accountSaleCreateSchema = accountSaleBaseSchema

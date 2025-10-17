@@ -7,13 +7,19 @@ import { ListOnlyTable } from '@/components/list-only-table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Form, FormField } from '@/components/ui/form';
-import { ChevronDown, MinusIcon, PlusIcon, Trash2Icon } from 'lucide-react';
+import { ChevronDown, MinusIcon, PlusIcon, Trash2Icon, X } from 'lucide-react';
 import { ProductSelection } from '../../hoc/product-selection';
 // import { SerialNumber } from '../cash-sales/cash-sales-types';
 import { PriceLevelDialog } from '../../hoc/price-level-dialog';
 import { toast } from 'sonner';
 import moment from 'moment-timezone';
+import SupervisorLogin from '../../hoc/supervisor-login';
+import BarcodeScanner from '../../hoc/bar-code-scanner';
+import LoyaltyPointsRedemption from '../../hoc/loyalty-points-redemption';
+import { PageLoader } from '@/components/custom-components/PageLoader';
+import { Badge } from '@/components/ui/badge';
 
+// API & Responses
 import {
     AccountSaleCartItem,
     useCreateAccountSale,
@@ -24,7 +30,6 @@ import {
 } from '@/api-queries/point-of-sale/account-sales/account-sales';
 import { SaleOrderCreateSchema, useCreateSaleOrder } from '@/api-queries/point-of-sale/account-sales/sale-order';
 import { QuotationCreateSchema, useCreateQuotation } from '@/api-queries/point-of-sale/account-sales/quotations';
-
 import { CompanyStockDetailsListResponse, StockDetails } from '@/api-queries/company/stock-details';
 import { CartItemPricingType } from '@/api-queries/point-of-sale';
 import AccountSalesInvoiceDialog from './invoice/invoice-dialog';
@@ -36,7 +41,6 @@ import { cleanDataPayload, generateUUIDForData, getIDBKey } from '@/utils/helper
 import { apiUrls } from '@/api-queries';
 import { CompanyCreditor } from '@/types';
 import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives';
-import { PageLoader } from '@/components/custom-components/PageLoader';
 import { useQueryClient } from '@tanstack/react-query';
 import {
     AccountSaleSchemaByType,
@@ -46,8 +50,7 @@ import {
     AnyInvoiceType,
 } from '@/api-queries/point-of-sale/account-sales/types';
 import { UserDetails } from '@/api-queries/user';
-import SupervisorLogin from '../../hoc/supervisor-login';
-import BarcodeScanner from '../../hoc/bar-code-scanner';
+import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
 
 const AccountSales = () => {
     const [asType, setASType] = useState<AccountSalesType>('INVOICE');
@@ -140,6 +143,9 @@ const AccountSales = () => {
 
     const [isInventoryZero, setIsInventoryZero] = useState(false);
     const [supervisorDetails, setSupervisorDetails] = useState<UserDetails | null>(null);
+
+    const [loyaltyPointRes, setLoyaltyPointRes] = useState<LoyaltyPointRedemptionDetails | null>(null);
+    const [isLoyaltyRedemptionOpen, setIsLoyaltyRedemptionOpen] = useState(false);
 
     const [printData, setPrintData] = useState<AnyInvoiceType | null>(null);
 
@@ -328,19 +334,24 @@ const AccountSales = () => {
         [cartItems],
     );
     const discountAmount = useMemo(() => cartItems.reduce((sum, item) => sum + item.discount, 0), [cartItems]);
+
     const totalUnitProductAmount = useMemo(
         () => cartItems.reduce((sum, item) => sum + (item.unitPrice || 0), 0),
         [cartItems],
     );
+
     const taxAmount = useMemo(() => 0, [cartItems]);
+
     const totalQuantity = useMemo(() => cartItems.reduce((sum, item) => sum + item.quantity, 0), [cartItems]);
 
     useEffect(() => {
-        setValue('goodsTotal', +(goodsTotal - discountAmount).toFixed(2));
+        const loyaltyDiscountAmount = loyaltyPointRes?.redeemableValue || 0;
+        setValue('goodsTotal', +(goodsTotal - discountAmount - loyaltyDiscountAmount).toFixed(2));
         setValue('discountAmount', discountAmount);
+        setValue('loyaltyDiscountAmount', loyaltyDiscountAmount);
         setValue('taxAmount', taxAmount);
         setValue('totalQuantity', totalQuantity);
-    }, [goodsTotal, discountAmount, taxAmount, totalQuantity, setValue]);
+    }, [goodsTotal, discountAmount, taxAmount, loyaltyPointRes?.redeemableValue, totalQuantity, setValue]);
 
     const cartColumns = useMemo(
         () => [
@@ -585,6 +596,7 @@ const AccountSales = () => {
         setSelectedRep(null);
         setASInvoiceCount(asInvoiceCount + 1);
         setSupervisorDetails(null);
+        setLoyaltyPointRes(null);
     };
 
     function onSubmit(values: AnyAccountSale) {
@@ -595,7 +607,14 @@ const AccountSales = () => {
         if ('invoiceDate' in values) {
             const asValues = cleanedPayload as AccountSaleCreateSchema;
             createAccountSale(
-                { ...asValues, ...(supervisorDetails ? { approvedById: supervisorDetails?.id } : {}) },
+                {
+                    ...asValues,
+                    ...(loyaltyPointRes?.loyaltyCardNumber
+                        ? { loyaltyCardNumber: loyaltyPointRes?.loyaltyCardNumber }
+                        : {}),
+                    ...(loyaltyPointRes ? { loyaltyDiscountAmount: loyaltyPointRes?.redeemableValue } : {}),
+                    ...(supervisorDetails ? { approvedById: supervisorDetails?.id } : {}),
+                },
                 {
                     onSuccess: async (data) => {
                         if (data.success) {
@@ -802,7 +821,42 @@ const AccountSales = () => {
                             selectedRep={selectedRep}
                             asType={asType}
                             setASType={setASType}
-                        />
+                            loyaltyRedemption={loyaltyPointRes}
+                        >
+                            {selectedDebtor &&
+                                isOnline &&
+                                asType === 'INVOICE' &&
+                                goodsTotal !== 0 &&
+                                (loyaltyPointRes ? (
+                                    <div className="flex items-center gap-2">
+                                        <div className="w-28 shrink-0 text-xs"></div>
+
+                                        <div className="mt-2 flex w-full items-center justify-end">
+                                            <Badge className="gap-2 bg-green-600 text-xs">
+                                                {loyaltyPointRes?.redeemPointsApplied} point
+                                                {loyaltyPointRes?.redeemPointsApplied <= 1 ? '' : 's'} redeemed
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    onClick={() => setLoyaltyPointRes(null)}
+                                                    className="h-max w-max !p-0 text-red-700 hover:bg-transparent"
+                                                >
+                                                    <X size="sm" />
+                                                </Button>
+                                            </Badge>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <Button
+                                        type="button"
+                                        variant="link"
+                                        className="!px-0"
+                                        onClick={(e) => setIsLoyaltyRedemptionOpen(true)}
+                                    >
+                                        Redeem Loyalty Points?
+                                    </Button>
+                                ))}
+                        </InvoiceDetailsForm>
 
                         <div className="mt-4 flex-1 overflow-hidden">
                             <div className="h-full overflow-y-auto">
@@ -880,6 +934,17 @@ const AccountSales = () => {
                 )}
 
                 {selectedDebtor && <BarcodeScanner onScan={handleScannedProduct} active={true} />}
+
+                {isLoyaltyRedemptionOpen && asType === 'INVOICE' && selectedDebtor && goodsTotal !== 0 && (
+                    <LoyaltyPointsRedemption
+                        open={isLoyaltyRedemptionOpen}
+                        onClose={() => setIsLoyaltyRedemptionOpen(false)}
+                        debtorId={selectedDebtor?.id}
+                        totalAmount={watch('goodsTotal')}
+                        onApply={(val) => setLoyaltyPointRes(val)}
+                        saleType="ACCOUNT_SALE"
+                    />
+                )}
             </div>
         </PageLoader>
     );

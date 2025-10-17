@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Edit, Trash2, Plus, User, CreditCard, Phone, QrCode, Star, Barcode, Wallet, Calendar } from 'lucide-react';
+import { Edit, Trash2, Plus, User, CreditCard, Phone, QrCode, Star, Barcode, Wallet } from 'lucide-react';
 import DebtorLoyaltyCardForm from './debtor-loyalty-card-form';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef } from '@tanstack/react-table';
@@ -138,11 +138,11 @@ const DebtorLoyaltyCards = () => {
                             <div className="font-bold text-green-700">{availablePoints || 0}</div>
                         </div>
                         <div className="flex items-center gap-2">
-                            <div className="font-semibold"> Issue Date :</div>
+                            <div className="font-semibold">Issue Date :</div>
                             {issueDate ? moment(issueDate).format('DD/MM/YYYY') : 'N/A'}
                         </div>
                         <div className="flex items-center gap-2">
-                            <div className="font-semibold"> Issue Date :</div>
+                            <div className="font-semibold">Expiry Date :</div>
                             {expiryDate ? moment(expiryDate).format('DD/MM/YYYY') : 'N/A'}
                         </div>
                     </div>

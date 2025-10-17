@@ -10,12 +10,12 @@ interface FilterActionButtonProps {
 const FilterActionButtons = ({ showClearButton, onClearClick, onApplyFilters }: FilterActionButtonProps) => {
     return (
         <>
-            <Button type="submit" onClick={onApplyFilters} size="icon">
+            <Button type="submit" onClick={onApplyFilters} size="icon" className="!h-7">
                 <SearchIcon className="h-4 w-4" />
             </Button>
 
             {showClearButton ? (
-                <Button type="button" onClick={onClearClick} variant="outline" size="icon">
+                <Button type="button" onClick={onClearClick} variant="outline" size="icon" className="!h-7">
                     <XIcon className="h-4 w-4" />
                 </Button>
             ) : null}
