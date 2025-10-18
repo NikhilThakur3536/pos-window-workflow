@@ -14,7 +14,11 @@ import CreditCharge from './actions/credit-charge';
 import PaymentScreen from './actions/payment-screen';
 import { RepSelection } from '../../hoc/rep-selection';
 import SuspendedCashSales from './suspended';
-import { CompanyStockDetailsListResponse, StockDetails } from '@/api-queries/company/stock-details';
+import {
+    CompanyStockDetailsListResponse,
+    CompanyStockPricing,
+    StockDetails,
+} from '@/api-queries/company/stock-details';
 import { CompanyCreditor } from '@/types';
 import { CartItemPricingType } from '@/api-queries/point-of-sale';
 import { TenderDetails } from '@/api-queries/point-of-sale/tenders';
@@ -98,7 +102,7 @@ export default function POSScreen() {
     // ----------------- Modals End -----------------
 
     const [formProduct, setFormProduct] = useState<StockDetails | null>(null);
-    const [formPrice, setFormPrice] = useState<number>(0);
+    const [formPrice, setFormPrice] = useState<CartItemPricingType | null>();
     const [formQuantity, setFormQuantity] = useState<number>(1);
     const [formDiscount, setFormDiscount] = useState<number>(0);
     const [formLineComment, setFormLineComment] = useState<string>('');
@@ -107,7 +111,7 @@ export default function POSScreen() {
 
     const calculateLineTotal = useCallback(() => {
         if (!formProduct) return 0;
-        const price = formPrice;
+        const price = formPrice?.priceInclusive || 0;
         const quantity = formQuantity;
         const discount = formDiscount;
         return Math.max(0, price * quantity - discount);
@@ -118,7 +122,7 @@ export default function POSScreen() {
     useEffect(() => {
         if (formProduct === null) {
             setFormQuantity(1);
-            setFormPrice(0);
+            setFormPrice(null);
             setFormDiscount(0);
             setFormComment('');
             setFormTaxRate(0);
@@ -141,7 +145,7 @@ export default function POSScreen() {
 
         setFormProduct(product);
         setFormQuantity(1);
-        setFormPrice(+priceInclusive);
+        setFormPrice(companyStockPrice);
         setFormTaxRate(taxRate || +'0.00');
         setFormDiscount(0);
         setFormComment('');
@@ -151,7 +155,7 @@ export default function POSScreen() {
     }, []);
 
     const handleAddProductToCart = useCallback(() => {
-        if (!formProduct) {
+        if (!formProduct || !formPrice) {
             toast.error('Please select a product first by clicking the Stock Code input.');
             return;
         }
@@ -182,6 +186,8 @@ export default function POSScreen() {
                     discount: existingItem.discount + formDiscount,
                     lineTotal: existingItem.lineTotal + lineTotal,
                     lineComment: formLineComment,
+                    companyStockPricingId: existingItem?.selectedPricing?.id || '',
+                    selectedPricing: existingItem?.selectedPricing,
                 };
                 return updatedItems;
             } else {
@@ -191,10 +197,12 @@ export default function POSScreen() {
                         ...formProduct,
                         quantity: quantityToAdd,
                         discount: formDiscount,
-                        unitPrice: formPrice,
+                        unitPrice: formPrice.priceInclusive,
                         lineTotal: lineTotal,
                         comment: formComment,
                         lineComment: formLineComment,
+                        companyStockPricingId: formPrice?.id,
+                        selectedPricing: formPrice,
                     },
                 ];
             }
@@ -352,6 +360,7 @@ export default function POSScreen() {
                       : {}),
                 items: cartItems.map((item) => ({
                     companyStockDetailId: item.id,
+                    companyStockPricingId: item.selectedPricing.id,
                     quantity: item.quantity,
                     unitPrice: item.unitPrice,
                     lineTotal: item.lineTotal,
@@ -389,15 +398,19 @@ export default function POSScreen() {
                                         comment,
                                         lineComment,
                                         lineTotal,
+                                        selectedPricing,
+                                        companyStockPricingId,
                                         ...product
                                     } = item;
                                     return {
                                         quantity: quantity,
+                                        companyStockPricingId,
                                         discount: discount,
                                         unitPrice: item.unitPrice,
                                         lineTotal,
                                         comment,
                                         lineComment,
+                                        selectedPricing,
                                         CompanyStockDetail: product,
                                     };
                                 }),
@@ -425,15 +438,19 @@ export default function POSScreen() {
                                         comment,
                                         lineComment,
                                         lineTotal,
+                                        selectedPricing,
+                                        companyStockPricingId,
                                         ...product
                                     } = item;
                                     return {
+                                        companyStockPricingId,
                                         quantity: quantity,
                                         discount: discount,
                                         unitPrice: item.unitPrice,
                                         lineTotal,
                                         comment,
                                         lineComment,
+                                        selectedPricing,
                                         CompanyStockDetail: product,
                                     };
                                 }),
@@ -515,6 +532,7 @@ export default function POSScreen() {
             ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
             items: cartItems.map((item) => ({
                 companyStockDetailId: item.id,
+                companyStockPricingId: item.selectedPricing.id,
                 quantity: item.quantity,
                 unitPrice: item.unitPrice,
                 lineTotal: item.lineTotal,
@@ -678,6 +696,7 @@ export default function POSScreen() {
                 ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
                 items: cartItems.map((item) => ({
                     companyStockDetailId: item.id,
+                    companyStockPricingId: item.selectedPricing.id,
                     quantity: item.quantity,
                     unitPrice: item.unitPrice,
                     lineTotal: item.lineTotal,
@@ -719,12 +738,14 @@ export default function POSScreen() {
             suspendedCart?.map((item) => {
                 return {
                     ...item.CompanyStockDetail,
+                    companyStockPricingId: item.selectedPricing.id,
                     quantity: item?.quantity || 1,
                     discount: item?.discount,
                     unitPrice: item?.unitPrice,
                     lineTotal: (item?.unitPrice || 0) * (item?.quantity || 1) - (item?.discount || 0),
                     comment: item?.comment,
                     lineComment: item?.lineComment,
+                    selectedPricing: item?.selectedPricing,
                 };
             }),
         );
@@ -861,7 +882,12 @@ export default function POSScreen() {
                                 <Label htmlFor="unitPrice" className="w-24 text-right">
                                     Unit Price:
                                 </Label>
-                                <Input id="unitPrice" value={formPrice.toFixed(2) || ''} readOnly className="flex-1" />
+                                <Input
+                                    id="unitPrice"
+                                    value={formPrice?.priceInclusive.toFixed(2) || ''}
+                                    readOnly
+                                    className="flex-1"
+                                />
                             </div>
 
                             <div className="flex items-center gap-2">

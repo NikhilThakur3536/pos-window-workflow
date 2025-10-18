@@ -190,8 +190,7 @@ const CashSaleInvoice = ({ printData, type = 'CASH' }: InvoiceProps) => {
                                     </TableCell>
 
                                     <TableCell className="p-1 text-right align-top text-[9px] break-words whitespace-normal">
-                                        {item.CompanyStockDetail?.pricingTypes?.[0]?.priceExclusive?.toFixed(2) ||
-                                            '0.00'}
+                                        {item?.selectedPricing?.priceExclusive?.toFixed(2) || '0.00'}
                                     </TableCell>
 
                                     <TableCell className="p-1 text-center align-top text-[9px] break-words whitespace-normal">

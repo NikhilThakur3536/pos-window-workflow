@@ -10,6 +10,7 @@ import { CompanyCreditor } from '@/types';
 import { SalesRepresentativeDetails } from '../sales-representatives';
 import { addToDBArray } from '@/offline/db';
 import { useAuthUser } from '@/stores/auth-user.store';
+import { CartItemPricingType } from '.';
 
 const validTimezones = moment.tz.names();
 
@@ -48,7 +49,7 @@ export interface CashSalesDetails extends CashSaleCreateSchema, DiscountType {
 // Invoice
 
 export interface CashSaleCartItemBase {
-    companyStockPricingTypeId?: string;
+    companyStockPricingId: string;
     quantity: number;
     selectedSerialNumber?: string;
     unitPrice: number;
@@ -56,6 +57,7 @@ export interface CashSaleCartItemBase {
     lineTotal: number;
     comment?: string;
     lineComment?: string;
+    selectedPricing: CartItemPricingType;
 }
 
 export type CashSaleCartItem = CashSaleCartItemBase & StockDetails;
@@ -173,6 +175,7 @@ export type CashSaleCustomerSchema = z.infer<typeof cashSaleCustomerSchema>;
 
 export const cartItemSchema = z.object({
     companyStockDetailId: z.string().min(1, 'Product is required'),
+    companyStockPricingId: z.string().min(1, 'Invalid or no pricing found'),
     description: z.string().optional(),
     quantity: z.number().min(1, 'Quantity must be at least 1'),
     unitPrice: z.number().nonnegative(),

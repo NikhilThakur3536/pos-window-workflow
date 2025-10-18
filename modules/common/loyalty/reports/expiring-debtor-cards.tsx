@@ -209,7 +209,7 @@ const ExpiringDebtorCards = () => {
                     <div className="flex items-center justify-between">
                         <div className="flex w-full items-center gap-2">
                             <Input
-                                placeholder="Search by card name..."
+                                placeholder="Search by user, membership & card name, card number"
                                 value={filters.search || ''}
                                 onChange={(e) => setFilters({ ...filters, search: e.target.value })}
                                 onKeyDown={handleKeyDown}
