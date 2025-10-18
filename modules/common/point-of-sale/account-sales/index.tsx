@@ -189,6 +189,7 @@ const AccountSales = () => {
             lineTotal: companyStockPrice?.priceInclusive || 0,
             companyStockPricingId: companyStockPrice?.id,
             type: companyStockPrice?.type,
+            selectedPricing: companyStockPrice,
         };
 
         setCartItems((prevItems) => {
@@ -251,6 +252,7 @@ const AccountSales = () => {
                         return {
                             ...item,
                             companyStockPricingId: priceType.id,
+                            selectedPricing: priceType,
                             unitPrice: newUnitPrice,
                             lineTotal: calculateLineTotal({
                                 ...item,
@@ -637,6 +639,7 @@ const AccountSales = () => {
                                             unitPrice,
                                             companyStockPricingId,
                                             type,
+                                            selectedPricing,
                                             ...product
                                         } = item;
                                         return {
@@ -646,6 +649,7 @@ const AccountSales = () => {
                                             lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
                                             companyStockPricingId,
                                             type: item?.type,
+                                            selectedPricing,
                                             CompanyStockDetail: product,
                                         };
                                     }),
@@ -670,6 +674,7 @@ const AccountSales = () => {
                                             unitPrice,
                                             companyStockPricingId,
                                             type,
+                                            selectedPricing,
                                             ...product
                                         } = item;
                                         return {
@@ -679,6 +684,7 @@ const AccountSales = () => {
                                             lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
                                             companyStockPricingId,
                                             type: item?.type,
+                                            selectedPricing,
                                             CompanyStockDetail: product,
                                         };
                                     }),

@@ -9,6 +9,7 @@ import { StockDetails } from '../../company/stock-details';
 import { SalesRepresentativeDetails } from '../../sales-representatives';
 import { addToDBArray } from '@/offline/db';
 import { useAuthUser } from '@/stores/auth-user.store';
+import { CartItemPricingType } from '..';
 
 const validTimezones = moment.tz.names();
 
@@ -44,6 +45,7 @@ export interface SaleOrderCartItemBase {
     type: {
         name: string;
     };
+    selectedPricing: CartItemPricingType;
 }
 
 export type SaleOrderCartItem = SaleOrderCartItemBase & StockDetails;

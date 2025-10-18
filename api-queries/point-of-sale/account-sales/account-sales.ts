@@ -9,6 +9,7 @@ import { StockDetails } from '../../company/stock-details';
 import { SalesRepresentativeDetails } from '../../sales-representatives';
 import { addToDBArray } from '@/offline/db';
 import { useAuthUser } from '@/stores/auth-user.store';
+import { CartItemPricingType } from '..';
 
 const validTimezones = moment.tz.names();
 
@@ -41,11 +42,11 @@ export interface AccountSaleCartItemBase {
     lineTotal: number;
     unitPrice: number;
     isNewRow?: boolean;
-    priceType?: string;
     companyStockPricingId?: string;
     type: {
         name: string;
     };
+    selectedPricing: CartItemPricingType;
 }
 
 export type AccountSaleCartItem = AccountSaleCartItemBase & StockDetails;

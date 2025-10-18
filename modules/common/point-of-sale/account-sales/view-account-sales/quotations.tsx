@@ -160,30 +160,31 @@ const ViewAccountSalesQuotations = () => {
               ]),
         {
             accessorKey: 'totals',
-            header: 'Sale Amount',
+            header: 'Quotations',
             cell: ({ row }) => {
                 const discount = row.original?.discountAmount;
-                const goodsTotal = `${row.original.goodsTotal}`;
+                const goodsTotal = row.original.goodsTotal;
 
                 return (
                     <div className="space-y-1">
                         <div className="flex w-full items-center justify-between gap-2">
                             <div>Sub Total:</div>
                             <div>
-                                {currencySymbol} {+goodsTotal + discount}
+                                {currencySymbol} {(+goodsTotal + discount)?.toFixed(2)}
                             </div>
                         </div>
                         <div className="flex w-full items-center justify-between gap-2">
                             <div>Discount:</div>
                             <div>
-                                {currencySymbol} {discount}
+                                {currencySymbol} {discount?.toFixed(2)}
                             </div>
                         </div>
+
                         <Separator />
                         <div className="flex w-full items-center justify-between text-[13px] font-bold">
                             <div>Total:</div>{' '}
                             <div>
-                                {currencySymbol} {goodsTotal}
+                                {currencySymbol} {goodsTotal?.toFixed(2)}
                             </div>
                         </div>
                     </div>

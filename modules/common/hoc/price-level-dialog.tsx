@@ -128,7 +128,7 @@ export function PriceLevelDialog({
                     </div>
                 </DialogHeader>
 
-                <div className="overflow-y-auto px-4">
+                <div className="max-h-[50vh] overflow-y-auto px-4">
                     <ListOnlyTable
                         columns={dataColumns}
                         data={priceLevels || []}

@@ -112,7 +112,7 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
                                 <td className="p-2">{item.CompanyStockDetail.itemCode || 'N/A'}</td>
                                 <td className="p-2">{item.CompanyStockDetail.description || 'N/A'}</td>
                                 <td className="p-2 text-right">
-                                    {item.CompanyStockDetail.pricingTypes?.[0]?.priceExclusive || '0.00'}
+                                    {item.selectedPricing?.priceExclusive?.toFixed(2) || '0.00'}
                                 </td>
                                 <td className="p-2 text-right">
                                     {item?.CompanyStockDetail?.subCategory?.taxRate?.description || 'N/A'}
