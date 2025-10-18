@@ -68,14 +68,14 @@ export function PriceLevelDialog({
                 label: 'Price (Exc.)',
                 className: 'text-right',
                 render: (row: CartItemPricingType) =>
-                    row.priceInclusive ? `${currencySymbol} ${row.priceExclusive}` : '--',
+                    row.priceInclusive ? `${currencySymbol} ${row.priceExclusive?.toFixed(2)}` : '--',
             },
             {
                 key: 'priceInclusive',
                 label: 'Price (Inc.)',
                 className: 'text-right',
                 render: (row: CartItemPricingType) =>
-                    row.priceInclusive ? `${currencySymbol} ${row.priceInclusive}` : '--',
+                    row.priceInclusive ? `${currencySymbol} ${row.priceInclusive?.toFixed(2)}` : '--',
             },
         ],
         [],
