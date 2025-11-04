@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import moment from 'moment-timezone';
 import { z } from 'zod';
 import { StockDetails } from '../company/stock-details';
+import { CompanyStockCostType } from '../company/stock-pricing';
 
 const validTimezones = moment.tz.names();
 
@@ -43,7 +44,6 @@ export const goodsReceivingBaseSchema = z.object({
             z.object({
                 companyStockDetailId: z.string(),
                 description: z.string().min(1, 'Description is required'),
-                priceType: z.string().min(1, 'Price type is required'),
                 originalUnitPrice: z.number().min(0),
                 unitPrice: z.number().min(0),
                 quantity: z.number().int('Quantity  cannot have decimal values').min(1, 'Quantity must be at least 1'),
@@ -53,11 +53,12 @@ export const goodsReceivingBaseSchema = z.object({
                     .min(0, 'Free stock can not be less than 0'),
                 discountPercentage: z.number().min(0).max(100),
                 discount: z.number().min(0),
-                gp: z.number().min(0).max(100),
-                markup: z.number().min(0).max(100),
                 lineTotal: z.number().min(0),
-                // companyStockPricingId: z.string(),
-                // companyStockPricingTypeId: z.string(),
+                isPriceLocked: z.boolean(),
+                companyStockPricingTypeId: z.string().optional(),
+                sellingPrice: z.number().optional(),
+                markup: z.number().optional(),
+                gp: z.number().optional(),
             }),
         )
         .min(1, 'At least one item is required'),
@@ -87,22 +88,24 @@ export interface GoodsReceivingCartItem {
     companyStockDetailId: string;
     companyStockPricingId?: string;
     description: string;
-    priceType: string;
     unitPrice: number;
     originalUnitPrice: number;
     quantity: number;
     freeStock: number;
     discount: number;
     discountPercentage: number;
-    gp: number;
-    markup: number;
     lineTotal: number;
     code?: string;
-    type?: string;
     additionalCost?: number;
-    // companyStockPricingId?: string;
-    // companyStockPricingTypeId?: string;
+    isPriceLocked: boolean;
+
+    // Pricing Type
+    companyStockPricingTypeId?: string;
+    sellingPrice?: number;
+    gp?: number;
+    markup?: number;
 }
+
 export interface GoodsReceivingItem extends GoodsReceivingCartItem {
     CompanyStockDetail: StockDetails;
 }

@@ -76,7 +76,7 @@ const UserGroupSettings = ({ selectedUserGroup, onSettingsClose }: UserGroupSett
 
                 <div className="rounded-md border">
                     <div
-                        className="bg-muted/60 text-muted-foreground grid grid-cols-[1fr_80px_80px_80px_80px_80px] items-center gap-2 px-2 py-2 text-xs font-semibold"
+                        className="bg-muted/60 text-muted-foreground grid grid-cols-[50vw_repeat(6,auto)] items-center gap-x-2 px-2 py-2 text-xs font-semibold"
                         role="row"
                     >
                         <div>Module</div>
@@ -87,6 +87,7 @@ const UserGroupSettings = ({ selectedUserGroup, onSettingsClose }: UserGroupSett
                         <div className="text-center">READ</div>
                         <div className="text-center">UPDATE</div>
                         <div className="text-center">DELETE</div>
+                        <div className="text-center">MENU</div>
                     </div>
 
                     <div role="rowgroup">

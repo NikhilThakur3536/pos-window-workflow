@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.0.5';
+export const APP_VERSION = '0.0.6';
 
 const API_BASE_URL = 'https://desktopretail.infoware.xyz';
 
@@ -31,11 +31,12 @@ export const SYSTEM_PERMISSIONS = {
     READ: 'canAccess',
     UPDATE: 'canUpdate',
     DELETE: 'canDelete',
+    SHOW_IN_MENU: 'showInMenu',
 } as const;
 
 // Modules
 export const SYSTEM_MODULES = {
-    CASHIER: {
+    PROCESSING: {
         code: '50500',
         MAINTENANCE: { code: '50501' },
         DEBIT_NOTES: { code: '50502' },
@@ -81,6 +82,9 @@ export const SYSTEM_MODULES = {
                 code: '100000',
                 TILLS: {
                     code: '100010',
+                },
+                PRICING_TYPES: {
+                    code: '100020',
                 },
             },
             MENU_ACCESS_AND_SECURITY: { code: '90000' },

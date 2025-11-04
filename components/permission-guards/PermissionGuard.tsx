@@ -1,6 +1,5 @@
 import ViewAccessDenied, { hasPermission, ViewAccessDeniedOptions } from '.';
 import { PageLoader } from '../custom-components/PageLoader';
-import { useAuthUser } from '@/stores/auth-user.store';
 import { useGetUsersPermissions } from '@/api-queries/user';
 import { useNetworkStore } from '@/stores/network.store';
 

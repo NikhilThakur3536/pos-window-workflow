@@ -434,7 +434,7 @@ export default function PaymentScreen({
                                         <li key={d.id} className="flex items-center justify-between text-sm">
                                             <span>{d.description}</span>
                                             <span className="flex items-center gap-1">
-                                                -${d.value.toFixed(2)}
+                                                -{currencySymbol} {d.value.toFixed(2)}
                                                 <Button
                                                     variant="ghost"
                                                     size="icon"

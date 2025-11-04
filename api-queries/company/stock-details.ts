@@ -8,6 +8,7 @@ import { CartItemPricingType } from '../point-of-sale';
 import { CategoryDetails } from '../categories';
 import { SubCategoryDetails } from '../categories/sub-categories';
 import { TaxRateDetails } from '../company-details/tax-rates';
+import { CompanyStockCostType } from './stock-pricing';
 
 export interface StockDetailsQuery {
     limit?: number;
@@ -128,6 +129,7 @@ export interface StockDetails {
     company: Company;
     CompanyStockPricing: CompanyStockPricing[];
     pricingTypes: CartItemPricingType[];
+    costTypes: CompanyStockCostType;
     categoryId: string;
     category: CategoryDetails;
     subCategoryId: string;

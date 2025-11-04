@@ -15,6 +15,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useAuthUser } from '@/stores/auth-user.store';
 import UserActions from './user-actions';
 import { APP_VERSION } from '@/lib/constant';
+import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
+import { PageLoader } from '../PageLoader';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
     const router = useRouter();
@@ -22,8 +24,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     const isElectronApp = process.env.NEXT_PUBLIC_IS_ELECTRON_APP === 'true';
 
     const authUserType = useAuthUser((state) => state.user?.userType);
+    const userGroupPermissions = useUsersPermissions();
 
-    const MENU_DATA = getMenuData(authUserType);
+    const [MENU_DATA, setMenuData] = useState<ReturnType<typeof getMenuData> | null>(null);
+
+    useEffect(() => {
+        if (authUserType && userGroupPermissions) {
+            setMenuData(getMenuData(authUserType, userGroupPermissions));
+        }
+    }, [authUserType, userGroupPermissions]);
 
     const [hasMounted, setHasMounted] = useState(false);
     useEffect(() => {
@@ -35,19 +44,19 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         if (!isAuthenticated) router.push('/auth/login');
     }, [isAuthenticated, hasMounted, router]);
 
-    const [activeTabId, setActiveTabId] = useState<string | null>(MENU_DATA.topMenuItems[0]?.id || null);
+    const [activeTabId, setActiveTabId] = useState<string | null>(MENU_DATA?.topMenuItems[0]?.id || null);
     const [isSubmenuOpen, setIsSubmenuOpen] = useState(false);
 
-    const currentTabActions = activeTabId ? MENU_DATA.actionsByTabId[activeTabId] || [] : [];
+    const currentTabActions = MENU_DATA && activeTabId ? MENU_DATA?.actionsByTabId[activeTabId] || [] : [];
 
     useEffect(() => {
         const path = router.pathname;
-        for (const tabId in MENU_DATA.actionsByTabId) {
-            const actions = MENU_DATA.actionsByTabId[tabId];
+        for (const tabId in MENU_DATA?.actionsByTabId) {
+            const actions = MENU_DATA?.actionsByTabId[tabId];
             for (const action of actions) {
                 if (action.href === path) return setActiveTabId(tabId);
                 if (action.subMenuItems) {
-                    const matchedSubItem = action.subMenuItems.find((subItem) => subItem.href === path);
+                    const matchedSubItem = action?.subMenuItems?.find((subItem) => subItem.href === path);
                     if (matchedSubItem) return setActiveTabId(tabId);
                 }
             }
@@ -79,7 +88,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     if (!hasMounted) return null;
 
     return (
-        <>
+        <PageLoader isLoading={!hasMounted || !MENU_DATA}>
             <div className="min-h-screen bg-gray-100">
                 <div className="border-b border-gray-300 bg-white">
                     <div className="flex items-center justify-between bg-slate-600 px-4 py-2 text-white">
@@ -101,7 +110,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                             className="overflow-x-auto border-b border-gray-300 bg-gray-100 px-4 py-1"
                         >
                             <Menubar className="h-auto border-0 bg-transparent p-0 py-1 shadow-none">
-                                {MENU_DATA.topMenuItems.map((item) => {
+                                {MENU_DATA?.topMenuItems?.map((item) => {
                                     const handleClick = () => {
                                         if (activeTabId === item.id) {
                                             setIsSubmenuOpen((prev) => !prev);
@@ -244,6 +253,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 </div>
                 {children}
             </div>
-        </>
+        </PageLoader>
     );
 }

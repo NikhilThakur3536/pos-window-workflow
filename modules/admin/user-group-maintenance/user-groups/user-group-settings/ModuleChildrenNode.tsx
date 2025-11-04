@@ -65,7 +65,7 @@ export default function ModuleChildrenNode({
     return (
         <>
             <div
-                className={`grid grid-cols-[1fr_80px_80px_80px_80px_80px] items-center border-t px-2 py-2 text-sm ${
+                className={`grid grid-cols-[50vw_repeat(6,auto)] items-center gap-x-2 border-t px-2 py-2 text-sm ${
                     isSelected ? 'bg-accent/40' : ''
                 }`}
                 role="row"
@@ -104,6 +104,7 @@ export default function ModuleChildrenNode({
                 <IconCell permitted={hasPermission(node.id, SYSTEM_PERMISSIONS.READ)} />
                 <IconCell permitted={hasPermission(node.id, SYSTEM_PERMISSIONS.UPDATE)} />
                 <IconCell permitted={hasPermission(node.id, SYSTEM_PERMISSIONS.DELETE)} />
+                <IconCell permitted={hasPermission(node.id, SYSTEM_PERMISSIONS.SHOW_IN_MENU)} />
             </div>
 
             {renderChildren()}

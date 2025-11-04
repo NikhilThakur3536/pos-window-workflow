@@ -39,7 +39,7 @@ const DataImportCenter = () => {
                 {
                     module: 'GRV',
                     route: 'grv',
-                    hasImportPermission: hasImportPermission(SYSTEM_MODULES.CASHIER.GOODS_RECEIVING.code),
+                    hasImportPermission: hasImportPermission(SYSTEM_MODULES.PROCESSING.GOODS_RECEIVING.code),
                     url: '/processing/goods-receiving',
                 },
             ],

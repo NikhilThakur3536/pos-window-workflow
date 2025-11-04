@@ -7,21 +7,17 @@ import {
 } from '@/api-queries/company/stock-details';
 import { type CartItemPricingType, useGetStockPrices } from '@/api-queries/point-of-sale';
 import ConfirmDialog from '@/components/confirm-dialog';
-import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { Input } from '@/components/ui/input';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Check, Loader2 } from 'lucide-react';
-import { Dispatch, SetStateAction, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 
 interface ProductSearchSelectionProps {
-    isOpen: boolean;
     onClose: () => void;
-    onSelectProduct: (product: StockDetails, companyStockPrice: CartItemPricingType) => void;
+    onSelectProduct: (product: StockDetails | null, companyStockPrice: CartItemPricingType | null) => void;
     companyDebtorId: string | null;
-    trigger?: React.ReactNode;
     placeholder?: string;
     selectedProduct?: StockDetails | null;
     isOnline: boolean;
@@ -29,11 +25,9 @@ interface ProductSearchSelectionProps {
 }
 
 export function ProductSearchSelection({
-    isOpen,
     onClose,
     onSelectProduct,
     companyDebtorId,
-    trigger,
     selectedProduct: externalSelectedProduct,
     isOnline,
     scannedBarcode,
@@ -41,15 +35,17 @@ export function ProductSearchSelection({
     const [selectedProduct, setSelectedProduct] = useState<StockDetails | null>(null);
     const [selectedDefectiveProduct, setSelectedDefectiveProduct] = useState<StockDetails | null>(null);
     const [internalOpen, setInternalOpen] = useState(false);
+    const [isFocused, setIsFocused] = useState(false);
 
     const initialFilters = {
         search: scannedBarcode || '',
-        // selectedCategories: [] as string[],
-        // selectedSubcategories: [] as string[],
     };
 
-    const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton } =
-        useTableFilters<StockDetailsQuery>(initialFilters);
+    const { filters, setFilters, handleFilters, clearFilters } = useTableFilters<StockDetailsQuery>(initialFilters);
+
+    useEffect(() => {
+        handleFilters(filters);
+    }, [filters.search]);
 
     const [showItemOnHoldDialog, setShowItemOnHoldDialog] = useState(false);
     const [showEmptyStockDialog, setShowEmptyStockDialog] = useState(false);
@@ -58,7 +54,7 @@ export function ProductSearchSelection({
         ? useCompanyStockDetailsList({
               limit: 100,
               offset: 0,
-              ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+              ...(filters?.search ? { search: filters?.search } : {}),
           })
         : useCompanyStockDetailsOffline(isOnline);
 
@@ -90,7 +86,7 @@ export function ProductSearchSelection({
         setPopoverOpen(false);
     }, [priceData, isPriceLoading, selectedProduct, onSelectProduct, isOnline]);
 
-    const popoverOpen = isOpen || internalOpen;
+    const popoverOpen = internalOpen;
 
     const setPopoverOpen = (open: boolean) => {
         if (isPriceLoading && !open) return;
@@ -99,23 +95,8 @@ export function ProductSearchSelection({
     };
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-        if (e.key === 'Enter') handleApplyFilters();
         if (e.key === 'Escape') setPopoverOpen(false);
     };
-
-    const handleClearSearch = () => {
-        clearFilters();
-    };
-
-    const handleApplyFilters = () => {
-        handleFilters(filters);
-    };
-
-    useEffect(() => {
-        if (popoverOpen) {
-            clearFilters();
-        }
-    }, [popoverOpen]);
 
     const handleSelectAndClose = (product: StockDetails) => {
         if (!product) return;
@@ -131,6 +112,8 @@ export function ProductSearchSelection({
             setShowEmptyStockDialog(true);
             return;
         }
+
+        setFilters({ search: '' });
 
         if (isOnline) {
             setSelectedProduct(null);
@@ -171,30 +154,53 @@ export function ProductSearchSelection({
         }
     }, [isLoading, products, scannedBarcode]);
 
+    useEffect(() => {
+        const handleClickOutside = (event: MouseEvent) => {
+            const target = event.target as HTMLElement;
+            const container = target.closest('.product-search-container');
+            const dropdown = target.closest('.product-dropdown');
+
+            if (popoverOpen && !container && !dropdown) {
+                setInternalOpen(false);
+            }
+        };
+
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, [popoverOpen]);
+
+    console.log(selectedProduct, filters);
+
     return (
         <>
-            <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
-                {trigger && <PopoverTrigger asChild>{trigger}</PopoverTrigger>}
+            <div className="relative w-full">
+                <Input
+                    placeholder="Search by code, description or barcode"
+                    value={
+                        isFocused
+                            ? filters.search
+                            : externalSelectedProduct
+                              ? `${externalSelectedProduct.description} (${externalSelectedProduct.itemCode})`
+                              : ''
+                    }
+                    onChange={(e) => {
+                        const value = e.target.value;
+                        setFilters({ ...filters, search: value });
+                        if (value) setInternalOpen(true);
+                    }}
+                    onKeyDown={handleKeyDown}
+                    onFocus={() => {
+                        setIsFocused(true);
+                        setSelectedProduct(null);
+                        onSelectProduct(null, null);
+                        if (filters.search) setInternalOpen(true);
+                    }}
+                    onBlur={() => setIsFocused(false)}
+                    autoFocus
+                />
 
-                <PopoverContent className="w-[400px] !border-r-0 p-0" align="start">
-                    <div className="flex flex-col p-0">
-                        <div className="border-b p-1">
-                            <div className="flex items-center gap-2">
-                                <Input
-                                    placeholder="Search by code, description or barcode"
-                                    value={filters.search || ''}
-                                    onChange={(e) => setFilters({ ...filters, search: e.target.value })}
-                                    onKeyDown={handleKeyDown}
-                                />
-
-                                <FilterActionButtons
-                                    onApplyFilters={handleApplyFilters}
-                                    onClearClick={handleClearSearch}
-                                    showClearButton={showClearButton}
-                                />
-                            </div>
-                        </div>
-
+                {popoverOpen && (
+                    <div className="product-dropdown absolute z-50 mt-1 w-[400px] rounded-md border bg-white shadow-lg">
                         <div className="h-[300px] overflow-auto">
                             {isLoading || isPriceLoading ? (
                                 <div className="flex items-center justify-center p-4">
@@ -209,7 +215,7 @@ export function ProductSearchSelection({
                                         <div
                                             key={product.id}
                                             className={cn(
-                                                'hover:bg-accent hover:text-accent-foreground flex cursor-pointer items-center justify-between border-b-1 px-2 py-1 text-sm',
+                                                'hover:bg-accent hover:text-accent-foreground flex cursor-pointer items-center justify-between border-b px-2 py-1 text-sm',
                                                 selectedProduct?.id === product.id &&
                                                     'bg-accent text-accent-foreground',
                                             )}
@@ -245,8 +251,8 @@ export function ProductSearchSelection({
                             )}
                         </div>
                     </div>
-                </PopoverContent>
-            </Popover>
+                )}
+            </div>
 
             {showItemOnHoldDialog && (
                 <ConfirmDialog

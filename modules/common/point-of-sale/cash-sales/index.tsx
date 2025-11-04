@@ -2,7 +2,7 @@ import { useState, useMemo, useCallback, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ListOnlyTable } from '@/components/list-only-table';
-import { ChevronDown, MinusIcon, PackagePlus, PlusIcon, Trash2Icon } from 'lucide-react';
+import { MinusIcon, PackagePlus, PlusIcon, Trash2Icon } from 'lucide-react';
 import { toast } from 'sonner';
 import { Label } from '@/components/ui/label';
 import { TooltipProvider, Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
@@ -14,11 +14,7 @@ import CreditCharge from './actions/credit-charge';
 import PaymentScreen from './actions/payment-screen';
 import { RepSelection } from '../../hoc/rep-selection';
 import SuspendedCashSales from './suspended';
-import {
-    CompanyStockDetailsListResponse,
-    CompanyStockPricing,
-    StockDetails,
-} from '@/api-queries/company/stock-details';
+import { CompanyStockDetailsListResponse, StockDetails } from '@/api-queries/company/stock-details';
 import { CompanyCreditor } from '@/types';
 import { CartItemPricingType } from '@/api-queries/point-of-sale';
 import { TenderDetails } from '@/api-queries/point-of-sale/tenders';
@@ -86,7 +82,6 @@ export default function POSScreen() {
 
     // ----------------- Modals Start -----------------
 
-    const [isProductSelectionModalOpen, setIsProductSelectionModalOpen] = useState(false);
     const [isSerialNumberModalOpen, setIsSerialNumberModalOpen] = useState(false);
 
     const [selectedDebtor, setSelectedDebtor] = useState<CompanyCreditor | null>(null);
@@ -139,20 +134,23 @@ export default function POSScreen() {
 
     const { subTotal, totalDiscount, total } = useMemo(() => calculateTotals(), [calculateTotals]);
 
-    const handleSelectProductForForm = useCallback((product: StockDetails, companyStockPrice: CartItemPricingType) => {
-        const { priceInclusive, priceExclusive } = companyStockPrice;
-        const taxRate = ((priceInclusive - priceExclusive) / priceExclusive) * 100;
+    const handleSelectProductForForm = useCallback(
+        (product: StockDetails | null, companyStockPrice: CartItemPricingType | null) => {
+            if (!product || !companyStockPrice) return;
+            const { priceInclusive, priceExclusive } = companyStockPrice;
+            const taxRate = ((priceInclusive - priceExclusive) / priceExclusive) * 100;
 
-        setFormProduct(product);
-        setFormQuantity(1);
-        setFormPrice(companyStockPrice);
-        setFormTaxRate(taxRate || +'0.00');
-        setFormDiscount(0);
-        setFormComment('');
-        setFormLineComment('');
-        setIsProductSelectionModalOpen(false);
-        setScannedBarcode('');
-    }, []);
+            setFormProduct(product);
+            setFormQuantity(1);
+            setFormPrice(companyStockPrice);
+            setFormTaxRate(taxRate || +'0.00');
+            setFormDiscount(0);
+            setFormComment('');
+            setFormLineComment('');
+            setScannedBarcode('');
+        },
+        [],
+    );
 
     const handleAddProductToCart = useCallback(() => {
         if (!formProduct || !formPrice) {
@@ -239,13 +237,11 @@ export default function POSScreen() {
     const [scannedBarcode, setScannedBarcode] = useState<string>('');
 
     const handleScannedProduct = (barcode: string) => {
-        setIsProductSelectionModalOpen(true);
         setScannedBarcode(String(barcode));
     };
 
     // On product Selection close
     function onProductSelectionClose() {
-        setIsProductSelectionModalOpen(false);
         setScannedBarcode('');
     }
 
@@ -751,27 +747,6 @@ export default function POSScreen() {
         );
     };
 
-    const [isOpen, setIsOpen] = useState(false);
-
-    const customTrigger = (
-        <Button
-            variant="outline"
-            role="combobox"
-            aria-expanded={isOpen}
-            className="w-full justify-between bg-transparent"
-            onClick={() => setIsOpen(true)}
-        >
-            {formProduct ? (
-                <span className="truncate">
-                    {formProduct.description} ({formProduct.itemCode})
-                </span>
-            ) : (
-                'Choose a product...'
-            )}
-            <ChevronDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-        </Button>
-    );
-
     return (
         <PageLoader isLoading={isPending}>
             <div className="flex w-full gap-4 p-2">
@@ -849,31 +824,14 @@ export default function POSScreen() {
                                 </Label>
 
                                 <div className="relative flex-1">
-                                    {/* <Input
-                                    id="stockCode"
-                                    value={
-                                        formProduct?.itemCode
-                                            ? `${formProduct?.description} (${formProduct?.itemCode})`
-                                            : ''
-                                    }
-                                    readOnly
-                                    onClick={() => setIsProductSelectionModalOpen(true)}
-                                    className="cursor-pointer"
-                                    placeholder="Select Product"
-                                /> */}
-
                                     <ProductSearchSelection
-                                        isOpen={isProductSelectionModalOpen}
                                         onClose={onProductSelectionClose}
                                         onSelectProduct={handleSelectProductForForm}
+                                        selectedProduct={formProduct}
                                         companyDebtorId={selectedDebtor?.id || null}
-                                        trigger={customTrigger}
                                         isOnline={isOnline}
                                         scannedBarcode={scannedBarcode}
                                         key={scannedBarcode}
-                                        // onSelectSerialNumber={handleSelectSerialNumber}
-                                        // isSerialNumberOpen={isSerialNumberModalOpen}
-                                        // setIsSerialNumberOpen={setIsSerialNumberModalOpen}
                                     />
                                 </div>
                             </div>

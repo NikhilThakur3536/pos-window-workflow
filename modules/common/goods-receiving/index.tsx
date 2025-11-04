@@ -246,7 +246,7 @@ const GoodsReceiving = () => {
                                     noLabel
                                     hasPermission={hasPermission(
                                         userGroupPermissions,
-                                        SYSTEM_MODULES.CASHIER.GOODS_RECEIVING.code,
+                                        SYSTEM_MODULES.PROCESSING.GOODS_RECEIVING.code,
                                         [SYSTEM_PERMISSIONS.CREATE],
                                     )}
                                 />
@@ -256,7 +256,7 @@ const GoodsReceiving = () => {
                                         if (
                                             hasPermission(
                                                 userGroupPermissions,
-                                                SYSTEM_MODULES.CASHIER.GOODS_RECEIVING.code,
+                                                SYSTEM_MODULES.PROCESSING.GOODS_RECEIVING.code,
                                                 [SYSTEM_PERMISSIONS.CREATE],
                                             )
                                         ) {

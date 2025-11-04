@@ -223,9 +223,11 @@ const DebitNote = () => {
                             <Button
                                 onClick={() => {
                                     if (
-                                        hasPermission(userGroupPermissions, SYSTEM_MODULES.CASHIER.DEBIT_NOTES.code, [
-                                            SYSTEM_PERMISSIONS.CREATE,
-                                        ])
+                                        hasPermission(
+                                            userGroupPermissions,
+                                            SYSTEM_MODULES.PROCESSING.DEBIT_NOTES.code,
+                                            [SYSTEM_PERMISSIONS.CREATE],
+                                        )
                                     ) {
                                         onAddData();
                                     } else {

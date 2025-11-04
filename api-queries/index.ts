@@ -210,6 +210,28 @@ export const apiUrls = {
                 method: 'post',
             },
         },
+        pricingTypes: {
+            list: {
+                url: '/api/company/companyStockPricingTypes/all',
+                method: 'get',
+            },
+            get: {
+                url: (id: string) => `/api/company/companyStockPricingTypes/${id}`,
+                method: 'get',
+            },
+            create: {
+                url: '/api/company/companyStockPricingTypes/create',
+                method: 'post',
+            },
+            update: {
+                url: (id: string) => `/api/company/companyStockPricingTypes/update/${id}`,
+                method: 'put',
+            },
+            delete: {
+                url: (id: string) => `/api/company/companyStockPricingTypes/delete/${id}`,
+                method: 'delete',
+            },
+        },
     },
 
     // Companies & Users

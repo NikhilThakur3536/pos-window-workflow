@@ -16,7 +16,7 @@ export default function PricingTypeCombobox({ id, setId }: PricingTypeComboboxPr
     const [open, setOpen] = useState(false);
     const [showDialog, setShowDialog] = useState(false);
     const [search, setSearch] = useState('');
-    const pricingTypes = useCompanyStockPricingTypeList();
+    const pricingTypes = useCompanyStockPricingTypeList({});
     const pricingTypesList = pricingTypes.data?.data || [];
 
     const filterPricingTypes = search

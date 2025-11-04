@@ -28,6 +28,7 @@ import AcceptHintActions from '@/components/custom-components/accept-hints-actio
 import { GoodsReceivingCartItem } from '@/api-queries/goods-receiving';
 import GRVInvoiceDialog from './invoice/invoice-dialog';
 import BarcodeScanner from '../hoc/bar-code-scanner';
+import { Checkbox } from '@/components/ui/checkbox';
 
 const columns = [
     {
@@ -37,10 +38,6 @@ const columns = [
     {
         key: 'description',
         label: 'Description',
-    },
-    {
-        key: 'type',
-        label: 'Type',
     },
     {
         key: 'originalUnitPrice',
@@ -65,6 +62,10 @@ const columns = [
     {
         key: 'discount',
         label: 'Discount (%)',
+    },
+    {
+        key: 'lockPrice',
+        label: 'Lock Price',
     },
     {
         key: 'total',
@@ -597,7 +598,10 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
     const items = form.watch('items') || [];
 
     useMemo(() => {
-        const totalAmount = items.reduce((sum, item) => sum + item.originalUnitPrice * item.quantity, 0);
+        const totalAmount = items.reduce(
+            (sum, item) => sum + item.originalUnitPrice * (item.quantity + (item.isPriceLocked ? item.freeStock : 0)),
+            0,
+        );
         const goodsTotal = items.reduce((sum, item) => sum + item.lineTotal, 0);
         const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
 
@@ -610,7 +614,7 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
         form.setValue('discountAmount', discountAmount);
     }, [items, form]);
 
-    const handleSelectProduct = (product: StockDetails, companyStockPrice: CartItemPricingType) => {
+    const handleSelectProduct = (product: StockDetails) => {
         const currentItems = form.getValues('items') || [];
 
         const existingItemIndex = currentItems.findIndex((item) => item.companyStockDetailId === product.id);
@@ -620,24 +624,27 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
             return;
         }
 
-        const lineTotal = companyStockPrice.priceInclusive * 1;
+        const latestCost = product?.costTypes?.latestCost;
+        if (!latestCost) {
+            toast.error('Invalid pricing! Please choose another product.');
+            return;
+        }
+
+        const lineTotal = latestCost * 1;
 
         const newItem: GoodsReceivingCartItem = {
             companyStockDetailId: product.id,
             description: product.description,
-            priceType: companyStockPrice.type.name,
-            unitPrice: companyStockPrice.priceInclusive,
-            originalUnitPrice: companyStockPrice.priceInclusive,
+            unitPrice: latestCost,
+            originalUnitPrice: latestCost,
             quantity: 1,
             freeStock: 0,
             discountPercentage: 0,
-            gp: 0,
-            markup: 0,
             lineTotal: lineTotal,
             code: product.itemCode,
-            type: companyStockPrice.type.name,
             additionalCost: 0,
             discount: 0,
+            isPriceLocked: false,
         };
 
         form.setValue('items', [...currentItems, newItem]);
@@ -665,18 +672,40 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
         const updatedItems = [...currentItems];
 
         const item = { ...updatedItems[index], ...updates };
-        if ('quantity' in updates || 'discountPercentage' in updates || 'freeStock' in updates) {
+
+        if ('isPriceLocked' in updates && updates.isPriceLocked) {
+            item.unitPrice = item.originalUnitPrice || item.unitPrice;
+        }
+
+        if (
+            'quantity' in updates ||
+            'discountPercentage' in updates ||
+            'freeStock' in updates ||
+            'isPriceLocked' in updates
+        ) {
             const originalUnitPrice = item.originalUnitPrice || item.unitPrice;
 
             const totalItems = item.quantity + item.freeStock;
-            const baseAmount = originalUnitPrice * item.quantity;
-            const discountAmount = baseAmount * (item.discountPercentage / 100);
-            const lineTotal = baseAmount - discountAmount;
 
-            const effectiveUnitPrice =
-                totalItems > 0 ? (originalUnitPrice * item.quantity) / totalItems : originalUnitPrice;
+            let baseAmount: number;
+            let lineTotal: number;
+            let discountAmount: number;
 
-            item.unitPrice = effectiveUnitPrice;
+            if (item.isPriceLocked) {
+                item.unitPrice = originalUnitPrice;
+                const totalLinePrice = originalUnitPrice * totalItems;
+                baseAmount = totalLinePrice;
+                discountAmount = baseAmount * (item.discountPercentage / 100);
+                lineTotal = totalLinePrice - discountAmount;
+            } else {
+                const totalLinePrice = originalUnitPrice * item.quantity;
+                const effectiveUnitPrice = totalItems > 0 ? totalLinePrice / totalItems : originalUnitPrice;
+                item.unitPrice = effectiveUnitPrice;
+                baseAmount = totalLinePrice;
+                discountAmount = baseAmount * (item.discountPercentage / 100);
+                lineTotal = baseAmount - discountAmount;
+            }
+
             item.lineTotal = lineTotal;
             item.discount = discountAmount;
         }
@@ -769,6 +798,7 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
                     isOnline={isOnline}
                     scannedBarcode={scannedBarcode}
                     setScannedBarcode={setScannedBarcode}
+                    isGRV={true}
                 />
             )}
 
@@ -792,7 +822,6 @@ function ProductList({
         <TableRow>
             <TableCell>{item.code}</TableCell>
             <TableCell>{item.description}</TableCell>
-            <TableCell>{item.type}</TableCell>
             <TableCell>{(item.originalUnitPrice || item.unitPrice).toFixed(2)}</TableCell>
             <TableCell>{item.unitPrice.toFixed(2)}</TableCell>
             <TableCell>{item.additionalCost || 0}</TableCell>
@@ -810,6 +839,7 @@ function ProductList({
                     type="number"
                     value={item.freeStock}
                     step={1}
+                    min={0}
                     onChange={(e) => onUpdate(index, { freeStock: Number(e.target.value) || 0 })}
                     className="h-6 w-16 p-1 text-right text-xs"
                 />
@@ -828,6 +858,14 @@ function ProductList({
                     max={100}
                     className="h-6 w-16 p-1 text-right text-xs"
                 />
+            </TableCell>
+            <TableCell>
+                <div className="flex items-center justify-center">
+                    <Checkbox
+                        checked={item.isPriceLocked || false}
+                        onCheckedChange={(checked) => onUpdate(index, { isPriceLocked: checked === true })}
+                    />
+                </div>
             </TableCell>
             <TableCell>{item.lineTotal.toFixed(2)}</TableCell>
             <TableCell>

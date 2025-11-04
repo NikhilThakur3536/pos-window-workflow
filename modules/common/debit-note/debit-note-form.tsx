@@ -792,7 +792,7 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
                     />
                 )}
 
-                {selectedDebtor && <BarcodeScanner onScan={handleScannedProduct} active={true} />}
+                {selectedCreditor && <BarcodeScanner onScan={handleScannedProduct} active={true} />}
             </div>
         </PageLoader>
     );

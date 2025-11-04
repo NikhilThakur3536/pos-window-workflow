@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { apiUrls, axiosInstance } from '..';
 import moment from 'moment-timezone';
 import { getApiKey } from '@/utils/helpers';
+import { CompanyStockCostType } from '../company/stock-pricing';
 
 const validTimezones = moment.tz.names();
 

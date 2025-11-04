@@ -21,7 +21,7 @@ import { PageLoader } from '@/components/custom-components/PageLoader';
 interface ProductSelectionProps {
     isOpen: boolean;
     onClose: () => void;
-    onSelectProduct: (product: StockDetails, companyStockPrice: CartItemPricingType) => void;
+    onSelectProduct: (product: StockDetails, companyStockPrice?: CartItemPricingType) => void;
     companyDebtorId: string | null;
     // onSelectSerialNumber?: (serialNumber: SerialNumber, selectedProductForSerialNumber: StockDetails) => void;
     // isSerialNumberOpen?: boolean;
@@ -30,6 +30,7 @@ interface ProductSelectionProps {
     isEmptyStockValidation?: boolean;
     scannedBarcode?: string;
     setScannedBarcode?: Dispatch<SetStateAction<string>>;
+    isGRV?: boolean;
 }
 
 export function ProductSelection({
@@ -44,6 +45,7 @@ export function ProductSelection({
     isEmptyStockValidation = false,
     scannedBarcode,
     setScannedBarcode,
+    isGRV = false,
 }: ProductSelectionProps) {
     const initialFilters = {
         search: scannedBarcode || '',
@@ -136,7 +138,7 @@ export function ProductSelection({
     const handleSelectAndClose = () => {
         if (!selectedProductInModal) return;
 
-        if (selectedProductInModal.itemOnHold) {
+        if (selectedProductInModal.itemOnHold && !isGRV) {
             setShowItemOnHoldDialog(true);
             return;
         }
@@ -154,6 +156,11 @@ export function ProductSelection({
                 name: 'Default',
             },
         };
+
+        if (isGRV) {
+            onSelectProduct(selectedProductInModal);
+            return;
+        }
 
         if (isOnline) {
             refetch()

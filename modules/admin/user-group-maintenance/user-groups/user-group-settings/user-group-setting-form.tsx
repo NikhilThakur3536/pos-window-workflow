@@ -23,9 +23,9 @@ import { Eye, Pencil, Shield, Trash2, Check, X } from 'lucide-react';
 import clsx from 'clsx';
 import { Card } from '@/components/ui/card';
 import { JSX } from 'react';
-import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import { useGetUsersPermissions } from '@/api-queries/user';
 import { useNetworkStore } from '@/stores/network.store';
+import { Checkbox } from '@/components/ui/checkbox';
 
 interface UserGroupSettingsFormProps {
     onClose: () => void;
@@ -50,7 +50,6 @@ const UserGroupSettingsForm = ({
 
     const userGroupPermission = userGroupPermissions?.[0];
     const isUserGroupPermissionExist = userGroupPermissions?.length !== 0;
-
     const form = useForm<UserGroupPermissionCreateSchema | UserGroupPermissionUpdateSchema>({
         resolver: zodResolver(
             isUserGroupPermissionExist ? userGroupPermissionUpdateSchema : userGroupPermissionCreateSchema,
@@ -60,6 +59,7 @@ const UserGroupSettingsForm = ({
             canCreate: userGroupPermission?.canCreate || false,
             canUpdate: userGroupPermission?.canUpdate || false,
             canDelete: userGroupPermission?.canDelete || false,
+            showInMenu: userGroupPermission ? userGroupPermission?.showInMenu : true,
             groupId: selectedUserGroup?.id!,
             moduleId: module?.id!,
             companyId: companyId!,
@@ -196,6 +196,19 @@ const UserGroupSettingsForm = ({
                         />
                     ))}
                 </div>
+
+                <FormField
+                    control={form.control}
+                    name="showInMenu"
+                    render={({ field }) => (
+                        <FormItem className="flex flex-row items-center justify-end">
+                            <FormControl>
+                                <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                            </FormControl>
+                            <FormLabel className="text-xs">Show in menu?</FormLabel>
+                        </FormItem>
+                    )}
+                />
 
                 <div className="flex justify-end gap-3">
                     <Button type="button" variant="outline" onClick={onSelectAll}>

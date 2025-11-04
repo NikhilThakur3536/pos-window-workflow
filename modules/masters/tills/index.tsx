@@ -16,7 +16,7 @@ import FilterActionButtons from '@/components/custom-components/filter-action-bu
 import { Input } from '@/components/ui/input';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 
-const Tills = () => {
+const TillsList = () => {
     const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
@@ -242,4 +242,4 @@ const Tills = () => {
     );
 };
 
-export default Tills;
+export default TillsList;

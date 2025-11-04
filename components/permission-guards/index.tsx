@@ -35,6 +35,8 @@ export const hasPermission = (
                       return module.canUpdate;
                   case 'canDelete':
                       return module.canDelete;
+                  case 'showInMenu':
+                      return module.showInMenu;
                   default:
                       return false;
               }
@@ -49,6 +51,8 @@ export const hasPermission = (
                       return module.canUpdate;
                   case 'canDelete':
                       return module.canDelete;
+                  case 'showInMenu':
+                      return module.showInMenu;
                   default:
                       return false;
               }
