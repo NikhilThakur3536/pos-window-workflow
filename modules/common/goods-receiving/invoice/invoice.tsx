@@ -53,11 +53,11 @@ const GRVInvoice = ({ printData }: GRVInvoiceProps) => {
                         <tr className="border-b bg-gray-100">
                             <th className="p-2 text-left">Item Code</th>
                             <th className="p-2 text-left">Description</th>
-                            <th className="p-2 text-right">
+                            <th className="p-2 text-left">
                                 Price Excl. <br />
                                 (in {currencySymbol})
                             </th>
-                            <th className="p-2 text-right">Tax</th>
+                            <th className="p-2 text-center">Tax</th>
                             <th className="p-2 text-right">
                                 Price Incl. <br />
                                 (in {currencySymbol})
@@ -79,28 +79,35 @@ const GRVInvoice = ({ printData }: GRVInvoiceProps) => {
                         </tr>
                     </thead>
                     <tbody>
-                        {cartItems.map((item, idx) => (
-                            <tr key={idx} className="border-b">
-                                <td className="p-2">{item.CompanyStockDetail.itemCode || 'N/A'}</td>
-                                <td className="p-2">{item.CompanyStockDetail.description || 'N/A'}</td>
-                                <td className="p-2 text-right">
-                                    {item.CompanyStockDetail.pricingTypes?.[0]?.priceExclusive?.toFixed(2) || '0.00'}
-                                </td>
-                                <td className="p-2 text-right">
-                                    {item?.CompanyStockDetail?.subCategory?.taxRate?.description || 'N/A'}
-                                    <br />
-                                    {item?.CompanyStockDetail?.subCategory?.taxRate?.taxRatePercent || '0.00'}%
-                                </td>
-                                <td className="p-2 text-right">
-                                    {item.CompanyStockDetail.pricingTypes?.[0]?.priceInclusive?.toFixed(2) || '0.00'}
-                                </td>
-                                <td className="p-2 text-right">{item.unitPrice?.toFixed(2) ?? '0.00'}</td>
-                                <td className="p-2 text-right">{item.quantity ?? '1'}</td>
-                                <td className="p-2 text-right">{item.freeStock ?? '0'}</td>
-                                <td className="p-2 text-right">{item.discount?.toFixed(2) ?? '0.00'}</td>
-                                <td className="p-2 text-right">{item.lineTotal?.toFixed(2) ?? '0.00'}</td>
-                            </tr>
-                        ))}
+                        {cartItems.map((item, idx) => {
+                            const totalItems = item.quantity + item.freeStock;
+
+                            const taxRatePercent = item?.CompanyStockDetail?.subCategory?.taxRate?.taxRatePercent;
+                            const priceInclusive = item.isPriceLocked
+                                ? item.unitPrice
+                                : (item.unitPrice * totalItems) / item.quantity;
+
+                            const priceExclusive = (priceInclusive * 100) / (taxRatePercent + 100);
+
+                            return (
+                                <tr key={idx} className="border-b">
+                                    <td className="p-2">{item.CompanyStockDetail.itemCode || 'N/A'}</td>
+                                    <td className="p-2">{item.CompanyStockDetail.description || 'N/A'}</td>
+                                    <td className="p-2">{priceExclusive?.toFixed(2) || '0.00'}</td>
+                                    <td className="p-2 text-center">
+                                        {item?.CompanyStockDetail?.subCategory?.taxRate?.description || 'N/A'}
+                                        <br />
+                                        {taxRatePercent || '0.00'}%
+                                    </td>
+                                    <td className="p-2 text-right">{priceInclusive?.toFixed(2) || '0.00'}</td>
+                                    <td className="p-2 text-right">{item.unitPrice?.toFixed(2) ?? '0.00'}</td>
+                                    <td className="p-2 text-right">{item.quantity ?? '1'}</td>
+                                    <td className="p-2 text-right">{item.freeStock ?? '0'}</td>
+                                    <td className="p-2 text-right">{item.discount?.toFixed(2) ?? '0.00'}</td>
+                                    <td className="p-2 text-right">{item.lineTotal?.toFixed(2) ?? '0.00'}</td>
+                                </tr>
+                            );
+                        })}
                     </tbody>
                 </table>
 

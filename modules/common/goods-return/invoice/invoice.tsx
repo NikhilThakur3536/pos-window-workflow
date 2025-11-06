@@ -1,16 +1,16 @@
 import React from 'react';
 import { useAuthUser } from '@/stores/auth-user.store';
 import moment from 'moment';
-import { DebitNoteInvoiceType } from '@/api-queries/debit-note';
+import { GoodsReturnInvoiceType } from '@/api-queries/goods-return';
 
 export interface DebitNoteInvoiceProps {
-    printData: DebitNoteInvoiceType;
+    printData: GoodsReturnInvoiceType;
 }
 
 const DebitNoteInvoice = ({ printData }: DebitNoteInvoiceProps) => {
     const companyDetails = useAuthUser((state) => state?.company);
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
-    const { debitNote, cartItems, accountNumber } = printData;
+    const { goodsReturn, cartItems, accountNumber } = printData;
 
     return (
         <>
@@ -27,11 +27,11 @@ const DebitNoteInvoice = ({ printData }: DebitNoteInvoiceProps) => {
             <div className="flex-1 overflow-auto px-8 text-sm leading-relaxed print:px-8 print:py-4">
                 <div className="mb-6 flex items-center justify-between">
                     <div>
-                        <p className="font-bold">D/Note No: {debitNote.debitNoteNumber}</p>
+                        <p className="font-bold">D/Note No: {goodsReturn.debitNoteNumber}</p>
 
-                        <p> D/Note Date: {moment(debitNote.debitNoteDate).format('DD-MM-YYYY')}</p>
+                        <p> D/Note Date: {moment(goodsReturn.debitNoteDate).format('DD-MM-YYYY')}</p>
 
-                        <p>Order No: {debitNote.orderNumber || 'N/A'}</p>
+                        <p>Order No: {goodsReturn.orderNumber || 'N/A'}</p>
 
                         <p>Account No: {accountNumber || 'N/A'}</p>
                     </div>
@@ -44,10 +44,10 @@ const DebitNoteInvoice = ({ printData }: DebitNoteInvoiceProps) => {
                     </div>
 
                     <div className="text-right">
-                        <p className="font-bold">{debitNote.name || 'N/A'}</p>
-                        <p>{debitNote.address || 'N/A'}</p>
-                        <p>{debitNote.telephone || 'N/A'}</p>
-                        <p>{debitNote.email || 'N/A'}</p>
+                        <p className="font-bold">{goodsReturn.name || 'N/A'}</p>
+                        <p>{goodsReturn.address || 'N/A'}</p>
+                        <p>{goodsReturn.telephone || 'N/A'}</p>
+                        <p>{goodsReturn.email || 'N/A'}</p>
                     </div>
                 </div>
 
@@ -56,11 +56,11 @@ const DebitNoteInvoice = ({ printData }: DebitNoteInvoiceProps) => {
                         <tr className="border-b bg-gray-100">
                             <th className="p-2 text-left">Item Code</th>
                             <th className="p-2 text-left">Description</th>
-                            <th className="p-2 text-right">
+                            <th className="p-2 text-left">
                                 Price Excl. <br />
                                 (in {currencySymbol})
                             </th>
-                            <th className="p-2 text-right">Tax</th>
+                            <th className="p-2 text-center">Tax</th>
                             <th className="p-2 text-right">
                                 Unit Price <br />
                                 (in {currencySymbol})
@@ -81,10 +81,10 @@ const DebitNoteInvoice = ({ printData }: DebitNoteInvoiceProps) => {
                             <tr key={idx} className="border-b">
                                 <td className="p-2">{item.CompanyStockDetail.itemCode || 'N/A'}</td>
                                 <td className="p-2">{item.CompanyStockDetail.description || 'N/A'}</td>
-                                <td className="p-2 text-right">
-                                    {item.CompanyStockDetail.pricingTypes?.[0]?.priceExclusive || '0.00'}
+                                <td className="p-2">
+                                    {item.CompanyStockDetail.pricingTypes?.[0]?.priceExclusive?.toFixed(2) || '0.00'}
                                 </td>
-                                <td className="p-2 text-right">
+                                <td className="p-2 text-center">
                                     {item?.CompanyStockDetail?.subCategory?.taxRate?.description || 'N/A'}
                                     <br />
                                     {item?.CompanyStockDetail?.subCategory?.taxRate?.taxRatePercent || '0.00'}%
@@ -105,22 +105,22 @@ const DebitNoteInvoice = ({ printData }: DebitNoteInvoiceProps) => {
                             <span>
                                 {currencySymbol}{' '}
                                 {(
-                                    +debitNote.goodsTotal +
-                                    (debitNote.discountAmount ?? 0) +
-                                    (debitNote.taxAmount ?? 0)
+                                    +goodsReturn.goodsTotal +
+                                    (goodsReturn.discountAmount ?? 0) +
+                                    (goodsReturn.taxAmount ?? 0)
                                 ).toFixed(2) ?? Number(0).toFixed(2)}
                             </span>
                         </div>
                         <div className="flex justify-between">
                             <span>Discount:</span>
                             <span>
-                                {currencySymbol} {debitNote.discountAmount.toFixed(2) ?? Number(0).toFixed(2)}
+                                {currencySymbol} {goodsReturn.discountAmount.toFixed(2) ?? Number(0).toFixed(2)}
                             </span>
                         </div>
                         <div className="flex justify-between border-t pt-2 text-lg font-bold">
                             <span>Grand Total:</span>
                             <span>
-                                {currencySymbol} {(debitNote.goodsTotal ?? 0).toFixed(2)}
+                                {currencySymbol} {(goodsReturn.goodsTotal ?? 0).toFixed(2)}
                             </span>
                         </div>
                     </div>

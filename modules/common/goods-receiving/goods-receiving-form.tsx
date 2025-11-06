@@ -29,6 +29,9 @@ import { GoodsReceivingCartItem } from '@/api-queries/goods-receiving';
 import GRVInvoiceDialog from './invoice/invoice-dialog';
 import BarcodeScanner from '../hoc/bar-code-scanner';
 import { Checkbox } from '@/components/ui/checkbox';
+import { useCompanyStockPricingTypeList } from '@/api-queries/company/stock-pricing-type';
+import MandatoryField from '@/components/dynamic-form/mandatory-fields';
+import SelectPopover from '@/components/select-popover';
 
 const columns = [
     {
@@ -66,6 +69,10 @@ const columns = [
     {
         key: 'lockPrice',
         label: 'Lock Price',
+    },
+    {
+        key: 'sellingPriceToggle',
+        label: 'Set Selling Price',
     },
     {
         key: 'total',
@@ -766,6 +773,15 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
                                                                 {itemError?.freeStock?.message}
                                                             </>
                                                         )}
+                                                        {itemError.sellingPrice?.message && (
+                                                            <>
+                                                                {itemError?.quantity?.message ||
+                                                                itemError?.freeStock?.message
+                                                                    ? ' | '
+                                                                    : ''}
+                                                                {itemError?.sellingPrice?.message}
+                                                            </>
+                                                        )}
                                                     </div>
                                                 </TableCell>
                                             </TableRow>
@@ -818,68 +834,158 @@ function ProductList({
     onUpdate: (index: number, updates: Partial<GoodsReceivingCartItem>) => void;
     onRemove: (index: number) => void;
 }) {
+    const [showSellingPrice, setShowSellingPrice] = useState(!!item.companyStockPricingTypeId);
+    const companyStockPricingTypes = useCompanyStockPricingTypeList({})?.data?.data;
+
+    const handleSellingPriceToggle = (checked: boolean) => {
+        setShowSellingPrice(checked);
+        if (!checked) {
+            onUpdate(index, {
+                companyStockPricingTypeId: undefined,
+                sellingPrice: undefined,
+                markup: undefined,
+            });
+        } else {
+            const defaultPricingType =
+                companyStockPricingTypes?.find((data) => data?.name?.toLowerCase()?.includes('retail'))?.id ||
+                companyStockPricingTypes?.[0]?.id;
+
+            onUpdate(index, {
+                companyStockPricingTypeId: defaultPricingType,
+            });
+        }
+    };
+
     return (
-        <TableRow>
-            <TableCell>{item.code}</TableCell>
-            <TableCell>{item.description}</TableCell>
-            <TableCell>{(item.originalUnitPrice || item.unitPrice).toFixed(2)}</TableCell>
-            <TableCell>{item.unitPrice.toFixed(2)}</TableCell>
-            <TableCell>{item.additionalCost || 0}</TableCell>
-            <TableCell>
-                <Input
-                    type="number"
-                    value={item.quantity}
-                    onChange={(e) => onUpdate(index, { quantity: Number(e.target.value) || 1 })}
-                    min={1}
-                    className="h-6 w-16 p-1 text-right text-xs"
-                />
-            </TableCell>
-            <TableCell>
-                <Input
-                    type="number"
-                    value={item.freeStock}
-                    step={1}
-                    min={0}
-                    onChange={(e) => onUpdate(index, { freeStock: Number(e.target.value) || 0 })}
-                    className="h-6 w-16 p-1 text-right text-xs"
-                />
-            </TableCell>
-            <TableCell>
-                <Input
-                    type="number"
-                    value={item.discountPercentage}
-                    onChange={(e) => {
-                        let value = Number(e.target.value) || 0;
-                        if (value < 0) value = 0;
-                        if (value > 100) value = 100;
-                        onUpdate(index, { discountPercentage: value });
-                    }}
-                    min={0}
-                    max={100}
-                    className="h-6 w-16 p-1 text-right text-xs"
-                />
-            </TableCell>
-            <TableCell>
-                <div className="flex items-center justify-center">
-                    <Checkbox
-                        checked={item.isPriceLocked || false}
-                        onCheckedChange={(checked) => onUpdate(index, { isPriceLocked: checked === true })}
+        <>
+            <TableRow>
+                <TableCell>{item.code}</TableCell>
+                <TableCell>{item.description}</TableCell>
+                <TableCell>{(item.originalUnitPrice || item.unitPrice).toFixed(2)}</TableCell>
+                <TableCell>{item.unitPrice.toFixed(2)}</TableCell>
+                <TableCell>{item.additionalCost || 0}</TableCell>
+                <TableCell>
+                    <Input
+                        type="number"
+                        value={item.quantity}
+                        onChange={(e) => onUpdate(index, { quantity: Number(e.target.value) || 1 })}
+                        min={1}
+                        className="h-6 w-16 p-1 text-right text-xs"
                     />
-                </div>
-            </TableCell>
-            <TableCell>{item.lineTotal.toFixed(2)}</TableCell>
-            <TableCell>
-                <Button
-                    variant="ghost"
-                    size="icon"
-                    type="button"
-                    className="h-6 w-6 text-red-500 hover:text-red-700"
-                    onClick={() => onRemove(index)}
-                >
-                    <Trash2Icon className="h-4 w-4" />
-                    <span className="sr-only">Remove item</span>
-                </Button>
-            </TableCell>
-        </TableRow>
+                </TableCell>
+                <TableCell>
+                    <Input
+                        type="number"
+                        value={item.freeStock}
+                        step={1}
+                        min={0}
+                        onChange={(e) => onUpdate(index, { freeStock: Number(e.target.value) || 0 })}
+                        className="h-6 w-16 p-1 text-right text-xs"
+                    />
+                </TableCell>
+                <TableCell>
+                    <Input
+                        type="number"
+                        value={item.discountPercentage}
+                        onChange={(e) => {
+                            let value = Number(e.target.value) || 0;
+                            if (value < 0) value = 0;
+                            if (value > 100) value = 100;
+                            onUpdate(index, { discountPercentage: value });
+                        }}
+                        min={0}
+                        max={100}
+                        className="h-6 w-16 p-1 text-right text-xs"
+                    />
+                </TableCell>
+                <TableCell>
+                    <div className="flex items-center justify-center">
+                        <Checkbox
+                            checked={item.isPriceLocked || false}
+                            onCheckedChange={(checked) => onUpdate(index, { isPriceLocked: checked === true })}
+                        />
+                    </div>
+                </TableCell>
+                <TableCell>
+                    <div className="flex items-center justify-center">
+                        <Checkbox checked={showSellingPrice} onCheckedChange={handleSellingPriceToggle} />
+                    </div>
+                </TableCell>
+                <TableCell>{item.lineTotal.toFixed(2)}</TableCell>
+                <TableCell>
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        type="button"
+                        className="h-6 w-6 text-red-500 hover:text-red-700"
+                        onClick={() => onRemove(index)}
+                    >
+                        <Trash2Icon className="h-4 w-4" />
+                        <span className="sr-only">Remove item</span>
+                    </Button>
+                </TableCell>
+            </TableRow>
+
+            {showSellingPrice && (
+                <TableRow className="bg-gray-50">
+                    <TableCell colSpan={12}>
+                        <div className="flex items-center gap-4">
+                            <div className="flex items-center gap-2">
+                                <Label className="text-xs font-medium">
+                                    Pricing Type: <MandatoryField />
+                                </Label>
+                                {companyStockPricingTypes && (
+                                    <SelectPopover
+                                        options={companyStockPricingTypes?.map((type) => ({
+                                            value: type?.id,
+                                            label: type?.name,
+                                        }))}
+                                        selectedValue={
+                                            item.companyStockPricingTypeId ||
+                                            companyStockPricingTypes?.find((data) =>
+                                                data?.name?.toLowerCase()?.includes('retail'),
+                                            )?.id ||
+                                            ''
+                                        }
+                                        onSelect={(val) => onUpdate(index, { companyStockPricingTypeId: val })}
+                                        title="Pricing Type"
+                                        selectClass="h-6 text-xs"
+                                        mandatoryField
+                                    />
+                                )}
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                                <Label className="text-xs font-medium">
+                                    Selling Price: <MandatoryField />
+                                </Label>
+
+                                <Input
+                                    type="number"
+                                    step="0.01"
+                                    value={item.sellingPrice || ''}
+                                    onChange={(e) => onUpdate(index, { sellingPrice: Number(e.target.value) || 0 })}
+                                    className="h-6 w-24 p-1 text-right text-xs"
+                                    placeholder="0.00"
+                                    required
+                                />
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                                <Label className="text-xs font-medium">Markup (%):</Label>
+                                <Input
+                                    type="number"
+                                    step="0.01"
+                                    value={item.markup || ''}
+                                    onChange={(e) => onUpdate(index, { markup: Number(e.target.value) || 0 })}
+                                    className="h-6 w-24 p-1 text-right text-xs"
+                                    placeholder="0.00"
+                                />
+                            </div>
+                        </div>
+                    </TableCell>
+                </TableRow>
+            )}
+        </>
     );
 }

@@ -1,34 +1,32 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
-import DebitNoteDetailsForm from './debit-note-details-form';
+import GoodsReturnDetailsForm from './goods-return-details-form';
 import { useForm, UseFormReturn } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ListOnlyTable } from '@/components/list-only-table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Form } from '@/components/ui/form';
-import { ArrowLeft, ChevronDown, MinusIcon, PlusIcon, Trash2Icon } from 'lucide-react';
+import { ArrowLeft, MinusIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 import { ProductSelection } from '../hoc/product-selection';
 // import { SerialNumber } from '../cash-sales/cash-sales-types';
-import { PriceLevelDialog } from '../hoc/price-level-dialog';
 import { toast } from 'sonner';
 import moment from 'moment-timezone';
 import BarcodeScanner from '../hoc/bar-code-scanner';
 
 import {
-    DebitNoteCartItem,
-    useCreateDebitNote,
+    GoodsReturnCartItem,
+    useCreateGoodsReturn,
     CartItemReponse,
-    DebitNotesDetails,
-    GetDebitNoteResponse,
-    debitNoteCreateSchema,
-    DebitNoteCreateSchema,
-    DebitNoteInvoiceType,
-} from '@/api-queries/debit-note';
+    GoodsReturnsDetails,
+    GetGoodsReturnResponse,
+    goodsReturnCreateSchema,
+    GoodsReturnCreateSchema,
+    GoodsReturnInvoiceType,
+} from '@/api-queries/goods-return';
 
 import { CompanyStockDetailsListResponse, StockDetails } from '@/api-queries/company/stock-details';
-import { CartItemPricingType } from '@/api-queries/point-of-sale';
-import DebitNoteInvoiceDialog from './invoice/invoice-dialog';
+import GoodsReturnInvoiceDialog from './invoice/invoice-dialog';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { useNetworkStore } from '@/stores/network.store';
 import { useInvoiceCountState } from '@/stores/invoice-count.store';
@@ -41,7 +39,7 @@ import { PageLoader } from '@/components/custom-components/PageLoader';
 import { useQueryClient } from '@tanstack/react-query';
 import { GoodsReceivingDetails } from '@/api-queries/goods-receiving';
 
-const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
+const GoodsReturnForm = ({ onClose }: { onClose: () => void }) => {
     const queryClient = useQueryClient();
 
     const isOnline = useNetworkStore((state) => state?.online);
@@ -49,10 +47,10 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
 
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
-    const { mutate: createDebitNote, isPending } = useCreateDebitNote(isOnline);
+    const { mutate: createGoodsReturn, isPending } = useCreateGoodsReturn(isOnline);
 
-    const form = useForm<DebitNoteCreateSchema>({
-        resolver: zodResolver(debitNoteCreateSchema),
+    const form = useForm<GoodsReturnCreateSchema>({
+        resolver: zodResolver(goodsReturnCreateSchema),
         defaultValues: {
             companyCreditorId: '',
             name: '',
@@ -84,7 +82,7 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
         formState: { errors },
     } = form;
 
-    const [cartItems, setCartItems] = useState<DebitNoteCartItem[]>([]);
+    const [cartItems, setCartItems] = useState<GoodsReturnCartItem[]>([]);
 
     // ----------------- Modals Start -----------------
 
@@ -95,9 +93,8 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
     const [selectedGRV, setSelectedGRV] = useState<GoodsReceivingDetails | null>(null);
     const [selectedRep, setSelectedRep] = useState<SalesRepresentativeDetails | null>(null);
     const [isCreditorSelected, setIsCreditorSelected] = useState(false);
-    const [isPriceLevelSelectionOpen, setIsPriceLevelSelectionOpen] = useState(false);
 
-    const [printData, setPrintData] = useState<DebitNoteInvoiceType | null>(null);
+    const [printData, setPrintData] = useState<GoodsReturnInvoiceType | null>(null);
 
     // ----------------- Modals End -----------------
 
@@ -107,12 +104,9 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
         setIsCreditorSelected(!!companyCreditorId);
     }, [companyCreditorId]);
 
-    const [editingPriceLevelItem, setEditingPriceLevelItem] = useState<string>('');
-
     useEffect(() => {
         const formattedCartItems: CartItemReponse[] = cartItems.map((item) => ({
             companyStockDetailId: item.id,
-            companyStockPricingId: item?.companyStockPricingId || '',
             quantity: item.quantity,
             discount: item.discount,
             unitPrice: item.unitPrice,
@@ -120,25 +114,37 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
         }));
 
         setValue('items', formattedCartItems);
-    }, [cartItems, setValue, editingPriceLevelItem]);
+    }, [cartItems, setValue]);
 
-    const calculateLineTotal = (item: DebitNoteCartItem) => {
+    const calculateLineTotal = (item: GoodsReturnCartItem) => {
         return item.unitPrice * item.quantity - item.discount;
     };
 
-    const handleSelectProduct = (product: StockDetails, companyStockPrice: CartItemPricingType) => {
+    const handleSelectProduct = (product: StockDetails) => {
         // if (product.hasSerialNumber) {
         //     setIsSerialNumberModalOpen(true);
         // } else {
+        const currentItems = form.getValues('items') || [];
 
-        const newCartItem: DebitNoteCartItem = {
+        const existingItemIndex = currentItems.findIndex((item) => item.companyStockDetailId === product.id);
+
+        if (existingItemIndex > -1) {
+            toast.error('This item is already in the cart!!');
+            return;
+        }
+
+        const latestCost = product?.costTypes?.latestCost;
+        if (!latestCost) {
+            toast.error('Invalid pricing! Please choose another product.');
+            return;
+        }
+
+        const newCartItem: GoodsReturnCartItem = {
             ...product,
             quantity: 1,
             discount: 0,
-            unitPrice: companyStockPrice?.priceInclusive || 0,
-            lineTotal: companyStockPrice?.priceInclusive || 0,
-            companyStockPricingId: companyStockPrice?.id,
-            type: companyStockPrice?.type,
+            unitPrice: latestCost || 0,
+            lineTotal: latestCost || 0,
         };
 
         setCartItems((prevItems) => {
@@ -161,48 +167,18 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
     // const handleSelectSerialNumber = useCallback(
     //     (serialNumber: SerialNumber, selectedProductForSerialNumber: StockDetails) => {
     //         if (selectedProductForSerialNumber) {
-    //             const newCartItem: DebitNoteCartItem = {
+    //             const newCartItem: GoodsReturnCartItem = {
     //                 ...selectedProductForSerialNumber,
     //                 quantity: 1,
     //                 selectedSerialNumber: serialNumber.serial,
     //                 discount: 0,
     //                 lineTotal: selectedProductForSerialNumber.unitPrice - 0,
-    //                 companyStockPricingId: '',
     //             };
     //             setCartItems((prevItems) => [...prevItems, newCartItem]);
     //         }
     //     },
     //     [],
     // );
-
-    // Price Level
-
-    const handleSelectPriceLevel = (priceType: CartItemPricingType) => {
-        if (editingPriceLevelItem) {
-            setCartItems((prevItems) =>
-                prevItems.map((item) => {
-                    if (item.id === editingPriceLevelItem) {
-                        const newUnitPrice = priceType.priceInclusive || 0;
-                        return {
-                            ...item,
-                            companyStockPricingId: priceType.id,
-                            unitPrice: newUnitPrice,
-                            lineTotal: calculateLineTotal({
-                                ...item,
-                                unitPrice: newUnitPrice,
-                                quantity: item.quantity,
-                                discount: item.discount,
-                            }),
-                            type: priceType.type,
-                        };
-                    }
-                    return item;
-                }),
-            );
-        }
-        setEditingPriceLevelItem('');
-        setIsPriceLevelSelectionOpen(false);
-    };
 
     // Barcode Scan
 
@@ -287,10 +263,6 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
         );
     };
 
-    const handleUpdatePriceLevel = (code: string) => {
-        setIsPriceLevelSelectionOpen(true);
-    };
-
     const handleRemoveFromCart = (companyStockDetailId: string, selectedSerialNumber?: string) => {
         setCartItems((prevItems) =>
             prevItems.filter(
@@ -324,7 +296,7 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
                 key: 'itemCode',
                 label: 'Code',
                 className: 'w-[120px]',
-                render: (item: DebitNoteCartItem) => {
+                render: (item: GoodsReturnCartItem) => {
                     if (item.isNewRow) {
                         return selectedGRV ? null : (
                             <Button
@@ -351,7 +323,7 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
                 key: 'description',
                 label: 'Description',
                 className: 'max-w-[200px] truncate',
-                render: (item: DebitNoteCartItem) => item.description,
+                render: (item: GoodsReturnCartItem) => item.description,
             },
             ...(selectedGRV
                 ? []
@@ -360,7 +332,7 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
                           key: 'stock',
                           label: 'Stock',
                           className: 'w-[60px] text-center',
-                          render: (item: DebitNoteCartItem) => {
+                          render: (item: GoodsReturnCartItem) => {
                               const remainingStock = +item?.stockOnHand - item?.quantity;
                               return item.isNewRow ? null : (
                                   <div
@@ -373,37 +345,10 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
                       },
                   ]),
             {
-                key: 'companyStockPricingId',
-                label: 'Price Type',
-                className: 'w-[100px] text-right',
-                render: (item: DebitNoteCartItem) =>
-                    item.isNewRow ? null : (
-                        <>
-                            <div className="relative flex-grow">
-                                <Input
-                                    value={
-                                        cartItems.find((cartItem) => cartItem.id === item.id)?.companyStockPricingId
-                                            ? cartItems.find((cartItem) => cartItem.id === item.id)?.type?.name ||
-                                              'Unknown'
-                                            : item.type?.name || 'No Price Type'
-                                    }
-                                    className="border-input h-7 w-full cursor-pointer rounded-md border bg-white px-2 py-1 pr-8 text-xs"
-                                    readOnly
-                                    onClick={() => {
-                                        setEditingPriceLevelItem(item.id);
-                                        setIsPriceLevelSelectionOpen(true);
-                                    }}
-                                />
-                                <ChevronDown className="pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 text-gray-500" />
-                            </div>
-                        </>
-                    ),
-            },
-            {
                 key: 'quantity',
                 label: 'Qty',
                 className: 'w-[100px] text-center',
-                render: (item: DebitNoteCartItem) =>
+                render: (item: GoodsReturnCartItem) =>
                     item.isNewRow ? (
                         <span className="h-6 w-full text-sm font-semibold">{watch('totalQuantity')}</span>
                     ) : (
@@ -431,12 +376,14 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
                                 size="icon"
                                 className="h-6 w-6 bg-transparent"
                                 onClick={(e) => {
+                                    const selectedGRVItems = selectedGRV?.CreditorGoodsReceivingOrderItems?.find(
+                                        (grvCart) => grvCart.companyStockDetailId === item.id,
+                                    );
                                     e.preventDefault();
                                     item.stockOnHand === item.quantity
                                         ? toast.error('Max limit reached')
-                                        : selectedGRV?.CreditorGoodsReceivingOrderItems?.find(
-                                                (grvCart) => grvCart.companyStockDetailId === item.id,
-                                            )?.quantity === item.quantity
+                                        : (selectedGRVItems?.quantity || 0) + (selectedGRVItems?.freeStock || 0) ===
+                                            item.quantity
                                           ? toast.error('Max limit reached')
                                           : handleCartQuantityChange(item.id, 1, item.selectedSerialNumber);
                                 }}
@@ -451,7 +398,7 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
                 key: 'unitPrice',
                 label: 'Product Price',
                 className: 'w-[80px] text-right',
-                render: (item: DebitNoteCartItem) =>
+                render: (item: GoodsReturnCartItem) =>
                     item.isNewRow ? (
                         <span className="h-6 w-full justify-end text-sm font-semibold">
                             {currencySymbol} {totalUnitProductAmount.toFixed(2)}
@@ -475,7 +422,7 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
                 key: 'discount',
                 label: 'Disc.',
                 className: 'w-[80px] text-right',
-                render: (item: DebitNoteCartItem) => {
+                render: (item: GoodsReturnCartItem) => {
                     if (item.isNewRow)
                         return (
                             <span className="h-6 w-full justify-end text-sm font-semibold">
@@ -503,7 +450,7 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
                 key: 'lineTotal',
                 label: 'Total',
                 className: 'w-[80px] text-right font-semibold',
-                render: (item: DebitNoteCartItem) =>
+                render: (item: GoodsReturnCartItem) =>
                     item.isNewRow ? (
                         <span className="h-6 w-full justify-end text-sm font-semibold">
                             {currencySymbol} {watch('goodsTotal')?.toFixed(2) || '0.00'}
@@ -516,7 +463,7 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
                 key: 'delete',
                 label: 'Delete',
                 className: 'w-[60px] text-center',
-                render: (item: DebitNoteCartItem) =>
+                render: (item: GoodsReturnCartItem) =>
                     item.isNewRow ? null : (
                         <Button
                             variant="ghost"
@@ -538,7 +485,6 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
             handleCartQuantityChange,
             handleRemoveFromCart,
             handleUpdateLineDiscount,
-            handleUpdatePriceLevel,
             watch,
             totalUnitProductAmount,
             discountAmount,
@@ -567,7 +513,7 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
         return cartItems;
     }, [cartItems, isCreditorSelected]);
 
-    const resetFormAndStatesAfterSubmission = (form: UseFormReturn<DebitNoteCreateSchema>) => {
+    const resetFormAndStatesAfterSubmission = (form: UseFormReturn<GoodsReturnCreateSchema>) => {
         form.reset();
         setIsCreditorSelected(false);
         setSelectedCreditor(null);
@@ -577,18 +523,18 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
         setDNInvoiceCount(dnInvoiceCount + 1);
     };
 
-    function onSubmit(values: DebitNoteCreateSchema) {
+    function onSubmit(values: GoodsReturnCreateSchema) {
         if (!selectedCreditor) return;
 
         const cleanedPayload = cleanDataPayload(values);
 
-        createDebitNote(cleanedPayload as DebitNoteCreateSchema, {
+        createGoodsReturn(cleanedPayload as GoodsReturnCreateSchema, {
             onSuccess: async (data) => {
                 if (data.success) {
-                    toast.success('Debit Note created successfully');
+                    toast.success('Goods returned successfully');
                     if (isOnline) {
                         setPrintData({
-                            debitNote: data.data,
+                            goodsReturn: data.data,
                             cartItems: data.data.debitNoteItems,
                             accountNumber: data.data.CompanyCreditor.accountNumber,
                         });
@@ -596,16 +542,15 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
                         // Offline Print data
 
                         setPrintData({
-                            debitNote: values,
+                            goodsReturn: values,
                             cartItems: cartItems.map((item) => {
-                                const { quantity, discount, unitPrice, companyStockPricingId, type, ...product } = item;
+                                const { quantity, discount, unitPrice, ...product } = item;
                                 return {
                                     quantity,
                                     discount,
                                     unitPrice,
                                     lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
-                                    companyStockPricingId,
-                                    type: item?.type,
+
                                     CompanyStockDetail: product,
                                 };
                             }),
@@ -614,23 +559,21 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
 
                         // Saving data to indexedDB
 
-                        const offlineDebitNotesData = (await getDBData(
-                            getIDBKey(apiUrls.debitNotes),
-                        )) as GetDebitNoteResponse;
+                        const offlineGoodsReturnsData = (await getDBData(
+                            getIDBKey(apiUrls.goodsReturn),
+                        )) as GetGoodsReturnResponse;
 
-                        const offlineDebitNote: DebitNotesDetails = {
+                        const offlineGoodsReturn: GoodsReturnsDetails = {
                             ...values,
                             CompanyCreditor: selectedCreditor,
                             id: generateUUIDForData(),
                             debitNoteItems: cartItems.map((item) => {
-                                const { quantity, discount, unitPrice, companyStockPricingId, type, ...product } = item;
+                                const { quantity, discount, unitPrice, ...product } = item;
                                 return {
                                     quantity,
                                     discount,
                                     unitPrice,
                                     lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
-                                    companyStockPricingId,
-                                    type: item?.type,
                                     CompanyStockDetail: product,
                                 };
                             }),
@@ -640,17 +583,20 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
                             ...(selectedRep ? { SalesRepresentative: selectedRep } : {}),
                         };
 
-                        const updateOfflineDebitNotesData: GetDebitNoteResponse = {
+                        const updateOfflineGoodsReturnsData: GetGoodsReturnResponse = {
                             success: true,
-                            message: 'Debit Note created successfully',
+                            message: 'Goods returned successfully',
                             data: {
-                                rows: [offlineDebitNote, ...offlineDebitNotesData.data.rows],
-                                count: offlineDebitNotesData?.data?.count + 1,
+                                rows: [offlineGoodsReturn, ...offlineGoodsReturnsData.data.rows],
+                                count: offlineGoodsReturnsData?.data?.count + 1,
                             },
                         };
 
-                        await setDBData(getIDBKey(apiUrls.debitNotes), updateOfflineDebitNotesData);
-                        queryClient.setQueryData([getIDBKey(apiUrls.debitNotes), false], updateOfflineDebitNotesData);
+                        await setDBData(getIDBKey(apiUrls.goodsReturn), updateOfflineGoodsReturnsData);
+                        queryClient.setQueryData(
+                            [getIDBKey(apiUrls.goodsReturn), false],
+                            updateOfflineGoodsReturnsData,
+                        );
 
                         // Stock Update
                         const offlineStockDetailsData = (await getDBData(
@@ -702,11 +648,9 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
                 selectedGRV.CreditorGoodsReceivingOrderItems?.map((item) => ({
                     ...item.CompanyStockDetail,
                     unitPrice: item.unitPrice,
-                    quantity: item.quantity,
+                    quantity: item.quantity + (item.freeStock || 0),
                     discount: item.discount,
                     lineTotal: item.lineTotal,
-                    companyStockPricingId: item.companyStockPricingId,
-                    type: { name: item.priceType },
                 })),
             );
         } else {
@@ -719,7 +663,7 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
             <div className="flex flex-col bg-gray-100">
                 <Form {...form}>
                     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col">
-                        <DebitNoteDetailsForm
+                        <GoodsReturnDetailsForm
                             control={control}
                             setValue={setValue}
                             selectedCreditor={selectedCreditor}
@@ -763,6 +707,7 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
                         isEmptyStockValidation={true}
                         scannedBarcode={scannedBarcode}
                         setScannedBarcode={setScannedBarcode}
+                        isGRV={true}
                         // onSelectSerialNumber={handleSelectSerialNumber}
                         // isSerialNumberOpen={isSerialNumberModalOpen}
                         // setIsSerialNumberOpen={setIsSerialNumberModalOpen}
@@ -770,25 +715,12 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
                 )}
 
                 {printData && (
-                    <DebitNoteInvoiceDialog
+                    <GoodsReturnInvoiceDialog
                         printData={printData}
                         onClose={() => {
                             setPrintData(null);
                             onClose();
                         }}
-                    />
-                )}
-
-                {isPriceLevelSelectionOpen && editingPriceLevelItem && (
-                    <PriceLevelDialog
-                        isOpen={isPriceLevelSelectionOpen}
-                        onClose={() => {
-                            setIsPriceLevelSelectionOpen(false);
-                            setEditingPriceLevelItem('');
-                        }}
-                        onSelectPriceLevel={handleSelectPriceLevel}
-                        companyStockDetailId={editingPriceLevelItem}
-                        isOnline={isOnline}
                     />
                 )}
 
@@ -798,4 +730,4 @@ const DebitNoteForm = ({ onClose }: { onClose: () => void }) => {
     );
 };
 
-export default DebitNoteForm;
+export default GoodsReturnForm;

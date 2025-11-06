@@ -17,7 +17,9 @@ interface SelectPopoverProps {
     selectedValue?: string | null;
     onSelect: (value: any | null) => void;
     wrapperClass?: string;
+    selectClass?: string;
     disabled?: boolean;
+    mandatoryField?: boolean;
 }
 
 export default function SelectPopover({
@@ -27,7 +29,9 @@ export default function SelectPopover({
     selectedValue,
     onSelect,
     wrapperClass,
+    selectClass,
     disabled = false,
+    mandatoryField = false,
 }: SelectPopoverProps) {
     const [open, setOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
@@ -44,11 +48,15 @@ export default function SelectPopover({
         <div className={cn('relative min-w-[200px]', wrapperClass || '')}>
             <Popover open={open} onOpenChange={setOpen}>
                 <PopoverTrigger asChild>
-                    <Button disabled={disabled} variant="outline" className="flex w-full items-center justify-between">
+                    <Button
+                        disabled={disabled}
+                        variant="outline"
+                        className={cn('flex w-full items-center justify-between', selectClass || '')}
+                    >
                         <div className="flex items-center gap-2 overflow-hidden">
                             {selectedOption ? selectedOption.label : onlyTitle || `Select ${title}`}
                         </div>
-                        <ChevronDown className={`${selectedValue ? 'mr-2' : ''} h-4 w-4`} />
+                        <ChevronDown className={`${!mandatoryField && selectedValue ? 'mr-2' : ''} h-4 w-4`} />
                     </Button>
                 </PopoverTrigger>
 
@@ -84,7 +92,7 @@ export default function SelectPopover({
                 )}
             </Popover>
 
-            {selectedValue && !disabled && (
+            {!mandatoryField && selectedValue && !disabled && (
                 <div className="absolute top-1/2 right-1 -translate-y-1/2 cursor-pointer" onClick={handleClear}>
                     <X className="h-4 w-4 text-red-500 hover:text-red-700" />
                 </div>

@@ -12,9 +12,9 @@ import { useAuthUser } from '@/stores/auth-user.store';
 
 const validTimezones = moment.tz.names();
 
-// --------------------------------------- DEBIT NOTE ---------------------------------------
+// --------------------------------------- GOODS RETURN ---------------------------------------
 
-// Debit Notes Listing
+// Goods Return Listing
 
 export type FilterProps = {
     limit?: number;
@@ -25,40 +25,37 @@ export type FilterProps = {
 
 export interface CartItemReponse {
     companyStockDetailId: string;
-    companyStockPricingId: string;
     quantity: number;
+    freeStock?: number;
     unitPrice: number;
     lineTotal: number;
     discount: number;
 }
 
-export interface DebitNoteCartItemBase {
+export interface GoodsReturnCartItemBase {
     quantity: number;
+    freeStock?: number;
     selectedSerialNumber?: string;
     discount: number;
     lineTotal: number;
     unitPrice: number;
     isNewRow?: boolean;
-    companyStockPricingId?: string;
-    type: {
-        name: string;
-    };
 }
 
-export type DebitNoteCartItem = DebitNoteCartItemBase & StockDetails;
+export type GoodsReturnCartItem = GoodsReturnCartItemBase & StockDetails;
 
-export type DebitNoteInvoiceCartItem = (DebitNoteCartItemBase & { CompanyStockDetail: StockDetails })[];
+export type GoodsReturnInvoiceCartItem = (GoodsReturnCartItemBase & { CompanyStockDetail: StockDetails })[];
 
-export interface DebitNoteInvoiceType {
-    debitNote: DebitNoteCreateSchema;
-    cartItems: DebitNoteInvoiceCartItem;
+export interface GoodsReturnInvoiceType {
+    goodsReturn: GoodsReturnCreateSchema;
+    cartItems: GoodsReturnInvoiceCartItem;
     accountNumber: string;
 }
 
-export interface DebitNotesDetails extends DebitNoteCreateSchema {
+export interface GoodsReturnsDetails extends GoodsReturnCreateSchema {
     id: string;
     CompanyCreditor: CompanyCreditor;
-    debitNoteItems: DebitNoteInvoiceCartItem;
+    debitNoteItems: GoodsReturnInvoiceCartItem;
     representativeId?: string;
     SalesRepresentative?: SalesRepresentativeDetails;
     createdAt: string;
@@ -66,41 +63,41 @@ export interface DebitNotesDetails extends DebitNoteCreateSchema {
     notSynced?: boolean;
 }
 
-export interface GetDebitNoteResponse {
+export interface GetGoodsReturnResponse {
     success: boolean;
     message: string;
-    data: { count: number; rows: DebitNotesDetails[] };
+    data: { count: number; rows: GoodsReturnsDetails[] };
 }
 
-export async function getDebitNotes(props: FilterProps): Promise<GetDebitNoteResponse> {
+export async function getGoodsReturns(props: FilterProps): Promise<GetGoodsReturnResponse> {
     return (
         await axiosInstance({
-            url: apiUrls.debitNotes.list.url,
-            method: apiUrls.debitNotes.list.method,
+            url: apiUrls.goodsReturn.list.url,
+            method: apiUrls.goodsReturn.list.method,
             data: props,
         })
     ).data;
 }
 
-export const useGetDebitNotes = (props: FilterProps) => {
+export const useGetGoodsReturns = (props: FilterProps) => {
     return useQuery({
-        queryKey: [getApiKey(apiUrls.debitNotes), props],
-        queryFn: async () => await getDebitNotes(props),
+        queryKey: [getApiKey(apiUrls.goodsReturn), props],
+        queryFn: async () => await getGoodsReturns(props),
     });
 };
 
-// Debit Note Offline Listing
+// Goods Return Offline Listing
 
-export async function getDebitNotesOffline(online: boolean): Promise<GetDebitNoteResponse> {
+export async function getGoodsReturnsOffline(online: boolean): Promise<GetGoodsReturnResponse> {
     if (online) {
         const response = await axiosNetworkInstance({
-            url: apiUrls.debitNotes.list.url,
-            method: apiUrls.debitNotes.list.method,
+            url: apiUrls.goodsReturn.list.url,
+            method: apiUrls.goodsReturn.list.method,
         });
-        await setDBData(getIDBKey(apiUrls.debitNotes), response.data);
+        await setDBData(getIDBKey(apiUrls.goodsReturn), response.data);
         return response.data;
     } else {
-        const cached = await getDBData<GetDebitNoteResponse>(getIDBKey(apiUrls.debitNotes));
+        const cached = await getDBData<GetGoodsReturnResponse>(getIDBKey(apiUrls.goodsReturn));
 
         if (!cached) {
             throw new Error('No cached data available');
@@ -109,48 +106,47 @@ export async function getDebitNotesOffline(online: boolean): Promise<GetDebitNot
     }
 }
 
-export const useGetDebitNotesOffline = (online: boolean) => {
+export const useGetGoodsReturnsOffline = (online: boolean) => {
     return useQuery({
-        queryKey: [getIDBKey(apiUrls.debitNotes), online],
-        queryFn: async () => await getDebitNotesOffline(online),
+        queryKey: [getIDBKey(apiUrls.goodsReturn), online],
+        queryFn: async () => await getGoodsReturnsOffline(online),
     });
 };
 
-// Debit Note Get By Id
-export interface GetDebitNoteByIdResponse {
+// Goods Return Get By Id
+export interface GetGoodsReturnByIdResponse {
     success: boolean;
-    data: DebitNotesDetails;
+    data: GoodsReturnsDetails;
 }
 
-export async function getDebitNoteById(id: string): Promise<GetDebitNoteByIdResponse> {
+export async function getGoodsReturnById(id: string): Promise<GetGoodsReturnByIdResponse> {
     return (
         await axiosInstance({
-            url: apiUrls.debitNotes.get.url,
-            method: apiUrls.debitNotes.get.method,
+            url: apiUrls.goodsReturn.get.url,
+            method: apiUrls.goodsReturn.get.method,
             data: { id },
         })
     ).data;
 }
 
-export const useGetDebitNoteById = (id: string) => {
+export const useGetGoodsReturnById = (id: string) => {
     return useQuery({
-        queryKey: [getApiKey(apiUrls.debitNotes), id],
-        queryFn: async () => await getDebitNoteById(id),
+        queryKey: [getApiKey(apiUrls.goodsReturn), id],
+        queryFn: async () => await getGoodsReturnById(id),
     });
 };
 
-// Debit Note Create
+// Goods Return Create
 
 export const cartItemSchema = z.object({
     companyStockDetailId: z.string().min(1, 'Product is required'),
-    companyStockPricingId: z.string().min(1, 'Pricing type is required'),
     quantity: z.number().min(1, 'Quantity must be at least 1'),
     unitPrice: z.number().nonnegative(),
     discount: z.number().optional(),
     lineTotal: z.number().nonnegative(),
 });
 
-export const debitNoteBaseSchema = z.object({
+export const goodsReturnBaseSchema = z.object({
     // Document Details
     companyCreditorId: z.string().min(1, 'Account selection is required'),
     name: z.string().min(1, 'Name is required'),
@@ -159,9 +155,9 @@ export const debitNoteBaseSchema = z.object({
     email: z.email('Invalid email format').optional().or(z.literal('')),
     taxNumber: z.number().optional(),
 
-    // Debit Note Details
-    debitNoteDate: z.string().min(1, 'Debit Note date is required'),
-    debitNoteNumber: z.string().min(1, 'Debit Note number is required'),
+    // Goods Return Details
+    debitNoteDate: z.string().min(1, 'Goods Return date is required'),
+    debitNoteNumber: z.string().min(1, 'Goods Return number is required'),
     debitNoteMemo: z.string().optional(),
     debitNoteInclusive: z.enum(['Yes', 'No']),
 
@@ -184,7 +180,7 @@ export const debitNoteBaseSchema = z.object({
     items: z.array(cartItemSchema).min(1, 'At least one product must be selected'),
 });
 
-export const debitNoteCreateSchema = debitNoteBaseSchema
+export const goodsReturnCreateSchema = goodsReturnBaseSchema
     .extend({
         timezone: z.string(),
     })
@@ -193,33 +189,33 @@ export const debitNoteCreateSchema = debitNoteBaseSchema
         message: 'Invalid timezone',
     });
 
-export type DebitNoteCreateSchema = z.infer<typeof debitNoteCreateSchema>;
+export type GoodsReturnCreateSchema = z.infer<typeof goodsReturnCreateSchema>;
 
-export type MutateDebitNoteResponse = {
+export type MutateGoodsReturnResponse = {
     success: boolean;
-    data: DebitNotesDetails;
+    data: GoodsReturnsDetails;
 };
 
-export async function createDebitNote(data: DebitNoteCreateSchema): Promise<MutateDebitNoteResponse> {
+export async function createGoodsReturn(data: GoodsReturnCreateSchema): Promise<MutateGoodsReturnResponse> {
     return (
         await axiosInstance({
-            url: apiUrls.debitNotes.create.url,
-            method: apiUrls.debitNotes.create.method,
+            url: apiUrls.goodsReturn.create.url,
+            method: apiUrls.goodsReturn.create.method,
             data,
         })
     ).data;
 }
 
-export const useCreateDebitNote = (isOnline: boolean) => {
+export const useCreateGoodsReturn = (isOnline: boolean) => {
     const queryClient = useQueryClient();
     const authData = useAuthUser.getState();
     const companyId = authData?.company?.id;
     const userId = authData?.user?.id;
 
     return useMutation({
-        mutationFn: async (data: DebitNoteCreateSchema) => {
+        mutationFn: async (data: GoodsReturnCreateSchema) => {
             if (isOnline) {
-                return await createDebitNote(data);
+                return await createGoodsReturn(data);
             } else {
                 const offlineData = {
                     companyId,
@@ -227,47 +223,49 @@ export const useCreateDebitNote = (isOnline: boolean) => {
                     ...data,
                     createdAt: new Date().toISOString(),
                 };
-                await addToDBArray(getMutateIDBKey(apiUrls.debitNotes), offlineData);
+                await addToDBArray(getMutateIDBKey(apiUrls.goodsReturn), offlineData);
                 return {
                     success: true,
-                    data: data as DebitNotesDetails,
+                    data: data as GoodsReturnsDetails,
                 };
             }
         },
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.debitNotes)] });
-            queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.debitNotes)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.goodsReturn)] });
+            queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.goodsReturn)] });
             queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.stocks)] });
         },
         networkMode: 'always',
     });
 };
 
-// Sync Offline Debit Notes
+// Sync Offline Goods Returns
 
-export type MutateDebitNotesSyncResponse = {
+export type MutateGoodsReturnsSyncResponse = {
     success: boolean;
     data: null;
 };
 
-export interface CreatedDebitNotesSyncSchema {
-    syncData: DebitNoteCreateSchema[];
+export interface CreatedGoodsReturnsSyncSchema {
+    syncData: GoodsReturnCreateSchema[];
 }
 
-export async function syncCreatedDebitNotes(data: CreatedDebitNotesSyncSchema): Promise<MutateDebitNotesSyncResponse> {
+export async function syncCreatedGoodsReturns(
+    data: CreatedGoodsReturnsSyncSchema,
+): Promise<MutateGoodsReturnsSyncResponse> {
     return (
         await axiosInstance({
-            url: apiUrls.debitNotes.syncCreated.url,
-            method: apiUrls.debitNotes.syncCreated.method,
+            url: apiUrls.goodsReturn.syncCreated.url,
+            method: apiUrls.goodsReturn.syncCreated.method,
             data,
         })
     ).data;
 }
 
-export const useSyncCreatedDebitNotes = () => {
+export const useSyncCreatedGoodsReturns = () => {
     const queryClient = useQueryClient();
 
     return useMutation({
-        mutationFn: syncCreatedDebitNotes,
+        mutationFn: syncCreatedGoodsReturns,
     });
 };

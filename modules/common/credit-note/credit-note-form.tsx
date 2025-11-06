@@ -125,10 +125,15 @@ const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
         return item.unitPrice * item.quantity - item.discount;
     };
 
-    const handleSelectProduct = (product: StockDetails, companyStockPrice: CartItemPricingType) => {
+    const handleSelectProduct = (product: StockDetails, companyStockPrice: CartItemPricingType | null) => {
         // if (product.hasSerialNumber) {
         //     setIsSerialNumberModalOpen(true);
         // } else {
+
+        if (!companyStockPrice) {
+            toast.error('Invalid pricing! Please choose another product.');
+            return;
+        }
 
         const newCartItem: CreditNoteCartItem = {
             ...product,
@@ -685,7 +690,7 @@ const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
                     discount: item.discount,
                     lineTotal: item.lineTotal,
                     companyStockPricingId: item.companyStockPricingId,
-                    type: { name: item?.priceType || 'No Price' },
+                    type: { name: item?.selectedPricing?.type?.name || 'No Price' },
                 })),
             );
         } else {

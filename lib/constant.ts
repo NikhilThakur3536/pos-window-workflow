@@ -39,7 +39,7 @@ export const SYSTEM_MODULES = {
     PROCESSING: {
         code: '50500',
         MAINTENANCE: { code: '50501' },
-        DEBIT_NOTES: { code: '50502' },
+        GOODS_RETURN: { code: '50502' },
         GOODS_RECEIVING: { code: '50503' },
         RECEIPTS: { code: '50504' },
     },

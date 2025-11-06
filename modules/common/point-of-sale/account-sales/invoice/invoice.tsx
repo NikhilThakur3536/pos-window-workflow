@@ -86,11 +86,11 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
                         <tr className="border-b bg-gray-100">
                             <th className="p-2 text-left">Item Code</th>
                             <th className="p-2 text-left">Description</th>
-                            <th className="p-2 text-right">
+                            <th className="p-2 text-left">
                                 Price Excl. <br />
                                 (in {currencySymbol})
                             </th>
-                            <th className="p-2 text-right">Tax</th>
+                            <th className="p-2 text-center">Tax</th>
                             <th className="p-2 text-right">
                                 Unit Price <br />
                                 (in {currencySymbol})
@@ -111,10 +111,10 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
                             <tr key={idx} className="border-b">
                                 <td className="p-2">{item.CompanyStockDetail.itemCode || 'N/A'}</td>
                                 <td className="p-2">{item.CompanyStockDetail.description || 'N/A'}</td>
-                                <td className="p-2 text-right">
+                                <td className="p-2 text-left">
                                     {item.selectedPricing?.priceExclusive?.toFixed(2) || '0.00'}
                                 </td>
-                                <td className="p-2 text-right">
+                                <td className="p-2 text-center">
                                     {item?.CompanyStockDetail?.subCategory?.taxRate?.description || 'N/A'}
                                     <br />
                                     {item?.CompanyStockDetail?.subCategory?.taxRate?.taxRatePercent || '0.00'}%

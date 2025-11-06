@@ -4,7 +4,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import moment from 'moment-timezone';
 import { z } from 'zod';
 import { StockDetails } from '../company/stock-details';
-import { CompanyStockCostType } from '../company/stock-pricing';
 
 const validTimezones = moment.tz.names();
 
@@ -41,25 +40,41 @@ export const goodsReceivingBaseSchema = z.object({
     totalQuantity: z.number().min(0),
     items: z
         .array(
-            z.object({
-                companyStockDetailId: z.string(),
-                description: z.string().min(1, 'Description is required'),
-                originalUnitPrice: z.number().min(0),
-                unitPrice: z.number().min(0),
-                quantity: z.number().int('Quantity  cannot have decimal values').min(1, 'Quantity must be at least 1'),
-                freeStock: z
-                    .number()
-                    .int('Free stock cannot have decimal values')
-                    .min(0, 'Free stock can not be less than 0'),
-                discountPercentage: z.number().min(0).max(100),
-                discount: z.number().min(0),
-                lineTotal: z.number().min(0),
-                isPriceLocked: z.boolean(),
-                companyStockPricingTypeId: z.string().optional(),
-                sellingPrice: z.number().optional(),
-                markup: z.number().optional(),
-                gp: z.number().optional(),
-            }),
+            z
+                .object({
+                    companyStockDetailId: z.string(),
+                    description: z.string().min(1, 'Description is required'),
+                    originalUnitPrice: z.number().min(0),
+                    unitPrice: z.number().min(0),
+                    quantity: z
+                        .number()
+                        .int('Quantity cannot have decimal values')
+                        .min(1, 'Quantity must be at least 1'),
+                    freeStock: z
+                        .number()
+                        .int('Free stock cannot have decimal values')
+                        .min(0, 'Free stock can not be less than 0'),
+                    discountPercentage: z.number().min(0).max(100),
+                    discount: z.number().min(0),
+                    lineTotal: z.number().min(0),
+                    isPriceLocked: z.boolean(),
+                    companyStockPricingTypeId: z.string().optional(),
+                    sellingPrice: z.number().optional(),
+                    markup: z.number().optional(),
+                    gp: z.number().optional(),
+                })
+                .refine(
+                    (item) => {
+                        if (item.companyStockPricingTypeId && !item.sellingPrice) {
+                            return false;
+                        }
+                        return true;
+                    },
+                    {
+                        message: 'Selling price is required since set selling price is checked.',
+                        path: ['sellingPrice'],
+                    },
+                ),
         )
         .min(1, 'At least one item is required'),
 });

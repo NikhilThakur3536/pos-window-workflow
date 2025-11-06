@@ -176,10 +176,15 @@ const AccountSales = () => {
         return item.unitPrice * item.quantity - item.discount;
     };
 
-    const handleSelectProduct = (product: StockDetails, companyStockPrice: CartItemPricingType) => {
+    const handleSelectProduct = (product: StockDetails, companyStockPrice: CartItemPricingType | null) => {
         // if (product.hasSerialNumber) {
         //     setIsSerialNumberModalOpen(true);
         // } else {
+
+        if (!companyStockPrice) {
+            toast.error('Invalid pricing! Please choose another product.');
+            return;
+        }
 
         const newCartItem: AccountSaleCartItem = {
             ...product,

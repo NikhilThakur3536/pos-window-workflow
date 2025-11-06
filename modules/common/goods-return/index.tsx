@@ -13,8 +13,13 @@ import moment from 'moment';
 import { Separator } from '@/components/ui/separator';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
-import DebitNoteForm from './debit-note-form';
-import { FilterProps, useGetDebitNotes, DebitNotesDetails, DebitNoteInvoiceType } from '@/api-queries/debit-note';
+import DebitNoteForm from './goods-return-form';
+import {
+    FilterProps,
+    useGetGoodsReturns,
+    GoodsReturnsDetails,
+    GoodsReturnInvoiceType,
+} from '@/api-queries/goods-return';
 import DebitNoteInvoiceDialog from './invoice/invoice-dialog';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 
@@ -36,25 +41,25 @@ const DebitNote = () => {
     const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton } =
         useTableFilters<FilterProps>(initialFilters);
 
-    const query = useGetDebitNotes({
+    const query = useGetGoodsReturns({
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
     });
 
-    const { data: debitNotes, isLoading } = query;
+    const { data: goodsReturn, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
 
-    const columns: ColumnDef<DebitNotesDetails>[] = [
+    const columns: ColumnDef<GoodsReturnsDetails>[] = [
         {
             accessorKey: 'supplierInvoiceNumber',
             header: (data) => <TableHeaderToggle {...data}>D/Note Details</TableHeaderToggle>,
             cell: ({ row }) => {
-                const debitNoteDate = row.original.debitNoteDate;
+                const goodsReturnDate = row.original.debitNoteDate;
                 return (
                     <>
                         <div>{row.original.debitNoteNumber || 'N/A'}</div>
-                        <div>{debitNoteDate ? moment(debitNoteDate).format('Do MMM, YY') : 'N/A'}</div>
+                        <div>{goodsReturnDate ? moment(goodsReturnDate).format('Do MMM, YY') : 'N/A'}</div>
                     </>
                 );
             },
@@ -147,11 +152,11 @@ const DebitNote = () => {
         },
     ];
 
-    const [printData, setPrintData] = useState<DebitNoteInvoiceType | null>(null);
+    const [printData, setPrintData] = useState<GoodsReturnInvoiceType | null>(null);
 
-    const onViewInvoice = (data: DebitNotesDetails) => {
+    const onViewInvoice = (data: GoodsReturnsDetails) => {
         setPrintData({
-            debitNote: data,
+            goodsReturn: data,
             cartItems: data.debitNoteItems,
             accountNumber: data.CompanyCreditor.accountNumber,
         });
@@ -192,12 +197,12 @@ const DebitNote = () => {
                     <div className="flex items-center justify-between"></div>
 
                     <div className="item-center my-2 flex w-full justify-between space-y-2">
-                        <div className="text-lg font-bold">Debit Notes</div>
+                        <div className="text-lg font-bold">Goods Return</div>
                     </div>
 
                     <DataTable
                         query={query}
-                        data={debitNotes?.data?.rows || []}
+                        data={goodsReturn?.data?.rows || []}
                         columns={columns}
                         pagination={pagination}
                         setPagination={setPagination}
@@ -206,7 +211,7 @@ const DebitNote = () => {
                         <div className="flex items-center justify-between">
                             <div className="flex w-full items-center gap-2">
                                 <Input
-                                    placeholder="Search by debit note number"
+                                    placeholder="Search by goods return number"
                                     value={filters.search || ''}
                                     onChange={(e) => setFilters({ ...filters, search: e.target.value })}
                                     onKeyDown={handleKeyDown}
@@ -225,7 +230,7 @@ const DebitNote = () => {
                                     if (
                                         hasPermission(
                                             userGroupPermissions,
-                                            SYSTEM_MODULES.PROCESSING.DEBIT_NOTES.code,
+                                            SYSTEM_MODULES.PROCESSING.GOODS_RETURN.code,
                                             [SYSTEM_PERMISSIONS.CREATE],
                                         )
                                     ) {
@@ -238,7 +243,7 @@ const DebitNote = () => {
                                 className="flex items-center gap-2"
                             >
                                 <Plus className="h-4 w-4" />
-                                Create Debit Note
+                                Return Goods
                             </Button>
                         </div>
                     </DataTable>

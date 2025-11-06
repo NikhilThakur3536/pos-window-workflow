@@ -68,7 +68,10 @@ export function GRVDialog({ isOpen, onClose, onSelectGRV }: GRVDialogProps) {
             className: 'flex-1',
             render: (row: GoodsReceivingDetails) => {
                 const totalQuantity =
-                    row.CreditorGoodsReceivingOrderItems?.reduce((acc, item) => acc + (item.quantity || 0), 0) || 0;
+                    row.CreditorGoodsReceivingOrderItems?.reduce(
+                        (acc, item) => acc + (item.quantity + (item.freeStock || 0) || 0),
+                        0,
+                    ) || 0;
                 return <div>{totalQuantity}</div>;
             },
         },

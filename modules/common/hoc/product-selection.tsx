@@ -21,7 +21,7 @@ import { PageLoader } from '@/components/custom-components/PageLoader';
 interface ProductSelectionProps {
     isOpen: boolean;
     onClose: () => void;
-    onSelectProduct: (product: StockDetails, companyStockPrice?: CartItemPricingType) => void;
+    onSelectProduct: (product: StockDetails, companyStockPrice: CartItemPricingType | null) => void;
     companyDebtorId: string | null;
     // onSelectSerialNumber?: (serialNumber: SerialNumber, selectedProductForSerialNumber: StockDetails) => void;
     // isSerialNumberOpen?: boolean;
@@ -158,7 +158,7 @@ export function ProductSelection({
         };
 
         if (isGRV) {
-            onSelectProduct(selectedProductInModal);
+            onSelectProduct(selectedProductInModal, null);
             return;
         }
 

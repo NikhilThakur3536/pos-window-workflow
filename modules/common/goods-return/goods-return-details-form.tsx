@@ -7,7 +7,7 @@ import { ChevronDown, X } from 'lucide-react';
 import { Dispatch, SetStateAction, useEffect, useState } from 'react';
 import { Control } from 'react-hook-form';
 import { FormField, FormItem, FormControl, FormMessage } from '@/components/ui/form';
-import { DebitNoteCreateSchema } from '@/api-queries/debit-note';
+import { GoodsReturnCreateSchema } from '@/api-queries/goods-return';
 import {
     useGetStoreDepartments,
     StoreDepartmentDetails,
@@ -24,9 +24,9 @@ import { useInvoiceCountState } from '@/stores/invoice-count.store';
 import { GoodsReceivingDetails } from '@/api-queries/goods-receiving';
 import { GRVDialog } from '../hoc/grv-dialog';
 
-interface DebitNoteDetailsFormProps {
-    control: Control<DebitNoteCreateSchema>;
-    setValue: (name: keyof DebitNoteCreateSchema, value: any) => void;
+interface GoodsReturnDetailsFormProps {
+    control: Control<GoodsReturnCreateSchema>;
+    setValue: (name: keyof GoodsReturnCreateSchema, value: any) => void;
     selectedCreditor: CompanyCreditor | null;
     setSelectedCreditor: Dispatch<SetStateAction<CompanyCreditor | null>>;
     isOnline: boolean;
@@ -36,7 +36,7 @@ interface DebitNoteDetailsFormProps {
     selectedGRV: GoodsReceivingDetails | null;
 }
 
-const DebitNoteDetailsForm = ({
+const GoodsReturnDetailsForm = ({
     control,
     setValue,
     selectedCreditor,
@@ -46,7 +46,7 @@ const DebitNoteDetailsForm = ({
     selectedRep,
     onSelectGRV,
     selectedGRV,
-}: DebitNoteDetailsFormProps) => {
+}: GoodsReturnDetailsFormProps) => {
     const dnInvoiceCount = useInvoiceCountState((state) => state.dnInvoiceCount);
 
     const warehouses = isOnline
@@ -85,8 +85,8 @@ const DebitNoteDetailsForm = ({
     };
 
     useEffect(() => {
-        const newDebitNoteNumber = generateInvoiceNumber('DN', dnInvoiceCount + 1);
-        setValue('debitNoteNumber', newDebitNoteNumber);
+        const newGoodsReturnNumber = generateInvoiceNumber('DN', dnInvoiceCount + 1);
+        setValue('debitNoteNumber', newGoodsReturnNumber);
     }, [dnInvoiceCount]);
 
     return (
@@ -233,11 +233,11 @@ const DebitNoteDetailsForm = ({
                 </div>
 
                 <div className="space-y-1">
-                    <h3 className="text-sm font-semibold text-gray-700">D/Note Details</h3>
+                    <h3 className="text-sm font-semibold text-gray-700">Goods Return Details</h3>
 
                     <div className="flex items-center gap-2">
                         <Label htmlFor="debitNoteDate" className="w-28 shrink-0 text-xs">
-                            D/Note Date <MandatoryField />
+                            Goods Returning Date <MandatoryField />
                         </Label>
                         <FormField
                             control={control}
@@ -294,7 +294,7 @@ const DebitNoteDetailsForm = ({
 
                     <div className="flex items-center gap-2">
                         <Label htmlFor="debitNoteNumber" className="w-28 shrink-0 text-xs">
-                            D/Note Number <MandatoryField />
+                            Goods Return Number <MandatoryField />
                         </Label>
                         <FormField
                             control={control}
@@ -358,7 +358,7 @@ const DebitNoteDetailsForm = ({
 
                     <div className="flex items-center gap-2">
                         <Label htmlFor="debitNoteMemo" className="w-28 shrink-0 text-xs">
-                            D/Note Memo
+                            Goods Return Memo
                         </Label>
                         <FormField
                             control={control}
@@ -521,7 +521,7 @@ const DebitNoteDetailsForm = ({
                     <h3 className="text-sm font-semibold text-gray-700">Totals</h3>
 
                     <div className="my-2 flex items-center gap-2">
-                        <Label className="w-28 shrink-0 text-xs">D/Note Inclusive</Label>
+                        <Label className="w-28 shrink-0 text-xs">Goods Return Inclusive</Label>
                         <FormField
                             control={control}
                             name="debitNoteInclusive"
@@ -688,4 +688,4 @@ const DebitNoteDetailsForm = ({
     );
 };
 
-export default DebitNoteDetailsForm;
+export default GoodsReturnDetailsForm;

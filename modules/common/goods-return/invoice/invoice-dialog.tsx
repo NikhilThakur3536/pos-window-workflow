@@ -3,11 +3,11 @@ import { Dialog, DialogContent, DialogHeader } from '@/components/ui/dialog';
 import DebitNoteInvoice from './invoice';
 import { useRef } from 'react';
 import { useReactToPrint } from 'react-to-print';
-import { DebitNoteInvoiceType } from '@/api-queries/debit-note';
+import { GoodsReturnInvoiceType } from '@/api-queries/goods-return';
 
 export interface DebitNoteInvoiceDialogProps {
     onClose: () => void;
-    printData: DebitNoteInvoiceType;
+    printData: GoodsReturnInvoiceType;
 }
 
 const DebitNoteInvoiceDialog = ({ onClose, printData }: DebitNoteInvoiceDialogProps) => {

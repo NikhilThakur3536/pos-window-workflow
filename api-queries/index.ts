@@ -828,7 +828,7 @@ export const apiUrls = {
             method: 'post',
         },
     },
-    debitNotes: {
+    goodsReturn: {
         list: {
             url: '/api/company/debitNote/list',
             method: 'post',

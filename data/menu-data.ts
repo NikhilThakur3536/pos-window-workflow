@@ -102,8 +102,8 @@ export const getMenuData = (
                 ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_RECEIVING.code)
                     ? [{ label: 'Good Receivings', href: '/processing/goods-receiving', icon: TruckElectricIcon }]
                     : []),
-                ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.DEBIT_NOTES.code)
-                    ? [{ label: 'Debit Note', href: '/processing/debit-note', icon: FileDown }]
+                ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_RETURN.code)
+                    ? [{ label: 'Goods Return', href: '/processing/goods-return', icon: FileDown }]
                     : []),
             ],
             'debtors': [
