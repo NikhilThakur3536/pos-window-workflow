@@ -943,6 +943,25 @@ export const apiUrls = {
         },
     },
 
+    cashRefund: {
+        list: {
+            url: '/api/company/posCashSaleRefund/all',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/posCashSaleRefund/create',
+            method: 'post',
+        },
+        syncCreated: {
+            url: '/api/company/pos/cashRefund/sync',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/posCashSaleRefund/get',
+            method: 'post',
+        },
+    },
+
     voidedSales: {
         list: {
             url: '/api/company/posVoidSale/all',

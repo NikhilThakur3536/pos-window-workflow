@@ -21,6 +21,7 @@ interface ProductSearchSelectionProps {
     placeholder?: string;
     selectedProduct?: StockDetails | null;
     isOnline: boolean;
+    isEmptyStockValidation?: boolean;
     scannedBarcode?: string;
 }
 
@@ -31,6 +32,7 @@ export function ProductSearchSelection({
     selectedProduct: externalSelectedProduct,
     isOnline,
     scannedBarcode,
+    isEmptyStockValidation = true,
 }: ProductSearchSelectionProps) {
     const [selectedProduct, setSelectedProduct] = useState<StockDetails | null>(null);
     const [selectedDefectiveProduct, setSelectedDefectiveProduct] = useState<StockDetails | null>(null);
@@ -107,7 +109,7 @@ export function ProductSearchSelection({
             return;
         }
 
-        if (product.stockOnHand <= 0) {
+        if (isEmptyStockValidation && product.stockOnHand <= 0) {
             setSelectedDefectiveProduct(product);
             setShowEmptyStockDialog(true);
             return;
@@ -168,8 +170,6 @@ export function ProductSearchSelection({
         document.addEventListener('mousedown', handleClickOutside);
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, [popoverOpen]);
-
-    console.log(selectedProduct, filters);
 
     return (
         <>

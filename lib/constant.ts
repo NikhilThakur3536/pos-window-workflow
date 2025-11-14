@@ -47,6 +47,7 @@ export const SYSTEM_MODULES = {
         code: '80000',
         ACCOUNT_SALES: { code: '50600' },
         CASH_SALE: { code: '80200' },
+        CASH_REFUND: { code: '80300' },
         CREDIT_NOTES: { code: '50650' },
         POS_SETUP: {
             code: '120000',

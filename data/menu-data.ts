@@ -49,6 +49,7 @@ import {
     Star,
     Award,
     NotepadText,
+    ArrowLeftRight,
 } from 'lucide-react';
 
 export interface TopMenuItem {
@@ -204,6 +205,15 @@ export const getMenuData = (
                               label: 'Cash Sales',
                               href: '/point-of-sale/cash-sales',
                               icon: Banknote,
+                          },
+                      ]
+                    : []),
+                ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_REFUND.code)
+                    ? [
+                          {
+                              label: 'Cash Refund',
+                              href: '/point-of-sale/cash-refund',
+                              icon: ArrowLeftRight,
                           },
                       ]
                     : []),

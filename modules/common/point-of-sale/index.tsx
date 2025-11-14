@@ -6,6 +6,7 @@ const tabRoutes = [
     { label: 'Cash Sales', value: '/point-of-sale/cash-sales/view-sales' },
     { label: 'Voided Sales', value: '/point-of-sale/voided-sales/view-sales' },
     { label: 'Suspended Sales', value: '/point-of-sale/suspended-sales/view-sales' },
+    { label: 'Cash Refunds', value: '/point-of-sale/cash-refund/view-sales' },
 ];
 
 export default function PointOfSale({ children }: { children: React.ReactNode }) {
