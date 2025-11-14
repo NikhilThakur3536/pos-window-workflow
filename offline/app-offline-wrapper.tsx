@@ -8,6 +8,7 @@ import useSyncOfflineData from './sync-offline-data';
 import { useInvoiceCountState } from '@/stores/invoice-count.store';
 import { generateUniqueInvoiceId, generateUniqueUUID } from '@/utils/helpers';
 import { useTerminalConfigsState } from '@/stores/terminal.store';
+import { API_BASE_URL } from '@/lib/constant';
 
 const AppOfflineWrapper = ({ children }: { children: React.ReactNode }) => {
     const { online, setOnline } = useNetworkStore();
@@ -26,8 +27,19 @@ const AppOfflineWrapper = ({ children }: { children: React.ReactNode }) => {
 
     const checkRealInternet = async () => {
         try {
+            const response = await fetch(`${API_BASE_URL}/test`, {
+                method: 'HEAD',
+                mode: 'cors',
+                cache: 'no-store',
+            });
+
+            if (response.ok) return true;
+        } catch {}
+
+        try {
             const response = await fetch('https://api.github.com', {
                 method: 'HEAD',
+                mode: 'cors',
                 cache: 'no-store',
             });
             return response.ok;

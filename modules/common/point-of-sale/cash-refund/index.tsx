@@ -2,7 +2,7 @@ import { useState, useMemo, useCallback, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ListOnlyTable } from '@/components/list-only-table';
-import { MinusIcon, PackagePlus, PlusIcon, Trash2Icon } from 'lucide-react';
+import { MinusIcon, PackageMinus, PlusIcon, Trash2Icon, XIcon } from 'lucide-react';
 import { toast } from 'sonner';
 import { Label } from '@/components/ui/label';
 import { TooltipProvider, Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
@@ -35,6 +35,8 @@ import { PageLoader } from '@/components/custom-components/PageLoader';
 import { useQueryClient } from '@tanstack/react-query';
 import BarcodeScanner from '../../hoc/bar-code-scanner';
 import { Checkbox } from '@/components/ui/checkbox';
+import { CashSaleDialog } from '../../hoc/cash-sale-dialog';
+import { CashSalesDetails } from '@/api-queries/point-of-sale/cash-sales';
 
 export interface PaymentSuccessType {
     netAmountToPay: number;
@@ -70,6 +72,9 @@ export default function CashRefundScreen() {
 
     const [customerData, setCustomerData] = useState<CashRefundCustomerSchema | null>(null);
 
+    const [isCashSaleDialogOpen, setIsCashSaleDialogOpen] = useState(false);
+    const [selectedCashSale, setSelectedCashSale] = useState<CashSalesDetails | null>(null);
+
     // ----------------- Modals End -----------------
 
     const [formProduct, setFormProduct] = useState<StockDetails | null>(null);
@@ -84,7 +89,7 @@ export default function CashRefundScreen() {
         const price = formPrice?.priceInclusive || 0;
         const quantity = formQuantity;
         return Math.max(0, price * quantity);
-    }, [formProduct, formQuantity]);
+    }, [formProduct, formQuantity, formPrice]);
 
     const lineTotal = useMemo(() => calculateLineTotal(), [calculateLineTotal, formPrice]);
 
@@ -99,13 +104,11 @@ export default function CashRefundScreen() {
     }, [formProduct]);
 
     const calculateTotals = useCallback(() => {
-        const subTotal = cartItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
-        const totalDiscount = cartItems.reduce((sum, item) => sum + item.discount, 0);
         const total = cartItems.reduce((sum, item) => sum + item.lineTotal, 0);
-        return { subTotal, totalDiscount, total };
+        return { total };
     }, [cartItems]);
 
-    const { subTotal, totalDiscount, total } = useMemo(() => calculateTotals(), [calculateTotals]);
+    const { total } = useMemo(() => calculateTotals(), [calculateTotals]);
 
     const handleSelectProductForForm = useCallback(
         (product: StockDetails | null, companyStockPrice: CartItemPricingType | null) => {
@@ -136,44 +139,27 @@ export default function CashRefundScreen() {
         //     setIsSerialNumberModalOpen(true);
         // } else {
 
-        setCartItems((prevItems) => {
-            const existingItemIndex = prevItems.findIndex(
-                (item) => item.id === formProduct.id && !item.selectedSerialNumber,
-            );
-            if (existingItemIndex > -1) {
-                const updatedItems = [...prevItems];
-                const existingItem = updatedItems[existingItemIndex];
+        const existingItem = cartItems.find((item) => item.id === formProduct.id && !item.selectedSerialNumber);
+        if (existingItem) {
+            toast.error(`${existingItem.description} (${existingItem.generalCode}) - already added`);
+            return;
+        }
 
-                updatedItems[existingItemIndex] = {
-                    ...existingItem,
-                    unitPrice: existingItem.unitPrice,
-                    quantity: existingItem.quantity + quantityToAdd,
-                    comment: formComment,
-                    lineTotal: existingItem.lineTotal + lineTotal,
-                    discount: 0,
+        setCartItems((prevItems) => {
+            return [
+                ...prevItems,
+                {
+                    ...formProduct,
+                    quantity: quantityToAdd,
+                    unitPrice: formPrice.priceInclusive,
+                    lineTotal: lineTotal,
                     isRestocked: true,
+                    comment: formComment,
                     lineComment: formLineComment,
-                    companyStockPricingId: existingItem?.selectedPricing?.id || '',
-                    selectedPricing: existingItem?.selectedPricing,
-                };
-                return updatedItems;
-            } else {
-                return [
-                    ...prevItems,
-                    {
-                        ...formProduct,
-                        quantity: quantityToAdd,
-                        unitPrice: formPrice.priceInclusive,
-                        lineTotal: lineTotal,
-                        discount: 0,
-                        isRestocked: true,
-                        comment: formComment,
-                        lineComment: formLineComment,
-                        companyStockPricingId: formPrice?.id,
-                        selectedPricing: formPrice,
-                    },
-                ];
-            }
+                    companyStockPricingId: formPrice?.id,
+                    selectedPricing: formPrice,
+                },
+            ];
         });
 
         setFormProduct(null);
@@ -190,8 +176,7 @@ export default function CashRefundScreen() {
     //                         ...selectedProductForSerialNumber,
     //                         quantity: 1,
     //                         selectedSerialNumber: serialNumber.serial,
-    //                         discount: formDiscount,
-    //                         lineTotal: selectedProductForSerialNumber.unitPrice - formDiscount,
+    //                         lineTotal: selectedProductForSerialNumber.unitPrice,
     //                         lineComment: formLineComment,
     //                     },
     //                 ];
@@ -199,7 +184,7 @@ export default function CashRefundScreen() {
     //             setFormProduct(null);
     //         }
     //     },
-    //     [formDiscount, formLineComment],
+    //     [formLineComment],
     // );
 
     // Barcode Scan
@@ -225,7 +210,7 @@ export default function CashRefundScreen() {
                     if (isMatch) {
                         const newQuantity = item.quantity + change;
                         if (newQuantity <= 0) return null;
-                        const newLineTotal = (item?.unitPrice || 0) * newQuantity - item.discount;
+                        const newLineTotal = (item?.unitPrice || 0) * newQuantity;
                         return { ...item, quantity: newQuantity, lineTotal: newLineTotal };
                     }
                     return item;
@@ -259,6 +244,7 @@ export default function CashRefundScreen() {
         setShowPaymentScreen(false);
         setPrintData(null);
         setCustomerData(null);
+        setSelectedCashSale(null);
     }, []);
 
     const handlePaymentSuccess = useCallback(
@@ -273,7 +259,6 @@ export default function CashRefundScreen() {
             refundReason,
         }: PaymentSuccessType) => {
             const payload: CashRefundCreateSchema = {
-                totalPrice: total,
                 tenderTypeId: selectedPaymentMethod?.id,
                 tenderType: selectedPaymentMethod?.type,
                 tenderValue: netAmountToPay,
@@ -300,11 +285,11 @@ export default function CashRefundScreen() {
                     quantity: item.quantity,
                     unitPrice: item.unitPrice,
                     lineTotal: item.lineTotal,
-                    discount: item.discount,
                     comment: item.comment,
                     lineComment: item.lineComment,
                 })),
                 ...(customerData ? { customer: customerData } : {}),
+                ...(selectedCashSale ? { posCashSaleOrderId: selectedCashSale?.id } : {}),
                 ...(selectedRep ? { representativeId: selectedRep?.id } : {}),
             };
 
@@ -325,7 +310,6 @@ export default function CashRefundScreen() {
                                 cartItems: cartItems.map((item) => {
                                     const {
                                         quantity,
-                                        discount,
                                         unitPrice,
                                         comment,
                                         lineComment,
@@ -338,7 +322,6 @@ export default function CashRefundScreen() {
                                     return {
                                         quantity: quantity,
                                         companyStockPricingId,
-                                        discount: discount,
                                         isRestocked,
                                         unitPrice: item.unitPrice,
                                         lineTotal,
@@ -365,7 +348,6 @@ export default function CashRefundScreen() {
                                 PosCashRefundItems: cartItems.map((item) => {
                                     const {
                                         quantity,
-                                        discount,
                                         unitPrice,
                                         comment,
                                         lineComment,
@@ -378,7 +360,6 @@ export default function CashRefundScreen() {
                                     return {
                                         companyStockPricingId,
                                         quantity: quantity,
-                                        discount: discount,
                                         unitPrice: item.unitPrice,
                                         lineTotal,
                                         isRestocked,
@@ -391,6 +372,7 @@ export default function CashRefundScreen() {
                                 invoiceDate: new Date().toISOString(),
                                 createdAt: new Date().toISOString(),
                                 notSynced: true,
+                                ...(selectedCashSale ? { posCashSaleOrderId: selectedCashSale?.id } : {}),
                                 ...(selectedRep ? { representativeId: selectedRep?.id } : {}),
                                 ...(selectedRep ? { SalesRepresentative: selectedRep } : {}),
                             };
@@ -513,12 +495,6 @@ export default function CashRefundScreen() {
                 render: (item: CashRefundCartItem) => `${currencySymbol} ${(item?.unitPrice || 0.0).toFixed(2)}`,
             },
             {
-                key: 'discount',
-                label: 'Disc.',
-                className: 'w-[60px] text-right',
-                render: (item: CashRefundCartItem) => `${currencySymbol} ${item.discount.toFixed(2)}`,
-            },
-            {
                 key: 'lineTotal',
                 label: 'Total',
                 className: 'w-[80px] text-right font-semibold',
@@ -616,6 +592,33 @@ export default function CashRefundScreen() {
                         className={`flex ${screenHeight} w-1/2 flex-col justify-between rounded-lg bg-white p-4 shadow-md`}
                     >
                         <div className="mb-4 grid grid-cols-2 gap-x-4 gap-y-2">
+                            <div className="relative col-span-2 flex items-center gap-2">
+                                <Label htmlFor="rep" className="w-24 text-right">
+                                    Cash Sale:
+                                </Label>
+                                <Input
+                                    id="rep"
+                                    value={
+                                        selectedCashSale
+                                            ? `#INV${
+                                                  selectedCashSale?.id?.slice(0, 8)?.toUpperCase() || 'N/A'
+                                              } - ${moment(selectedCashSale?.invoiceDate || selectedCashSale?.createdAt).format('Do MMM, YY')}`
+                                            : ''
+                                    }
+                                    placeholder="Select cash sale invoice"
+                                    readOnly
+                                    onClick={() => setIsCashSaleDialogOpen(true)}
+                                    className="flex-1 cursor-pointer"
+                                />
+
+                                {selectedCashSale && (
+                                    <XIcon
+                                        onClick={() => setSelectedCashSale(null)}
+                                        className="absolute top-1/2 right-1 h-4 w-4 -translate-y-1/2 cursor-pointer text-red-500"
+                                    />
+                                )}
+                            </div>
+
                             <div className="col-span-2 flex items-center gap-2">
                                 <Label htmlFor="stockCode" className="w-24 text-right">
                                     Stock Code:
@@ -642,8 +645,21 @@ export default function CashRefundScreen() {
                                 <Input
                                     id="unitPrice"
                                     value={formPrice?.priceInclusive.toFixed(2) || ''}
-                                    readOnly
                                     className="flex-1"
+                                    type="number"
+                                    disabled={!formPrice}
+                                    onChange={(e) => {
+                                        if (!formPrice) return;
+                                        const value = e.target.value;
+                                        if (value === '') {
+                                            setFormPrice({ ...formPrice, priceInclusive: 0 });
+                                        } else {
+                                            const priceInclusive = Number.parseInt(value, 10);
+                                            if (!isNaN(priceInclusive)) {
+                                                setFormPrice({ ...formPrice, priceInclusive });
+                                            }
+                                        }
+                                    }}
                                 />
                             </div>
 
@@ -727,27 +743,15 @@ export default function CashRefundScreen() {
                                     onClick={handleAddProductToCart}
                                     disabled={!formProduct}
                                 >
-                                    <PackagePlus className="!h-5 !w-5 shrink-0" /> Add to Cart
+                                    <PackageMinus className="!h-5 !w-5 shrink-0" /> Return Item
                                 </Button>
                             </div>
                         </div>
 
                         <div>
                             <div className="space-y-2 border-t pt-4">
-                                <div className="flex justify-between text-sm">
-                                    <span>Sub Total:</span>
-                                    <span className="font-medium">
-                                        {currencySymbol} {subTotal.toFixed(2)}
-                                    </span>
-                                </div>
-                                <div className="flex justify-between text-sm">
-                                    <span>Total Discount:</span>
-                                    <span className="font-medium">
-                                        {currencySymbol} {totalDiscount.toFixed(2)}
-                                    </span>
-                                </div>
                                 <div className="flex justify-between text-lg font-bold">
-                                    <span>REFUND AMOUNT:</span>
+                                    <span>AMOUNT TO BE REFUNDED:</span>
                                     <span>
                                         {currencySymbol} {total.toFixed(2)}
                                     </span>
@@ -770,6 +774,14 @@ export default function CashRefundScreen() {
                 <BarcodeScanner onScan={handleScannedProduct} active={true} />
 
                 {printData && <CashRefundInvoiceDialog printData={printData} onClose={onCloseInvoice} />}
+
+                {isCashSaleDialogOpen && (
+                    <CashSaleDialog
+                        isOpen={isCashSaleDialogOpen}
+                        onClose={() => setIsCashSaleDialogOpen(false)}
+                        onSelectCashSale={(cs) => setSelectedCashSale(cs)}
+                    />
+                )}
             </div>
         </PageLoader>
     );

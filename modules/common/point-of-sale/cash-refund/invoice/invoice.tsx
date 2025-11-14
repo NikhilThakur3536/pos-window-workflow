@@ -21,8 +21,6 @@ const CashSaleInvoice = ({ printData }: CashSaleInvoiceTypeProp) => {
         return '-'.repeat(length);
     };
 
-    const cartTotal = cartItems.reduce((acc, item) => acc + (item.lineTotal ?? item.quantity * item.unitPrice), 0);
-
     return (
         <div
             className="mx-auto flex w-[304px] items-center justify-center border-1 border-gray-200 bg-white p-4"
@@ -140,8 +138,8 @@ const CashSaleInvoice = ({ printData }: CashSaleInvoiceTypeProp) => {
                             fontSize: '14px',
                         }}
                     >
-                        <span>TOTAL:</span>
-                        <span>{formatCurrency(cashRefund.tenderValue)}</span>
+                        <span>Amount Refunded:</span>
+                        <span>{formatCurrency(cashRefund.tenderValue - (cashRefund?.changeDue || 0))}</span>
                     </div>
                 </div>
 
@@ -166,7 +164,7 @@ const CashSaleInvoice = ({ printData }: CashSaleInvoiceTypeProp) => {
                                 fontWeight: 'bold',
                             }}
                         >
-                            <span>Change Due:</span>
+                            <span>Change Received:</span>
                             <span>{formatCurrency(cashRefund.changeDue)}</span>
                         </div>
                     )}
@@ -192,8 +190,8 @@ const CashSaleInvoice = ({ printData }: CashSaleInvoiceTypeProp) => {
                             fontSize: '14px',
                         }}
                     >
-                        <span>AMOUNT REFUNDED:</span>
-                        <span>{formatCurrency(cartTotal)}</span>
+                        <span>TOTAL:</span>
+                        <span>{formatCurrency(cashRefund.tenderValue)}</span>
                     </div>
                 </div>
 

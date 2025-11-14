@@ -49,7 +49,6 @@ export interface CashRefundCartItemBase {
     unitPrice: number;
     lineTotal: number;
     comment?: string;
-    discount: number;
     lineComment?: string;
     isRestocked: boolean;
     selectedPricing: CartItemPricingType;
@@ -171,7 +170,7 @@ export const cartItemSchema = z.object({
 export const cashRefundBaseSchema = z.object({
     // Totals
     representativeId: z.string().optional(),
-    totalPrice: z.number(),
+    posCashSaleOrderId: z.string().optional(),
 
     // Payment Methods
     tenderTypeId: z.string(),
@@ -250,6 +249,7 @@ export const useCreateCashRefunds = (isOnline: boolean) => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashRefund)] });
             queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.cashRefund)] });
             queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.stocks)] });
+            queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.cashSales)] });
         },
         networkMode: 'always',
     });

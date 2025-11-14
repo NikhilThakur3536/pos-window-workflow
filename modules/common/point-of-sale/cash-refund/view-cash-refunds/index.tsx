@@ -117,10 +117,10 @@ const ViewCashRefunds = () => {
                   },
               ]),
         {
-            accessorKey: 'totals',
+            accessorKey: 'tenderValue',
             header: 'Refunded Amt.',
             cell: ({ row }) => {
-                const totalPrice = row.original.totalPrice;
+                const totalPrice = +row.original.tenderValue || 0;
 
                 return (
                     <div className="flex w-full items-center justify-between text-[13px] font-bold">

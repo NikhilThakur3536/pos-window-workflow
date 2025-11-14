@@ -213,8 +213,13 @@ const CashSaleInvoice = ({ printData, type = 'CASH' }: InvoiceProps) => {
                                             <div>{item.lineComment && <div>Comment: {item.lineComment}</div>}</div>
 
                                             <div>
-                                                {item.discount > 0 && `-${item.discount.toFixed(2)}`}
-                                                <br />
+                                                {item.discount > 0 ? (
+                                                    <>
+                                                        -{item.discount.toFixed(2)}
+                                                        <br />
+                                                    </>
+                                                ) : null}
+
                                                 {item.lineTotal?.toFixed(2)}
                                             </div>
                                         </div>
