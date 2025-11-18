@@ -20,17 +20,6 @@ const modules = [
 
 const Dashboard: NextPageWithLayout = () => {
     const [activeModule, setActiveModule] = useState<string | null>(null);
-    const isOnline = useNetworkStore((state) => state.online);
-    const isAuthenticated = useAuthUser((state) => state.isLoggedIn);
-
-    const companyUserGroupId = useAuthUser((state) => state.user?.companyUserGroups?.[0]?.groupId);
-    const { refetch } = useGetUsersPermissions(isOnline, false);
-
-    useEffect(() => {
-        if (isAuthenticated) {
-            refetch();
-        }
-    }, [isAuthenticated]);
 
     return (
         <div

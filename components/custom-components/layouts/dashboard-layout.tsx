@@ -240,7 +240,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                         );
                                     } else if (action.href) {
                                         return (
-                                            <Link key={action.label} href={action.href || '#'} className={itemClasses}>
+                                            <Link
+                                                key={action.label}
+                                                href={action.href || '#'}
+                                                className={itemClasses}
+                                                onClick={() => setIsSubmenuOpen(false)}
+                                            >
                                                 {content}
                                             </Link>
                                         );

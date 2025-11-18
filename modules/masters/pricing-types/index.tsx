@@ -180,8 +180,8 @@ const PricingTypesList = () => {
                     setPagination={setPagination}
                     totalRowCount={totalRowCount}
                 >
-                    <div className="flex items-center justify-between">
-                        <div className="mt-2 flex w-full items-center gap-2">
+                    <div className="mt-2 flex items-center justify-between">
+                        <div className="flex w-full items-center gap-2">
                             <Input
                                 placeholder="Search by pricing type name..."
                                 value={filters.search || ''}
