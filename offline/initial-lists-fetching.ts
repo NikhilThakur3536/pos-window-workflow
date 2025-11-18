@@ -11,64 +11,65 @@ import { useGetCashSalesOffline } from '@/api-queries/point-of-sale/cash-sales';
 
 const useInitialListFetching = ({ isOnline, isSyncing }: { isOnline: boolean; isSyncing: boolean }) => {
     const isAuthenticated = useAuthUser((state) => state.isLoggedIn);
+    const networkReady = isOnline && isAuthenticated;
 
     // Initial Online API Queries
 
     // 1) Stock Details
-    const { refetch: refetchStockDetails, isLoading: isProductsLoading } = useCompanyStockDetailsOffline(isOnline);
+    const { refetch: refetchStockDetails, isLoading: isProductsLoading } = useCompanyStockDetailsOffline(networkReady);
 
     // 2) Debtors
-    const { refetch: refetchDebtors, isLoading: isDebtorsLoading } = useGetDebtorsOffline(isOnline);
+    const { refetch: refetchDebtors, isLoading: isDebtorsLoading } = useGetDebtorsOffline(networkReady);
 
     // 3) Sales Representatives
     const { refetch: refetchRepresentatives, isLoading: isRepresentativesLoading } =
-        useGetSalesRepresentativesOffline(isOnline);
+        useGetSalesRepresentativesOffline(networkReady);
 
     // 4) Warehouses
-    const { refetch: refetchWarehouses, isLoading: isWarehouseLoading } = useGetWarehousesOffline(isOnline);
+    const { refetch: refetchWarehouses, isLoading: isWarehouseLoading } = useGetWarehousesOffline(networkReady);
 
     // 5) Store Departments
     const { refetch: refetchStoreDepartments, isLoading: isStoreDepartmentsLoading } =
-        useGetStoreDepartmentsOffline(isOnline);
+        useGetStoreDepartmentsOffline(networkReady);
 
     // 6) Tenders
-    const { refetch: refetchTenders, isLoading: isTendersLoading } = useGetTendersOffline(isOnline);
+    const { refetch: refetchTenders, isLoading: isTendersLoading } = useGetTendersOffline(networkReady);
 
     // 7) Account Sales List
-    const { refetch: refetchAccountSales, isLoading: isAccountSalesLoading } = useGetAccountSalesOffline(isOnline);
+    const { refetch: refetchAccountSales, isLoading: isAccountSalesLoading } = useGetAccountSalesOffline(networkReady);
 
     // 8) Cash Sales List
-    const { refetch: refetchCashSales, isLoading: isCashSalesLoading } = useGetCashSalesOffline(isOnline);
+    const { refetch: refetchCashSales, isLoading: isCashSalesLoading } = useGetCashSalesOffline(networkReady);
 
     // API Call on switching network ( from offline to online or vice-versa )
     useEffect(() => {
-        if (isAuthenticated) {
-            refetchStockDetails();
-            refetchDebtors();
-            refetchRepresentatives();
-            refetchWarehouses();
-            refetchStoreDepartments();
-            refetchTenders();
-        }
-    }, [isOnline, isAuthenticated]);
+        if (!networkReady) return;
+        refetchStockDetails();
+        refetchDebtors();
+        refetchRepresentatives();
+        refetchWarehouses();
+        refetchStoreDepartments();
+        refetchTenders();
+    }, [networkReady]);
 
     useEffect(() => {
-        if (isAuthenticated && !isSyncing) {
-            refetchAccountSales();
-            refetchCashSales();
-        }
-    }, [isSyncing]);
+        if (!networkReady || isSyncing) return;
+
+        refetchAccountSales();
+        refetchCashSales();
+    }, [networkReady, isSyncing]);
 
     // Loading States
     const isLoading =
-        isWarehouseLoading ||
-        isRepresentativesLoading ||
-        isStoreDepartmentsLoading ||
-        isDebtorsLoading ||
-        isProductsLoading ||
-        isTendersLoading ||
-        isAccountSalesLoading ||
-        isCashSalesLoading;
+        networkReady &&
+        (isWarehouseLoading ||
+            isRepresentativesLoading ||
+            isStoreDepartmentsLoading ||
+            isDebtorsLoading ||
+            isProductsLoading ||
+            isTendersLoading ||
+            isAccountSalesLoading ||
+            isCashSalesLoading);
 
     return [isLoading];
 };

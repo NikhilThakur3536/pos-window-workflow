@@ -132,7 +132,7 @@ const AppOfflineWrapper = ({ children }: { children: React.ReactNode }) => {
         );
     }
 
-    return <PageLoader isLoading={isSyncing || isLoading}>{children}</PageLoader>;
+    return <PageLoader isLoading={online && isLoggedIn && (isSyncing || isLoading)}>{children}</PageLoader>;
 };
 
 export default AppOfflineWrapper;
