@@ -11,13 +11,14 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Form, FormControl, FormField, FormItem, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import PricingLevelCombobox from '@/modules/common/company/pricing/pricing-level-combobox';
-import PricingTypeCombobox from '@/modules/common/company/pricing/pricing-type-combobox';
+import PricingTypeCombobox from '../company/pricing/pricing-type-combobox';
 import { createStockPricingSchema, CreateStockPricingSchema } from '@/schema/company/stock-details';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { PlusIcon, Save, XIcon } from 'lucide-react';
-import { Fragment, HTMLInputTypeAttribute, ReactNode } from 'react';
+import { Fragment, HTMLInputTypeAttribute, ReactNode, useEffect } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
+import { useCompanyStockPricingTypeList } from '@/api-queries/company/stock-pricing-type';
 
 const EMPTY_ROW = {
     companyStockPricingTypeId: '',
@@ -155,6 +156,19 @@ function StockPricingWrapper({
         name: 'costLevels',
     });
 
+    const pricingTypesList = useCompanyStockPricingTypeList({});
+
+    useEffect(() => {
+        if (pricingTypesList.data?.data && !initialData) {
+            const types = pricingTypesList.data.data.reverse().slice(0, 10);
+            types.forEach((type, idx) => {
+                if (idx < pricingTypes.fields.length) {
+                    form.setValue(`pricingTypes.${idx}.companyStockPricingTypeId`, type.id);
+                }
+            });
+        }
+    }, [pricingTypesList.data?.data]);
+
     function onSubmit(data: CreateStockPricingSchema) {
         const payload: any = {
             ...data,
@@ -224,12 +238,12 @@ function StockPricingWrapper({
                                 <tr key={field.id} className="even:bg-gray-50">
                                     <td className="border p-2 text-center font-semibold">{idx + 1}</td>
                                     <td className="border p-2 text-center font-semibold">
-                                        <PricingTypeCombobox
-                                            id={form.watch(`pricingTypes.${idx}.companyStockPricingTypeId`)}
-                                            setId={(id) =>
-                                                form.setValue(`pricingTypes.${idx}.companyStockPricingTypeId`, id || '')
-                                            }
-                                        />
+                                        {pricingTypesList && (
+                                            <PricingTypeCombobox
+                                                id={form.watch(`pricingTypes.${idx}.companyStockPricingTypeId`)}
+                                                pricingTypesList={pricingTypesList.data?.data?.reverse() || []}
+                                            />
+                                        )}
                                     </td>
                                     {FIELD_KEYS.map((col) => (
                                         <td key={col.key} className="border p-2">

@@ -88,7 +88,7 @@ const PricingTypesList = () => {
                         <Edit className="h-4 w-4" />
                     </Button>
 
-                    <Button
+                    {/* <Button
                         variant="ghost"
                         size="sm"
                         onClick={(e) => {
@@ -110,7 +110,7 @@ const PricingTypesList = () => {
                         className="h-8 w-8 p-0 text-red-600 hover:bg-red-50 hover:text-red-700"
                     >
                         <Trash2 className="h-4 w-4" />
-                    </Button>
+                    </Button> */}
                 </div>
             ),
         },
@@ -195,7 +195,7 @@ const PricingTypesList = () => {
                                 showClearButton={showClearButton}
                             />
                         </div>
-                        <Button
+                        {/* <Button
                             onClick={() => {
                                 if (
                                     hasPermission(
@@ -214,18 +214,18 @@ const PricingTypesList = () => {
                         >
                             <Plus className="h-4 w-4" />
                             Add Pricing Type
-                        </Button>
+                        </Button> */}
                     </div>
                 </DataTable>
 
                 <PricingTypeForm open={open} onClose={onClose} editData={editData} key={editData?.id || null} />
 
-                <DeleteConfirmation
+                {/* <DeleteConfirmation
                     open={isDeleteOpen}
                     onClose={() => setIsDeleteOpen(false)}
                     title={`Are you sure you want to delete ${selectedItem?.name}`}
                     onConfirm={handleDelete}
-                />
+                /> */}
             </div>
 
             <ViewAccessDeniedDialog
