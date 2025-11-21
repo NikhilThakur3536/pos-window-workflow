@@ -10,9 +10,9 @@ import {
     useCompanyStockPricingTypeList,
     FilterProps,
     CompanyStockPricingType,
-    useRemoveCompanyStockPricingType,
+    // useRemoveCompanyStockPricingType,
 } from '@/api-queries/company/stock-pricing-type';
-import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
+// import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
 import { toast } from 'sonner';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
@@ -26,7 +26,7 @@ const PricingTypesList = () => {
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
     const [selectedItem, setSelectedItem] = useState<CompanyStockPricingType | null>(null);
-    const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+    // const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 
     const initialFilters = {
         search: '',
@@ -49,7 +49,7 @@ const PricingTypesList = () => {
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
     });
     const { data: pricingTypes, isLoading } = query;
-    const totalRowCount = query?.data?.count || 0;
+    const totalRowCount = query?.data?.data?.count || 0;
 
     const columns: ColumnDef<CompanyStockPricingType>[] = [
         {
@@ -149,21 +149,21 @@ const PricingTypesList = () => {
         handleFilters(filters);
     };
 
-    const { mutate: removePricingType } = useRemoveCompanyStockPricingType();
+    // const { mutate: removePricingType } = useRemoveCompanyStockPricingType();
 
-    const handleDelete = () => {
-        if (selectedItem?.id)
-            removePricingType(selectedItem?.id, {
-                onSuccess: () => {
-                    setSelectedItem(null);
-                    toast.success('Pricing type deleted successfully');
-                },
-                onError: (error) => {
-                    // @ts-ignore
-                    toast.error(error?.response.data.message || 'Internal Server Error!');
-                },
-            });
-    };
+    // const handleDelete = () => {
+    //     if (selectedItem?.id)
+    //         removePricingType(selectedItem?.id, {
+    //             onSuccess: () => {
+    //                 setSelectedItem(null);
+    //                 toast.success('Pricing type deleted successfully');
+    //             },
+    //             onError: (error) => {
+    //                 // @ts-ignore
+    //                 toast.error(error?.response.data.message || 'Internal Server Error!');
+    //             },
+    //         });
+    // };
 
     const onClosePermissionDenied = () => {
         setIsPermissionDeniedOpen(false);
@@ -174,7 +174,7 @@ const PricingTypesList = () => {
             <div className="space-y-2 p-4">
                 <DataTable
                     query={query}
-                    data={pricingTypes?.data || []}
+                    data={pricingTypes?.data?.rows || []}
                     columns={columns}
                     pagination={pagination}
                     setPagination={setPagination}

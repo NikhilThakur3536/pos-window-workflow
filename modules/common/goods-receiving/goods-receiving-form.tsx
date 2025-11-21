@@ -835,7 +835,7 @@ function ProductList({
     onRemove: (index: number) => void;
 }) {
     const [showSellingPrice, setShowSellingPrice] = useState(!!item.companyStockPricingTypeId);
-    const companyStockPricingTypes = useCompanyStockPricingTypeList({})?.data?.data;
+    const companyStockPricingTypes = useCompanyStockPricingTypeList({})?.data?.data?.rows;
 
     const handleSellingPriceToggle = (checked: boolean) => {
         setShowSellingPrice(checked);

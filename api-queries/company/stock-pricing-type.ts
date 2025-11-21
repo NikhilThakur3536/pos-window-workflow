@@ -26,8 +26,10 @@ export interface CompanyStockPricingType {
 
 export interface CompanyStockPricingTypeListResponse {
     success: boolean;
-    data: CompanyStockPricingType[];
-    count: number;
+    data: {
+        rows: CompanyStockPricingType[];
+        count: number;
+    };
 }
 
 export async function companyStockPricingTypeList(props: FilterProps): Promise<CompanyStockPricingTypeListResponse> {

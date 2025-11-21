@@ -18,7 +18,7 @@ import { PlusIcon, Save, XIcon } from 'lucide-react';
 import { Fragment, HTMLInputTypeAttribute, ReactNode, useEffect } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
-import { useCompanyStockPricingTypeList } from '@/api-queries/company/stock-pricing-type';
+import { useCompanyStockPricingTypeList, CompanyStockPricingType } from '@/api-queries/company/stock-pricing-type';
 
 const EMPTY_ROW = {
     companyStockPricingTypeId: '',
@@ -66,82 +66,90 @@ function StockPricingWrapper({
     void useCompanyStockPricingLevelList({});
     const fn = !!stockId ? update : create;
 
+    const pricingTypesList = useCompanyStockPricingTypeList({})?.data?.data?.rows;
+
+    useEffect(() => {
+        if (pricingTypesList && !initialData) {
+            const types = pricingTypesList;
+            types.forEach((type, idx) => {
+                if (idx < pricingTypes.fields.length) {
+                    form.setValue(`pricingTypes.${idx}.companyStockPricingTypeId`, type.id);
+                }
+            });
+        }
+    }, [pricingTypesList]);
+
+    function buildPricingTypes(
+        initialData: { pricingTypes?: CompanyStockPricing['pricingTypes'] },
+        pricingTypesList: CompanyStockPricingType[],
+    ) {
+        if (!pricingTypesList) return [];
+
+        const initialMap: Record<string, CompanyStockPricing['pricingTypes'][0]> = {};
+        initialData?.pricingTypes?.forEach((p) => {
+            initialMap[p.companyStockPricingTypeId] = p;
+        });
+
+        return pricingTypesList.map((type) => {
+            const init = initialMap[type.id];
+
+            return init
+                ? {
+                      priceExclusive: init.priceExclusive ?? 0,
+                      priceInclusive: init.priceInclusive ?? 0,
+                      markupPercent: init.markupPercent ?? 0,
+                      gpPercent: init.gpPercent ?? 0,
+                      markupPercentLatestCost: init.markupPercentLatestCost ?? 0,
+                      gpPercentLatestCost: init.gpPercentLatestCost ?? 0,
+                      markupPercentFutureCost: init.markupPercentFutureCost ?? 0,
+                      gpPercentFutureCost: init.gpPercentFutureCost ?? 0,
+                      companyStockPricingTypeId: type.id,
+                      enable: Boolean(init.enable),
+                  }
+                : {
+                      ...EMPTY_ROW,
+                      companyStockPricingTypeId: type.id,
+                  };
+        });
+    }
+
     const form = useForm({
         resolver: zodResolver(createStockPricingSchema),
-        values: !initialData
+        values: pricingTypesList
             ? {
                   companyStockDetailId: stockId,
-                  pricingTypes: Array.from({ length: 8 }, () => ({ ...EMPTY_ROW })),
-                  costLevels: Array.from({ length: 4 }, () => ({
-                      companyStockPricingCostLevelTypeId: '',
-                      value: 0,
-                      enable: false,
-                  })),
+                  pricingTypes: buildPricingTypes(initialData ?? {}, pricingTypesList),
+
+                  costLevels:
+                      initialData?.costLevels?.map((item) => ({
+                          companyStockPricingCostLevelTypeId: item.companyStockPricingCostLevelTypeId || '',
+                          value: item.value ?? 0,
+                          enable: item.type?.enable ?? false,
+                      })) ??
+                      Array.from({ length: 4 }, () => ({
+                          companyStockPricingCostLevelTypeId: '',
+                          value: 0,
+                          enable: false,
+                      })),
+
                   costTypes: {
-                      averageCost: 0,
-                      highestCost: 0,
-                      previousCost: 0,
-                      latestCost: 0,
-                      baseCost: 0,
-                      managerCost: 0,
-                      futureCost: 0,
+                      averageCost: initialData?.costTypes?.averageCost ?? 0,
+                      highestCost: initialData?.costTypes?.highestCost ?? 0,
+                      previousCost: initialData?.costTypes?.previousCost ?? 0,
+                      latestCost: initialData?.costTypes?.latestCost ?? 0,
+                      baseCost: initialData?.costTypes?.baseCost ?? 0,
+                      managerCost: initialData?.costTypes?.managerCost ?? 0,
+                      futureCost: initialData?.costTypes?.futureCost ?? 0,
                   },
+
                   settings: {
-                      recommendedGpPercent: 0,
-                      priceVariantGroupId: '',
-                      unitCost: 0,
-                      futureCost: 0,
+                      recommendedGpPercent: initialData?.settings?.recommendedGpPercent ?? 0,
+                      priceVariantGroupId: initialData?.settings?.priceVariantGroupId ?? '',
+                      unitCost: initialData?.settings?.unitCost ?? 0,
+                      futureCost: initialData?.settings?.futureCost ?? 0,
                   },
               }
-            : {
-                  companyStockDetailId: stockId,
-                  pricingTypes: [
-                      ...Array.from({ length: 8 }, (_, i) => {
-                          const item = initialData.pricingTypes?.[i];
-                          return item
-                              ? {
-                                    priceExclusive: item.priceExclusive ?? 0,
-                                    priceInclusive: item.priceInclusive ?? 0,
-                                    markupPercent: item.markupPercent ?? 0,
-                                    gpPercent: item.gpPercent ?? 0,
-                                    markupPercentLatestCost: item.markupPercentLatestCost ?? 0,
-                                    gpPercentLatestCost: item.gpPercentLatestCost ?? 0,
-                                    markupPercentFutureCost: item.markupPercentFutureCost ?? 0,
-                                    gpPercentFutureCost: item.gpPercentFutureCost ?? 0,
-                                    companyStockPricingTypeId: item.companyStockPricingTypeId || '',
-                                    enable: Boolean(item.enable),
-                                }
-                              : { ...EMPTY_ROW };
-                      }),
-                  ],
-                  costLevels: [
-                      ...Array.from({ length: 4 }, (_, i) => {
-                          const item = initialData.costLevels?.[i];
-                          return item
-                              ? {
-                                    companyStockPricingCostLevelTypeId: item.companyStockPricingCostLevelTypeId || '',
-                                    value: item.value ?? 0,
-                                    enable: item.type?.enable ?? false,
-                                }
-                              : { companyStockPricingCostLevelTypeId: '', value: 0, enable: false };
-                      }),
-                  ],
-                  costTypes: {
-                      averageCost: initialData.costTypes?.averageCost ?? 0,
-                      baseCost: initialData.costTypes?.baseCost ?? 0,
-                      futureCost: initialData.costTypes?.futureCost ?? 0,
-                      previousCost: initialData.costTypes?.previousCost ?? 0,
-                      highestCost: initialData.costTypes?.highestCost ?? 0,
-                      latestCost: initialData.costTypes?.latestCost ?? 0,
-                      managerCost: initialData.costTypes?.managerCost ?? 0,
-                  },
-                  settings: {
-                      recommendedGpPercent: initialData.settings?.recommendedGpPercent ?? 0,
-                      priceVariantGroupId: initialData.settings?.priceVariantGroupId ?? '',
-                      unitCost: initialData.settings?.unitCost ?? 0,
-                      futureCost: initialData.settings?.futureCost ?? 0,
-                  },
-              },
+            : undefined,
     });
 
     const { handleSubmit } = form;
@@ -155,19 +163,6 @@ function StockPricingWrapper({
         control: form.control,
         name: 'costLevels',
     });
-
-    const pricingTypesList = useCompanyStockPricingTypeList({});
-
-    useEffect(() => {
-        if (pricingTypesList.data?.data && !initialData) {
-            const types = pricingTypesList.data.data.reverse().slice(0, 10);
-            types.forEach((type, idx) => {
-                if (idx < pricingTypes.fields.length) {
-                    form.setValue(`pricingTypes.${idx}.companyStockPricingTypeId`, type.id);
-                }
-            });
-        }
-    }, [pricingTypesList.data?.data]);
 
     function onSubmit(data: CreateStockPricingSchema) {
         const payload: any = {
@@ -241,7 +236,7 @@ function StockPricingWrapper({
                                         {pricingTypesList && (
                                             <PricingTypeCombobox
                                                 id={form.watch(`pricingTypes.${idx}.companyStockPricingTypeId`)}
-                                                pricingTypesList={pricingTypesList.data?.data?.reverse() || []}
+                                                pricingTypesList={pricingTypesList || []}
                                             />
                                         )}
                                     </td>

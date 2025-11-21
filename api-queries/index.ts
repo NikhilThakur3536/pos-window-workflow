@@ -211,9 +211,13 @@ export const apiUrls = {
             },
         },
         pricingTypes: {
-            list: {
+            all: {
                 url: '/api/company/companyStockPricingTypes/all',
                 method: 'get',
+            },
+            list: {
+                url: '/api/company/companyStockPricingTypes/list',
+                method: 'post',
             },
             get: {
                 url: (id: string) => `/api/company/companyStockPricingTypes/${id}`,
