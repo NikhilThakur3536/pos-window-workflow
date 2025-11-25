@@ -1,4 +1,4 @@
-import { useCompanyStockPricingLevelList } from '@/api-queries/company/stock-level';
+import { StockLevel, useCompanyStockPricingLevelList } from '@/api-queries/company/stock-level';
 import {
     CompanyStockPricing,
     useCompanyStockPricingList,
@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Form, FormControl, FormField, FormItem, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import PricingLevelCombobox from '@/modules/common/company/pricing/pricing-level-combobox';
+import CostLevelsCombobox from '@/modules/common/company/pricing/pricing-level-combobox';
 import PricingTypeCombobox from '../company/pricing/pricing-type-combobox';
 import { createStockPricingSchema, CreateStockPricingSchema } from '@/schema/company/stock-details';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -63,9 +63,9 @@ function StockPricingWrapper({
 }) {
     const create = useCreateCompanyStockPricing();
     const update = useUpdateCompanyStockPricing();
-    void useCompanyStockPricingLevelList({});
     const fn = !!stockId ? update : create;
 
+    const costLevelsList = useCompanyStockPricingLevelList({})?.data?.data?.rows;
     const pricingTypesList = useCompanyStockPricingTypeList({})?.data?.data?.rows;
 
     useEffect(() => {
@@ -78,6 +78,17 @@ function StockPricingWrapper({
             });
         }
     }, [pricingTypesList]);
+
+    useEffect(() => {
+        if (costLevelsList && !initialData) {
+            const levels = costLevelsList;
+            levels.forEach((level, idx) => {
+                if (idx < pricingTypes.fields.length) {
+                    form.setValue(`costLevels.${idx}.companyStockPricingCostLevelTypeId`, level.id);
+                }
+            });
+        }
+    }, [costLevelsList]);
 
     function buildPricingTypes(
         initialData: { pricingTypes?: CompanyStockPricing['pricingTypes'] },
@@ -113,43 +124,59 @@ function StockPricingWrapper({
         });
     }
 
+    function buildCostLevels(
+        initialData: { costLevels?: CompanyStockPricing['costLevels'] },
+        costLevelsList: StockLevel[],
+    ) {
+        if (!costLevelsList) return [];
+
+        const initialMap: Record<string, CompanyStockPricing['costLevels'][0]> = {};
+        initialData?.costLevels?.forEach((p) => {
+            initialMap[p.companyStockPricingCostLevelTypeId] = p;
+        });
+
+        return costLevelsList.map((type) => {
+            const init = initialMap[type.id];
+
+            return init
+                ? {
+                      companyStockPricingCostLevelTypeId: type.id,
+                      value: init.value || 0,
+                  }
+                : {
+                      ...EMPTY_ROW,
+                      companyStockPricingCostLevelTypeId: type.id,
+                  };
+        });
+    }
+
     const form = useForm({
         resolver: zodResolver(createStockPricingSchema),
-        values: pricingTypesList
-            ? {
-                  companyStockDetailId: stockId,
-                  pricingTypes: buildPricingTypes(initialData ?? {}, pricingTypesList),
+        values:
+            pricingTypesList && costLevelsList
+                ? {
+                      companyStockDetailId: stockId,
+                      pricingTypes: buildPricingTypes(initialData ?? {}, pricingTypesList),
+                      costLevels: buildCostLevels(initialData ?? {}, costLevelsList),
 
-                  costLevels:
-                      initialData?.costLevels?.map((item) => ({
-                          companyStockPricingCostLevelTypeId: item.companyStockPricingCostLevelTypeId || '',
-                          value: item.value ?? 0,
-                          enable: item.type?.enable ?? false,
-                      })) ??
-                      Array.from({ length: 4 }, () => ({
-                          companyStockPricingCostLevelTypeId: '',
-                          value: 0,
-                          enable: false,
-                      })),
+                      costTypes: {
+                          averageCost: initialData?.costTypes?.averageCost ?? 0,
+                          highestCost: initialData?.costTypes?.highestCost ?? 0,
+                          previousCost: initialData?.costTypes?.previousCost ?? 0,
+                          latestCost: initialData?.costTypes?.latestCost ?? 0,
+                          baseCost: initialData?.costTypes?.baseCost ?? 0,
+                          managerCost: initialData?.costTypes?.managerCost ?? 0,
+                          futureCost: initialData?.costTypes?.futureCost ?? 0,
+                      },
 
-                  costTypes: {
-                      averageCost: initialData?.costTypes?.averageCost ?? 0,
-                      highestCost: initialData?.costTypes?.highestCost ?? 0,
-                      previousCost: initialData?.costTypes?.previousCost ?? 0,
-                      latestCost: initialData?.costTypes?.latestCost ?? 0,
-                      baseCost: initialData?.costTypes?.baseCost ?? 0,
-                      managerCost: initialData?.costTypes?.managerCost ?? 0,
-                      futureCost: initialData?.costTypes?.futureCost ?? 0,
-                  },
-
-                  settings: {
-                      recommendedGpPercent: initialData?.settings?.recommendedGpPercent ?? 0,
-                      priceVariantGroupId: initialData?.settings?.priceVariantGroupId ?? '',
-                      unitCost: initialData?.settings?.unitCost ?? 0,
-                      futureCost: initialData?.settings?.futureCost ?? 0,
-                  },
-              }
-            : undefined,
+                      settings: {
+                          recommendedGpPercent: initialData?.settings?.recommendedGpPercent ?? 0,
+                          priceVariantGroupId: initialData?.settings?.priceVariantGroupId ?? '',
+                          unitCost: initialData?.settings?.unitCost ?? 0,
+                          futureCost: initialData?.settings?.futureCost ?? 0,
+                      },
+                  }
+                : undefined,
     });
 
     const { handleSubmit } = form;
@@ -163,6 +190,8 @@ function StockPricingWrapper({
         control: form.control,
         name: 'costLevels',
     });
+
+    console.log(costLevel.fields);
 
     function onSubmit(data: CreateStockPricingSchema) {
         const payload: any = {
@@ -291,73 +320,53 @@ function StockPricingWrapper({
                         <div className="text-muted-foreground mb-3 text-xs">* Recommended GP%: Not Assigned</div>
                         <div className="grid grid-cols-2 gap-4 text-xs">
                             <div className="col-span-1 flex flex-col gap-2">
-                                <div className="grid grid-cols-[repeat(2,1fr)_max-content] gap-1">
+                                <div className="grid grid-cols-[repeat(2,1fr)] gap-1">
                                     <div className="mb-1 font-medium">Price Level</div>
                                     <div className="mb-1 font-medium">Level Value</div>
-                                    <div></div>
-                                    {costLevel.fields.map((field, level) => (
-                                        <Fragment key={field.id}>
-                                            <FormField
-                                                control={form.control}
-                                                name={`costLevels.${level}.companyStockPricingCostLevelTypeId`}
-                                                render={({ field }) => (
-                                                    <FormItem className="grid grid-cols-subgrid">
-                                                        <FormControl>
-                                                            <PricingLevelCombobox
-                                                                id={field.value as string}
-                                                                setId={field.onChange}
-                                                            />
-                                                        </FormControl>
-                                                        <FormMessage />
-                                                    </FormItem>
-                                                )}
-                                            />
-                                            <FormField
-                                                key={level}
-                                                control={form.control}
-                                                name={`costLevels.${level}.value`}
-                                                render={({ field }) => (
-                                                    <FormItem className="grid grid-cols-subgrid">
-                                                        <FormControl>
-                                                            <Input
-                                                                placeholder="Level Value"
-                                                                type="number"
-                                                                step="0.01"
-                                                                className="h-7 w-full text-xs"
-                                                                {...field}
-                                                                onChange={field.onChange}
-                                                                value={(field.value || '') as string}
-                                                            />
-                                                        </FormControl>
-                                                        <FormMessage />
-                                                    </FormItem>
-                                                )}
-                                            />
-                                            <div>
-                                                <Button
-                                                    size="icon"
-                                                    onClick={() => {
-                                                        costLevel.append({
-                                                            companyStockPricingCostLevelTypeId: '',
-                                                            value: 0,
-                                                            enable: false,
-                                                        });
-                                                    }}
-                                                >
-                                                    <PlusIcon className="h-5 w-5" />
-                                                </Button>
-                                                <Button
-                                                    variant="destructive"
-                                                    size="icon"
-                                                    onClick={() => {
-                                                        costLevel.remove(level);
-                                                    }}
-                                                >
-                                                    <XIcon className="h-5 w-5" />
-                                                </Button>
-                                            </div>
-                                        </Fragment>
-                                    ))}
+
+                                    {costLevelsList &&
+                                        costLevel.fields.map((field, level) => (
+                                            <Fragment key={field.id}>
+                                                <FormField
+                                                    control={form.control}
+                                                    name={`costLevels.${level}.companyStockPricingCostLevelTypeId`}
+                                                    render={() => (
+                                                        <FormItem className="grid grid-cols-subgrid">
+                                                            <FormControl>
+                                                                <CostLevelsCombobox
+                                                                    id={form.watch(
+                                                                        `costLevels.${level}.companyStockPricingCostLevelTypeId`,
+                                                                    )}
+                                                                    costLevelsList={costLevelsList || []}
+                                                                />
+                                                            </FormControl>
+                                                            <FormMessage />
+                                                        </FormItem>
+                                                    )}
+                                                />
+                                                <FormField
+                                                    key={level}
+                                                    control={form.control}
+                                                    name={`costLevels.${level}.value`}
+                                                    render={({ field }) => (
+                                                        <FormItem className="grid grid-cols-subgrid">
+                                                            <FormControl>
+                                                                <Input
+                                                                    placeholder="Level Value"
+                                                                    type="number"
+                                                                    step="0.01"
+                                                                    className="h-7 w-full text-xs"
+                                                                    {...field}
+                                                                    onChange={field.onChange}
+                                                                    value={(field.value || '') as string}
+                                                                />
+                                                            </FormControl>
+                                                            <FormMessage />
+                                                        </FormItem>
+                                                    )}
+                                                />
+                                            </Fragment>
+                                        ))}
                                 </div>
                             </div>
                             <div className="col-span-1 flex flex-col gap-2">

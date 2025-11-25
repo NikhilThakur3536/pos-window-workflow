@@ -236,6 +236,32 @@ export const apiUrls = {
                 method: 'delete',
             },
         },
+        costLevels: {
+            all: {
+                url: '/api/company/companyStockPricingCostLevelTypes/all',
+                method: 'get',
+            },
+            list: {
+                url: '/api/company/companyStockPricingCostLevelTypes/list',
+                method: 'post',
+            },
+            get: {
+                url: (id: string) => `/api/company/companyStockPricingCostLevelTypes/${id}`,
+                method: 'get',
+            },
+            create: {
+                url: '/api/company/companyStockPricingCostLevelTypes/create',
+                method: 'post',
+            },
+            update: {
+                url: (id: string) => `/api/company/companyStockPricingCostLevelTypes/update/${id}`,
+                method: 'put',
+            },
+            delete: {
+                url: (id: string) => `/api/company/companyStockPricingCostLevelTypes/delete/${id}`,
+                method: 'delete',
+            },
+        },
     },
 
     // Companies & Users

@@ -1,5 +1,6 @@
-import { axiosInstance, handleError, queryKeys } from '@/api-queries';
+import { apiUrls, axiosInstance, handleError, queryKeys } from '@/api-queries';
 import { CreateCompanyPricingLevelSchema } from '@/schema/company/pricing-level';
+import { getApiKey } from '@/utils/helpers';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 type ListResponse<T> = {
@@ -12,7 +13,10 @@ type ListResponse<T> = {
 
 type DataResponse<T> = {
     message: string;
-    data: T;
+    data: {
+        rows: T;
+        count: number;
+    };
     success: boolean;
 };
 
@@ -35,21 +39,19 @@ export interface StockLevelQuery {
     search?: string;
 }
 
-export const companyStockPricingLevelList = async (payload: StockLevelQuery): Promise<DataResponse<StockLevel[]>> => {
+export const companyStockPricingLevelList = async (data: StockLevelQuery): Promise<DataResponse<StockLevel[]>> => {
     return (
-        await axiosInstance.get('/api/company/companyStockPricingCostLevelTypes/all', {
-            params: {
-                // limit,
-                // offset,
-                // ...payload,
-            },
+        await axiosInstance({
+            url: apiUrls.masters.costLevels.list.url,
+            method: apiUrls.masters.costLevels.list.method,
+            data,
         })
     ).data;
 };
 
 export const useCompanyStockPricingLevelList = (payload: StockLevelQuery) => {
     return useQuery({
-        queryKey: [queryKeys.COMPANY.STOCK_LEVEL, payload],
+        queryKey: [getApiKey(apiUrls.masters.costLevels), payload],
         queryFn: async () => await companyStockPricingLevelList(payload),
     });
 };
@@ -59,7 +61,13 @@ export type CreateCompanyPricingLevelResponse = DataResponse<StockLevel>;
 export const createCompanyStockPricingLevel = async (
     payload: CreateCompanyPricingLevelSchema,
 ): Promise<CreateCompanyPricingLevelResponse> => {
-    return (await axiosInstance.post('/api/company/companyStockPricingCostLevelType/create', payload)).data;
+    return (
+        await axiosInstance({
+            url: apiUrls.masters.costLevels.create.url,
+            method: apiUrls.masters.costLevels.create.method,
+            data: payload,
+        })
+    ).data;
 };
 
 export const useCreateCompanyStockPricingLevel = () => {
@@ -67,7 +75,7 @@ export const useCreateCompanyStockPricingLevel = () => {
     return useMutation({
         mutationFn: createCompanyStockPricingLevel,
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: [queryKeys.COMPANY.STOCK_LEVEL] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.masters.costLevels)] });
         },
         onError: (error) => {
             handleError('Stock Pricing Level Creation Failed', error);

@@ -81,7 +81,6 @@ export const createStockPricingSchema = z.object({
     pricingTypes: z.array(
         z.object({
             companyStockPricingTypeId: z.string().optional(),
-
             priceExclusive: z.coerce.number().default(0),
             priceInclusive: z.coerce.number().default(0),
             markupPercent: z.coerce.number().default(0),
