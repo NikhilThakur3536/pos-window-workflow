@@ -486,7 +486,9 @@ function TotalsForm() {
                                     readOnly
                                     className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
                                     {...field}
-                                    value={field.value.toFixed(2)}
+                                    value={
+                                        form.control._formValues.goodsTotal + form.control._formValues.discountAmount
+                                    }
                                 />
                             </FormControl>
                             <FormMessage className="!-mt-2 !text-xs" />
@@ -560,7 +562,7 @@ function TotalsForm() {
             </div>
 
             <div className="flex items-center gap-2">
-                <FormLabel className="w-28 shrink-0 text-xs">Goods Total</FormLabel>
+                <FormLabel className="w-28 shrink-0 text-xs">Total Items</FormLabel>
                 <FormField
                     control={form.control}
                     name="totalQuantity"
@@ -573,6 +575,31 @@ function TotalsForm() {
                                     readOnly
                                     className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
                                     {...field}
+                                />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+
+            <div className="flex items-center gap-2">
+                <Label htmlFor="goodsTotal" className="w-28 shrink-0 text-xs">
+                    Payable Amount
+                </Label>
+                <FormField
+                    control={form.control}
+                    name="goodsTotal"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <Input
+                                    {...field}
+                                    value={field.value.toFixed(2)}
+                                    type="number"
+                                    step="0.01"
+                                    readOnly
+                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
                                 />
                             </FormControl>
                             <FormMessage className="!-mt-2 !text-xs" />
@@ -597,19 +624,16 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
     const items = form.watch('items') || [];
 
     useMemo(() => {
-        const totalAmount = items.reduce(
-            (sum, item) => sum + item.originalUnitPrice * (item.quantity + (item.isPriceLocked ? item.freeStock : 0)),
-            0,
-        );
+        console.log(items);
         const goodsTotal = items.reduce((sum, item) => sum + item.lineTotal, 0);
-        const totalQuantity = items.reduce((sum, item) => sum + item.quantity, 0);
+        const totalQuantity = items.reduce((sum, item) => sum + item.quantity + item.freeStock, 0);
+        const discountAmount = items.reduce((sum, item) => sum + item.discount, 0);
 
         form.setValue('goodsTotal', goodsTotal);
         form.setValue('totalQuantity', totalQuantity);
 
         // const discountPercentage = form.getValues('invoiceDiscountPercentage') || 0;
 
-        const discountAmount = totalAmount - goodsTotal;
         form.setValue('discountAmount', discountAmount);
     }, [items, form]);
 
@@ -679,6 +703,7 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
         if (
             'quantity' in updates ||
             'discountPercentage' in updates ||
+            'unitPrice' in updates ||
             'freeStock' in updates ||
             'isPriceLocked' in updates
         ) {
@@ -698,8 +723,8 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
                 discountAmount = baseAmount * (item.discountPercentage / 100);
                 lineTotal = baseAmount - discountAmount;
             } else {
-                item.unitPrice = originalUnitPrice;
-                const totalLinePrice = originalUnitPrice * totalItems;
+                item.unitPrice = item.unitPrice;
+                const totalLinePrice = item.unitPrice * totalItems;
                 baseAmount = totalLinePrice;
                 discountAmount = baseAmount * (item.discountPercentage / 100);
                 lineTotal = totalLinePrice - discountAmount;
@@ -858,7 +883,7 @@ function ProductList({
                     <Input
                         type="number"
                         value={item.unitPrice}
-                        step={2}
+                        step={1}
                         min={0}
                         onChange={(e) => onUpdate(index, { unitPrice: Number(e.target.value) || 0 })}
                         className="h-6 w-16 p-1 text-right text-xs"
