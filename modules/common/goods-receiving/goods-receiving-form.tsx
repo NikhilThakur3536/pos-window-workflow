@@ -19,8 +19,7 @@ import { ArrowLeft, ChevronDownIcon, CirclePlus, Trash2Icon } from 'lucide-react
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useForm, useFormContext, UseFormReturn } from 'react-hook-form';
 import { Label } from '@/components/ui/label';
-import { useInvoiceCountState } from '@/stores/invoice-count.store';
-import { cleanDataPayload, generateInvoiceNumber } from '@/utils/helpers';
+import { cleanDataPayload } from '@/utils/helpers';
 import { CartItemPricingType } from '@/api-queries/point-of-sale';
 import { toast } from 'sonner';
 import moment from 'moment-timezone';
@@ -44,7 +43,7 @@ const columns = [
     },
     {
         key: 'originalUnitPrice',
-        label: 'Original Unit Price',
+        label: 'Latest Cost',
     },
     {
         key: 'unitPrice',
@@ -68,15 +67,15 @@ const columns = [
     },
     {
         key: 'lockPrice',
-        label: 'Lock Price',
-    },
-    {
-        key: 'sellingPriceToggle',
-        label: 'Set Selling Price',
+        label: 'Lock Line Price',
     },
     {
         key: 'total',
         label: 'Total',
+    },
+    {
+        key: 'sellingPriceToggle',
+        label: 'Set Selling Price',
     },
     {
         key: 'delete',
@@ -624,7 +623,7 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
             return;
         }
 
-        const latestCost = product?.costTypes?.latestCost;
+        const latestCost = product?.costTypes?.latestCost || 0;
         // if (!latestCost) {
         //     toast.error('Invalid pricing! Please choose another product.');
         //     return;
@@ -692,18 +691,18 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
             let discountAmount: number;
 
             if (item.isPriceLocked) {
-                item.unitPrice = originalUnitPrice;
-                const totalLinePrice = originalUnitPrice * totalItems;
-                baseAmount = totalLinePrice;
-                discountAmount = baseAmount * (item.discountPercentage / 100);
-                lineTotal = totalLinePrice - discountAmount;
-            } else {
                 const totalLinePrice = originalUnitPrice * item.quantity;
                 const effectiveUnitPrice = totalItems > 0 ? totalLinePrice / totalItems : originalUnitPrice;
                 item.unitPrice = effectiveUnitPrice;
                 baseAmount = totalLinePrice;
                 discountAmount = baseAmount * (item.discountPercentage / 100);
                 lineTotal = baseAmount - discountAmount;
+            } else {
+                item.unitPrice = originalUnitPrice;
+                const totalLinePrice = originalUnitPrice * totalItems;
+                baseAmount = totalLinePrice;
+                discountAmount = baseAmount * (item.discountPercentage / 100);
+                lineTotal = totalLinePrice - discountAmount;
             }
 
             item.lineTotal = lineTotal;
@@ -855,7 +854,17 @@ function ProductList({
                 <TableCell>{item.code}</TableCell>
                 <TableCell>{item.description}</TableCell>
                 <TableCell>{(item.originalUnitPrice || item.unitPrice).toFixed(2)}</TableCell>
-                <TableCell>{item.unitPrice.toFixed(2)}</TableCell>
+                <TableCell>
+                    <Input
+                        type="number"
+                        value={item.unitPrice}
+                        step={2}
+                        min={0}
+                        onChange={(e) => onUpdate(index, { unitPrice: Number(e.target.value) || 0 })}
+                        className="h-6 w-16 p-1 text-right text-xs"
+                        disabled={!!item.isPriceLocked}
+                    />
+                </TableCell>
                 <TableCell>{item.additionalCost || 0}</TableCell>
                 <TableCell>
                     <Input
@@ -895,16 +904,17 @@ function ProductList({
                     <div className="flex items-center justify-center">
                         <Checkbox
                             checked={item.isPriceLocked || false}
+                            disabled={!item.originalUnitPrice}
                             onCheckedChange={(checked) => onUpdate(index, { isPriceLocked: checked === true })}
                         />
                     </div>
                 </TableCell>
+                <TableCell>{item.lineTotal.toFixed(2)}</TableCell>
                 <TableCell>
                     <div className="flex items-center justify-center">
                         <Checkbox checked={showSellingPrice} onCheckedChange={handleSellingPriceToggle} />
                     </div>
                 </TableCell>
-                <TableCell>{item.lineTotal.toFixed(2)}</TableCell>
                 <TableCell>
                     <Button
                         variant="ghost"
