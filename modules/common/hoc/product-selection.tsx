@@ -97,6 +97,7 @@ export function ProductSelection({
               limit: pagination.pageSize,
               offset: pagination.pageIndex * pagination.pageSize,
               ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+              ...(isGRV ? {} : { pricing: true }),
           })
         : useCompanyStockDetailsOffline(isOnline);
 

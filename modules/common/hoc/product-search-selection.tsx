@@ -57,6 +57,7 @@ export function ProductSearchSelection({
               limit: 100,
               offset: 0,
               ...(filters?.search ? { search: filters?.search } : {}),
+              pricing: true,
           })
         : useCompanyStockDetailsOffline(isOnline);
 

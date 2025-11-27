@@ -118,8 +118,6 @@ export default function GoodsReceivingForm({ onClose }: { onClose: () => void })
         },
     });
 
-    const { grvInvoiceCount, setGRVInvoiceCount } = useInvoiceCountState();
-
     const { handleSubmit, reset } = form;
 
     const [printData, setPrintData] = useState<GoodsReceivingDetails | null>(null);
@@ -132,7 +130,6 @@ export default function GoodsReceivingForm({ onClose }: { onClose: () => void })
                 if (data.success) {
                     toast.success('GRV created successfully');
                     setPrintData(data.data);
-                    setGRVInvoiceCount(grvInvoiceCount + 1);
                     reset();
                 }
             },
@@ -196,25 +193,27 @@ function AccountDetailsForm() {
             <h3 className="text-sm font-semibold text-gray-700">Account Details</h3>
             <div className="flex items-center gap-2">
                 <FormLabel className="w-28 shrink-0 text-xs">Name</FormLabel>
-                <div className="relative flex-grow">
+                <div className="flex-grow">
                     <FormField
                         control={form.control}
                         name="name"
                         render={({ field }) => (
                             <FormItem>
-                                <FormControl>
-                                    <Input
-                                        className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
-                                        readOnly
-                                        onClick={() => setIsCreditorDialogOpen(true)}
-                                        {...field}
-                                    />
-                                </FormControl>
+                                <div className="relative">
+                                    <FormControl>
+                                        <Input
+                                            className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                            readOnly
+                                            onClick={() => setIsCreditorDialogOpen(true)}
+                                            {...field}
+                                        />
+                                    </FormControl>
+                                    <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 text-gray-500" />
+                                </div>
                                 <FormMessage className="!-mt-2 !text-xs" />
                             </FormItem>
                         )}
                     />
-                    <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 text-gray-500" />
                 </div>
             </div>
             <div className="space-y-2">
@@ -327,12 +326,6 @@ function AccountDetailsForm() {
 function GRVDetialsForm() {
     const form = useFormContext<GoodsReceivingSchema>();
     const today = new Date().toISOString().split('T')[0];
-    const grvInvoiceCount = useInvoiceCountState((state) => state.grvInvoiceCount);
-
-    useEffect(() => {
-        const newInvoiceNumber = generateInvoiceNumber('GRV', grvInvoiceCount + 1);
-        form.setValue('supplierInvoiceNumber', newInvoiceNumber);
-    }, [grvInvoiceCount]);
 
     useEffect(() => {
         form.setValue('grvDate', today, { shouldValidate: true });
@@ -632,10 +625,10 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
         }
 
         const latestCost = product?.costTypes?.latestCost;
-        if (!latestCost) {
-            toast.error('Invalid pricing! Please choose another product.');
-            return;
-        }
+        // if (!latestCost) {
+        //     toast.error('Invalid pricing! Please choose another product.');
+        //     return;
+        // }
 
         const lineTotal = latestCost * 1;
 
