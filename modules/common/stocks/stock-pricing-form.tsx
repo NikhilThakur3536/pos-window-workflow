@@ -191,8 +191,6 @@ function StockPricingWrapper({
         name: 'costLevels',
     });
 
-    console.log(costLevel.fields);
-
     function onSubmit(data: CreateStockPricingSchema) {
         const payload: any = {
             ...data,
@@ -225,6 +223,26 @@ function StockPricingWrapper({
     const handleAccept = () => {
         handleSubmit(onSubmit)();
     };
+
+    // automatic calculators
+    function calculateGpPercent(priceInclusive: number, cost: number): number {
+        if (priceInclusive === 0) return 0;
+        return parseFloat((((priceInclusive - cost) / priceInclusive) * 100).toFixed(2));
+    }
+
+    function calculateMarkupPercent(priceInclusive: number, cost: number): number {
+        if (cost === 0) return 0;
+        return parseFloat((((priceInclusive - cost) / cost) * 100).toFixed(2));
+    }
+
+    function calculatePriceFromGp(gpPercent: number, cost: number): number {
+        if (gpPercent >= 100) return 0;
+        return parseFloat((cost / (1 - gpPercent / 100)).toFixed(2));
+    }
+
+    function calculatePriceFromMarkup(markupPercent: number, cost: number): number {
+        return parseFloat((cost * (1 + markupPercent / 100)).toFixed(2));
+    }
 
     return (
         <Form {...form}>
@@ -290,6 +308,121 @@ function StockPricingWrapper({
                                                                     type={col.type}
                                                                     className="h-7 text-xs"
                                                                     value={field.value as string}
+                                                                    onChange={(e) => {
+                                                                        const value = parseFloat(e.target.value) || 0;
+                                                                        field.onChange(e);
+
+                                                                        const latestCost =
+                                                                            (form.watch(
+                                                                                'costTypes.latestCost',
+                                                                            ) as number) || 0;
+                                                                        const futureCost =
+                                                                            (form.watch(
+                                                                                'settings.futureCost',
+                                                                            ) as number) || 0;
+
+                                                                        if (col.key === 'priceInclusive') {
+                                                                            form.setValue(
+                                                                                `pricingTypes.${idx}.gpPercent`,
+                                                                                calculateGpPercent(value, latestCost),
+                                                                            );
+                                                                            form.setValue(
+                                                                                `pricingTypes.${idx}.markupPercent`,
+                                                                                calculateMarkupPercent(
+                                                                                    value,
+                                                                                    latestCost,
+                                                                                ),
+                                                                            );
+                                                                        } else if (col.key === 'gpPercent') {
+                                                                            const newPrice = calculatePriceFromGp(
+                                                                                value,
+                                                                                latestCost,
+                                                                            );
+                                                                            form.setValue(
+                                                                                `pricingTypes.${idx}.priceInclusive`,
+                                                                                newPrice,
+                                                                            );
+                                                                            form.setValue(
+                                                                                `pricingTypes.${idx}.markupPercent`,
+                                                                                calculateMarkupPercent(
+                                                                                    newPrice,
+                                                                                    latestCost,
+                                                                                ),
+                                                                            );
+                                                                        } else if (col.key === 'markupPercent') {
+                                                                            const newPrice = calculatePriceFromMarkup(
+                                                                                value,
+                                                                                latestCost,
+                                                                            );
+                                                                            form.setValue(
+                                                                                `pricingTypes.${idx}.priceInclusive`,
+                                                                                newPrice,
+                                                                            );
+                                                                            form.setValue(
+                                                                                `pricingTypes.${idx}.gpPercent`,
+                                                                                calculateGpPercent(
+                                                                                    newPrice,
+                                                                                    latestCost,
+                                                                                ),
+                                                                            );
+                                                                        }
+
+                                                                        if (col.key === 'gpPercentLatestCost') {
+                                                                            const newPrice = calculatePriceFromGp(
+                                                                                value,
+                                                                                latestCost,
+                                                                            );
+                                                                            form.setValue(
+                                                                                `pricingTypes.${idx}.markupPercentLatestCost`,
+                                                                                calculateMarkupPercent(
+                                                                                    newPrice,
+                                                                                    latestCost,
+                                                                                ),
+                                                                            );
+                                                                        } else if (
+                                                                            col.key === 'markupPercentLatestCost'
+                                                                        ) {
+                                                                            const newPrice = calculatePriceFromMarkup(
+                                                                                value,
+                                                                                latestCost,
+                                                                            );
+                                                                            form.setValue(
+                                                                                `pricingTypes.${idx}.gpPercentLatestCost`,
+                                                                                calculateGpPercent(
+                                                                                    newPrice,
+                                                                                    latestCost,
+                                                                                ),
+                                                                            );
+                                                                        }
+
+                                                                        if (col.key === 'gpPercentFutureCost') {
+                                                                            const newPrice = calculatePriceFromGp(
+                                                                                value,
+                                                                                futureCost,
+                                                                            );
+                                                                            form.setValue(
+                                                                                `pricingTypes.${idx}.markupPercentFutureCost`,
+                                                                                calculateMarkupPercent(
+                                                                                    newPrice,
+                                                                                    futureCost,
+                                                                                ),
+                                                                            );
+                                                                        } else if (
+                                                                            col.key === 'markupPercentFutureCost'
+                                                                        ) {
+                                                                            const newPrice = calculatePriceFromMarkup(
+                                                                                value,
+                                                                                futureCost,
+                                                                            );
+                                                                            form.setValue(
+                                                                                `pricingTypes.${idx}.gpPercentFutureCost`,
+                                                                                calculateGpPercent(
+                                                                                    newPrice,
+                                                                                    futureCost,
+                                                                                ),
+                                                                            );
+                                                                        }
+                                                                    }}
                                                                 />
                                                             )}
                                                         </FormControl>
