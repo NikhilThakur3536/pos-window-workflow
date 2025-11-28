@@ -37,7 +37,7 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import { useNetworkStore } from '@/stores/network.store';
 import { useInvoiceCountState } from '@/stores/invoice-count.store';
 import { getDBData, setDBData } from '@/offline/db';
-import { cleanDataPayload, generateUUIDForData, getIDBKey } from '@/utils/helpers';
+import { calculateTaxDetails, cleanDataPayload, generateUUIDForData, getIDBKey } from '@/utils/helpers';
 import { apiUrls } from '@/api-queries';
 import { CompanyCreditor } from '@/types';
 import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives';
@@ -96,9 +96,9 @@ const AccountSales = () => {
 
         if (asType === 'SALES_ORDER') {
             Object.assign(defaultValues, {
-                saleOrderDate: new Date().toISOString().split('T')[0],
-                saleOrderNumber: '',
-                saleOrderInclusive: 'Yes',
+                salesOrderDate: new Date().toISOString().split('T')[0],
+                salesOrderNumber: '',
+                salesOrderInclusive: 'Yes',
                 salesOrderEstimatedDate: '',
             });
         }
@@ -176,6 +176,13 @@ const AccountSales = () => {
         return item.unitPrice * item.quantity - item.discount;
     };
 
+    const isInclusivePrice =
+        asType === 'SALES_ORDER'
+            ? watch('salesOrderInclusive') === 'Yes'
+            : asType === 'QUOTATION'
+              ? watch('quotationInclusive') === 'Yes'
+              : watch('invoiceInclusive') === 'Yes';
+
     const handleSelectProduct = (product: StockDetails, companyStockPrice: CartItemPricingType | null) => {
         // if (product.hasSerialNumber) {
         //     setIsSerialNumberModalOpen(true);
@@ -186,12 +193,14 @@ const AccountSales = () => {
             return;
         }
 
+        const inclusiveUnitPrice = companyStockPrice?.priceInclusive || 0;
+
         const newCartItem: AccountSaleCartItem = {
             ...product,
             quantity: 1,
             discount: 0,
-            unitPrice: companyStockPrice?.priceInclusive || 0,
-            lineTotal: companyStockPrice?.priceInclusive || 0,
+            unitPrice: inclusiveUnitPrice,
+            lineTotal: inclusiveUnitPrice,
             companyStockPricingId: companyStockPrice?.id,
             type: companyStockPrice?.type,
             selectedPricing: companyStockPrice,
@@ -347,7 +356,19 @@ const AccountSales = () => {
         [cartItems],
     );
 
-    const taxAmount = useMemo(() => 0, [cartItems]);
+    const taxAmount = useMemo(
+        () =>
+            cartItems.reduce(
+                (sum, item) =>
+                    sum +
+                    +calculateTaxDetails(
+                        (item.unitPrice || 0) * item.quantity || 0,
+                        +item?.subCategory?.taxRate || 0,
+                    ).taxAmount.toFixed(2),
+                0,
+            ),
+        [cartItems],
+    );
 
     const totalQuantity = useMemo(() => cartItems.reduce((sum, item) => sum + item.quantity, 0), [cartItems]);
 
@@ -484,17 +505,31 @@ const AccountSales = () => {
             },
             {
                 key: 'unitPrice',
-                label: 'Product Price',
+                label: `Product Price (${isInclusivePrice ? 'in' : 'ex'}cl.)`,
                 className: 'w-[80px] text-right',
                 render: (item: AccountSaleCartItem) =>
                     item.isNewRow ? (
                         <span className="h-6 w-full justify-end text-sm font-semibold">
-                            {currencySymbol} {totalUnitProductAmount.toFixed(2)}
+                            {currencySymbol}{' '}
+                            {(isInclusivePrice
+                                ? totalUnitProductAmount
+                                : calculateTaxDetails(totalUnitProductAmount, +item?.subCategory?.taxRate || 0)
+                                      ?.exclusivePrice
+                            ).toFixed(2)}
                         </span>
                     ) : (
                         <Input
                             type="number"
-                            value={item?.unitPrice ? item?.unitPrice?.toFixed(2) : 0.0}
+                            value={
+                                item?.unitPrice
+                                    ? isInclusivePrice
+                                        ? item?.unitPrice?.toFixed(2)
+                                        : calculateTaxDetails(
+                                              item?.unitPrice,
+                                              +item?.subCategory?.taxRate || 0,
+                                          ).exclusivePrice?.toFixed(2)
+                                    : 0.0
+                            }
                             readOnly
                             className="h-6 w-full p-0 text-right text-xs"
                         />
@@ -516,6 +551,16 @@ const AccountSales = () => {
                         <Input
                             type="number"
                             defaultValue={item.discount.toFixed(2)}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    const parsed = parseFloat(e.currentTarget.value);
+                                    if (!isNaN(parsed)) {
+                                        handleUpdateLineDiscount(item.id, parsed, item.selectedSerialNumber);
+                                        e.currentTarget.blur();
+                                    }
+                                }
+                            }}
                             onBlur={(e) => {
                                 const parsed = parseFloat(e.target.value);
                                 if (!isNaN(parsed)) {
@@ -535,10 +580,24 @@ const AccountSales = () => {
                 render: (item: AccountSaleCartItem) =>
                     item.isNewRow ? (
                         <span className="h-6 w-full justify-end text-sm font-semibold">
-                            {currencySymbol} {watch('goodsTotal')?.toFixed(2) || '0.00'}
+                            {currencySymbol}{' '}
+                            {(isInclusivePrice
+                                ? watch('goodsTotal')
+                                : (
+                                      calculateTaxDetails(
+                                          watch('goodsTotal') + (discountAmount || 0),
+                                          +item?.subCategory?.taxRate || 0,
+                                      )?.exclusivePrice - discountAmount
+                                  )?.toFixed(2)) || '0.00'}
                         </span>
                     ) : (
-                        `${item.lineTotal.toFixed(2)}`
+                        `${(isInclusivePrice
+                            ? item.lineTotal
+                            : calculateTaxDetails(
+                                  item.lineTotal + (item.discount || 0),
+                                  +item?.subCategory?.taxRate || 0,
+                              ).exclusivePrice - item.discount
+                        ).toFixed(2)}`
                     ),
             },
             {
@@ -832,7 +891,8 @@ const AccountSales = () => {
                             selectedRep={selectedRep}
                             asType={asType}
                             setASType={setASType}
-                            loyaltyRedemption={loyaltyPointRes}
+                            isEmptyCart={cartItems.length !== 0}
+                            isInclusivePrice={isInclusivePrice}
                         >
                             {selectedDebtor &&
                                 isOnline &&

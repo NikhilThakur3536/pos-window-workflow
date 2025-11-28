@@ -624,7 +624,6 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
     const items = form.watch('items') || [];
 
     useMemo(() => {
-        console.log(items);
         const goodsTotal = items.reduce((sum, item) => sum + item.lineTotal, 0);
         const totalQuantity = items.reduce((sum, item) => sum + item.quantity + item.freeStock, 0);
         const discountAmount = items.reduce((sum, item) => sum + item.discount, 0);

@@ -21,12 +21,7 @@ import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives';
 import { generateInvoiceNumber } from '@/utils/helpers';
 import { useInvoiceCountState } from '@/stores/invoice-count.store';
-import {
-    AccountSaleSchemaByType,
-    accountSaleSchemaMap,
-    AccountSalesType,
-    accountSaleFieldMap,
-} from '@/api-queries/point-of-sale/account-sales/types';
+import { AccountSalesType, accountSaleFieldMap } from '@/api-queries/point-of-sale/account-sales/types';
 import { SaleOrderCreateSchema } from '@/api-queries/point-of-sale/account-sales/sale-order';
 import { QuotationCreateSchema } from '@/api-queries/point-of-sale/account-sales/quotations';
 import moment from 'moment';
@@ -46,7 +41,8 @@ interface InvoiceDetailsFormProps {
     asType: AccountSalesType;
     setASType: Dispatch<SetStateAction<AccountSalesType>>;
     children?: ReactNode;
-    loyaltyRedemption: LoyaltyPointRedemptionDetails | null;
+    isEmptyCart: boolean;
+    isInclusivePrice: boolean;
 }
 
 export const ACCOUNT_SALES_TYPES: { label: string; value: AccountSalesType }[] = [
@@ -66,7 +62,8 @@ const InvoiceDetailsForm = ({
     asType,
     setASType,
     children,
-    loyaltyRedemption,
+    isEmptyCart,
+    isInclusivePrice,
 }: InvoiceDetailsFormProps) => {
     const asInvoiceCount = useInvoiceCountState((state) => state.asInvoiceCount);
 
@@ -609,6 +606,7 @@ const InvoiceDetailsForm = ({
                                         <RadioGroup
                                             onValueChange={field.onChange}
                                             value={field.value}
+                                            disabled={isEmptyCart}
                                             className="flex space-x-4"
                                         >
                                             <div className="flex items-center space-x-1">
@@ -677,12 +675,12 @@ const InvoiceDetailsForm = ({
                             type="number"
                             step="0.01"
                             readOnly
-                            value={
+                            value={(
                                 control._formValues.goodsTotal +
                                 control._formValues.discountAmount +
                                 (control._formValues.loyaltyDiscountAmount || 0) -
-                                control._formValues.taxAmount
-                            }
+                                (isInclusivePrice ? 0 : control._formValues.taxAmount)
+                            )?.toFixed(2)}
                             className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
                         />
                     </div>
@@ -699,6 +697,7 @@ const InvoiceDetailsForm = ({
                                     <FormControl>
                                         <Input
                                             {...field}
+                                            value={field.value?.toFixed(2)}
                                             type="number"
                                             step="0.01"
                                             readOnly
@@ -722,7 +721,7 @@ const InvoiceDetailsForm = ({
                                         <FormControl>
                                             <Input
                                                 {...field}
-                                                value={field.value || 0}
+                                                value={field.value?.toFixed(2) || '0.00'}
                                                 type="number"
                                                 step="0.01"
                                                 readOnly
@@ -748,6 +747,7 @@ const InvoiceDetailsForm = ({
                                     <FormControl>
                                         <Input
                                             {...field}
+                                            value={isInclusivePrice ? '0.00' : field.value?.toFixed(2)}
                                             type="number"
                                             step="0.01"
                                             readOnly
@@ -796,7 +796,7 @@ const InvoiceDetailsForm = ({
                                     <FormControl>
                                         <Input
                                             {...field}
-                                            value={field.value}
+                                            value={field.value?.toFixed(2)}
                                             type="number"
                                             step="0.01"
                                             readOnly

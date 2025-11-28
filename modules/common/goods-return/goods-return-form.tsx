@@ -133,11 +133,7 @@ const GoodsReturnForm = ({ onClose }: { onClose: () => void }) => {
             return;
         }
 
-        const latestCost = product?.costTypes?.latestCost;
-        if (!latestCost) {
-            toast.error('Invalid pricing! Please choose another product.');
-            return;
-        }
+        const latestCost = product?.costTypes?.latestCost || 0;
 
         const newCartItem: GoodsReturnCartItem = {
             ...product,

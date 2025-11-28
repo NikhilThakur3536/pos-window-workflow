@@ -59,3 +59,14 @@ export function cleanDataPayload<T extends object>(values: T): Partial<T> {
 
     return cleanedValues;
 }
+
+export function calculateTaxDetails(inclusivePrice: number, taxPercent: number) {
+    const taxRate = taxPercent / 100;
+    const exclusivePrice = inclusivePrice / (1 + taxRate);
+    const taxAmount = inclusivePrice - exclusivePrice;
+
+    return {
+        exclusivePrice,
+        taxAmount,
+    };
+}

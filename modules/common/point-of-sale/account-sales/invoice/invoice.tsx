@@ -137,8 +137,7 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
                                 {(
                                     +accountSales.goodsTotal +
                                     (accountSales.discountAmount ?? 0) +
-                                    +loyaltyDiscountAmount -
-                                    (accountSales.taxAmount ?? 0)
+                                    +loyaltyDiscountAmount
                                 ).toFixed(2) ?? Number(0).toFixed(2)}
                             </span>
                         </div>
