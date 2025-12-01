@@ -1,4 +1,4 @@
-import { StockLevel, useCompanyStockPricingLevelList } from '@/api-queries/company/stock-level';
+import { useCompanyStockPricingLevelList } from '@/api-queries/company/stock-level';
 import {
     CompanyStockPricing,
     useCompanyStockPricingList,
@@ -6,15 +6,14 @@ import {
     useUpdateCompanyStockPricing,
 } from '@/api-queries/company/stock-pricing';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
-import { Button } from '@/components/ui/button';
+import moment from 'moment-timezone';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Form, FormControl, FormField, FormItem, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
-import CostLevelsCombobox from '@/modules/common/company/pricing/pricing-level-combobox';
 import PricingTypeCombobox from '../company/pricing/pricing-type-combobox';
 import { createStockPricingSchema, CreateStockPricingSchema } from '@/schema/company/stock-details';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { PlusIcon, Save, XIcon } from 'lucide-react';
+import { Save } from 'lucide-react';
 import { Fragment, HTMLInputTypeAttribute, ReactNode, useEffect } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
@@ -30,24 +29,23 @@ const EMPTY_ROW = {
     gpPercentLatestCost: 0,
     markupPercentFutureCost: 0,
     gpPercentFutureCost: 0,
-    enable: false,
 };
 
 type FIELD_KEYS_TYPE = {
     key: keyof CreateStockPricingSchema['pricingTypes'][0];
     label: string;
     type: HTMLInputTypeAttribute;
+    disabled?: boolean;
 };
 
 const FIELD_KEYS: FIELD_KEYS_TYPE[] = [
     { key: 'priceInclusive', label: 'Price Inclusive', type: 'number' },
     { key: 'markupPercent', label: 'Markup %', type: 'number' },
     { key: 'gpPercent', label: 'GP %', type: 'number' },
-    { key: 'markupPercentLatestCost', label: 'Markup % (Latest Cost)', type: 'number' },
-    { key: 'gpPercentLatestCost', label: 'GP % (Latest Cost)', type: 'number' },
-    { key: 'markupPercentFutureCost', label: 'Markup % (Future Cost)', type: 'number' },
-    { key: 'gpPercentFutureCost', label: 'GP % (Future Cost)', type: 'number' },
-    { key: 'enable', label: 'Enable', type: 'checkbox' },
+    { key: 'markupPercentLatestCost', label: 'Markup % (Latest Cost)', type: 'number', disabled: true },
+    { key: 'gpPercentLatestCost', label: 'GP % (Latest Cost)', type: 'number', disabled: true },
+    { key: 'markupPercentFutureCost', label: 'Markup % (Future Cost)', type: 'number', disabled: true },
+    { key: 'gpPercentFutureCost', label: 'GP % (Future Cost)', type: 'number', disabled: true },
 ];
 
 function StockPricingWrapper({
@@ -79,17 +77,6 @@ function StockPricingWrapper({
         }
     }, [pricingTypesList]);
 
-    useEffect(() => {
-        if (costLevelsList && !initialData) {
-            const levels = costLevelsList;
-            levels.forEach((level, idx) => {
-                if (idx < pricingTypes.fields.length) {
-                    form.setValue(`costLevels.${idx}.companyStockPricingCostLevelTypeId`, level.id);
-                }
-            });
-        }
-    }, [costLevelsList]);
-
     function buildPricingTypes(
         initialData: { pricingTypes?: CompanyStockPricing['pricingTypes'] },
         pricingTypesList: CompanyStockPricingType[],
@@ -115,7 +102,6 @@ function StockPricingWrapper({
                       markupPercentFutureCost: init.markupPercentFutureCost ?? 0,
                       gpPercentFutureCost: init.gpPercentFutureCost ?? 0,
                       companyStockPricingTypeId: type.id,
-                      enable: Boolean(init.enable),
                   }
                 : {
                       ...EMPTY_ROW,
@@ -124,59 +110,20 @@ function StockPricingWrapper({
         });
     }
 
-    function buildCostLevels(
-        initialData: { costLevels?: CompanyStockPricing['costLevels'] },
-        costLevelsList: StockLevel[],
-    ) {
-        if (!costLevelsList) return [];
-
-        const initialMap: Record<string, CompanyStockPricing['costLevels'][0]> = {};
-        initialData?.costLevels?.forEach((p) => {
-            initialMap[p.companyStockPricingCostLevelTypeId] = p;
-        });
-
-        return costLevelsList.map((type) => {
-            const init = initialMap[type.id];
-
-            return init
-                ? {
-                      companyStockPricingCostLevelTypeId: type.id,
-                      value: init.value || 0,
-                  }
-                : {
-                      ...EMPTY_ROW,
-                      companyStockPricingCostLevelTypeId: type.id,
-                  };
-        });
-    }
-
     const form = useForm({
         resolver: zodResolver(createStockPricingSchema),
-        values:
-            pricingTypesList && costLevelsList
-                ? {
-                      companyStockDetailId: stockId,
-                      pricingTypes: buildPricingTypes(initialData ?? {}, pricingTypesList),
-                      costLevels: buildCostLevels(initialData ?? {}, costLevelsList),
-
-                      costTypes: {
-                          averageCost: initialData?.costTypes?.averageCost ?? 0,
-                          highestCost: initialData?.costTypes?.highestCost ?? 0,
-                          previousCost: initialData?.costTypes?.previousCost ?? 0,
-                          latestCost: initialData?.costTypes?.latestCost ?? 0,
-                          baseCost: initialData?.costTypes?.baseCost ?? 0,
-                          managerCost: initialData?.costTypes?.managerCost ?? 0,
-                          futureCost: initialData?.costTypes?.futureCost ?? 0,
-                      },
-
-                      settings: {
-                          recommendedGpPercent: initialData?.settings?.recommendedGpPercent ?? 0,
-                          priceVariantGroupId: initialData?.settings?.priceVariantGroupId ?? '',
-                          unitCost: initialData?.settings?.unitCost ?? 0,
-                          futureCost: initialData?.settings?.futureCost ?? 0,
-                      },
-                  }
-                : undefined,
+        values: pricingTypesList
+            ? {
+                  companyStockDetailId: stockId,
+                  pricingTypes: buildPricingTypes(initialData ?? {}, pricingTypesList),
+                  settings: {
+                      recommendedGpPercent: initialData?.settings?.recommendedGpPercent ?? 0,
+                      priceVariantGroupId: initialData?.settings?.priceVariantGroupId ?? '',
+                      //   unitCost: initialData?.settings?.unitCost ?? 0,
+                      futureCost: initialData?.settings?.futureCost ?? 0,
+                  },
+              }
+            : undefined,
     });
 
     const { handleSubmit } = form;
@@ -186,16 +133,10 @@ function StockPricingWrapper({
         name: 'pricingTypes',
     });
 
-    const costLevel = useFieldArray({
-        control: form.control,
-        name: 'costLevels',
-    });
-
     function onSubmit(data: CreateStockPricingSchema) {
         const payload: any = {
             ...data,
-            costLevels: [],
-            timezone: 'Asia/Kolkata',
+            timezone: moment.tz.guess(),
         };
         payload.pricingTypes = data.pricingTypes.filter((item) => item.companyStockPricingTypeId);
 
@@ -225,23 +166,31 @@ function StockPricingWrapper({
     };
 
     // automatic calculators
+    function toFixedNumber(value: number, decimals = 2): number {
+        return Number(value.toFixed(decimals));
+    }
+
     function calculateGpPercent(priceInclusive: number, cost: number): number {
         if (priceInclusive === 0) return 0;
-        return parseFloat((((priceInclusive - cost) / priceInclusive) * 100).toFixed(2));
+        const result = ((priceInclusive - cost) / priceInclusive) * 100;
+        return toFixedNumber(result);
     }
 
     function calculateMarkupPercent(priceInclusive: number, cost: number): number {
         if (cost === 0) return 0;
-        return parseFloat((((priceInclusive - cost) / cost) * 100).toFixed(2));
+        const result = ((priceInclusive - cost) / cost) * 100;
+        return toFixedNumber(result);
     }
 
     function calculatePriceFromGp(gpPercent: number, cost: number): number {
         if (gpPercent >= 100) return 0;
-        return parseFloat((cost / (1 - gpPercent / 100)).toFixed(2));
+        const result = cost / (1 - gpPercent / 100);
+        return toFixedNumber(result);
     }
 
     function calculatePriceFromMarkup(markupPercent: number, cost: number): number {
-        return parseFloat((cost * (1 + markupPercent / 100)).toFixed(2));
+        const result = cost * (1 + markupPercent / 100);
+        return toFixedNumber(result);
     }
 
     return (
@@ -268,11 +217,6 @@ function StockPricingWrapper({
                                         {col.label}
                                     </th>
                                 ))}
-                                <th className="border p-2">
-                                    <Button type="button" onClick={() => pricingTypes.append({ ...EMPTY_ROW })}>
-                                        Add
-                                    </Button>
-                                </th>
                             </tr>
                         </thead>
                         <tbody>
@@ -307,30 +251,66 @@ function StockPricingWrapper({
                                                                     {...field}
                                                                     type={col.type}
                                                                     className="h-7 text-xs"
-                                                                    value={field.value as string}
+                                                                    value={
+                                                                        typeof field.value === 'number'
+                                                                            ? field.value
+                                                                            : '0.00'
+                                                                    }
+                                                                    disabled={col.disabled}
                                                                     onChange={(e) => {
                                                                         const value = parseFloat(e.target.value) || 0;
-                                                                        field.onChange(e);
+                                                                        field.onChange(value);
 
                                                                         const latestCost =
-                                                                            (form.watch(
-                                                                                'costTypes.latestCost',
-                                                                            ) as number) || 0;
+                                                                            initialData?.costTypes?.latestCost || 0;
                                                                         const futureCost =
                                                                             (form.watch(
                                                                                 'settings.futureCost',
                                                                             ) as number) || 0;
+                                                                        const effectiveFutureCost =
+                                                                            !futureCost || futureCost === latestCost
+                                                                                ? latestCost
+                                                                                : futureCost;
 
                                                                         if (col.key === 'priceInclusive') {
-                                                                            form.setValue(
-                                                                                `pricingTypes.${idx}.gpPercent`,
-                                                                                calculateGpPercent(value, latestCost),
+                                                                            const gpPercent = calculateGpPercent(
+                                                                                value,
+                                                                                latestCost,
                                                                             );
-                                                                            form.setValue(
-                                                                                `pricingTypes.${idx}.markupPercent`,
+                                                                            const markupPercent =
                                                                                 calculateMarkupPercent(
                                                                                     value,
                                                                                     latestCost,
+                                                                                );
+
+                                                                            form.setValue(
+                                                                                `pricingTypes.${idx}.gpPercent`,
+                                                                                gpPercent,
+                                                                            );
+                                                                            form.setValue(
+                                                                                `pricingTypes.${idx}.markupPercent`,
+                                                                                markupPercent,
+                                                                            );
+                                                                            form.setValue(
+                                                                                `pricingTypes.${idx}.gpPercentLatestCost`,
+                                                                                gpPercent,
+                                                                            );
+                                                                            form.setValue(
+                                                                                `pricingTypes.${idx}.markupPercentLatestCost`,
+                                                                                markupPercent,
+                                                                            );
+                                                                            form.setValue(
+                                                                                `pricingTypes.${idx}.gpPercentFutureCost`,
+                                                                                calculateGpPercent(
+                                                                                    value,
+                                                                                    effectiveFutureCost,
+                                                                                ),
+                                                                            );
+                                                                            form.setValue(
+                                                                                `pricingTypes.${idx}.markupPercentFutureCost`,
+                                                                                calculateMarkupPercent(
+                                                                                    value,
+                                                                                    effectiveFutureCost,
                                                                                 ),
                                                                             );
                                                                         } else if (col.key === 'gpPercent') {
@@ -349,6 +329,31 @@ function StockPricingWrapper({
                                                                                     latestCost,
                                                                                 ),
                                                                             );
+                                                                            form.setValue(
+                                                                                `pricingTypes.${idx}.gpPercentLatestCost`,
+                                                                                value,
+                                                                            );
+                                                                            form.setValue(
+                                                                                `pricingTypes.${idx}.markupPercentLatestCost`,
+                                                                                calculateMarkupPercent(
+                                                                                    newPrice,
+                                                                                    latestCost,
+                                                                                ),
+                                                                            );
+                                                                            form.setValue(
+                                                                                `pricingTypes.${idx}.gpPercentFutureCost`,
+                                                                                calculateGpPercent(
+                                                                                    newPrice,
+                                                                                    effectiveFutureCost,
+                                                                                ),
+                                                                            );
+                                                                            form.setValue(
+                                                                                `pricingTypes.${idx}.markupPercentFutureCost`,
+                                                                                calculateMarkupPercent(
+                                                                                    newPrice,
+                                                                                    effectiveFutureCost,
+                                                                                ),
+                                                                            );
                                                                         } else if (col.key === 'markupPercent') {
                                                                             const newPrice = calculatePriceFromMarkup(
                                                                                 value,
@@ -365,26 +370,9 @@ function StockPricingWrapper({
                                                                                     latestCost,
                                                                                 ),
                                                                             );
-                                                                        }
-
-                                                                        if (col.key === 'gpPercentLatestCost') {
-                                                                            const newPrice = calculatePriceFromGp(
-                                                                                value,
-                                                                                latestCost,
-                                                                            );
                                                                             form.setValue(
                                                                                 `pricingTypes.${idx}.markupPercentLatestCost`,
-                                                                                calculateMarkupPercent(
-                                                                                    newPrice,
-                                                                                    latestCost,
-                                                                                ),
-                                                                            );
-                                                                        } else if (
-                                                                            col.key === 'markupPercentLatestCost'
-                                                                        ) {
-                                                                            const newPrice = calculatePriceFromMarkup(
                                                                                 value,
-                                                                                latestCost,
                                                                             );
                                                                             form.setValue(
                                                                                 `pricingTypes.${idx}.gpPercentLatestCost`,
@@ -393,32 +381,18 @@ function StockPricingWrapper({
                                                                                     latestCost,
                                                                                 ),
                                                                             );
-                                                                        }
-
-                                                                        if (col.key === 'gpPercentFutureCost') {
-                                                                            const newPrice = calculatePriceFromGp(
-                                                                                value,
-                                                                                futureCost,
+                                                                            form.setValue(
+                                                                                `pricingTypes.${idx}.gpPercentFutureCost`,
+                                                                                calculateGpPercent(
+                                                                                    newPrice,
+                                                                                    effectiveFutureCost,
+                                                                                ),
                                                                             );
                                                                             form.setValue(
                                                                                 `pricingTypes.${idx}.markupPercentFutureCost`,
                                                                                 calculateMarkupPercent(
                                                                                     newPrice,
-                                                                                    futureCost,
-                                                                                ),
-                                                                            );
-                                                                        } else if (
-                                                                            col.key === 'markupPercentFutureCost'
-                                                                        ) {
-                                                                            const newPrice = calculatePriceFromMarkup(
-                                                                                value,
-                                                                                futureCost,
-                                                                            );
-                                                                            form.setValue(
-                                                                                `pricingTypes.${idx}.gpPercentFutureCost`,
-                                                                                calculateGpPercent(
-                                                                                    newPrice,
-                                                                                    futureCost,
+                                                                                    effectiveFutureCost,
                                                                                 ),
                                                                             );
                                                                         }
@@ -432,16 +406,6 @@ function StockPricingWrapper({
                                             />
                                         </td>
                                     ))}
-                                    <td className="border p-2 text-center">
-                                        <Button
-                                            type="button"
-                                            variant="destructive"
-                                            className="h-7 px-3"
-                                            onClick={() => pricingTypes.remove(idx)}
-                                        >
-                                            Remove
-                                        </Button>
-                                    </td>
                                 </tr>
                             ))}
                         </tbody>
@@ -457,51 +421,24 @@ function StockPricingWrapper({
                                     <div className="mb-1 font-medium">Price Level</div>
                                     <div className="mb-1 font-medium">Level Value</div>
 
-                                    {costLevelsList &&
-                                        costLevel.fields.map((field, level) => (
-                                            <Fragment key={field.id}>
-                                                <FormField
-                                                    control={form.control}
-                                                    name={`costLevels.${level}.companyStockPricingCostLevelTypeId`}
-                                                    render={() => (
-                                                        <FormItem className="grid grid-cols-subgrid">
-                                                            <FormControl>
-                                                                <CostLevelsCombobox
-                                                                    id={form.watch(
-                                                                        `costLevels.${level}.companyStockPricingCostLevelTypeId`,
-                                                                    )}
-                                                                    costLevelsList={costLevelsList || []}
-                                                                />
-                                                            </FormControl>
-                                                            <FormMessage />
-                                                        </FormItem>
-                                                    )}
-                                                />
-                                                <FormField
-                                                    key={level}
-                                                    control={form.control}
-                                                    name={`costLevels.${level}.value`}
-                                                    render={({ field }) => (
-                                                        <FormItem className="grid grid-cols-subgrid">
-                                                            <FormControl>
-                                                                <Input
-                                                                    placeholder="Level Value"
-                                                                    type="number"
-                                                                    step="0.01"
-                                                                    className="h-7 w-full text-xs"
-                                                                    {...field}
-                                                                    onChange={field.onChange}
-                                                                    value={(field.value || '') as string}
-                                                                />
-                                                            </FormControl>
-                                                            <FormMessage />
-                                                        </FormItem>
-                                                    )}
-                                                />
+                                    {costLevelsList?.map((level, index) => {
+                                        const costLevelValue = initialData?.costLevels?.find(
+                                            (item) => item.companyStockPricingCostLevelTypeId === level.id,
+                                        );
+                                        return (
+                                            <Fragment key={level.id}>
+                                                <div className="flex h-7 items-center rounded border bg-white px-2 text-xs">
+                                                    {level.name}
+                                                </div>
+                                                <div className="bg-muted flex h-7 items-center rounded border px-2 text-xs">
+                                                    {Number(costLevelValue?.value || 0).toFixed(2)}
+                                                </div>
                                             </Fragment>
-                                        ))}
+                                        );
+                                    })}
                                 </div>
                             </div>
+
                             <div className="col-span-1 flex flex-col gap-2">
                                 {[
                                     { label: 'Average Cost', key: 'averageCost' },
@@ -511,24 +448,18 @@ function StockPricingWrapper({
                                     { label: 'Previous Cost', key: 'previousCost' },
                                     { label: 'Manager Cost', key: 'managerCost' },
                                 ].map((cost) => (
-                                    <FormField
-                                        key={cost.key}
-                                        control={form.control}
-                                        // @ts-ignore
-                                        name={`costTypes.${cost.key}`}
-                                        render={({ field }) => (
-                                            <div className="flex items-center gap-2">
-                                                <span className="w-28">{cost.label}</span>
-                                                <Input
-                                                    type="number"
-                                                    step="0.01"
-                                                    className="h-7 w-full text-xs"
-                                                    {...field}
-                                                    value={(field.value || '') as string}
-                                                />
-                                            </div>
-                                        )}
-                                    />
+                                    <div key={cost.key} className="flex items-center gap-2">
+                                        <div className="flex h-7 !w-24 items-center rounded border bg-white px-2 text-xs">
+                                            {cost.label}
+                                        </div>
+                                        <div className="bg-muted flex h-7 flex-1 items-center rounded border px-2 text-xs">
+                                            {Number(
+                                                initialData?.costTypes?.[
+                                                    cost.key as keyof typeof initialData.costTypes
+                                                ] || 0,
+                                            ).toFixed(2)}
+                                        </div>
+                                    </div>
                                 ))}
                             </div>
                         </div>
@@ -545,7 +476,6 @@ function StockPricingWrapper({
                                         <span className="w-32">Recommended GP%</span>
                                         <Input
                                             type="number"
-                                            step="0.01"
                                             className="h-7 w-20 text-xs"
                                             {...field}
                                             value={(field.value || '') as string}
@@ -570,7 +500,8 @@ function StockPricingWrapper({
                                     </div>
                                 )}
                             />
-                            <FormField
+
+                            {/* <FormField
                                 control={form.control}
                                 name="settings.unitCost"
                                 render={({ field }) => (
@@ -578,14 +509,29 @@ function StockPricingWrapper({
                                         <span className="w-32">Unit Cost</span>
                                         <Input
                                             type="number"
-                                            step="0.001"
                                             className="h-7 w-20 text-xs"
+                                            readOnly
+                                            disabled
                                             {...field}
                                             value={(field.value || '') as string}
                                         />
                                     </div>
                                 )}
+                            /> */}
+
+                            <FormField
+                                control={form.control}
+                                name="settings.unitCost"
+                                render={() => (
+                                    <div className="flex items-center gap-2">
+                                        <span className="w-32">Unit Cost</span>
+                                        <div className="flex h-7 w-20 items-center rounded border bg-gray-100 px-2 text-xs">
+                                            {initialData?.costTypes?.latestCost?.toFixed(2) ?? '0.00'}
+                                        </div>
+                                    </div>
+                                )}
                             />
+
                             <FormField
                                 control={form.control}
                                 name="settings.futureCost"
@@ -594,10 +540,54 @@ function StockPricingWrapper({
                                         <span className="w-32">Future Cost</span>
                                         <Input
                                             type="number"
-                                            step="0.001"
                                             className="h-7 w-20 text-xs"
                                             {...field}
-                                            value={(field.value || '') as string}
+                                            value={typeof field.value === 'number' ? field.value : '0.00'}
+                                            onChange={(e) => {
+                                                const value = parseFloat(e.target.value) || 0;
+                                                field.onChange(value);
+
+                                                const latestCost = initialData?.costTypes?.latestCost || 0;
+
+                                                pricingTypes.fields.forEach((_, idx) => {
+                                                    const priceInclusive = form.watch(
+                                                        `pricingTypes.${idx}.priceInclusive`,
+                                                    ) as number;
+
+                                                    if (!priceInclusive || priceInclusive === 0) {
+                                                        form.setValue(`pricingTypes.${idx}.gpPercentFutureCost`, 0);
+                                                        form.setValue(`pricingTypes.${idx}.markupPercentFutureCost`, 0);
+                                                        return;
+                                                    }
+
+                                                    if (!value || value === latestCost) {
+                                                        const gpPercent = form.watch(
+                                                            `pricingTypes.${idx}.gpPercent`,
+                                                        ) as number;
+                                                        const markupPercent = form.watch(
+                                                            `pricingTypes.${idx}.markupPercent`,
+                                                        ) as number;
+
+                                                        form.setValue(
+                                                            `pricingTypes.${idx}.gpPercentFutureCost`,
+                                                            gpPercent,
+                                                        );
+                                                        form.setValue(
+                                                            `pricingTypes.${idx}.markupPercentFutureCost`,
+                                                            markupPercent,
+                                                        );
+                                                    } else {
+                                                        form.setValue(
+                                                            `pricingTypes.${idx}.gpPercentFutureCost`,
+                                                            calculateGpPercent(priceInclusive, value),
+                                                        );
+                                                        form.setValue(
+                                                            `pricingTypes.${idx}.markupPercentFutureCost`,
+                                                            calculateMarkupPercent(priceInclusive, value),
+                                                        );
+                                                    }
+                                                });
+                                            }}
                                         />
                                     </div>
                                 )}
