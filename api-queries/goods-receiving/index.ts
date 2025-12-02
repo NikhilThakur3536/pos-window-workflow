@@ -235,6 +235,7 @@ export const useCreateGoodsReceiving = () => {
         mutationFn: createGoodsReceiving,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.goodsReceiving)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.stocks)] });
         },
     });
 };

@@ -28,6 +28,7 @@ import { useCompanyStockDetailsList } from '@/api-queries/company/stock-details'
 import ImportModule from '@/components/import-sheets/import-module';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import ExportSheets from '@/components/export-sheets';
+import { useAuthUser } from '@/stores/auth-user.store';
 
 interface StockInventoriesProps {
     stockId?: string;
@@ -37,6 +38,8 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
     const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
     const router = useRouter();
+
+    const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
     const [selectedItem, setSelectedItem] = useState<StockInventoryDetails | null>(null);
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
@@ -139,65 +142,91 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
             },
         },
         {
-            accessorKey: 'stockOnHand',
-            header: 'Stock on Hand',
-            cell: ({ row }) => <div>{row.getValue('stockOnHand')}</div>,
-        },
-        {
-            accessorKey: 'reservedStock',
-            header: 'Reserved Stock',
-            cell: ({ row }) => <div>{row.getValue('reservedStock')}</div>,
-        },
-        {
-            accessorKey: 'availableStock',
-            header: 'Available Stock',
-            cell: ({ row }) => <div>{row.getValue('availableStock')}</div>,
-        },
-        {
-            accessorKey: 'minimumStockLevel',
-            header: 'Min Level',
-            cell: ({ row }) => <div>{row.getValue('minimumStockLevel')}</div>,
-        },
-        {
-            accessorKey: 'maximumStockLevel',
-            header: 'Max Level',
-            cell: ({ row }) => <div>{row.getValue('maximumStockLevel')}</div>,
-        },
-        {
-            accessorKey: 'unitCost',
-            header: 'Unit Cost',
+            accessorKey: 'stockCounts',
+            header: 'Stock Counts',
             cell: ({ row }) => {
-                const value = row.original.unitCost;
-                return <div>{value ? value.toFixed(2) : '0.00'}</div>;
+                const onHandStock = row?.original?.stockOnHand || 0;
+                const availableStock = row?.original?.availableStock || 0;
+                const reservedStock = row?.original?.reservedStock || 0;
+
+                return (
+                    <div className="space-y-1">
+                        <div
+                            className={`flex items-center gap-2 font-semibold ${onHandStock <= 5 ? 'text-red-600' : 'text-green-700'}`}
+                        >
+                            On Hand : {onHandStock}
+                        </div>
+                        <div
+                            className={`flex items-center gap-2 font-semibold ${availableStock <= 5 ? 'text-red-600' : 'text-green-700'}`}
+                        >
+                            Available : {availableStock}
+                        </div>
+                        <div
+                            className={`flex items-center gap-2 font-semibold ${reservedStock <= 5 ? 'text-red-600' : 'text-green-700'}`}
+                        >
+                            Reserved : {reservedStock}
+                        </div>
+                    </div>
+                );
             },
         },
         {
-            accessorKey: 'totalValue',
-            header: 'Total Value',
+            accessorKey: 'levels',
+            header: 'Levels',
             cell: ({ row }) => {
-                const value = row.original.totalValue;
-                return <div>{value ? value.toFixed(2) : '0.00'}</div>;
+                const minLevel = row?.original?.minimumStockLevel || 'N/A';
+                const maxLevel = row?.original?.maximumStockLevel || 'N/A';
+                const orderLevel = row?.original?.orderLevel || 'N/A';
+
+                return (
+                    <div className="space-y-1">
+                        <div className="flex items-center gap-2">Min : {minLevel}</div>
+                        <div className="flex items-center gap-2">Max : {maxLevel}</div>
+                        <div className="flex items-center gap-2">Order : {orderLevel}</div>
+                    </div>
+                );
+            },
+        },
+        {
+            accessorKey: 'orders',
+            header: 'Orders',
+            cell: ({ row }) => {
+                const unitCost = row?.original?.unitCost || 'N/A';
+                const totalValue = row?.original?.totalValue || 0;
+                const orderQuantity = row?.original?.orderQuantity || 0;
+
+                return (
+                    <div className="space-y-1">
+                        <div className="flex items-center gap-2 font-semibold">Unit Cost : {unitCost}</div>
+                        <div className="flex items-center gap-2 font-semibold">
+                            Total Value : {currencySymbol} {totalValue}
+                        </div>
+                        <div className="flex items-center gap-2 font-semibold">Order Quantity : {orderQuantity}</div>
+                    </div>
+                );
             },
         },
         {
             accessorKey: 'lastRestockDate',
-            header: 'Last Restock',
+            header: 'Last Restock / Sale',
             cell: ({ row }) => {
-                const date = row.original.lastRestockDate;
-                return <div>{date ? moment(date).format('DD MMM, YY') : 'N/A'}</div>;
-            },
-        },
-        {
-            accessorKey: 'lastSaleDate',
-            header: 'Last Sale',
-            cell: ({ row }) => {
-                const date = row.original.lastSaleDate;
-                return <div>{date ? moment(date).format('DD MMM, YY') : 'N/A'}</div>;
+                const lastRestockDate = row.original.lastRestockDate;
+                const lastSaleDate = row.original.lastSaleDate;
+                return (
+                    <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                            Last Restock : {lastRestockDate ? moment(lastRestockDate).format('DD MMM, YY') : 'N/A'}
+                        </div>
+                        <div className="flex items-center gap-2">
+                            Last Sale : {lastSaleDate ? moment(lastSaleDate).format('DD MMM, YY') : 'N/A'}
+                        </div>
+                    </div>
+                );
             },
         },
         {
             id: 'actions',
-            header: ({ column }) => <div className="text-center">Actions</div>,
+            header: ({}) => <div className="text-center">Actions</div>,
             cell: ({ row }) => (
                 <div className="flex items-center justify-center gap-1">
                     <Button

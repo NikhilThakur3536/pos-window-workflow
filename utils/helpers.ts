@@ -70,3 +70,30 @@ export function calculateTaxDetails(inclusivePrice: number, taxPercent: number) 
         taxAmount,
     };
 }
+
+export function toFixedNumber(value: number, decimals = 2): number {
+    return Number(value.toFixed(decimals));
+}
+
+export function calculateGpPercent(priceInclusive: number, cost: number): number {
+    if (priceInclusive === 0) return 0;
+    const result = ((priceInclusive - cost) / priceInclusive) * 100;
+    return toFixedNumber(result);
+}
+
+export function calculateMarkupPercent(priceInclusive: number, cost: number): number {
+    if (cost === 0) return 0;
+    const result = ((priceInclusive - cost) / cost) * 100;
+    return toFixedNumber(result);
+}
+
+export function calculatePriceFromGp(gpPercent: number, cost: number): number {
+    if (gpPercent >= 100) return 0;
+    const result = cost / (1 - gpPercent / 100);
+    return toFixedNumber(result);
+}
+
+export function calculatePriceFromMarkup(markupPercent: number, cost: number): number {
+    const result = cost * (1 + markupPercent / 100);
+    return toFixedNumber(result);
+}

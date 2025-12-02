@@ -18,6 +18,12 @@ import { Fragment, HTMLInputTypeAttribute, ReactNode, useEffect } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { useCompanyStockPricingTypeList, CompanyStockPricingType } from '@/api-queries/company/stock-pricing-type';
+import {
+    calculateGpPercent,
+    calculateMarkupPercent,
+    calculatePriceFromGp,
+    calculatePriceFromMarkup,
+} from '@/utils/helpers';
 
 const EMPTY_ROW = {
     companyStockPricingTypeId: '',
@@ -166,32 +172,6 @@ function StockPricingWrapper({
     };
 
     // automatic calculators
-    function toFixedNumber(value: number, decimals = 2): number {
-        return Number(value.toFixed(decimals));
-    }
-
-    function calculateGpPercent(priceInclusive: number, cost: number): number {
-        if (priceInclusive === 0) return 0;
-        const result = ((priceInclusive - cost) / priceInclusive) * 100;
-        return toFixedNumber(result);
-    }
-
-    function calculateMarkupPercent(priceInclusive: number, cost: number): number {
-        if (cost === 0) return 0;
-        const result = ((priceInclusive - cost) / cost) * 100;
-        return toFixedNumber(result);
-    }
-
-    function calculatePriceFromGp(gpPercent: number, cost: number): number {
-        if (gpPercent >= 100) return 0;
-        const result = cost / (1 - gpPercent / 100);
-        return toFixedNumber(result);
-    }
-
-    function calculatePriceFromMarkup(markupPercent: number, cost: number): number {
-        const result = cost * (1 + markupPercent / 100);
-        return toFixedNumber(result);
-    }
 
     return (
         <Form {...form}>

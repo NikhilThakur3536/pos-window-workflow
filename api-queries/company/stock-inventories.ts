@@ -43,6 +43,8 @@ export interface StockInventoryDetails {
     maximumStockLevel: number;
     unitCost: number;
     totalValue: number;
+    orderLevel: string;
+    orderQuantity: number;
     lastRestockDate: string;
     lastSaleDate: string;
     status: 'ACTIVE' | 'INACTIVE';

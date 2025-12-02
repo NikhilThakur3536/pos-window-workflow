@@ -352,7 +352,19 @@ const AccountSales = () => {
     const discountAmount = useMemo(() => cartItems.reduce((sum, item) => sum + item.discount, 0), [cartItems]);
 
     const totalUnitProductAmount = useMemo(
-        () => cartItems.reduce((sum, item) => sum + (item.unitPrice || 0), 0),
+        () =>
+            cartItems.reduce(
+                (sum, item) =>
+                    sum +
+                    (item.unitPrice -
+                        (isInclusivePrice
+                            ? 0
+                            : +calculateTaxDetails(
+                                  item.unitPrice || 0,
+                                  +item?.subCategory?.taxRate?.taxRatePercent || 0,
+                              ).taxAmount.toFixed(2)) || 0),
+                0,
+            ),
         [cartItems],
     );
 
@@ -363,7 +375,7 @@ const AccountSales = () => {
                     sum +
                     +calculateTaxDetails(
                         (item.unitPrice || 0) * item.quantity || 0,
-                        +item?.subCategory?.taxRate || 0,
+                        +item?.subCategory?.taxRate?.taxRatePercent || 0,
                     ).taxAmount.toFixed(2),
                 0,
             ),
@@ -510,12 +522,7 @@ const AccountSales = () => {
                 render: (item: AccountSaleCartItem) =>
                     item.isNewRow ? (
                         <span className="h-6 w-full justify-end text-sm font-semibold">
-                            {currencySymbol}{' '}
-                            {(isInclusivePrice
-                                ? totalUnitProductAmount
-                                : calculateTaxDetails(totalUnitProductAmount, +item?.subCategory?.taxRate || 0)
-                                      ?.exclusivePrice
-                            ).toFixed(2)}
+                            {currencySymbol} {totalUnitProductAmount.toFixed(2)}
                         </span>
                     ) : (
                         <Input
@@ -526,7 +533,7 @@ const AccountSales = () => {
                                         ? item?.unitPrice?.toFixed(2)
                                         : calculateTaxDetails(
                                               item?.unitPrice,
-                                              +item?.subCategory?.taxRate || 0,
+                                              +item?.subCategory?.taxRate?.taxRatePercent || 0,
                                           ).exclusivePrice?.toFixed(2)
                                     : 0.0
                             }
@@ -583,19 +590,14 @@ const AccountSales = () => {
                             {currencySymbol}{' '}
                             {(isInclusivePrice
                                 ? watch('goodsTotal')
-                                : (
-                                      calculateTaxDetails(
-                                          watch('goodsTotal') + (discountAmount || 0),
-                                          +item?.subCategory?.taxRate || 0,
-                                      )?.exclusivePrice - discountAmount
-                                  )?.toFixed(2)) || '0.00'}
+                                : (watch('goodsTotal') - taxAmount || 0)?.toFixed(2)) || '0.00'}
                         </span>
                     ) : (
                         `${(isInclusivePrice
                             ? item.lineTotal
                             : calculateTaxDetails(
                                   item.lineTotal + (item.discount || 0),
-                                  +item?.subCategory?.taxRate || 0,
+                                  +item?.subCategory?.taxRate?.taxRatePercent || 0,
                               ).exclusivePrice - item.discount
                         ).toFixed(2)}`
                     ),

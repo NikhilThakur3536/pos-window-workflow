@@ -31,6 +31,12 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { useCompanyStockPricingTypeList } from '@/api-queries/company/stock-pricing-type';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import SelectPopover from '@/components/select-popover';
+import {
+    calculateGpPercent,
+    calculateMarkupPercent,
+    calculatePriceFromGp,
+    calculatePriceFromMarkup,
+} from '@/utils/helpers';
 
 const columns = [
     {
@@ -860,6 +866,7 @@ function ProductList({
                 companyStockPricingTypeId: undefined,
                 sellingPrice: undefined,
                 markup: undefined,
+                gp: undefined,
             });
         } else {
             const defaultPricingType =
@@ -884,7 +891,16 @@ function ProductList({
                         value={item.unitPrice}
                         step={1}
                         min={0}
-                        onChange={(e) => onUpdate(index, { unitPrice: Number(e.target.value) || 0 })}
+                        onChange={(e) => {
+                            const unitPrice = Number(e.target.value) || 0;
+
+                            onUpdate(index, {
+                                unitPrice,
+                                sellingPrice: 0,
+                                gp: 0,
+                                markup: 0,
+                            });
+                        }}
                         className="h-6 w-16 p-1 text-right text-xs"
                         disabled={!!item.isPriceLocked}
                     />
@@ -981,30 +997,69 @@ function ProductList({
                                     />
                                 )}
                             </div>
-
                             <div className="flex items-center gap-2">
                                 <Label className="text-xs font-medium">
-                                    Selling Price: <MandatoryField />
+                                    Selling Price (incl.): <MandatoryField />
                                 </Label>
-
                                 <Input
                                     type="number"
-                                    step="0.01"
-                                    value={item.sellingPrice || ''}
-                                    onChange={(e) => onUpdate(index, { sellingPrice: Number(e.target.value) || 0 })}
+                                    value={item.sellingPrice || '0.00'}
+                                    onChange={(e) => {
+                                        const sellingPrice = parseFloat(e.target.value) || 0;
+                                        const latestCost = item.lineTotal / (item.quantity + item.freeStock || 0) || 0;
+
+                                        console.log(latestCost);
+
+                                        onUpdate(index, {
+                                            sellingPrice,
+                                            gp: calculateGpPercent(sellingPrice, latestCost),
+                                            markup: calculateMarkupPercent(sellingPrice, latestCost),
+                                        });
+                                    }}
                                     className="h-6 w-24 p-1 text-right text-xs"
                                     placeholder="0.00"
                                     required
                                 />
                             </div>
-
                             <div className="flex items-center gap-2">
                                 <Label className="text-xs font-medium">Markup (%):</Label>
                                 <Input
                                     type="number"
-                                    step="0.01"
-                                    value={item.markup || ''}
-                                    onChange={(e) => onUpdate(index, { markup: Number(e.target.value) || 0 })}
+                                    value={item.markup || '0.00'}
+                                    onChange={(e) => {
+                                        const markup = parseFloat(e.target.value) || 0;
+                                        const latestCost = item.lineTotal / (item.quantity + item.freeStock || 0) || 0;
+                                        const newSellingPrice = calculatePriceFromMarkup(markup, latestCost);
+
+                                        onUpdate(index, {
+                                            markup,
+                                            sellingPrice: newSellingPrice,
+                                            gp: calculateGpPercent(newSellingPrice, latestCost),
+                                        });
+                                    }}
+                                    className="h-6 w-24 p-1 text-right text-xs"
+                                    placeholder="0.00"
+                                />
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                                <Label className="text-xs font-medium">GP (%):</Label>
+                                <Input
+                                    type="number"
+                                    value={item.gp || '0.00'}
+                                    onChange={(e) => {
+                                        const gp = parseFloat(e.target.value) || 0;
+                                        const latestCost = item.lineTotal / (item.quantity + item.freeStock || 0) || 0;
+                                        const newSellingPrice = calculatePriceFromGp(gp, latestCost);
+
+                                        console.log(latestCost);
+
+                                        onUpdate(index, {
+                                            gp,
+                                            sellingPrice: newSellingPrice,
+                                            markup: calculateMarkupPercent(newSellingPrice, latestCost),
+                                        });
+                                    }}
                                     className="h-6 w-24 p-1 text-right text-xs"
                                     placeholder="0.00"
                                 />

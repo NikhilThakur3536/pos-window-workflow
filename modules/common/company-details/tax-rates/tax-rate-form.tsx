@@ -30,6 +30,7 @@ import {
 } from '@/api-queries/company-details/tax-rates/tax-report-positions';
 import { useGetTaxControlAccounts } from '@/api-queries/company-details/tax-rates/tax-control-accounts';
 import { TaxAgencyDetails, useGetTaxAgencies } from '@/api-queries/company-details/tax-rates/tax-agencies';
+import { cleanDataPayload } from '@/utils/helpers';
 
 interface TaxRateFormProps {
     open: boolean;
@@ -75,10 +76,12 @@ const TaxRateForm = ({ open, editData, onClose }: TaxRateFormProps) => {
     const { handleSubmit, control } = form;
 
     function onSubmit(values: TaxRateCreateSchema | TaxRateUpdateSchema) {
+        const payload = cleanDataPayload(values);
+
         if (editData) {
             if (!editData.id) return toast.error('Tax Rate ID is required');
 
-            return updateItemData.mutate(values as TaxRateUpdateSchema, {
+            return updateItemData.mutate(payload as TaxRateUpdateSchema, {
                 onSuccess: (data) => {
                     if (data.success) {
                         toast.success('Tax Rate updated successfully');
@@ -95,7 +98,7 @@ const TaxRateForm = ({ open, editData, onClose }: TaxRateFormProps) => {
             });
         }
 
-        createItemData.mutate(values as TaxRateCreateSchema, {
+        createItemData.mutate(payload as TaxRateCreateSchema, {
             onSuccess: (data) => {
                 if (data.success) {
                     toast.success('Tax Rate created successfully');
