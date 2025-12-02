@@ -24,6 +24,7 @@ import {
     calculatePriceFromGp,
     calculatePriceFromMarkup,
 } from '@/utils/helpers';
+import { useAuthUser } from '@/stores/auth-user.store';
 
 const EMPTY_ROW = {
     companyStockPricingTypeId: '',
@@ -65,6 +66,8 @@ function StockPricingWrapper({
     backButton?: ReactNode;
     onClose: () => void;
 }) {
+    const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
+
     const create = useCreateCompanyStockPricing();
     const update = useUpdateCompanyStockPricing();
     const fn = !!stockId ? update : create;
@@ -398,20 +401,33 @@ function StockPricingWrapper({
                         <div className="grid grid-cols-2 gap-4 text-xs">
                             <div className="col-span-1 flex flex-col gap-2">
                                 <div className="grid grid-cols-[repeat(2,1fr)] gap-1">
-                                    <div className="mb-1 font-medium">Price Level</div>
-                                    <div className="mb-1 font-medium">Level Value</div>
+                                    <div className="mb-1 px-2 font-medium">Price Level</div>
+                                    <div className="mb-1 flex items-center justify-between gap-2 px-2 font-medium">
+                                        <div>Level Value</div>
+                                        <div>Date</div>
+                                    </div>
 
-                                    {costLevelsList?.map((level, index) => {
+                                    {costLevelsList?.map((level) => {
                                         const costLevelValue = initialData?.costLevels?.find(
                                             (item) => item.companyStockPricingCostLevelTypeId === level.id,
                                         );
+                                        const costLevelDate = costLevelValue?.type?.updatedAt;
+
+                                        console.log(costLevelValue);
                                         return (
                                             <Fragment key={level.id}>
                                                 <div className="flex h-7 items-center rounded border bg-white px-2 text-xs">
                                                     {level.name}
                                                 </div>
-                                                <div className="bg-muted flex h-7 items-center rounded border px-2 text-xs">
-                                                    {Number(costLevelValue?.value || 0).toFixed(2)}
+                                                <div className="bg-muted flex h-7 items-center justify-between gap-2 rounded border px-2 text-xs">
+                                                    <div>
+                                                        {currencySymbol} {Number(costLevelValue?.value || 0).toFixed(2)}
+                                                    </div>
+                                                    <div>
+                                                        {costLevelDate
+                                                            ? moment(costLevelDate).format('DD/MM/YY')
+                                                            : 'N/A'}
+                                                    </div>
                                                 </div>
                                             </Fragment>
                                         );
@@ -433,6 +449,7 @@ function StockPricingWrapper({
                                             {cost.label}
                                         </div>
                                         <div className="bg-muted flex h-7 flex-1 items-center rounded border px-2 text-xs">
+                                            {currencySymbol}{' '}
                                             {Number(
                                                 initialData?.costTypes?.[
                                                     cost.key as keyof typeof initialData.costTypes
