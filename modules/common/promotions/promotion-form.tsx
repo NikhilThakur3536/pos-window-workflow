@@ -24,8 +24,13 @@ import { toast } from 'sonner';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { Info, ShoppingCart, Tag, X } from 'lucide-react';
 import { cleanDataPayload } from '@/utils/helpers';
-import { useGetPromotionTypes } from '@/api-queries/promotions/types';
+import { PromotionTypesDetails, useGetPromotionTypes } from '@/api-queries/promotions/types';
 import { PageLoader } from '@/components/custom-components/PageLoader';
+import { useEffect, useState } from 'react';
+import B1G1FormFields from './types/2-b1g1/form-fields';
+import B1FRVFormFields from './types/5-b1frv/form-fields';
+import B1GDPFormFields from './types/3-b1gdp/form-fields';
+import B1GDVFormFields from './types/4-b1gdv/form-fields';
 
 interface PromotionFormProps {
     onClose: () => void;
@@ -57,6 +62,16 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
             qualifyingItemsRule: editData?.qualifyingItemsRule || 'ANY',
             promotionTypeId: editData?.promotionTypeId || promotionTypes?.[0]?.id || '',
             ...(editData ? { id: editData.id } : { timezone: moment.tz.guess() }),
+
+            // Buy 1 Get 1
+            quantityToBuy: editData?.quantityToBuy || 0,
+            freeQuantity: editData?.freeQuantity || 0,
+            progressiveLevel: editData?.progressiveLevel || 'NONE',
+            discountPercent: editData?.discountPercent || 0,
+            disccountPercents: editData?.discountPercents || [],
+            discountValue: editData?.discountValue || 0,
+            discountValues: editData?.discountValues || [],
+            totalToPay: editData?.totalToPay || 0,
         },
     });
 
@@ -64,43 +79,79 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
 
     const openEnded = watch('openEnded');
     const promotionTypeId = watch('promotionTypeId');
+    const [selectedPromotion, setSelectedPromotion] = useState<PromotionTypesDetails | null>(
+        editData?.promotionType || promotionTypes?.[0] || null,
+    );
+
+    useEffect(() => {
+        if (promotionTypes) {
+            let promotionType;
+            if (editData) {
+                promotionType = editData?.promotionType;
+                setValue('promotionTypeId', promotionType?.id);
+                setSelectedPromotion(promotionType);
+            } else {
+                promotionType = promotionTypes?.[0];
+                setValue('promotionTypeId', promotionType?.id);
+                setSelectedPromotion(promotionType);
+            }
+        }
+    }, [promotionTypes, editData]);
 
     function onSubmit(values: PromotionCreateSchema | PromotionUpdateSchema) {
         const payload = cleanDataPayload(values);
-        if (editData) {
-            if (!editData.id) return toast.error('Promotion ID is required');
-            return updateItemData.mutate(payload as PromotionUpdateSchema, {
-                onSuccess: (data) => {
-                    if (data.success) {
-                        toast.success('Promotion updated successfully');
-                        form.reset();
-                        onClose();
-                    } else {
-                        toast.error('Promotion updation failed');
-                    }
-                },
-                onError: (error) => {
-                    // @ts-ignore
-                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
-                },
+        console.log(payload);
+
+        // if (editData) {
+        //     if (!editData.id) return toast.error('Promotion ID is required');
+        //     return updateItemData.mutate(payload as PromotionUpdateSchema, {
+        //         onSuccess: (data) => {
+        //             if (data.success) {
+        //                 toast.success('Promotion updated successfully');
+        //                 form.reset();
+        //                 onClose();
+        //             } else {
+        //                 toast.error('Promotion updation failed');
+        //             }
+        //         },
+        //         onError: (error) => {
+        //             // @ts-ignore
+        //             toast.error(error?.response?.data?.message || 'Internal Server Error!');
+        //         },
+        //     });
+        // }
+        // createItemData.mutate(payload as PromotionCreateSchema, {
+        //     onSuccess: (data) => {
+        //         if (data.success) {
+        //             toast.success('Promotion created successfully');
+        //             form.reset();
+        //             onClose();
+        //         } else {
+        //             toast.error('Promotion creation failed');
+        //         }
+        //     },
+        //     onError: (error) => {
+        //         // @ts-ignore
+        //         toast.error(error?.response.data.message || 'Internal Server Error!');
+        //     },
+        // });
+    }
+
+    // Resetting form values
+
+    useEffect(() => {
+        if (promotionTypeId) {
+            form.reset({
+                ...form.getValues(),
+                quantityToBuy: 0,
+                freeQuantity: 0,
+                progressiveLevel: 'NONE',
+                discountPercent: 0,
+                discountValue: 0,
+                totalToPay: 0,
             });
         }
-        createItemData.mutate(payload as PromotionCreateSchema, {
-            onSuccess: (data) => {
-                if (data.success) {
-                    toast.success('Promotion created successfully');
-                    form.reset();
-                    onClose();
-                } else {
-                    toast.error('Promotion creation failed');
-                }
-            },
-            onError: (error) => {
-                // @ts-ignore
-                toast.error(error?.response.data.message || 'Internal Server Error!');
-            },
-        });
-    }
+    }, [promotionTypeId]);
 
     return (
         <PageLoader isLoading={isLoading}>
@@ -114,12 +165,16 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                         <h2 className="text-sm font-semibold text-gray-900">Promotion Types</h2>
                                     </div>
 
-                                    <div className="h-[93%] overflow-y-auto p-1">
+                                    <div className={`h-[93%] overflow-y-auto p-1 ${isEditing ? 'bg-gray-50' : ''}`}>
                                         {promotionTypes?.map((type) => (
                                             <button
                                                 key={type.id}
                                                 type="button"
-                                                onClick={() => setValue('promotionTypeId', type.id)}
+                                                disabled={isEditing}
+                                                onClick={() => {
+                                                    setValue('promotionTypeId', type.id);
+                                                    setSelectedPromotion(type);
+                                                }}
                                                 className={`w-full rounded-md p-1 text-left transition-colors ${
                                                     promotionTypeId === type.id
                                                         ? 'border border-blue-200 bg-blue-50 font-medium text-blue-700'
@@ -165,13 +220,22 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
 
                                                     <div className="flex items-center gap-2">
                                                         <Label className="min-w-[80px] text-xs font-medium">
-                                                            Batch:
+                                                            Batch
+                                                            <MandatoryField parentFontSize />
                                                         </Label>
                                                         <FormField
                                                             control={control}
                                                             name="promotionBatchCode"
                                                             render={({ field }) => (
-                                                                <Input className="!h-6 text-[11px]" {...field} />
+                                                                <FormItem className="w-full">
+                                                                    <FormControl>
+                                                                        <Input
+                                                                            className="h-6 text-[11px]"
+                                                                            placeholder="Enter batch code"
+                                                                            {...field}
+                                                                        />
+                                                                    </FormControl>
+                                                                </FormItem>
                                                             )}
                                                         />
                                                     </div>
@@ -212,17 +276,21 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
 
                                                     <div className="flex items-center gap-2">
                                                         <Label className="min-w-[80px] text-xs font-medium">
-                                                            Description:
+                                                            Description <MandatoryField parentFontSize />
                                                         </Label>
                                                         <FormField
                                                             control={control}
                                                             name="promotionDescription"
                                                             render={({ field }) => (
-                                                                <Input
-                                                                    className="h-7 text-[11px]"
-                                                                    placeholder="Enter description..."
-                                                                    {...field}
-                                                                />
+                                                                <FormItem className="w-full">
+                                                                    <FormControl>
+                                                                        <Input
+                                                                            className="h-6 text-[11px]"
+                                                                            placeholder="Enter description..."
+                                                                            {...field}
+                                                                        />
+                                                                    </FormControl>
+                                                                </FormItem>
                                                             )}
                                                         />
                                                     </div>
@@ -337,7 +405,23 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                         </div>
                                     </div>
 
-                                    <div className="flex-1 overflow-hidden border-r-0 px-4"></div>
+                                    <div className="flex-1 overflow-hidden border-r-0 px-4">
+                                        <div className="grid w-full grid-cols-3 gap-3">
+                                            {selectedPromotion?.code === 'B1G1' ? (
+                                                <B1G1FormFields control={control} key={promotionTypeId} />
+                                            ) : selectedPromotion?.code === 'B1GDP' ? (
+                                                <B1GDPFormFields
+                                                    control={control}
+                                                    key={promotionTypeId}
+                                                    watch={watch}
+                                                />
+                                            ) : selectedPromotion?.code === 'B1GDV' ? (
+                                                <B1GDVFormFields control={control} key={promotionTypeId} />
+                                            ) : selectedPromotion?.code === 'B1FRV' ? (
+                                                <B1FRVFormFields control={control} key={promotionTypeId} />
+                                            ) : null}
+                                        </div>
+                                    </div>
 
                                     <div>
                                         <div className="border-b border-gray-200">
@@ -382,7 +466,6 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                                                         </FormItem>
                                                                     </RadioGroup>
                                                                 </FormControl>
-                                                                <FormMessage className="!-mt-2 !text-xs" />
                                                             </FormItem>
                                                         )}
                                                     />
