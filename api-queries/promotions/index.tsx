@@ -1,0 +1,199 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { z } from 'zod';
+import { apiUrls, axiosInstance } from '..';
+import moment from 'moment-timezone';
+import { getApiKey } from '@/utils/helpers';
+
+const validTimezones = moment.tz.names();
+
+// --------------------------------------- PROMOTIONS ---------------------------------------
+
+// Promotions Listing
+
+export type FilterProps = {
+    limit?: number;
+    offset?: number;
+    search?: string;
+    status?: string;
+};
+
+export interface PromotionTypesDetails {
+    id: string;
+    name: string;
+    code: string;
+}
+
+export interface PromotionDetails {
+    id: string;
+    companyId: string;
+    domainId: string;
+    timezone: string;
+    createdAt: string;
+    updatedAt: string;
+    status: 'ACTIVE' | 'INACTIVE' | 'EXPIRED' | 'PENDING';
+    promotionDescription: string;
+    promotionBatchCode: string;
+    startDate: string;
+    endDate: string;
+    startTime: string;
+    endTime: string;
+    cashOnly: boolean;
+    loyaltyOnly: boolean;
+    qualifyingItemsRule: 'ANY' | 'ALL';
+    promotionTypeId: string;
+    promotionType: PromotionTypesDetails;
+    openEnded: boolean;
+}
+
+export interface GetPromotionResponse {
+    success: boolean;
+    message: string;
+    data: {
+        count: number;
+        rows: PromotionDetails[];
+    };
+}
+
+export async function getPromotions(props: FilterProps): Promise<GetPromotionResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.promotions.list.url,
+            method: apiUrls.promotions.list.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useGetPromotions = (props: FilterProps) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.promotions), props],
+        queryFn: async () => await getPromotions(props),
+    });
+};
+
+// Promotion Get By Id
+export interface GetPromotionByIdResponse {
+    success: boolean;
+    data: PromotionDetails;
+}
+
+export async function getPromotionById(id: string): Promise<GetPromotionByIdResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.promotions.get.url,
+            method: apiUrls.promotions.get.method,
+            data: { id },
+        })
+    ).data;
+}
+
+export const useGetPromotionById = (id: string) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.promotions), id],
+        queryFn: async () => await getPromotionById(id),
+    });
+};
+
+// Promotion Create
+
+export const promotionBaseSchema = z.object({
+    status: z.enum(['ACTIVE', 'INACTIVE', 'EXPIRED', 'PENDING']),
+    promotionDescription: z.string().min(1, 'Promotion description is required'),
+    promotionBatchCode: z.string().min(1, 'Promotion batch code is required'),
+
+    startDate: z.string().optional(),
+    endDate: z.string().optional(),
+    startTime: z.string().optional(),
+    endTime: z.string().optional(),
+    openEnded: z.boolean(),
+
+    cashOnly: z.boolean(),
+    loyaltyOnly: z.boolean(),
+
+    qualifyingItemsRule: z.enum(['ANY', 'ALL']).optional(),
+
+    promotionTypeId: z.string().min(1, 'Promotion type is required'),
+});
+
+export const promotionCreateSchema = promotionBaseSchema
+    .extend({
+        timezone: z.string(),
+    })
+    .refine((data) => validTimezones.includes(data.timezone), {
+        path: ['timezone'],
+        message: 'Invalid timezone',
+    });
+
+export type PromotionCreateSchema = z.infer<typeof promotionCreateSchema>;
+
+export type MutatePromotionResponse = {
+    success: boolean;
+};
+
+export async function createPromotion(data: PromotionCreateSchema): Promise<MutatePromotionResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.promotions.create.url,
+            method: apiUrls.promotions.create.method,
+            data,
+        })
+    ).data;
+}
+
+export const useCreatePromotion = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: createPromotion,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.promotions)] });
+        },
+    });
+};
+
+// Promotion Update
+
+export const promotionUpdateSchema = promotionBaseSchema.extend({ id: z.string() });
+
+export type PromotionUpdateSchema = z.infer<typeof promotionUpdateSchema>;
+
+export async function updatePromotion(data: PromotionUpdateSchema): Promise<MutatePromotionResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.promotions.update.url,
+            method: apiUrls.promotions.update.method,
+            data,
+        })
+    ).data;
+}
+
+export const useUpdatePromotion = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: updatePromotion,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.promotions)] });
+        },
+    });
+};
+
+// Promotion Delete
+
+export async function removePromotion(promotionId: string): Promise<MutatePromotionResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.promotions.delete.url,
+            method: apiUrls.promotions.delete.method,
+            data: { promotionId },
+        })
+    ).data;
+}
+
+export const useRemovePromotion = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: removePromotion,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.promotions)] });
+        },
+    });
+};

@@ -50,6 +50,7 @@ import {
     Award,
     NotepadText,
     ArrowLeftRight,
+    UsersRound,
 } from 'lucide-react';
 
 export interface TopMenuItem {
@@ -328,7 +329,7 @@ export const getMenuData = (
                     ? [
                           {
                               label: 'Loyalty',
-                              icon: Star,
+                              icon: UsersRound,
                               subMenuItems: [
                                   {
                                       label: 'Memberships',
@@ -353,6 +354,9 @@ export const getMenuData = (
                               ],
                           },
                       ]
+                    : []),
+                ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.code)
+                    ? [{ label: 'Promotions', href: '/promotions', icon: Star }]
                     : []),
             ],
             'windows': [{ label: 'Open Window', href: '/', icon: MonitorDot }],

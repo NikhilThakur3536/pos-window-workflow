@@ -1179,6 +1179,28 @@ export const apiUrls = {
             },
         },
     },
+    promotions: {
+        list: {
+            url: '/api/company/loyalty/membership/all',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/loyalty/membership/get',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/loyalty/membership/add',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/loyalty/membership/edit',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/loyalty/membership/delete',
+            method: 'post',
+        },
+    },
 } as const;
 
 // Download CSV
