@@ -1201,6 +1201,12 @@ export const apiUrls = {
             method: 'post',
         },
     },
+    promotionTypes: {
+        list: {
+            url: '/api/company/promotionTypes/all',
+            method: 'post',
+        },
+    },
 } as const;
 
 // Download CSV

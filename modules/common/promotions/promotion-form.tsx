@@ -5,8 +5,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Form, FormItem, FormField, FormControl, FormMessage } from '@/components/ui/form';
+import { Form, FormItem, FormField, FormControl, FormMessage, FormLabel } from '@/components/ui/form';
 import { Card, CardHeader, CardTitle } from '@/components/ui/card';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 
 // APIs & Types
 import {
@@ -21,11 +22,10 @@ import {
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
-import { useGetWarehouses, WarehouseDetails } from '@/api-queries/warehouse';
-import { useDebtorList } from '@/api-queries/debtor';
 import { Info, ShoppingCart, Tag, X } from 'lucide-react';
 import { cleanDataPayload } from '@/utils/helpers';
-import { PROMOTIONS_TYPES } from './promotion-types';
+import { useGetPromotionTypes } from '@/api-queries/promotions/types';
+import { PageLoader } from '@/components/custom-components/PageLoader';
 
 interface PromotionFormProps {
     onClose: () => void;
@@ -36,7 +36,8 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
     const createItemData = useCreatePromotion();
     const updateItemData = useUpdatePromotion();
 
-    const promotionTypes = PROMOTIONS_TYPES;
+    const { data, isLoading } = useGetPromotionTypes({});
+    const promotionTypes = data?.data?.rows || [];
 
     const isEditing = !!editData;
 
@@ -102,280 +103,351 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
     }
 
     return (
-        <Form {...form}>
-            <form onSubmit={handleSubmit(onSubmit, (err) => console.log(err))}>
-                <div className="my-2 w-full">
-                    <div className="flex h-[69.5vh] bg-gray-50">
-                        <div className="w-72 border-r border-gray-200 bg-white">
-                            <div className="border-b border-gray-200 p-1">
-                                <h2 className="text-sm font-semibold text-gray-900">Promotion Types</h2>
-                            </div>
+        <PageLoader isLoading={isLoading}>
+            <Form {...form}>
+                <form onSubmit={handleSubmit(onSubmit, (err) => console.log(err))}>
+                    <div className="my-2 w-full">
+                        {promotionTypes && (
+                            <div className="flex h-[69.5vh] bg-gray-50">
+                                <div className="w-72 border-r border-gray-200 bg-white">
+                                    <div className="border-b border-gray-200 p-1">
+                                        <h2 className="text-sm font-semibold text-gray-900">Promotion Types</h2>
+                                    </div>
 
-                            <div className="h-[93%] overflow-y-auto p-1">
-                                {promotionTypes.map((type) => (
-                                    <button
-                                        key={type.id}
-                                        type="button"
-                                        onClick={() => setValue('promotionTypeId', type.id)}
-                                        className={`w-full rounded-md p-1 text-left transition-colors ${
-                                            promotionTypeId === type.id
-                                                ? 'border border-blue-200 bg-blue-50 font-medium text-blue-700'
-                                                : 'text-gray-700 hover:bg-gray-50'
-                                        }`}
-                                    >
-                                        <div className="text-xs">
-                                            {type.name} ({type.code})
-                                        </div>
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-
-                        <div className="flex-1 overflow-y-auto">
-                            <div className="overflow-hidden border-r-0">
-                                <div className="flex items-center gap-2 border-b border-gray-200 bg-white p-1">
-                                    <Tag className="h-4 w-4 text-green-600" />
-                                    <h2 className="text-sm font-semibold text-gray-900">Promotion Details</h2>
+                                    <div className="h-[93%] overflow-y-auto p-1">
+                                        {promotionTypes?.map((type) => (
+                                            <button
+                                                key={type.id}
+                                                type="button"
+                                                onClick={() => setValue('promotionTypeId', type.id)}
+                                                className={`w-full rounded-md p-1 text-left transition-colors ${
+                                                    promotionTypeId === type.id
+                                                        ? 'border border-blue-200 bg-blue-50 font-medium text-blue-700'
+                                                        : 'text-gray-700 hover:bg-gray-50'
+                                                }`}
+                                            >
+                                                <div className="text-xs">
+                                                    {type.typeName} ({type.code})
+                                                </div>
+                                            </button>
+                                        ))}
+                                    </div>
                                 </div>
 
-                                <div className="space-y-1.5 border-b p-4">
-                                    <div className="grid grid-cols-3 gap-3 border-gray-300">
-                                        <div className="space-y-2">
-                                            <div className="flex items-center gap-2">
-                                                <Label className="min-w-[80px] text-xs font-medium">Active:</Label>
-                                                <FormField
-                                                    control={control}
-                                                    name="status"
-                                                    render={({ field }) => (
-                                                        <Checkbox
-                                                            checked={field.value === 'ACTIVE'}
-                                                            onCheckedChange={(val) =>
-                                                                field.onChange(val ? 'ACTIVE' : 'INACTIVE')
-                                                            }
-                                                        />
-                                                    )}
-                                                />
-                                                <span className="text-[11px]">Tick for Yes</span>
-                                            </div>
-
-                                            <div className="flex items-center gap-2">
-                                                <Label className="min-w-[80px] text-xs font-medium">Batch:</Label>
-                                                <FormField
-                                                    control={control}
-                                                    name="promotionBatchCode"
-                                                    render={({ field }) => (
-                                                        <Input className="!h-6 text-[11px]" {...field} />
-                                                    )}
-                                                />
-                                            </div>
-
-                                            <div className="flex items-center gap-2">
-                                                <Label className="min-w-[80px] text-xs font-medium">Cash Only:</Label>
-                                                <FormField
-                                                    control={control}
-                                                    name="cashOnly"
-                                                    render={({ field }) => (
-                                                        <Checkbox
-                                                            checked={field.value}
-                                                            onCheckedChange={field.onChange}
-                                                        />
-                                                    )}
-                                                />
-                                                <span className="text-[11px]">Tick for Yes</span>
-                                            </div>
-
-                                            <div className="flex items-center gap-2">
-                                                <Label className="min-w-[80px] text-xs font-medium">
-                                                    Loyalty Only:
-                                                </Label>
-                                                <FormField
-                                                    control={control}
-                                                    name="loyaltyOnly"
-                                                    render={({ field }) => (
-                                                        <Checkbox
-                                                            checked={field.value}
-                                                            onCheckedChange={field.onChange}
-                                                        />
-                                                    )}
-                                                />
-                                                <span className="text-[11px]">Tick for Yes</span>
-                                            </div>
+                                <div className="flex flex-1 flex-col overflow-y-auto">
+                                    <div className="overflow-hidden border-r-0">
+                                        <div className="flex items-center gap-2 border-b border-gray-200 bg-white p-1">
+                                            <Tag className="h-4 w-4 text-green-600" />
+                                            <h2 className="text-sm font-semibold text-gray-900">Promotion Details</h2>
                                         </div>
 
-                                        <div className="rounded-md border border-gray-200">
-                                            <div className="rounded-md bg-white px-2 py-1 text-[11px] font-semibold">
-                                                Day Span Of Promotion
-                                            </div>
-
-                                            <div className="space-y-2 p-2 text-[11px]">
-                                                <div className="flex items-center gap-4">
-                                                    <Label className="w-16 text-[11px] font-medium">Start Date:</Label>
-                                                    <FormField
-                                                        control={control}
-                                                        name="startDate"
-                                                        render={({ field }) => (
-                                                            <Input
-                                                                type="date"
-                                                                className="h-6 w-max text-[11px]"
-                                                                {...field}
-                                                            />
-                                                        )}
-                                                    />
-                                                </div>
-
-                                                <div className="flex items-center gap-4">
-                                                    <Label className="w-16 text-[11px] font-medium">End Date:</Label>
-                                                    <FormField
-                                                        control={control}
-                                                        name="endDate"
-                                                        render={({ field }) => (
-                                                            <Input
-                                                                type="date"
-                                                                disabled={openEnded}
-                                                                className="h-6 w-max text-[11px]"
-                                                                {...field}
-                                                            />
-                                                        )}
-                                                    />
-                                                </div>
-
-                                                <div className="flex items-center gap-4">
-                                                    <Label className="text-[11px] font-medium">Open Ended:</Label>
-                                                    <FormField
-                                                        control={control}
-                                                        name="openEnded"
-                                                        render={({ field }) => (
-                                                            <Checkbox
-                                                                checked={field.value}
-                                                                onCheckedChange={(checked) => {
-                                                                    field.onChange(checked);
-                                                                    if (checked) {
-                                                                        setValue('endDate', '');
+                                        <div className="space-y-1.5 p-4">
+                                            <div className="grid grid-cols-3 gap-3 border-gray-300">
+                                                <div className="space-y-2">
+                                                    <div className="flex items-center gap-2">
+                                                        <Label className="min-w-[80px] text-xs font-medium">
+                                                            Active:
+                                                        </Label>
+                                                        <FormField
+                                                            control={control}
+                                                            name="status"
+                                                            render={({ field }) => (
+                                                                <Checkbox
+                                                                    checked={field.value === 'ACTIVE'}
+                                                                    onCheckedChange={(val) =>
+                                                                        field.onChange(val ? 'ACTIVE' : 'INACTIVE')
                                                                     }
-                                                                }}
+                                                                />
+                                                            )}
+                                                        />
+                                                        <span className="text-[11px]">Tick for Yes</span>
+                                                    </div>
+
+                                                    <div className="flex items-center gap-2">
+                                                        <Label className="min-w-[80px] text-xs font-medium">
+                                                            Batch:
+                                                        </Label>
+                                                        <FormField
+                                                            control={control}
+                                                            name="promotionBatchCode"
+                                                            render={({ field }) => (
+                                                                <Input className="!h-6 text-[11px]" {...field} />
+                                                            )}
+                                                        />
+                                                    </div>
+
+                                                    <div className="flex items-center gap-2">
+                                                        <Label className="min-w-[80px] text-xs font-medium">
+                                                            Cash Only:
+                                                        </Label>
+                                                        <FormField
+                                                            control={control}
+                                                            name="cashOnly"
+                                                            render={({ field }) => (
+                                                                <Checkbox
+                                                                    checked={field.value}
+                                                                    onCheckedChange={field.onChange}
+                                                                />
+                                                            )}
+                                                        />
+                                                        <span className="text-[11px]">Tick for Yes</span>
+                                                    </div>
+
+                                                    <div className="flex items-center gap-2">
+                                                        <Label className="min-w-[80px] text-xs font-medium">
+                                                            Loyalty Only:
+                                                        </Label>
+                                                        <FormField
+                                                            control={control}
+                                                            name="loyaltyOnly"
+                                                            render={({ field }) => (
+                                                                <Checkbox
+                                                                    checked={field.value}
+                                                                    onCheckedChange={field.onChange}
+                                                                />
+                                                            )}
+                                                        />
+                                                        <span className="text-[11px]">Tick for Yes</span>
+                                                    </div>
+
+                                                    <div className="flex items-center gap-2">
+                                                        <Label className="min-w-[80px] text-xs font-medium">
+                                                            Description:
+                                                        </Label>
+                                                        <FormField
+                                                            control={control}
+                                                            name="promotionDescription"
+                                                            render={({ field }) => (
+                                                                <Input
+                                                                    className="h-7 text-[11px]"
+                                                                    placeholder="Enter description..."
+                                                                    {...field}
+                                                                />
+                                                            )}
+                                                        />
+                                                    </div>
+                                                </div>
+
+                                                <div className="rounded-md border border-gray-200">
+                                                    <div className="rounded-md bg-white px-2 py-1 text-[11px] font-semibold">
+                                                        Day Span Of Promotion
+                                                    </div>
+
+                                                    <div className="space-y-2 p-2 text-[11px]">
+                                                        <div className="flex items-center gap-4">
+                                                            <Label className="w-16 text-[11px] font-medium">
+                                                                Start Date:
+                                                            </Label>
+                                                            <FormField
+                                                                control={control}
+                                                                name="startDate"
+                                                                render={({ field }) => (
+                                                                    <Input
+                                                                        type="date"
+                                                                        className="h-6 w-max text-[11px]"
+                                                                        {...field}
+                                                                    />
+                                                                )}
                                                             />
+                                                        </div>
+
+                                                        <div className="flex items-center gap-4">
+                                                            <Label className="w-16 text-[11px] font-medium">
+                                                                End Date:
+                                                            </Label>
+                                                            <FormField
+                                                                control={control}
+                                                                name="endDate"
+                                                                render={({ field }) => (
+                                                                    <Input
+                                                                        type="date"
+                                                                        disabled={openEnded}
+                                                                        className="h-6 w-max text-[11px]"
+                                                                        {...field}
+                                                                    />
+                                                                )}
+                                                            />
+                                                        </div>
+
+                                                        <div className="flex items-center gap-4">
+                                                            <Label className="text-[11px] font-medium">
+                                                                Open Ended:
+                                                            </Label>
+                                                            <FormField
+                                                                control={control}
+                                                                name="openEnded"
+                                                                render={({ field }) => (
+                                                                    <Checkbox
+                                                                        checked={field.value}
+                                                                        onCheckedChange={(checked) => {
+                                                                            field.onChange(checked);
+                                                                            if (checked) {
+                                                                                setValue('endDate', '');
+                                                                            }
+                                                                        }}
+                                                                    />
+                                                                )}
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                <div className="rounded-md border border-gray-200">
+                                                    <div className="rounded-md bg-white px-2 py-1 text-[11px] font-semibold">
+                                                        Time Span In Each Day
+                                                    </div>
+
+                                                    <div className="space-y-2 p-2 text-[11px]">
+                                                        <div className="flex items-center gap-4">
+                                                            <Label className="w-16 text-[11px] font-medium">
+                                                                Start Time:
+                                                            </Label>
+                                                            <FormField
+                                                                control={control}
+                                                                name="startTime"
+                                                                render={({ field }) => (
+                                                                    <Input
+                                                                        type="time"
+                                                                        className="h-6 w-max text-[11px]"
+                                                                        {...field}
+                                                                    />
+                                                                )}
+                                                            />
+                                                        </div>
+
+                                                        <div className="flex items-center gap-4">
+                                                            <Label className="w-16 text-[11px] font-medium">
+                                                                End Time:
+                                                            </Label>
+                                                            <FormField
+                                                                control={control}
+                                                                name="endTime"
+                                                                render={({ field }) => (
+                                                                    <Input
+                                                                        type="time"
+                                                                        className="h-6 w-max text-[11px]"
+                                                                        {...field}
+                                                                    />
+                                                                )}
+                                                            />
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div className="flex-1 overflow-hidden border-r-0 px-4"></div>
+
+                                    <div>
+                                        <div className="border-b border-gray-200">
+                                            <div className="flex items-center gap-2 bg-white p-1">
+                                                <ShoppingCart className="h-4 w-4 text-green-600" />
+                                                <h2 className="text-sm font-semibold text-gray-900">Promotion Items</h2>
+                                            </div>
+
+                                            <div className="flex items-center justify-between px-3">
+                                                <span className="py-2 text-xs">
+                                                    The client will be eligible for the promotion once which item in the
+                                                    grid are present in the sale?
+                                                </span>
+
+                                                <div>
+                                                    <FormField
+                                                        control={form.control}
+                                                        name="qualifyingItemsRule"
+                                                        render={({ field }) => (
+                                                            <FormItem className="flex-grow">
+                                                                <FormControl>
+                                                                    <RadioGroup
+                                                                        value={field.value}
+                                                                        onValueChange={field.onChange}
+                                                                        className="flex gap-1"
+                                                                    >
+                                                                        <FormItem className="flex items-center gap-1 border bg-white p-2">
+                                                                            <FormControl>
+                                                                                <RadioGroupItem value="ANY" />
+                                                                            </FormControl>
+                                                                            <FormLabel className="text-xs font-normal">
+                                                                                Any Item
+                                                                            </FormLabel>
+                                                                        </FormItem>
+                                                                        <FormItem className="flex items-center gap-1 border bg-white p-2">
+                                                                            <FormControl>
+                                                                                <RadioGroupItem value="ALL" />
+                                                                            </FormControl>
+                                                                            <FormLabel className="text-xs font-normal">
+                                                                                All Items
+                                                                            </FormLabel>
+                                                                        </FormItem>
+                                                                    </RadioGroup>
+                                                                </FormControl>
+                                                                <FormMessage className="!-mt-2 !text-xs" />
+                                                            </FormItem>
                                                         )}
                                                     />
                                                 </div>
                                             </div>
                                         </div>
 
-                                        <div className="rounded-md border border-gray-200">
-                                            <div className="rounded-md bg-white px-2 py-1 text-[11px] font-semibold">
-                                                Time Span In Each Day
-                                            </div>
-
-                                            <div className="space-y-2 p-2 text-[11px]">
-                                                <div className="flex items-center gap-4">
-                                                    <Label className="w-16 text-[11px] font-medium">Start Time:</Label>
-                                                    <FormField
-                                                        control={control}
-                                                        name="startTime"
-                                                        render={({ field }) => (
-                                                            <Input
-                                                                type="time"
-                                                                className="h-6 w-max text-[11px]"
-                                                                {...field}
-                                                            />
-                                                        )}
-                                                    />
-                                                </div>
-
-                                                <div className="flex items-center gap-4">
-                                                    <Label className="w-16 text-[11px] font-medium">End Time:</Label>
-                                                    <FormField
-                                                        control={control}
-                                                        name="endTime"
-                                                        render={({ field }) => (
-                                                            <Input
-                                                                type="time"
-                                                                className="h-6 w-max text-[11px]"
-                                                                {...field}
-                                                            />
-                                                        )}
-                                                    />
-                                                </div>
-                                            </div>
+                                        <div className="overflow-auto" style={{ height: '22vh' }}>
+                                            <table className="w-full text-xs">
+                                                <thead className="sticky top-0 border-b bg-gray-50">
+                                                    <tr>
+                                                        <th className="px-3 py-1.5 text-left font-medium text-gray-500">
+                                                            Item Code
+                                                        </th>
+                                                        <th className="px-3 py-1.5 text-left font-medium text-gray-500">
+                                                            Item Name
+                                                        </th>
+                                                        <th className="px-3 py-1.5 text-left font-medium text-gray-500">
+                                                            Category
+                                                        </th>
+                                                        <th className="px-3 py-1.5 text-left font-medium text-gray-500">
+                                                            Quantity
+                                                        </th>
+                                                        <th className="px-3 py-1.5 text-left font-medium text-gray-500">
+                                                            Price
+                                                        </th>
+                                                        <th className="px-3 py-1.5 text-right font-medium text-gray-500">
+                                                            Actions
+                                                        </th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    <tr>
+                                                        <td colSpan={6} className="px-3 py-8 text-center">
+                                                            <p className="text-xs text-gray-500 italic">
+                                                                No items added yet
+                                                            </p>
+                                                            <button
+                                                                type="button"
+                                                                className="mt-2 rounded bg-blue-600 px-3 py-1 text-xs text-white hover:bg-blue-700"
+                                                            >
+                                                                Add Items
+                                                            </button>
+                                                        </td>
+                                                    </tr>
+                                                </tbody>
+                                            </table>
                                         </div>
                                     </div>
-
-                                    <div className="mt-4 flex w-96 items-center gap-2">
-                                        <Label className="mb-1 text-xs font-medium">Description:</Label>
-                                        <FormField
-                                            control={control}
-                                            name="promotionDescription"
-                                            render={({ field }) => (
-                                                <Input
-                                                    className="h-7 text-[11px]"
-                                                    placeholder="Enter description..."
-                                                    {...field}
-                                                />
-                                            )}
-                                        />
-                                    </div>
                                 </div>
                             </div>
-
-                            <div>
-                                <div className="flex items-center gap-2 border-b border-gray-200 bg-white p-1">
-                                    <ShoppingCart className="h-4 w-4 text-green-600" />
-                                    <h2 className="text-sm font-semibold text-gray-900">Promotion Items</h2>
-                                </div>
-
-                                <div className="overflow-auto" style={{ height: '20vh' }}>
-                                    <table className="w-full text-xs">
-                                        <thead className="sticky top-0 border-b bg-gray-50">
-                                            <tr>
-                                                <th className="px-3 py-1.5 text-left font-medium text-gray-500">
-                                                    Item Code
-                                                </th>
-                                                <th className="px-3 py-1.5 text-left font-medium text-gray-500">
-                                                    Item Name
-                                                </th>
-                                                <th className="px-3 py-1.5 text-left font-medium text-gray-500">
-                                                    Category
-                                                </th>
-                                                <th className="px-3 py-1.5 text-left font-medium text-gray-500">
-                                                    Quantity
-                                                </th>
-                                                <th className="px-3 py-1.5 text-left font-medium text-gray-500">
-                                                    Price
-                                                </th>
-                                                <th className="px-3 py-1.5 text-right font-medium text-gray-500">
-                                                    Actions
-                                                </th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            <tr>
-                                                <td colSpan={6} className="px-3 py-8 text-center">
-                                                    <p className="text-xs text-gray-500 italic">No items added yet</p>
-                                                    <button
-                                                        type="button"
-                                                        className="mt-2 rounded bg-blue-600 px-3 py-1 text-xs text-white hover:bg-blue-700"
-                                                    >
-                                                        Add Items
-                                                    </button>
-                                                </td>
-                                            </tr>
-                                        </tbody>
-                                    </table>
-                                </div>
-                            </div>
-                        </div>
+                        )}
                     </div>
-                </div>
 
-                <div className="mt-3 flex justify-end gap-3">
-                    <Button type="button" variant="outline" onClick={onClose}>
-                        Cancel
-                    </Button>
-                    <Button type="submit" className="bg-blue-600 hover:bg-blue-700">
-                        {editData ? 'Update Promotion' : 'Create Promotion'}
-                    </Button>
-                </div>
-            </form>
-        </Form>
+                    <div className="mt-3 flex justify-end gap-3">
+                        <Button type="button" variant="outline" onClick={onClose}>
+                            Cancel
+                        </Button>
+                        <Button type="submit" className="bg-blue-600 hover:bg-blue-700">
+                            {editData ? 'Update Promotion' : 'Create Promotion'}
+                        </Button>
+                    </div>
+                </form>
+            </Form>
+        </PageLoader>
     );
 };
 

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { apiUrls, axiosInstance } from '..';
 import moment from 'moment-timezone';
 import { getApiKey } from '@/utils/helpers';
+import { PromotionTypesDetails } from './types';
 
 const validTimezones = moment.tz.names();
 
@@ -16,12 +17,6 @@ export type FilterProps = {
     search?: string;
     status?: string;
 };
-
-export interface PromotionTypesDetails {
-    id: string;
-    name: string;
-    code: string;
-}
 
 export interface PromotionDetails {
     id: string;
