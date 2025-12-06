@@ -68,7 +68,7 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
             freeQuantity: editData?.freeQuantity || 0,
             progressiveLevel: editData?.progressiveLevel || 'NONE',
             discountPercent: editData?.discountPercent || 0,
-            disccountPercents: editData?.discountPercents || [],
+            discountPercents: editData?.discountPercents || [],
             discountValue: editData?.discountValue || 0,
             discountValues: editData?.discountValues || [],
             totalToPay: editData?.totalToPay || 0,
@@ -406,7 +406,7 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                     </div>
 
                                     <div className="flex-1 overflow-hidden border-r-0 px-4">
-                                        <div className="grid w-full grid-cols-3 gap-3">
+                                        <div className="grid w-full grid-cols-3 items-start gap-3">
                                             {selectedPromotion?.code === 'B1G1' ? (
                                                 <B1G1FormFields control={control} key={promotionTypeId} />
                                             ) : selectedPromotion?.code === 'B1GDP' ? (
@@ -414,9 +414,15 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                                     control={control}
                                                     key={promotionTypeId}
                                                     watch={watch}
+                                                    setValue={setValue}
                                                 />
                                             ) : selectedPromotion?.code === 'B1GDV' ? (
-                                                <B1GDVFormFields control={control} key={promotionTypeId} />
+                                                <B1GDVFormFields
+                                                    control={control}
+                                                    key={promotionTypeId}
+                                                    watch={watch}
+                                                    setValue={setValue}
+                                                />
                                             ) : selectedPromotion?.code === 'B1FRV' ? (
                                                 <B1FRVFormFields control={control} key={promotionTypeId} />
                                             ) : null}
@@ -425,18 +431,20 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
 
                                     <div>
                                         <div className="border-b border-gray-200">
-                                            <div className="flex items-center gap-2 bg-white p-1">
-                                                <ShoppingCart className="h-4 w-4 text-green-600" />
-                                                <h2 className="text-sm font-semibold text-gray-900">Promotion Items</h2>
-                                            </div>
+                                            <div className="flex w-full items-center justify-between bg-white p-1">
+                                                <div className="flex items-center gap-2">
+                                                    <ShoppingCart className="h-4 w-4 text-green-600" />
+                                                    <h2 className="text-sm font-semibold text-gray-900">
+                                                        Promotion Items
+                                                    </h2>
+                                                </div>
 
-                                            <div className="flex items-center justify-between px-3">
-                                                <span className="py-2 text-xs">
-                                                    The client will be eligible for the promotion once which item in the
-                                                    grid are present in the sale?
-                                                </span>
+                                                <div className="flex items-center gap-3">
+                                                    <span className="py-2 text-xs">
+                                                        The client will be eligible for the promotion once which item in
+                                                        the grid are present in the sale?
+                                                    </span>
 
-                                                <div>
                                                     <FormField
                                                         control={form.control}
                                                         name="qualifyingItemsRule"
@@ -448,7 +456,7 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                                                         onValueChange={field.onChange}
                                                                         className="flex gap-1"
                                                                     >
-                                                                        <FormItem className="flex items-center gap-1 border bg-white p-2">
+                                                                        <FormItem className="flex items-center gap-1 border bg-white p-1">
                                                                             <FormControl>
                                                                                 <RadioGroupItem value="ANY" />
                                                                             </FormControl>
@@ -456,7 +464,8 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                                                                 Any Item
                                                                             </FormLabel>
                                                                         </FormItem>
-                                                                        <FormItem className="flex items-center gap-1 border bg-white p-2">
+
+                                                                        <FormItem className="flex items-center gap-1 border bg-white p-1">
                                                                             <FormControl>
                                                                                 <RadioGroupItem value="ALL" />
                                                                             </FormControl>
@@ -473,7 +482,7 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                             </div>
                                         </div>
 
-                                        <div className="overflow-auto" style={{ height: '22vh' }}>
+                                        <div className="overflow-auto" style={{ height: '19vh' }}>
                                             <table className="w-full text-xs">
                                                 <thead className="sticky top-0 border-b bg-gray-50">
                                                     <tr>
@@ -499,7 +508,7 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                                 </thead>
                                                 <tbody>
                                                     <tr>
-                                                        <td colSpan={6} className="px-3 py-8 text-center">
+                                                        <td colSpan={6} className="p-4 text-center">
                                                             <p className="text-xs text-gray-500 italic">
                                                                 No items added yet
                                                             </p>

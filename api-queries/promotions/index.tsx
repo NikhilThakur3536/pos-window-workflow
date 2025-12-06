@@ -141,7 +141,7 @@ export const promotionBaseSchema = z.object({
     totalToPay: z.number().optional(),
 
     discountPercent: z.number().optional(),
-    disccountPercents: z.array(discountPercentsSchema).optional(),
+    discountPercents: z.array(discountPercentsSchema).optional(),
     discountValue: z.number().optional(),
     discountValues: z.array(discountValuesSchema).optional(),
 
