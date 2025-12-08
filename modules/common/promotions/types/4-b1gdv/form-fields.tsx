@@ -1,6 +1,6 @@
 import React from 'react';
 import { FormControl, FormField, FormItem, FormMessage } from '@/components/ui/form';
-import { type Control, UseFormSetValue } from 'react-hook-form';
+import { type Control, UseFormSetValue, UseFormWatch } from 'react-hook-form';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -10,27 +10,27 @@ import { Plus, Trash2 } from 'lucide-react';
 
 interface B1GDVFormFieldsProps {
     control: Control<PromotionCreateSchema | PromotionUpdateSchema>;
-    watch: (name: string) => any;
+    watch: UseFormWatch<PromotionCreateSchema | PromotionUpdateSchema>;
     setValue: UseFormSetValue<PromotionCreateSchema | PromotionUpdateSchema>;
 }
 
 const B1GDVFormFields = ({ control, watch, setValue }: B1GDVFormFieldsProps) => {
     const progressiveLevel = watch('progressiveLevel');
-    const discountValues = watch('discountValues') || [];
+    const discountValues = watch('progressiveScale') || [];
 
     const addRow = () => {
-        setValue('discountValues', [...discountValues, { quantityToBuy: 0, discountValue: 0 }]);
+        setValue('progressiveScale', [...discountValues, { quantity: 0, discountValue: 0 }]);
     };
 
     const removeRow = (index: number) => {
         const updated = discountValues.filter((_: any, i: number) => i !== index);
-        setValue('discountValues', updated);
+        setValue('progressiveScale', updated);
     };
 
-    const updateRow = (index: number, field: 'quantityToBuy' | 'discountValue', value: number) => {
+    const updateRow = (index: number, field: 'quantity' | 'discountValue', value: number) => {
         const updated = [...discountValues];
         updated[index] = { ...updated[index], [field]: value };
-        setValue('discountValues', updated);
+        setValue('progressiveScale', updated);
     };
 
     return (
@@ -151,7 +151,7 @@ const B1GDVFormFields = ({ control, watch, setValue }: B1GDVFormFieldsProps) => 
                                                 className="h-6 text-[11px]"
                                                 value={row.quantityToBuy || 0}
                                                 onChange={(e) =>
-                                                    updateRow(index, 'quantityToBuy', e.target.valueAsNumber || 0)
+                                                    updateRow(index, 'quantity', e.target.valueAsNumber || 0)
                                                 }
                                             />
                                         </td>

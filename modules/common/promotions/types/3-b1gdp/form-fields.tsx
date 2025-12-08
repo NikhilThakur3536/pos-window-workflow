@@ -1,6 +1,6 @@
 import React from 'react';
 import { FormControl, FormField, FormItem, FormMessage } from '@/components/ui/form';
-import { type Control, UseFormSetValue } from 'react-hook-form';
+import { type Control, UseFormSetValue, UseFormWatch } from 'react-hook-form';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -10,27 +10,27 @@ import { Plus, Trash2 } from 'lucide-react';
 
 interface B1GDPFormFieldsProps {
     control: Control<PromotionCreateSchema | PromotionUpdateSchema>;
-    watch: (name: string) => any;
+    watch: UseFormWatch<PromotionCreateSchema | PromotionUpdateSchema>;
     setValue: UseFormSetValue<PromotionCreateSchema | PromotionUpdateSchema>;
 }
 
 const B1GDPFormFields = ({ control, watch, setValue }: B1GDPFormFieldsProps) => {
     const progressiveLevel = watch('progressiveLevel');
-    const discountPercents = watch('discountPercents') || [];
+    const discountPercents = watch('progressiveScale') || [];
 
     const addRow = () => {
-        setValue('discountPercents', [...discountPercents, { quantityToBuy: 0, discountValue: 0 }]);
+        setValue('progressiveScale', [...discountPercents, { quantity: 0, discountValue: 0 }]);
     };
 
     const removeRow = (index: number) => {
         const updated = discountPercents.filter((_: any, i: number) => i !== index);
-        setValue('discountPercents', updated);
+        setValue('progressiveScale', updated);
     };
 
-    const updateRow = (index: number, field: 'quantityToBuy' | 'discountValue', value: number) => {
+    const updateRow = (index: number, field: 'quantity' | 'discountValue', value: number) => {
         const updated = [...discountPercents];
         updated[index] = { ...updated[index], [field]: value };
-        setValue('discountPercents', updated);
+        setValue('progressiveScale', updated);
     };
 
     return (
@@ -151,7 +151,7 @@ const B1GDPFormFields = ({ control, watch, setValue }: B1GDPFormFieldsProps) => 
                                                 className="h-6 text-[11px]"
                                                 value={row.quantityToBuy || 0}
                                                 onChange={(e) =>
-                                                    updateRow(index, 'quantityToBuy', e.target.valueAsNumber || 0)
+                                                    updateRow(index, 'quantity', e.target.valueAsNumber || 0)
                                                 }
                                             />
                                         </td>

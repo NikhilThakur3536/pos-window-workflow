@@ -21,13 +21,21 @@ export type FilterProps = {
 export const PROGRESSIVE_LEVELS = ['NONE', 'APPLY_TO_ALL', 'APPLY_INCREMENTAL'];
 
 export const discountValuesSchema = z.object({
-    quantityToBuy: z.number().optional(),
+    quantity: z.number().optional(),
     discountValue: z.number().optional(),
 });
 
 export const discountPercentsSchema = z.object({
-    quantityToBuy: z.number().optional(),
+    quantity: z.number().optional(),
     discountValue: z.number().optional(),
+});
+
+export const discountSchema = z.union([discountValuesSchema, discountPercentsSchema]);
+
+export const qualifyingItemsSchema = z.object({
+    companyStockDetailId: z.string(),
+    quantityGiven: z.number().int('Quantity must be an integer').min(0, 'Quantity must be 0 or greater').optional(),
+    promotionalPrice: z.number().optional(),
 });
 
 export interface PromotionDetails {
@@ -56,10 +64,10 @@ export interface PromotionDetails {
     freeQuantity: number;
     totalToPay: number;
     discountPercent: number;
-    discountPercents: z.infer<typeof discountPercentsSchema>[];
     discountValue: number;
-    discountValues: z.infer<typeof discountValuesSchema>[];
+    progressiveScale: z.infer<typeof discountSchema>[];
     progressiveLevel: (typeof PROGRESSIVE_LEVELS)[number] | undefined;
+    qualifyingItems: z.infer<typeof qualifyingItemsSchema>[];
 }
 
 export interface GetPromotionResponse {
@@ -141,11 +149,13 @@ export const promotionBaseSchema = z.object({
     totalToPay: z.number().optional(),
 
     discountPercent: z.number().optional(),
-    discountPercents: z.array(discountPercentsSchema).optional(),
     discountValue: z.number().optional(),
-    discountValues: z.array(discountValuesSchema).optional(),
+    progressiveScale: z.array(discountSchema).optional(),
 
     progressiveLevel: z.enum(PROGRESSIVE_LEVELS).optional(),
+
+    // Items
+    qualifyingItems: z.array(qualifyingItemsSchema).optional(),
 });
 
 export const promotionCreateSchema = promotionBaseSchema

@@ -31,6 +31,8 @@ import B1G1FormFields from './types/2-b1g1/form-fields';
 import B1FRVFormFields from './types/5-b1frv/form-fields';
 import B1GDPFormFields from './types/3-b1gdp/form-fields';
 import B1GDVFormFields from './types/4-b1gdv/form-fields';
+import CommonItemsSelection from './types/items/common-items-selection';
+import SPItemsSelection from './types/items/sp-items-selection';
 
 interface PromotionFormProps {
     onClose: () => void;
@@ -63,15 +65,17 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
             promotionTypeId: editData?.promotionTypeId || promotionTypes?.[0]?.id || '',
             ...(editData ? { id: editData.id } : { timezone: moment.tz.guess() }),
 
-            // Buy 1 Get 1
+            // Optional Fields
             quantityToBuy: editData?.quantityToBuy || 0,
             freeQuantity: editData?.freeQuantity || 0,
             progressiveLevel: editData?.progressiveLevel || 'NONE',
             discountPercent: editData?.discountPercent || 0,
-            discountPercents: editData?.discountPercents || [],
+            progressiveScale: editData?.progressiveScale || [],
             discountValue: editData?.discountValue || 0,
-            discountValues: editData?.discountValues || [],
             totalToPay: editData?.totalToPay || 0,
+
+            // Items
+            qualifyingItems: editData?.qualifyingItems || [],
         },
     });
 
@@ -148,6 +152,7 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                 progressiveLevel: 'NONE',
                 discountPercent: 0,
                 discountValue: 0,
+                progressiveScale: [],
                 totalToPay: 0,
             });
         }
@@ -439,7 +444,7 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                                     </h2>
                                                 </div>
 
-                                                <div className="flex items-center gap-3">
+                                                <div className="flex items-center gap-3 bg-gray-50 px-2">
                                                     <span className="py-2 text-xs">
                                                         The client will be eligible for the promotion once which item in
                                                         the grid are present in the sale?
@@ -483,45 +488,19 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                         </div>
 
                                         <div className="overflow-auto" style={{ height: '19vh' }}>
-                                            <table className="w-full text-xs">
-                                                <thead className="sticky top-0 border-b bg-gray-50">
-                                                    <tr>
-                                                        <th className="px-3 py-1.5 text-left font-medium text-gray-500">
-                                                            Item Code
-                                                        </th>
-                                                        <th className="px-3 py-1.5 text-left font-medium text-gray-500">
-                                                            Item Name
-                                                        </th>
-                                                        <th className="px-3 py-1.5 text-left font-medium text-gray-500">
-                                                            Category
-                                                        </th>
-                                                        <th className="px-3 py-1.5 text-left font-medium text-gray-500">
-                                                            Quantity
-                                                        </th>
-                                                        <th className="px-3 py-1.5 text-left font-medium text-gray-500">
-                                                            Price
-                                                        </th>
-                                                        <th className="px-3 py-1.5 text-right font-medium text-gray-500">
-                                                            Actions
-                                                        </th>
-                                                    </tr>
-                                                </thead>
-                                                <tbody>
-                                                    <tr>
-                                                        <td colSpan={6} className="p-4 text-center">
-                                                            <p className="text-xs text-gray-500 italic">
-                                                                No items added yet
-                                                            </p>
-                                                            <button
-                                                                type="button"
-                                                                className="mt-2 rounded bg-blue-600 px-3 py-1 text-xs text-white hover:bg-blue-700"
-                                                            >
-                                                                Add Items
-                                                            </button>
-                                                        </td>
-                                                    </tr>
-                                                </tbody>
-                                            </table>
+                                            {selectedPromotion?.code === 'SP' ? (
+                                                <SPItemsSelection
+                                                    key={promotionTypeId}
+                                                    watch={watch}
+                                                    setValue={setValue}
+                                                />
+                                            ) : (
+                                                <CommonItemsSelection
+                                                    key={promotionTypeId}
+                                                    watch={watch}
+                                                    setValue={setValue}
+                                                />
+                                            )}
                                         </div>
                                     </div>
                                 </div>

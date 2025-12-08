@@ -22,7 +22,7 @@ interface ProductSelectionProps {
     isOpen: boolean;
     onClose: () => void;
     onSelectProduct: (product: StockDetails, companyStockPrice: CartItemPricingType | null) => void;
-    companyDebtorId: string | null;
+    companyDebtorId?: string | null;
     // onSelectSerialNumber?: (serialNumber: SerialNumber, selectedProductForSerialNumber: StockDetails) => void;
     // isSerialNumberOpen?: boolean;
     // setIsSerialNumberOpen?: Dispatch<SetStateAction<boolean>>;
@@ -37,7 +37,7 @@ export function ProductSelection({
     isOpen,
     onClose,
     onSelectProduct,
-    companyDebtorId,
+    companyDebtorId = null,
     // isSerialNumberOpen,
     // setIsSerialNumberOpen,
     // onSelectSerialNumber,
