@@ -1181,23 +1181,23 @@ export const apiUrls = {
     },
     promotions: {
         list: {
-            url: '/api/company/loyalty/membership/all',
+            url: '/api/company/promotions/all',
             method: 'post',
         },
         get: {
-            url: '/api/company/loyalty/membership/get',
+            url: '/api/company/promotions/get',
             method: 'post',
         },
         create: {
-            url: '/api/company/loyalty/membership/add',
+            url: '/api/company/promotions/create',
             method: 'post',
         },
         update: {
-            url: '/api/company/loyalty/membership/edit',
+            url: '/api/company/promotions/update',
             method: 'post',
         },
         delete: {
-            url: '/api/company/loyalty/membership/delete',
+            url: '/api/company/promotions/delete',
             method: 'post',
         },
     },

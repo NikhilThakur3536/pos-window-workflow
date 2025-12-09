@@ -63,7 +63,7 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
             loyaltyOnly: editData?.loyaltyOnly || false,
             qualifyingItemsRule: editData?.qualifyingItemsRule || 'ANY',
             promotionTypeId: editData?.promotionTypeId || promotionTypes?.[0]?.id || '',
-            ...(editData ? { id: editData.id } : { timezone: moment.tz.guess() }),
+            ...(editData ? { companyStockPromotionId: editData.id } : { timezone: moment.tz.guess() }),
 
             // Optional Fields
             quantityToBuy: editData?.quantityToBuy || 0,
@@ -75,7 +75,14 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
             totalToPay: editData?.totalToPay || 0,
 
             // Items
-            qualifyingItems: editData?.qualifyingItems || [],
+            qualifyingItems:
+                editData?.CompanyStockPromotionItems?.map((data) => ({
+                    companyStockDetailId: data?.CompanyStockDetail?.id,
+                    code: data?.CompanyStockDetail?.itemCode,
+                    description: data?.CompanyStockDetail?.description,
+                    ...(data?.promotionalPrice ? { promotionalPrice: data?.promotionalPrice } : {}),
+                    ...(data?.quantityGiven ? { quantityGiven: data?.quantityGiven } : {}),
+                })) || [],
         },
     });
 
@@ -84,14 +91,14 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
     const openEnded = watch('openEnded');
     const promotionTypeId = watch('promotionTypeId');
     const [selectedPromotion, setSelectedPromotion] = useState<PromotionTypesDetails | null>(
-        editData?.promotionType || promotionTypes?.[0] || null,
+        editData?.CompanyStockPromotionType || promotionTypes?.[0] || null,
     );
 
     useEffect(() => {
         if (promotionTypes) {
             let promotionType;
             if (editData) {
-                promotionType = editData?.promotionType;
+                promotionType = editData?.CompanyStockPromotionType;
                 setValue('promotionTypeId', promotionType?.id);
                 setSelectedPromotion(promotionType);
             } else {
@@ -104,47 +111,51 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
 
     function onSubmit(values: PromotionCreateSchema | PromotionUpdateSchema) {
         const payload = cleanDataPayload(values);
-        console.log(payload);
 
-        // if (editData) {
-        //     if (!editData.id) return toast.error('Promotion ID is required');
-        //     return updateItemData.mutate(payload as PromotionUpdateSchema, {
-        //         onSuccess: (data) => {
-        //             if (data.success) {
-        //                 toast.success('Promotion updated successfully');
-        //                 form.reset();
-        //                 onClose();
-        //             } else {
-        //                 toast.error('Promotion updation failed');
-        //             }
-        //         },
-        //         onError: (error) => {
-        //             // @ts-ignore
-        //             toast.error(error?.response?.data?.message || 'Internal Server Error!');
-        //         },
-        //     });
-        // }
-        // createItemData.mutate(payload as PromotionCreateSchema, {
-        //     onSuccess: (data) => {
-        //         if (data.success) {
-        //             toast.success('Promotion created successfully');
-        //             form.reset();
-        //             onClose();
-        //         } else {
-        //             toast.error('Promotion creation failed');
-        //         }
-        //     },
-        //     onError: (error) => {
-        //         // @ts-ignore
-        //         toast.error(error?.response.data.message || 'Internal Server Error!');
-        //     },
-        // });
+        if (payload.startDate && payload.endDate && moment(payload.startDate).isAfter(payload.endDate)) {
+            toast.error('Promotion Start date cannot be greater than end date.');
+            return;
+        }
+
+        if (editData) {
+            if (!editData.id) return toast.error('Promotion ID is required');
+            return updateItemData.mutate(payload as PromotionUpdateSchema, {
+                onSuccess: (data) => {
+                    if (data.success) {
+                        toast.success('Promotion updated successfully');
+                        form.reset();
+                        onClose();
+                    } else {
+                        toast.error('Promotion updation failed');
+                    }
+                },
+                onError: (error) => {
+                    // @ts-ignore
+                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                },
+            });
+        }
+        createItemData.mutate(payload as PromotionCreateSchema, {
+            onSuccess: (data) => {
+                if (data.success) {
+                    toast.success('Promotion created successfully');
+                    form.reset();
+                    onClose();
+                } else {
+                    toast.error('Promotion creation failed');
+                }
+            },
+            onError: (error) => {
+                // @ts-ignore
+                toast.error(error?.response.data.message || 'Internal Server Error!');
+            },
+        });
     }
 
     // Resetting form values
 
     useEffect(() => {
-        if (promotionTypeId) {
+        if (promotionTypeId && !isEditing) {
             form.reset({
                 ...form.getValues(),
                 quantityToBuy: 0,
@@ -156,7 +167,7 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                 totalToPay: 0,
             });
         }
-    }, [promotionTypeId]);
+    }, [promotionTypeId, isEditing]);
 
     return (
         <PageLoader isLoading={isLoading}>
@@ -183,8 +194,10 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                                 className={`w-full rounded-md p-1 text-left transition-colors ${
                                                     promotionTypeId === type.id
                                                         ? 'border border-blue-200 bg-blue-50 font-medium text-blue-700'
-                                                        : 'text-gray-700 hover:bg-gray-50'
-                                                }`}
+                                                        : isEditing
+                                                          ? '!text-gray-400'
+                                                          : 'text-gray-700 hover:bg-gray-50'
+                                                } ${isEditing ? '!cursor-not-allowed' : ''}`}
                                             >
                                                 <div className="text-xs">
                                                     {type.typeName} ({type.code})

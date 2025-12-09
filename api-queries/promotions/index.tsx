@@ -4,6 +4,7 @@ import { apiUrls, axiosInstance } from '..';
 import moment from 'moment-timezone';
 import { getApiKey } from '@/utils/helpers';
 import { PromotionTypesDetails } from './types';
+import { StockDetails } from '../company/stock-details';
 
 const validTimezones = moment.tz.names();
 
@@ -27,7 +28,7 @@ export const discountValuesSchema = z.object({
 
 export const discountPercentsSchema = z.object({
     quantity: z.number().optional(),
-    discountValue: z.number().optional(),
+    discountPercent: z.number().optional(),
 });
 
 export const discountSchema = z.union([discountValuesSchema, discountPercentsSchema]);
@@ -56,7 +57,7 @@ export interface PromotionDetails {
     loyaltyOnly: boolean;
     qualifyingItemsRule: 'ANY' | 'ALL';
     promotionTypeId: string;
-    promotionType: PromotionTypesDetails;
+    CompanyStockPromotionType: PromotionTypesDetails;
     openEnded: boolean;
 
     // Optional Fields
@@ -67,7 +68,11 @@ export interface PromotionDetails {
     discountValue: number;
     progressiveScale: z.infer<typeof discountSchema>[];
     progressiveLevel: (typeof PROGRESSIVE_LEVELS)[number] | undefined;
-    qualifyingItems: z.infer<typeof qualifyingItemsSchema>[];
+    CompanyStockPromotionItems: {
+        CompanyStockDetail: StockDetails;
+        quantityGiven: number;
+        promotionalPrice: number;
+    }[];
 }
 
 export interface GetPromotionResponse {
@@ -195,7 +200,7 @@ export const useCreatePromotion = () => {
 
 // Promotion Update
 
-export const promotionUpdateSchema = promotionBaseSchema.extend({ id: z.string() });
+export const promotionUpdateSchema = promotionBaseSchema.extend({ companyStockPromotionId: z.string() });
 
 export type PromotionUpdateSchema = z.infer<typeof promotionUpdateSchema>;
 

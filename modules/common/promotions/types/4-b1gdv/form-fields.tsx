@@ -149,7 +149,7 @@ const B1GDVFormFields = ({ control, watch, setValue }: B1GDVFormFieldsProps) => 
                                                 type="number"
                                                 step={1}
                                                 className="h-6 text-[11px]"
-                                                value={row.quantityToBuy || 0}
+                                                value={row.quantity || 0}
                                                 onChange={(e) =>
                                                     updateRow(index, 'quantity', e.target.valueAsNumber || 0)
                                                 }

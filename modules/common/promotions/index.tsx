@@ -133,11 +133,11 @@ const Promotions = () => {
             },
         },
         {
-            accessorKey: 'promotionType?.name',
+            accessorKey: 'CompanyStockPromotionType?.name',
             header: 'Promotion Type',
             cell: ({ row }) => {
-                const value = `${row.original.promotionType?.name} (${row.original.promotionType?.code})`;
-                return <div>{value}</div>;
+                const value = `${row.original.CompanyStockPromotionType?.typeName} (${row.original.CompanyStockPromotionType?.code})`;
+                return <div className="w-64 whitespace-pre-wrap">{value}</div>;
             },
         },
         {

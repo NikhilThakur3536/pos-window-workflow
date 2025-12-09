@@ -19,7 +19,7 @@ const B1GDPFormFields = ({ control, watch, setValue }: B1GDPFormFieldsProps) => 
     const discountPercents = watch('progressiveScale') || [];
 
     const addRow = () => {
-        setValue('progressiveScale', [...discountPercents, { quantity: 0, discountValue: 0 }]);
+        setValue('progressiveScale', [...discountPercents, { quantity: 0, discountPercent: 0 }]);
     };
 
     const removeRow = (index: number) => {
@@ -27,7 +27,7 @@ const B1GDPFormFields = ({ control, watch, setValue }: B1GDPFormFieldsProps) => 
         setValue('progressiveScale', updated);
     };
 
-    const updateRow = (index: number, field: 'quantity' | 'discountValue', value: number) => {
+    const updateRow = (index: number, field: 'quantity' | 'discountPercent', value: number) => {
         const updated = [...discountPercents];
         updated[index] = { ...updated[index], [field]: value };
         setValue('progressiveScale', updated);
@@ -149,7 +149,7 @@ const B1GDPFormFields = ({ control, watch, setValue }: B1GDPFormFieldsProps) => 
                                                 type="number"
                                                 step={1}
                                                 className="h-6 text-[11px]"
-                                                value={row.quantityToBuy || 0}
+                                                value={row.quantity || 0}
                                                 onChange={(e) =>
                                                     updateRow(index, 'quantity', e.target.valueAsNumber || 0)
                                                 }
@@ -160,9 +160,9 @@ const B1GDPFormFields = ({ control, watch, setValue }: B1GDPFormFieldsProps) => 
                                                 type="number"
                                                 step={0.01}
                                                 className="h-6 text-[11px]"
-                                                value={row.discountValue || 0}
+                                                value={row.discountPercent || 0}
                                                 onChange={(e) =>
-                                                    updateRow(index, 'discountValue', e.target.valueAsNumber || 0)
+                                                    updateRow(index, 'discountPercent', e.target.valueAsNumber || 0)
                                                 }
                                             />
                                         </td>
