@@ -22,7 +22,7 @@ import {
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
-import { Info, ShoppingCart, Tag, X } from 'lucide-react';
+import { Info, ShoppingCart, Tag, X, XIcon } from 'lucide-react';
 import { cleanDataPayload } from '@/utils/helpers';
 import { PromotionTypesDetails, useGetPromotionTypes } from '@/api-queries/promotions/types';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -33,6 +33,11 @@ import B1GDPFormFields from './types/3-b1gdp/form-fields';
 import B1GDVFormFields from './types/4-b1gdv/form-fields';
 import CommonItemsSelection from './types/items/common-items-selection';
 import SPItemsSelection from './types/items/sp-items-selection';
+import BIAGDPTFormFields from './types/9-biagdpt/form-fields';
+import BIAGDVTFormFields from './types/10-biagdvt/form-fields';
+import SRVGDPTFormFields from './types/12-srvgdpt/form-fields';
+import SRVGDVTFormFields from './types/11-srvgdvt/form-fields';
+import SRVGIAFormFields from './types/13-srvgia/form-fields';
 
 interface PromotionFormProps {
     onClose: () => void;
@@ -69,10 +74,11 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
             quantityToBuy: editData?.quantityToBuy || 0,
             freeQuantity: editData?.freeQuantity || 0,
             progressiveLevel: editData?.progressiveLevel || 'NONE',
-            discountPercent: editData?.discountPercent || 0,
             progressiveScale: editData?.progressiveScale || [],
+            discountPercent: editData?.discountPercent || 0,
             discountValue: editData?.discountValue || 0,
             totalToPay: editData?.totalToPay || 0,
+            priceToPayPerItem: editData?.priceToPayPerItem || 0,
 
             // Items
             qualifyingItems:
@@ -165,6 +171,7 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                 discountValue: 0,
                 progressiveScale: [],
                 totalToPay: 0,
+                priceToPayPerItem: 0,
             });
         }
     }, [promotionTypeId, isEditing]);
@@ -324,35 +331,63 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                                             <Label className="w-16 text-[11px] font-medium">
                                                                 Start Date:
                                                             </Label>
-                                                            <FormField
-                                                                control={control}
-                                                                name="startDate"
-                                                                render={({ field }) => (
-                                                                    <Input
-                                                                        type="date"
-                                                                        className="h-6 w-max text-[11px]"
-                                                                        {...field}
-                                                                    />
-                                                                )}
-                                                            />
+
+                                                            <div className="relative flex items-center">
+                                                                <FormField
+                                                                    control={control}
+                                                                    name="startDate"
+                                                                    render={({ field }) => (
+                                                                        <Input
+                                                                            type="date"
+                                                                            className="h-6 w-max text-[11px]"
+                                                                            {...field}
+                                                                        />
+                                                                    )}
+                                                                />
+
+                                                                {watch('startDate') ? (
+                                                                    <Button
+                                                                        type="button"
+                                                                        variant="ghost"
+                                                                        size="icon"
+                                                                        className="absolute top-0 -right-6 h-6 w-6 p-0 text-[10px] text-red-500 hover:text-black"
+                                                                        onClick={() => setValue('startDate', '')}
+                                                                    >
+                                                                        <XIcon />
+                                                                    </Button>
+                                                                ) : null}
+                                                            </div>
                                                         </div>
 
                                                         <div className="flex items-center gap-4">
                                                             <Label className="w-16 text-[11px] font-medium">
                                                                 End Date:
                                                             </Label>
-                                                            <FormField
-                                                                control={control}
-                                                                name="endDate"
-                                                                render={({ field }) => (
-                                                                    <Input
-                                                                        type="date"
-                                                                        disabled={openEnded}
-                                                                        className="h-6 w-max text-[11px]"
-                                                                        {...field}
-                                                                    />
-                                                                )}
-                                                            />
+                                                            <div className="relative flex items-center">
+                                                                <FormField
+                                                                    control={control}
+                                                                    name="endDate"
+                                                                    render={({ field }) => (
+                                                                        <Input
+                                                                            type="date"
+                                                                            className="h-6 w-max text-[11px]"
+                                                                            {...field}
+                                                                        />
+                                                                    )}
+                                                                />
+
+                                                                {watch('endDate') ? (
+                                                                    <Button
+                                                                        type="button"
+                                                                        variant="ghost"
+                                                                        size="icon"
+                                                                        className="absolute top-0 -right-6 h-6 w-6 p-0 text-[10px] text-red-500 hover:text-black"
+                                                                        onClick={() => setValue('endDate', '')}
+                                                                    >
+                                                                        <XIcon />
+                                                                    </Button>
+                                                                ) : null}
+                                                            </div>
                                                         </div>
 
                                                         <div className="flex items-center gap-4">
@@ -388,34 +423,62 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                                             <Label className="w-16 text-[11px] font-medium">
                                                                 Start Time:
                                                             </Label>
-                                                            <FormField
-                                                                control={control}
-                                                                name="startTime"
-                                                                render={({ field }) => (
-                                                                    <Input
-                                                                        type="time"
-                                                                        className="h-6 w-max text-[11px]"
-                                                                        {...field}
-                                                                    />
-                                                                )}
-                                                            />
+                                                            <div className="relative flex items-center">
+                                                                <FormField
+                                                                    control={control}
+                                                                    name="startTime"
+                                                                    render={({ field }) => (
+                                                                        <Input
+                                                                            type="time"
+                                                                            className="h-6 w-max text-[11px]"
+                                                                            {...field}
+                                                                        />
+                                                                    )}
+                                                                />
+
+                                                                {watch('startTime') ? (
+                                                                    <Button
+                                                                        type="button"
+                                                                        variant="ghost"
+                                                                        size="icon"
+                                                                        className="absolute top-0 -right-6 h-6 w-6 p-0 text-[10px] text-red-500 hover:text-black"
+                                                                        onClick={() => setValue('startTime', '')}
+                                                                    >
+                                                                        <XIcon />
+                                                                    </Button>
+                                                                ) : null}
+                                                            </div>
                                                         </div>
 
                                                         <div className="flex items-center gap-4">
                                                             <Label className="w-16 text-[11px] font-medium">
                                                                 End Time:
                                                             </Label>
-                                                            <FormField
-                                                                control={control}
-                                                                name="endTime"
-                                                                render={({ field }) => (
-                                                                    <Input
-                                                                        type="time"
-                                                                        className="h-6 w-max text-[11px]"
-                                                                        {...field}
-                                                                    />
-                                                                )}
-                                                            />
+                                                            <div className="relative flex items-center">
+                                                                <FormField
+                                                                    control={control}
+                                                                    name="endTime"
+                                                                    render={({ field }) => (
+                                                                        <Input
+                                                                            type="time"
+                                                                            className="h-6 w-max text-[11px]"
+                                                                            {...field}
+                                                                        />
+                                                                    )}
+                                                                />
+
+                                                                {watch('endTime') ? (
+                                                                    <Button
+                                                                        type="button"
+                                                                        variant="ghost"
+                                                                        size="icon"
+                                                                        className="absolute top-0 -right-6 h-6 w-6 p-0 text-[10px] text-red-500 hover:text-black"
+                                                                        onClick={() => setValue('endTime', '')}
+                                                                    >
+                                                                        <XIcon />
+                                                                    </Button>
+                                                                ) : null}
+                                                            </div>
                                                         </div>
                                                     </div>
                                                 </div>
@@ -443,79 +506,99 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                                 />
                                             ) : selectedPromotion?.code === 'B1FRV' ? (
                                                 <B1FRVFormFields control={control} key={promotionTypeId} />
+                                            ) : selectedPromotion?.code === 'BIAGDPT' ? (
+                                                <BIAGDPTFormFields control={control} key={promotionTypeId} />
+                                            ) : selectedPromotion?.code === 'BIAGDVT' ? (
+                                                <BIAGDVTFormFields control={control} key={promotionTypeId} />
+                                            ) : selectedPromotion?.code === 'SRVGDVT' ? (
+                                                <SRVGDVTFormFields control={control} key={promotionTypeId} />
+                                            ) : selectedPromotion?.code === 'SRVGDPT' ? (
+                                                <SRVGDPTFormFields control={control} key={promotionTypeId} />
+                                            ) : selectedPromotion?.code === 'SRVGIA' ? (
+                                                <SRVGIAFormFields control={control} key={promotionTypeId} />
                                             ) : null}
                                         </div>
                                     </div>
 
-                                    <div>
-                                        <div className="border-b border-gray-200">
-                                            <div className="flex w-full items-center justify-between bg-white p-1">
-                                                <div className="flex items-center gap-2">
-                                                    <ShoppingCart className="h-4 w-4 text-green-600" />
-                                                    <h2 className="text-sm font-semibold text-gray-900">
-                                                        Promotion Items
-                                                    </h2>
-                                                </div>
+                                    {selectedPromotion?.code === 'SRVGDVT' || selectedPromotion?.code === 'SRVGDPT' ? (
+                                        <div>
+                                            <div className="border-b border-gray-200">
+                                                <div className="flex h-7 w-full items-center justify-between bg-white p-1"></div>
+                                            </div>
 
-                                                <div className="flex items-center gap-3 bg-gray-50 px-2">
-                                                    <span className="py-2 text-xs">
-                                                        The client will be eligible for the promotion once which item in
-                                                        the grid are present in the sale?
-                                                    </span>
+                                            <div className="overflow-auto bg-gray-300" style={{ height: '19vh' }}></div>
+                                        </div>
+                                    ) : (
+                                        <div>
+                                            <div className="border-b border-gray-200">
+                                                <div className="flex w-full items-center justify-between bg-white p-1">
+                                                    <div className="flex items-center gap-2">
+                                                        <ShoppingCart className="h-4 w-4 text-green-600" />
+                                                        <h2 className="text-sm font-semibold text-gray-900">
+                                                            Promotion Items
+                                                        </h2>
+                                                    </div>
 
-                                                    <FormField
-                                                        control={form.control}
-                                                        name="qualifyingItemsRule"
-                                                        render={({ field }) => (
-                                                            <FormItem className="flex-grow">
-                                                                <FormControl>
-                                                                    <RadioGroup
-                                                                        value={field.value}
-                                                                        onValueChange={field.onChange}
-                                                                        className="flex gap-1"
-                                                                    >
-                                                                        <FormItem className="flex items-center gap-1 border bg-white p-1">
-                                                                            <FormControl>
-                                                                                <RadioGroupItem value="ANY" />
-                                                                            </FormControl>
-                                                                            <FormLabel className="text-xs font-normal">
-                                                                                Any Item
-                                                                            </FormLabel>
-                                                                        </FormItem>
+                                                    <div className="flex items-center gap-3 bg-gray-50 px-2">
+                                                        <span className="py-2 text-xs">
+                                                            The client will be eligible for the promotion once which
+                                                            item in the grid are present in the sale?
+                                                        </span>
 
-                                                                        <FormItem className="flex items-center gap-1 border bg-white p-1">
-                                                                            <FormControl>
-                                                                                <RadioGroupItem value="ALL" />
-                                                                            </FormControl>
-                                                                            <FormLabel className="text-xs font-normal">
-                                                                                All Items
-                                                                            </FormLabel>
-                                                                        </FormItem>
-                                                                    </RadioGroup>
-                                                                </FormControl>
-                                                            </FormItem>
-                                                        )}
-                                                    />
+                                                        <FormField
+                                                            control={form.control}
+                                                            name="qualifyingItemsRule"
+                                                            render={({ field }) => (
+                                                                <FormItem className="flex-grow">
+                                                                    <FormControl>
+                                                                        <RadioGroup
+                                                                            value={field.value}
+                                                                            onValueChange={field.onChange}
+                                                                            className="flex gap-1"
+                                                                        >
+                                                                            <FormItem className="flex items-center gap-1 border bg-white p-1">
+                                                                                <FormControl>
+                                                                                    <RadioGroupItem value="ANY" />
+                                                                                </FormControl>
+                                                                                <FormLabel className="text-xs font-normal">
+                                                                                    Any Item
+                                                                                </FormLabel>
+                                                                            </FormItem>
+
+                                                                            <FormItem className="flex items-center gap-1 border bg-white p-1">
+                                                                                <FormControl>
+                                                                                    <RadioGroupItem value="ALL" />
+                                                                                </FormControl>
+                                                                                <FormLabel className="text-xs font-normal">
+                                                                                    All Items
+                                                                                </FormLabel>
+                                                                            </FormItem>
+                                                                        </RadioGroup>
+                                                                    </FormControl>
+                                                                </FormItem>
+                                                            )}
+                                                        />
+                                                    </div>
                                                 </div>
                                             </div>
-                                        </div>
 
-                                        <div className="overflow-auto" style={{ height: '19vh' }}>
-                                            {selectedPromotion?.code === 'SP' ? (
-                                                <SPItemsSelection
-                                                    key={promotionTypeId}
-                                                    watch={watch}
-                                                    setValue={setValue}
-                                                />
-                                            ) : (
-                                                <CommonItemsSelection
-                                                    key={promotionTypeId}
-                                                    watch={watch}
-                                                    setValue={setValue}
-                                                />
-                                            )}
+                                            <div className="overflow-auto" style={{ height: '19vh' }}>
+                                                {selectedPromotion?.code === 'SP' ? (
+                                                    <SPItemsSelection
+                                                        key={promotionTypeId}
+                                                        watch={watch}
+                                                        setValue={setValue}
+                                                    />
+                                                ) : (
+                                                    <CommonItemsSelection
+                                                        key={promotionTypeId}
+                                                        watch={watch}
+                                                        setValue={setValue}
+                                                    />
+                                                )}
+                                            </div>
                                         </div>
-                                    </div>
+                                    )}
                                 </div>
                             </div>
                         )}

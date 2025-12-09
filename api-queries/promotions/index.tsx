@@ -64,10 +64,13 @@ export interface PromotionDetails {
     quantityToBuy: number;
     freeQuantity: number;
     totalToPay: number;
+    priceToPayPerItem: number;
     discountPercent: number;
     discountValue: number;
     progressiveScale: z.infer<typeof discountSchema>[];
     progressiveLevel: (typeof PROGRESSIVE_LEVELS)[number] | undefined;
+
+    // Items
     CompanyStockPromotionItems: {
         CompanyStockDetail: StockDetails;
         quantityGiven: number;
@@ -152,11 +155,10 @@ export const promotionBaseSchema = z.object({
         .min(0, 'Free quantity must be 0 or greater')
         .optional(),
     totalToPay: z.number().optional(),
-
+    priceToPayPerItem: z.number().optional(),
     discountPercent: z.number().optional(),
     discountValue: z.number().optional(),
     progressiveScale: z.array(discountSchema).optional(),
-
     progressiveLevel: z.enum(PROGRESSIVE_LEVELS).optional(),
 
     // Items
