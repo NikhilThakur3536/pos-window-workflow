@@ -6,7 +6,13 @@ import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { DataTable } from '@/components/dynamic-table/data-table';
-import { useGetTaxRates, FilterProps, TaxRateDetails, useRemoveTaxRate } from '@/api-queries/company-details/tax-rates';
+import {
+    useGetTaxRates,
+    FilterProps,
+    TaxRateDetails,
+    useRemoveTaxRate,
+    getTaxRates,
+} from '@/api-queries/company-details/tax-rates';
 import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
 import { toast } from 'sonner';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
@@ -16,6 +22,8 @@ import FilterActionButtons from '@/components/custom-components/filter-action-bu
 import { Input } from '@/components/ui/input';
 import moment from 'moment';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
+import ImportModule from '@/components/import-sheets/import-module';
+import ExportSheets from '@/components/export-sheets';
 
 const TaxRates = () => {
     const userGroupPermissions = useUsersPermissions();
@@ -271,6 +279,16 @@ const TaxRates = () => {
         setIsPermissionDeniedOpen(false);
     };
 
+    // Export
+
+    async function downloadCSV() {
+        getTaxRates({
+            isCsv: true,
+            csvLabel: 'Tax_Rates',
+            ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        });
+    }
+
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-2">
@@ -297,26 +315,41 @@ const TaxRates = () => {
                                 showClearButton={showClearButton}
                             />
                         </div>
-                        <Button
-                            onClick={() => {
-                                if (
-                                    hasPermission(
-                                        userGroupPermissions,
-                                        SYSTEM_MODULES.UTILITIES.SETUP.COMPANY_DETAILS.TAX_RATES.code,
-                                        [SYSTEM_PERMISSIONS.CREATE],
-                                    )
-                                ) {
-                                    onAddData();
-                                } else {
-                                    setIsPermissionDeniedOpen(true);
-                                    return;
-                                }
-                            }}
-                            className="flex items-center gap-2"
-                        >
-                            <Plus className="h-4 w-4" />
-                            Add Tax Rate
-                        </Button>
+
+                        <div className="flex items-center gap-2">
+                            <ExportSheets downloadCSV={downloadCSV} />
+
+                            <ImportModule
+                                module="Tax_Rates"
+                                route="taxRates"
+                                noLabel
+                                hasPermission={hasPermission(
+                                    userGroupPermissions,
+                                    SYSTEM_MODULES.UTILITIES.SETUP.COMPANY_DETAILS.TAX_RATES.code,
+                                    [SYSTEM_PERMISSIONS.CREATE],
+                                )}
+                            />
+                            <Button
+                                onClick={() => {
+                                    if (
+                                        hasPermission(
+                                            userGroupPermissions,
+                                            SYSTEM_MODULES.UTILITIES.SETUP.COMPANY_DETAILS.TAX_RATES.code,
+                                            [SYSTEM_PERMISSIONS.CREATE],
+                                        )
+                                    ) {
+                                        onAddData();
+                                    } else {
+                                        setIsPermissionDeniedOpen(true);
+                                        return;
+                                    }
+                                }}
+                                className="flex items-center gap-2"
+                            >
+                                <Plus className="h-4 w-4" />
+                                Add Tax Rate
+                            </Button>
+                        </div>
                     </div>
                 </DataTable>
 

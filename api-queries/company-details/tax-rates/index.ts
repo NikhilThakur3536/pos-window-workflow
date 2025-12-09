@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { apiUrls, axiosInstance } from '../..';
+import { apiUrls, axiosDownloadCSV, axiosInstance } from '../..';
 import moment from 'moment-timezone';
 import { getApiKey } from '@/utils/helpers';
 import { TaxAgencyDetails } from './tax-agencies';
@@ -16,6 +16,8 @@ export type FilterProps = {
     offset?: number;
     search?: string;
     status?: string;
+    isCsv?: boolean;
+    csvLabel?: string;
 };
 
 export interface TaxRateDetails {
@@ -54,14 +56,18 @@ export interface GetTaxRateResponse {
     };
 }
 
-export async function getTaxRates(props: FilterProps): Promise<GetTaxRateResponse> {
-    return (
-        await axiosInstance({
-            url: apiUrls.taxRates.list.url,
-            method: apiUrls.taxRates.list.method,
-            params: props,
-        })
-    ).data;
+export async function getTaxRates(props: FilterProps): Promise<GetTaxRateResponse | void> {
+    if (props?.isCsv) {
+        axiosDownloadCSV({ filters: props, key: 'taxRates', label: props?.csvLabel });
+    } else {
+        return (
+            await axiosInstance({
+                url: apiUrls.taxRates.list.url,
+                method: apiUrls.taxRates.list.method,
+                params: props,
+            })
+        ).data;
+    }
 }
 
 export const useGetTaxRates = (props: FilterProps) => {
