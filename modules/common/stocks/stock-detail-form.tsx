@@ -353,6 +353,42 @@ function StockDetailsWrapper({
                                     </FormItem>
                                 )}
                             />
+
+                            <FormField
+                                control={form.control}
+                                name="packSize"
+                                render={({ field }) => (
+                                    <div className="grid grid-cols-1">
+                                        <FormItem className="item-center flex gap-2">
+                                            <FormLabel className="w-28 text-xs">Pack Size</FormLabel>
+                                            <div className="w-full">
+                                                <FormControl>
+                                                    <Input {...field} className="h-7 text-xs" />
+                                                </FormControl>
+                                                <FormMessage className="!mt-1 !text-xs" />
+                                            </div>
+                                        </FormItem>
+                                    </div>
+                                )}
+                            />
+
+                            <FormField
+                                control={form.control}
+                                name="packDescription"
+                                render={({ field }) => (
+                                    <div className="grid grid-cols-1">
+                                        <FormItem className="item-center flex gap-2">
+                                            <FormLabel className="w-28 text-xs">Pack Desc.</FormLabel>
+                                            <div className="w-full">
+                                                <FormControl>
+                                                    <Input {...field} className="h-7 text-xs" />
+                                                </FormControl>
+                                                <FormMessage className="!mt-1 !text-xs" />
+                                            </div>
+                                        </FormItem>
+                                    </div>
+                                )}
+                            />
                         </CardContent>
                     </Card>
 

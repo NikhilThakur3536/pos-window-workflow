@@ -135,6 +135,12 @@ export interface StockDetails {
     category: CategoryDetails;
     subCategoryId: string;
     subCategory: SubCategoryDetails & { taxRate: TaxRateDetails };
+    lastModifiedById: string;
+    lastModifiedUser: {
+        id: string;
+        name: string;
+        email: string;
+    };
 }
 
 export type CompanyStockDetailsListResponse = {

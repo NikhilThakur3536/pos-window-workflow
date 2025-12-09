@@ -6,7 +6,7 @@ import {
 } from '@/api-queries/company/stock-details';
 import { Button } from '@/components/ui/button';
 import StockDialog from '@/modules/common/stocks/stock-dialog';
-import { Check, ClipboardList, Edit, PackagePlus, PlusIcon, Trash2, X } from 'lucide-react';
+import { Calendar, Check, ClipboardList, Clock, Edit, PackagePlus, PlusIcon, Trash2, User, X } from 'lucide-react';
 import { parseAsBoolean, useQueryState } from 'nuqs';
 import { useState } from 'react';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
@@ -21,6 +21,7 @@ import { useRouter } from 'next/router';
 import ImportModule from '@/components/import-sheets/import-module';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import ExportSheets from '@/components/export-sheets';
+import moment from 'moment';
 
 export default function StocksList() {
     const router = useRouter();
@@ -56,6 +57,8 @@ export default function StocksList() {
     const [action, setAction] = useQueryState('action', parseAsBoolean.withDefault(false));
     const [stockId, setStockId] = useState<string | null>(null);
 
+    console.log(data);
+
     const columns: ColumnDef<StockDetails>[] = [
         { accessorKey: 'itemCode', header: (data) => <TableHeaderToggle {...data}>Code</TableHeaderToggle> },
         { accessorKey: 'barcode', header: (data) => <TableHeaderToggle {...data}>Bar Code</TableHeaderToggle> },
@@ -86,6 +89,25 @@ export default function StocksList() {
             },
         },
         {
+            accessorKey: 'packSize',
+            header: (data) => <TableHeaderToggle {...data}>Pack Info</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const packSize = row?.original?.packSize;
+                const packDescription = row?.original?.packDescription;
+
+                return (
+                    <div className="space-y-1">
+                        <div className="flex items-center gap-1 capitalize">
+                            <span className="font-semibold">Size :</span> {packSize || 'N/A'}
+                        </div>
+                        <div className="flex items-center gap-1 capitalize">
+                            <span className="font-semibold">Desc. :</span> {packDescription || 'N/A'}
+                        </div>
+                    </div>
+                );
+            },
+        },
+        {
             accessorKey: 'stockOnHand',
             header: (data) => <TableHeaderToggle {...data}>On Hand</TableHeaderToggle>,
             cell: ({ row }) => {
@@ -98,7 +120,7 @@ export default function StocksList() {
             },
         },
         {
-            accessorKey: 'itemOnHold',
+            accessorKey: 'onHold',
             header: () => <div className="text-center">On Hold?</div>,
             cell: ({ row }) => (
                 <div className="flex items-center justify-center gap-1">
@@ -109,6 +131,29 @@ export default function StocksList() {
                     )}
                 </div>
             ),
+        },
+        {
+            accessorKey: 'emailAddress',
+            header: (data) => <TableHeaderToggle {...data}>Last Modified</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const lastModifiedBy = row?.original?.lastModifiedUser?.name;
+                const lastModifiedOn = moment(row?.original?.updatedAt).format('Do MMM, YY');
+                const lastModifiedAt = moment(row?.original?.updatedAt).format('hh:mm A');
+
+                return (
+                    <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                            <User className="!h-4 !w-4" /> {lastModifiedBy || 'N/A'}
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <Calendar className="!h-4 !w-4" /> {lastModifiedOn || 'N/A'}
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <Clock className="!h-4 !w-4" /> {lastModifiedAt || 'N/A'}
+                        </div>
+                    </div>
+                );
+            },
         },
         {
             id: 'actions',
