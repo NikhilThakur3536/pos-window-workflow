@@ -4,9 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Form, FormItem, FormField, FormControl, FormMessage, FormLabel } from '@/components/ui/form';
-import { Card, CardHeader, CardTitle } from '@/components/ui/card';
+import { Form, FormItem, FormField, FormControl, FormLabel } from '@/components/ui/form';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 
 // APIs & Types
@@ -22,22 +20,36 @@ import {
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
-import { Info, ShoppingCart, Tag, X, XIcon } from 'lucide-react';
+import { ShoppingCart, Tag, X, XIcon } from 'lucide-react';
 import { cleanDataPayload } from '@/utils/helpers';
 import { PromotionTypesDetails, useGetPromotionTypes } from '@/api-queries/promotions/types';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { useEffect, useState } from 'react';
+import SPItemsSelection from './types/items/sp-items-selection';
+import CommonItemsSelection from './types/items/common-items-selection';
+
+// Form Fields
 import B1G1FormFields from './types/2-b1g1/form-fields';
-import B1FRVFormFields from './types/5-b1frv/form-fields';
 import B1GDPFormFields from './types/3-b1gdp/form-fields';
 import B1GDVFormFields from './types/4-b1gdv/form-fields';
-import CommonItemsSelection from './types/items/common-items-selection';
-import SPItemsSelection from './types/items/sp-items-selection';
+import B1FRVFormFields from './types/5-b1frv/form-fields';
 import BIAGDPTFormFields from './types/9-biagdpt/form-fields';
 import BIAGDVTFormFields from './types/10-biagdvt/form-fields';
-import SRVGDPTFormFields from './types/12-srvgdpt/form-fields';
 import SRVGDVTFormFields from './types/11-srvgdvt/form-fields';
+import SRVGDPTFormFields from './types/12-srvgdpt/form-fields';
 import SRVGIAFormFields from './types/13-srvgia/form-fields';
+import BGFRVFormFields from './types/14-bgfrv/form-fields';
+import BGGDPGIFormFields from './types/15-bggdpgi/form-fields';
+import BGGDVGIFormFields from './types/16-bggdvgi/form-fields';
+import BMMGGRDFormFields from './types/18-bmmggrd/form-fields';
+import BMMGGPDFormFields from './types/19-bmmggpd/form-fields';
+import BIAGVFormFields from './types/20-biagv/form-fields';
+import BXGCFFormFields from './types/21-bxgcf/form-fields';
+import BAFRVFormFields from './types/22-bafrv/form-fields';
+import STVGDAFormFields from './types/23-stvgda/form-fields';
+import STVGDPFormFields from './types/24-stvgdp/form-fields';
+import CommonGroupsSelection from './types/items/common-groups-selection';
+import BMMGPRVFormFields from './types/25-bmmgprv/form-fields';
 
 interface PromotionFormProps {
     onClose: () => void;
@@ -74,6 +86,7 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
             quantityToBuy: editData?.quantityToBuy || 0,
             freeQuantity: editData?.freeQuantity || 0,
             progressiveLevel: editData?.progressiveLevel || 'NONE',
+            reoccurence: editData?.reoccurence || 'STAGGERED',
             progressiveScale: editData?.progressiveScale || [],
             discountPercent: editData?.discountPercent || 0,
             discountValue: editData?.discountValue || 0,
@@ -89,12 +102,20 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                     ...(data?.promotionalPrice ? { promotionalPrice: data?.promotionalPrice } : {}),
                     ...(data?.quantityGiven ? { quantityGiven: data?.quantityGiven } : {}),
                 })) || [],
+
+            // Groups
+            qualifyingGroups:
+                editData?.CompanyStockPromotionGroup?.map((data) => ({
+                    companyStockPromotionId: data?.group?.id,
+                    colorCode: data?.group?.colorCode,
+                    groupName: data?.group?.groupName,
+                    ...(data?.quantityGiven ? { quantityGiven: data?.quantityGiven } : {}),
+                })) || [],
         },
     });
 
     const { handleSubmit, control, watch, setValue } = form;
 
-    const openEnded = watch('openEnded');
     const promotionTypeId = watch('promotionTypeId');
     const [selectedPromotion, setSelectedPromotion] = useState<PromotionTypesDetails | null>(
         editData?.CompanyStockPromotionType || promotionTypes?.[0] || null,
@@ -167,11 +188,14 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                 quantityToBuy: 0,
                 freeQuantity: 0,
                 progressiveLevel: 'NONE',
+                reoccurence: 'STAGGERED',
                 discountPercent: 0,
                 discountValue: 0,
                 progressiveScale: [],
                 totalToPay: 0,
                 priceToPayPerItem: 0,
+                qualifyingItems: [],
+                qualifyingGroups: [],
             });
         }
     }, [promotionTypeId, isEditing]);
@@ -516,6 +540,28 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                                 <SRVGDPTFormFields control={control} key={promotionTypeId} />
                                             ) : selectedPromotion?.code === 'SRVGIA' ? (
                                                 <SRVGIAFormFields control={control} key={promotionTypeId} />
+                                            ) : selectedPromotion?.code === 'BGFRV' ? (
+                                                <BGFRVFormFields control={control} key={promotionTypeId} />
+                                            ) : selectedPromotion?.code === 'BGGDPGI' ? (
+                                                <BGGDPGIFormFields control={control} key={promotionTypeId} />
+                                            ) : selectedPromotion?.code === 'BGGDVGI' ? (
+                                                <BGGDVGIFormFields control={control} key={promotionTypeId} />
+                                            ) : selectedPromotion?.code === 'BMMGGRD' ? (
+                                                <BMMGGRDFormFields control={control} key={promotionTypeId} />
+                                            ) : selectedPromotion?.code === 'BMMGGPD' ? (
+                                                <BMMGGPDFormFields control={control} key={promotionTypeId} />
+                                            ) : selectedPromotion?.code === 'BIAGV' ? (
+                                                <BIAGVFormFields control={control} key={promotionTypeId} />
+                                            ) : selectedPromotion?.code === 'BXGCF' ? (
+                                                <BXGCFFormFields control={control} key={promotionTypeId} />
+                                            ) : selectedPromotion?.code === 'BAFRV' ? (
+                                                <BAFRVFormFields control={control} key={promotionTypeId} />
+                                            ) : selectedPromotion?.code === 'STVGDA' ? (
+                                                <STVGDAFormFields control={control} key={promotionTypeId} />
+                                            ) : selectedPromotion?.code === 'STVGDP' ? (
+                                                <STVGDPFormFields control={control} key={promotionTypeId} />
+                                            ) : selectedPromotion?.code === 'BMMGPRV' ? (
+                                                <BMMGPRVFormFields control={control} key={promotionTypeId} />
                                             ) : null}
                                         </div>
                                     </div>
@@ -583,8 +629,18 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                             </div>
 
                                             <div className="overflow-auto" style={{ height: '19vh' }}>
-                                                {selectedPromotion?.code === 'SP' ? (
+                                                {selectedPromotion?.code === 'SP' ||
+                                                selectedPromotion?.code === 'BMF' ? (
                                                     <SPItemsSelection
+                                                        key={promotionTypeId}
+                                                        watch={watch}
+                                                        setValue={setValue}
+                                                        isQuantityCol={selectedPromotion?.code === 'BMF'}
+                                                    />
+                                                ) : selectedPromotion?.code === 'BMMGGRD' ||
+                                                  selectedPromotion?.code === 'BMMGGPD' ||
+                                                  selectedPromotion?.code === 'BMMGPRV' ? (
+                                                    <CommonGroupsSelection
                                                         key={promotionTypeId}
                                                         watch={watch}
                                                         setValue={setValue}
@@ -594,6 +650,11 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                                         key={promotionTypeId}
                                                         watch={watch}
                                                         setValue={setValue}
+                                                        isQuantityCol={
+                                                            selectedPromotion?.code === 'BGFRV' ||
+                                                            selectedPromotion?.code === 'BGGDPGI' ||
+                                                            selectedPromotion?.code === 'BGGDVGI'
+                                                        }
                                                     />
                                                 )}
                                             </div>

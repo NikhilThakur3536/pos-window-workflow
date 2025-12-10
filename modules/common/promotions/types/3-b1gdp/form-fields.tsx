@@ -71,7 +71,7 @@ const B1GDPFormFields = ({ control, watch, setValue }: B1GDPFormFieldsProps) => 
 
                         <FormField
                             control={control}
-                            name="quantityToBuy"
+                            name="totalToPay"
                             render={({ field }) => (
                                 <FormItem className="flex-1 gap-0">
                                     <FormControl>

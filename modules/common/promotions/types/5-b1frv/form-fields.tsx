@@ -5,11 +5,11 @@ import { Label } from '@/components/ui/label';
 import { type Control } from 'react-hook-form';
 import { PromotionCreateSchema, PromotionUpdateSchema } from '@/api-queries/promotions';
 
-interface B1FRVFormFieldsProps {
+interface FormFieldsProps {
     control: Control<PromotionCreateSchema | PromotionUpdateSchema>;
 }
 
-const B1FRVFormFields = ({ control }: B1FRVFormFieldsProps) => {
+const B1FRVFormFields = ({ control }: FormFieldsProps) => {
     return (
         <>
             <div className="flex items-center gap-2">

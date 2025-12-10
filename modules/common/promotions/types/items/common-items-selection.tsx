@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { type Control, UseFormSetValue, UseFormWatch } from 'react-hook-form';
+import { UseFormSetValue, UseFormWatch } from 'react-hook-form';
 import { PromotionCreateSchema, PromotionUpdateSchema } from '@/api-queries/promotions';
 import { Button } from '@/components/ui/button';
 import { ProductSelection } from '@/modules/common/hoc/product-selection';

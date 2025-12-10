@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { type Control, UseFormSetValue, UseFormWatch } from 'react-hook-form';
+import { UseFormSetValue, UseFormWatch } from 'react-hook-form';
 import { PromotionCreateSchema, PromotionUpdateSchema } from '@/api-queries/promotions';
 import { Button } from '@/components/ui/button';
 import { ProductSelection } from '@/modules/common/hoc/product-selection';
@@ -15,9 +15,10 @@ import { useAuthUser } from '@/stores/auth-user.store';
 interface SPItemsSelection {
     watch: UseFormWatch<PromotionCreateSchema | PromotionUpdateSchema>;
     setValue: UseFormSetValue<PromotionCreateSchema | PromotionUpdateSchema>;
+    isQuantityCol?: boolean;
 }
 
-const SPItemsSelection = ({ watch, setValue }: SPItemsSelection) => {
+const SPItemsSelection = ({ watch, setValue, isQuantityCol = false }: SPItemsSelection) => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
     const isOnline = useNetworkStore((state) => state?.online);
 
@@ -62,6 +63,7 @@ const SPItemsSelection = ({ watch, setValue }: SPItemsSelection) => {
             onHand: product.stockOnHand,
             price: companyStockPrice?.priceInclusive,
             promotionalPrice: 0,
+            ...(isQuantityCol && { quantityGiven: 0 }),
         };
 
         setValue('qualifyingItems', [...currentItems, newItem]);
@@ -81,6 +83,12 @@ const SPItemsSelection = ({ watch, setValue }: SPItemsSelection) => {
         setValue('qualifyingItems', currentItems);
     };
 
+    const handleUpdateQuantity = (index: number, quantity: number) => {
+        const currentItems = [...(qualifyingItems || [])];
+        currentItems[index] = { ...currentItems[index], quantityGiven: quantity };
+        setValue('qualifyingItems', currentItems);
+    };
+
     const qualifyingItems = watch('qualifyingItems');
 
     return (
@@ -92,6 +100,7 @@ const SPItemsSelection = ({ watch, setValue }: SPItemsSelection) => {
                         <th className="w-3/8 p-1 px-2 text-left font-medium">Description</th>
                         <th className="w-1/8 p-1 px-2 text-left font-medium">On Hand</th>
                         <th className="w-1/8 p-1 px-2 text-left font-medium">Price (incl.)</th>
+                        {isQuantityCol && <th className="p-1 px-2 text-left font-medium">Quantity</th>}
                         <th className="w-1/8 p-1 px-2 text-left font-medium">Promotion Price</th>
                         <th className="w-10 p-1 px-2 text-right font-medium">
                             <Button
@@ -114,7 +123,7 @@ const SPItemsSelection = ({ watch, setValue }: SPItemsSelection) => {
                 <tbody>
                     {!qualifyingItems || qualifyingItems.length === 0 ? (
                         <tr>
-                            <td colSpan={6} className="p-4 text-center">
+                            <td colSpan={isQuantityCol ? 7 : 6} className="p-4 text-center">
                                 <p className="text-xs text-gray-500 italic">No items added yet</p>
                                 <Button
                                     type="button"
@@ -141,6 +150,18 @@ const SPItemsSelection = ({ watch, setValue }: SPItemsSelection) => {
                                 <td className="p-1 px-2 text-xs">
                                     {currencySymbol} {item.price?.toFixed(2)}
                                 </td>
+                                {isQuantityCol && (
+                                    <td className="p-1 px-2">
+                                        <Input
+                                            type="number"
+                                            step={1}
+                                            min={0}
+                                            className="h-5 w-20 text-[11px]"
+                                            value={item.quantityGiven || 0}
+                                            onChange={(e) => handleUpdateQuantity(index, e.target.valueAsNumber || 0)}
+                                        />
+                                    </td>
+                                )}
                                 <td className="p-1 px-2">
                                     <div className="relative w-24">
                                         <div className="absolute top-1/2 left-0 flex h-full -translate-y-1/2 items-center justify-center rounded-l-sm bg-gray-200 px-1 text-[11px] font-bold">

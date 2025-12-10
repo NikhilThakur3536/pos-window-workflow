@@ -17,6 +17,7 @@ import { Dispatch, SetStateAction, useCallback, useEffect, useMemo, useState } f
 import { ProductDetailsDialog } from '../point-of-sale/cash-sales/product-details';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { PageLoader } from '@/components/custom-components/PageLoader';
+import { useGetPromotionGroups } from '@/api-queries/promotions/groups';
 
 interface ProductSelectionProps {
     isOpen: boolean;

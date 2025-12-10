@@ -5,6 +5,7 @@ import moment from 'moment-timezone';
 import { getApiKey } from '@/utils/helpers';
 import { PromotionTypesDetails } from './types';
 import { StockDetails } from '../company/stock-details';
+import { PromotionGroupsDetails } from './groups';
 
 const validTimezones = moment.tz.names();
 
@@ -20,6 +21,8 @@ export type FilterProps = {
 };
 
 export const PROGRESSIVE_LEVELS = ['NONE', 'APPLY_TO_ALL', 'APPLY_INCREMENTAL'];
+
+export const REOCCURENCE_TYPES = ['STAGGERED', 'ONCE_OFF'];
 
 export const discountValuesSchema = z.object({
     quantity: z.number().optional(),
@@ -37,6 +40,11 @@ export const qualifyingItemsSchema = z.object({
     companyStockDetailId: z.string(),
     quantityGiven: z.number().int('Quantity must be an integer').min(0, 'Quantity must be 0 or greater').optional(),
     promotionalPrice: z.number().optional(),
+});
+
+export const qualifyingGroupsSchema = z.object({
+    companyStockPromotionId: z.string(),
+    quantityGiven: z.number().int('Quantity must be an integer').min(0, 'Quantity must be 0 or greater').optional(),
 });
 
 export interface PromotionDetails {
@@ -69,12 +77,19 @@ export interface PromotionDetails {
     discountValue: number;
     progressiveScale: z.infer<typeof discountSchema>[];
     progressiveLevel: (typeof PROGRESSIVE_LEVELS)[number] | undefined;
+    reoccurence: (typeof REOCCURENCE_TYPES)[number] | undefined;
 
     // Items
     CompanyStockPromotionItems: {
         CompanyStockDetail: StockDetails;
         quantityGiven: number;
         promotionalPrice: number;
+    }[];
+
+    // Groups
+    CompanyStockPromotionGroup: {
+        group: PromotionGroupsDetails;
+        quantityGiven: number;
     }[];
 }
 
@@ -160,9 +175,12 @@ export const promotionBaseSchema = z.object({
     discountValue: z.number().optional(),
     progressiveScale: z.array(discountSchema).optional(),
     progressiveLevel: z.enum(PROGRESSIVE_LEVELS).optional(),
+    reoccurence: z.enum(REOCCURENCE_TYPES).optional(),
 
     // Items
     qualifyingItems: z.array(qualifyingItemsSchema).optional(),
+    // Items
+    qualifyingGroups: z.array(qualifyingGroupsSchema).optional(),
 });
 
 export const promotionCreateSchema = promotionBaseSchema
