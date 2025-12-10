@@ -46,6 +46,7 @@ export const createStockBaseSchema = z.object({
     storageBinLocation: z.string().optional(),
     packSize: z.string().optional(),
     packDescription: z.string().optional(),
+    reportToItem: z.string().optional(),
     lifeTimeDays: z.string().optional(),
     defaultLineRep: z.string().optional(),
     unitOfMeasureHolding: z.string().optional(),

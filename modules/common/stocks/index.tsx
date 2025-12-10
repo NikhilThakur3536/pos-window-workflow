@@ -57,8 +57,6 @@ export default function StocksList() {
     const [action, setAction] = useQueryState('action', parseAsBoolean.withDefault(false));
     const [stockId, setStockId] = useState<string | null>(null);
 
-    console.log(data);
-
     const columns: ColumnDef<StockDetails>[] = [
         { accessorKey: 'itemCode', header: (data) => <TableHeaderToggle {...data}>Code</TableHeaderToggle> },
         { accessorKey: 'barcode', header: (data) => <TableHeaderToggle {...data}>Bar Code</TableHeaderToggle> },

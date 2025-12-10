@@ -126,6 +126,7 @@ export interface StockDetails {
     dormantDays: number | null;
     scaleItem: boolean | null;
     reportToItem: string | null;
+    reportToItemDetails: StockDetails | null;
     domain: Domain;
     company: Company;
     CompanyStockPricing: CompanyStockPricing[];

@@ -18,14 +18,17 @@ import {
     UpdateStockDetailsSchema,
 } from '@/schema/company/stock-details';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Save } from 'lucide-react';
-import { ReactNode, useEffect } from 'react';
+import { ChevronDown, Save, XIcon } from 'lucide-react';
+import { ReactNode, useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import moment from 'moment-timezone';
 import { toast } from 'sonner';
 import { CategoryDetails, useGetCategories } from '@/api-queries/categories';
 import { SubCategoryDetails, useGetSubCategories } from '@/api-queries/categories/sub-categories';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
+import { ProductSelection } from '../hoc/product-selection';
+import { useNetworkStore } from '@/stores/network.store';
+import { Button } from '@/components/ui/button';
 
 function StockDetailsWrapper({
     initialData,
@@ -38,6 +41,9 @@ function StockDetailsWrapper({
     backButton?: ReactNode;
     onClose: () => void;
 }) {
+    const isOnline = useNetworkStore((state) => state?.online);
+    const [enablePackOptions, setEnablePackOptions] = useState(false);
+
     const createStock = useCreateCompanyStockDetail();
     const updateStock = useUpdateCompanyStockDetail();
     const isEditing = !!stockId;
@@ -59,6 +65,7 @@ function StockDetailsWrapper({
                     ? String(initialData.packSize)
                     : '',
             packDescription: initialData?.packDescription || '',
+            reportToItem: initialData?.reportToItem || '',
             lifeTimeDays:
                 initialData?.lifeTimeInDays !== undefined && initialData?.lifeTimeInDays !== null
                     ? String(initialData.lifeTimeInDays)
@@ -112,10 +119,25 @@ function StockDetailsWrapper({
     }, [categoryId]);
 
     useEffect(() => {
-        if (initialData) setValue('subCategoryId', initialData?.subCategoryId);
+        if (initialData) {
+            setValue('subCategoryId', initialData?.subCategoryId);
+            setEnablePackOptions(!!initialData?.packSize);
+            setPackItem(initialData?.reportToItemDetails || null);
+        }
     }, [initialData]);
 
     const onSubmit = (data: CreateStockDetailsSchema | UpdateStockDetailsSchema) => {
+        if (enablePackOptions) {
+            if (!watch('packSize')) {
+                toast.error('Pack size is required when pack options are enabled');
+                return;
+            }
+            if (!watch('packDescription')) {
+                toast.error('Pack desc. is required when pack options are enabled');
+                return;
+            }
+        }
+
         if (isEditing) {
             updateStock.mutate(data as UpdateStockDetailsSchema, {
                 onSuccess: (res) => {
@@ -158,6 +180,21 @@ function StockDetailsWrapper({
     const handleAccept = () => {
         handleSubmit(onSubmit)();
     };
+
+    // Pack Item
+
+    const [packItem, setPackItem] = useState<StockDetails | null>(null);
+    const [isPackItemDialogOpen, setIsPackItemDialogOpen] = useState(false);
+
+    const handleSelectPackItem = (item: StockDetails) => {
+        setPackItem(item);
+        setValue('reportToItem', item.id);
+        setIsPackItemDialogOpen(false);
+    };
+
+    function onProductSelectionClose() {
+        setIsPackItemDialogOpen(false);
+    }
 
     return (
         <Form {...form}>
@@ -354,41 +391,118 @@ function StockDetailsWrapper({
                                 )}
                             />
 
-                            <FormField
-                                control={form.control}
-                                name="packSize"
-                                render={({ field }) => (
-                                    <div className="grid grid-cols-1">
-                                        <FormItem className="item-center flex gap-2">
-                                            <FormLabel className="w-28 text-xs">Pack Size</FormLabel>
-                                            <div className="w-full">
-                                                <FormControl>
-                                                    <Input {...field} className="h-7 text-xs" />
-                                                </FormControl>
-                                                <FormMessage className="!mt-1 !text-xs" />
-                                            </div>
-                                        </FormItem>
-                                    </div>
-                                )}
-                            />
+                            <div className="flex items-center space-x-2">
+                                <Label htmlFor="enable-pack-options" className="gap-0 text-xs">
+                                    Enable Pack options
+                                </Label>
+                                <Checkbox
+                                    id="enable-pack-options"
+                                    className="bg-white"
+                                    checked={enablePackOptions}
+                                    onCheckedChange={(val) => {
+                                        setEnablePackOptions(!!val);
+                                        setValue('reportToItem', '');
+                                        setValue('packDescription', '');
+                                        setValue('packSize', '');
+                                    }}
+                                />
+                            </div>
 
-                            <FormField
-                                control={form.control}
-                                name="packDescription"
-                                render={({ field }) => (
-                                    <div className="grid grid-cols-1">
-                                        <FormItem className="item-center flex gap-2">
-                                            <FormLabel className="w-28 text-xs">Pack Desc.</FormLabel>
-                                            <div className="w-full">
-                                                <FormControl>
-                                                    <Input {...field} className="h-7 text-xs" />
-                                                </FormControl>
-                                                <FormMessage className="!mt-1 !text-xs" />
+                            {enablePackOptions ? (
+                                <>
+                                    <FormField
+                                        control={form.control}
+                                        name="packSize"
+                                        render={({ field }) => (
+                                            <div className="grid grid-cols-1">
+                                                <FormItem className="item-center flex gap-2">
+                                                    <FormLabel className="w-28 text-xs">Pack Size</FormLabel>
+                                                    <div className="w-full">
+                                                        <FormControl>
+                                                            <Input
+                                                                {...field}
+                                                                className="h-7 text-xs"
+                                                                placeholder="E.g. 10"
+                                                            />
+                                                        </FormControl>
+                                                        <FormMessage className="!mt-1 !text-xs" />
+                                                    </div>
+                                                </FormItem>
                                             </div>
-                                        </FormItem>
-                                    </div>
-                                )}
-                            />
+                                        )}
+                                    />
+
+                                    <FormField
+                                        control={form.control}
+                                        name="packDescription"
+                                        render={({ field }) => (
+                                            <div className="grid grid-cols-1">
+                                                <FormItem className="item-center flex gap-2">
+                                                    <FormLabel className="w-28 text-xs">Pack Desc.</FormLabel>
+                                                    <div className="w-full">
+                                                        <FormControl>
+                                                            <Input
+                                                                {...field}
+                                                                className="h-7 text-xs"
+                                                                placeholder="E.g. Carton"
+                                                            />
+                                                        </FormControl>
+                                                        <FormMessage className="!mt-1 !text-xs" />
+                                                    </div>
+                                                </FormItem>
+                                            </div>
+                                        )}
+                                    />
+
+                                    <FormField
+                                        control={form.control}
+                                        name="reportToItem"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <div className="relative grid grid-cols-1">
+                                                    <FormItem className="item-center flex gap-2">
+                                                        <FormLabel className="w-28 text-xs">Report to item</FormLabel>
+
+                                                        <div className="w-full">
+                                                            <FormControl>
+                                                                <Input
+                                                                    {...field}
+                                                                    value={
+                                                                        packItem
+                                                                            ? `${packItem?.description} (${packItem?.itemCode})`
+                                                                            : ''
+                                                                    }
+                                                                    className="border-input h-7 w-full cursor-pointer rounded-md border bg-white px-2 py-1 pr-8 text-xs"
+                                                                    readOnly
+                                                                    onClick={() => setIsPackItemDialogOpen(true)}
+                                                                    placeholder="Select Report to item"
+                                                                />
+                                                            </FormControl>
+                                                            <ChevronDown className="pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 text-gray-500" />
+                                                            <FormMessage className="!-mt-2 !text-xs" />
+                                                        </div>
+                                                    </FormItem>
+
+                                                    {packItem ? (
+                                                        <Button
+                                                            type="button"
+                                                            variant="ghost"
+                                                            size="icon"
+                                                            className="absolute top-0.5 right-6 h-6 w-6 p-0 text-[10px] text-red-500 hover:text-black"
+                                                            onClick={() => {
+                                                                setValue('reportToItem', '');
+                                                                setPackItem(null);
+                                                            }}
+                                                        >
+                                                            <XIcon />
+                                                        </Button>
+                                                    ) : null}
+                                                </div>
+                                            </FormItem>
+                                        )}
+                                    />
+                                </>
+                            ) : null}
                         </CardContent>
                     </Card>
 
@@ -972,39 +1086,12 @@ function StockDetailsWrapper({
                                     </FormItem>
                                 )}
                             />
-
                             <FormField
                                 control={form.control}
                                 name="storageBinLocation"
                                 render={({ field }) => (
                                     <FormItem className="item-center flex gap-2">
                                         <FormLabel className="w-28 text-xs">Storage / BIN Location</FormLabel>
-                                        <FormControl>
-                                            <Input {...field} className="h-7 text-xs" />
-                                        </FormControl>
-                                    </FormItem>
-                                )}
-                            />
-
-                            <FormField
-                                control={form.control}
-                                name="packSize"
-                                render={({ field }) => (
-                                    <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="w-28 text-xs">Pack Size</FormLabel>
-                                        <FormControl>
-                                            <Input {...field} className="h-7 text-xs" />
-                                        </FormControl>
-                                    </FormItem>
-                                )}
-                            />
-
-                            <FormField
-                                control={form.control}
-                                name="packDescription"
-                                render={({ field }) => (
-                                    <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="w-28 text-xs">Pack Description</FormLabel>
                                         <FormControl>
                                             <Input {...field} className="h-7 text-xs" />
                                         </FormControl>
@@ -1024,7 +1111,6 @@ function StockDetailsWrapper({
                                     </FormItem>
                                 )}
                             />
-
                             <FormField
                                 control={form.control}
                                 name="defaultLineRep"
@@ -1261,6 +1347,16 @@ function StockDetailsWrapper({
                     </Card>
                 </div>
             </form>
+
+            {isPackItemDialogOpen && (
+                <ProductSelection
+                    isOpen={isPackItemDialogOpen}
+                    onClose={onProductSelectionClose}
+                    onSelectProduct={handleSelectPackItem}
+                    key={initialData?.id || ''}
+                    isOnline={isOnline}
+                />
+            )}
         </Form>
     );
 }
