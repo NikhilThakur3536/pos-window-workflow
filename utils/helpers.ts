@@ -52,7 +52,7 @@ export function cleanDataPayload<T extends object>(values: T): Partial<T> {
 
     (Object.keys(values) as (keyof T)[]).forEach((key) => {
         const val = values[key];
-        if (val !== '' && val !== undefined) {
+        if (val !== '' && val !== undefined && val !== null) {
             (cleanedValues as T)[key] = val;
         }
     });

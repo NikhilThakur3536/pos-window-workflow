@@ -52,8 +52,7 @@ function StockDetailsWrapper({
         resolver: zodResolver(isEditing ? updateStockDetailsSchema : createStockDetailsSchema),
         values: {
             id: initialData?.id || '',
-            ...(isEditing ? {} : { timezone: moment.tz.guess() }),
-            status: initialData?.status || '',
+            ...(isEditing ? { status: initialData?.status || '' } : { timezone: moment.tz.guess() }),
             itemCode: initialData?.itemCode || '',
             description: initialData?.description || '',
             alternativeDescription: initialData?.alternativeDescription || '',
@@ -291,20 +290,6 @@ function StockDetailsWrapper({
                                         <FormControl>
                                             <Input {...field} className="h-7 text-xs" />
                                         </FormControl>
-                                    </FormItem>
-                                )}
-                            />
-
-                            <FormField
-                                control={form.control}
-                                name="status"
-                                render={({ field }) => (
-                                    <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="w-28 text-xs">Status</FormLabel>
-                                        <FormControl>
-                                            <Input {...field} className="h-7 text-xs" />
-                                        </FormControl>
-                                        <FormMessage />
                                     </FormItem>
                                 )}
                             />
@@ -1355,6 +1340,7 @@ function StockDetailsWrapper({
                     onSelectProduct={handleSelectPackItem}
                     key={initialData?.id || ''}
                     isOnline={isOnline}
+                    isGRV={true}
                 />
             )}
         </Form>

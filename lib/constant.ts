@@ -88,6 +88,8 @@ export const SYSTEM_MODULES = {
                 PRICING_TYPES: {
                     code: '100020',
                 },
+                STOCK_CATEGORIES: { code: '100030' },
+                STOCK_SUB_CATEGORIES: { code: '100040' },
             },
             MENU_ACCESS_AND_SECURITY: { code: '90000' },
             MODULE_PARAMETERS: {
@@ -115,6 +117,7 @@ export const SYSTEM_MODULES = {
         code: '20000',
         MAINTENANCE: { code: '20100' },
         ALLOCATIONS: { code: '20500' },
+        TRANSACTIONS: { code: '20600' },
         PAYMENTS: { code: '20200' },
         PAYMENT_RUN_AND_RECONCILIATION: { code: '21200' },
     },
@@ -123,5 +126,6 @@ export const SYSTEM_MODULES = {
         MAINTENANCE: { code: '10100' },
         RECEIPTS: { code: '10200' },
         ALLOCATIONS: { code: '10300' },
+        TRANSACTIONS: { code: '10400' },
     },
 } as const;

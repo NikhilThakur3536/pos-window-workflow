@@ -6,7 +6,7 @@ import { ColumnDef } from '@tanstack/react-table';
 import { Edit, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import MaintenanceModal from './maintenance-modal';
-import { FilterProps, useDebtor, useDebtorList, useDeleteDebtorFn } from '@/api-queries/debtor';
+import { debtorListFn, FilterProps, useDebtor, useDebtorList, useDeleteDebtorFn } from '@/api-queries/debtor';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -16,6 +16,8 @@ import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { Input } from '@/components/ui/input';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
+import ImportModule from '@/components/import-sheets/import-module';
+import ExportSheets from '@/components/export-sheets';
 
 const Maintenance = () => {
     const userGroupPermissions = useUsersPermissions();
@@ -208,6 +210,16 @@ const Maintenance = () => {
         }
     };
 
+    // Export
+
+    async function downloadCSV() {
+        debtorListFn({
+            isCsv: true,
+            csvLabel: 'Debtors',
+            ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        });
+    }
+
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-4 bg-white px-2 pt-4">
@@ -234,23 +246,39 @@ const Maintenance = () => {
                                 showClearButton={showClearButton}
                             />
                         </div>
-                        <Button
-                            onClick={() => {
-                                if (
-                                    hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS.MAINTENANCE.code, [
-                                        SYSTEM_PERMISSIONS.CREATE,
-                                    ])
-                                ) {
-                                    handleAdd();
-                                } else {
-                                    setIsPermissionDeniedOpen(true);
-                                }
-                            }}
-                            className="flex items-center gap-2"
-                        >
-                            <Plus className="h-4 w-4" />
-                            Add Debtor
-                        </Button>
+
+                        <div className="flex items-center gap-2">
+                            <ExportSheets downloadCSV={downloadCSV} />
+
+                            <ImportModule
+                                module="Debtors"
+                                route="companyDebtor"
+                                noLabel
+                                hasPermission={hasPermission(
+                                    userGroupPermissions,
+                                    SYSTEM_MODULES.DEBTORS.MAINTENANCE.code,
+                                    [SYSTEM_PERMISSIONS.CREATE],
+                                )}
+                            />
+
+                            <Button
+                                onClick={() => {
+                                    if (
+                                        hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS.MAINTENANCE.code, [
+                                            SYSTEM_PERMISSIONS.CREATE,
+                                        ])
+                                    ) {
+                                        handleAdd();
+                                    } else {
+                                        setIsPermissionDeniedOpen(true);
+                                    }
+                                }}
+                                className="flex items-center gap-2"
+                            >
+                                <Plus className="h-4 w-4" />
+                                Add Debtor
+                            </Button>
+                        </div>
                     </div>
                 </DataTable>
 

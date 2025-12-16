@@ -87,7 +87,7 @@ export const categoryBaseSchema = z.object({
     targetGpPercent: z.number().optional(),
 });
 
-export const categoriesCreateSchema = categoryBaseSchema
+export const categoryCreateSchema = categoryBaseSchema
     .extend({
         timezone: z.string(),
     })
@@ -96,7 +96,7 @@ export const categoriesCreateSchema = categoryBaseSchema
         message: 'Invalid timezone',
     });
 
-export type CategoryCreateSchema = z.infer<typeof categoriesCreateSchema>;
+export type CategoryCreateSchema = z.infer<typeof categoryCreateSchema>;
 
 export type MutateCategoryResponse = {
     success: boolean;
@@ -124,9 +124,9 @@ export const useCreateCategory = () => {
 
 // Category Update
 
-export const categoriesUpdateSchema = categoryBaseSchema.extend({ id: z.string() });
+export const categoryUpdateSchema = categoryBaseSchema.extend({ id: z.string() });
 
-export type CategoryUpdateSchema = z.infer<typeof categoriesUpdateSchema>;
+export type CategoryUpdateSchema = z.infer<typeof categoryUpdateSchema>;
 
 export async function updateCategory(data: CategoryUpdateSchema): Promise<MutateCategoryResponse> {
     return (

@@ -1,4 +1,4 @@
-import { apiUrls, axiosInstance, axiosNetworkInstance, handleError } from '@/api-queries';
+import { apiUrls, axiosDownloadCSV, axiosInstance, axiosNetworkInstance, handleError } from '@/api-queries';
 import { CompanyCreditor } from '@/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getApiKey, getIDBKey } from '@/utils/helpers';
@@ -9,6 +9,8 @@ export type FilterProps = {
     offset?: number;
     search?: string;
     status?: string;
+    isCsv?: boolean;
+    csvLabel?: string;
 };
 
 export interface CreditorListResponse {
@@ -19,8 +21,12 @@ export interface CreditorListResponse {
     };
 }
 
-export const debtorListFn = async (payload: FilterProps): Promise<CreditorListResponse> => {
-    return (await axiosInstance.post(apiUrls.debtors.list.url, payload)).data;
+export const debtorListFn = async (payload: FilterProps): Promise<CreditorListResponse | void> => {
+    if (payload?.isCsv) {
+        axiosDownloadCSV({ filters: payload, key: 'debtors', label: payload?.csvLabel });
+    } else {
+        return (await axiosInstance.post(apiUrls.debtors.list.url, payload)).data;
+    }
 };
 
 export const useDebtorList = (payload: FilterProps) => {

@@ -1,7 +1,13 @@
 import { TableHeaderToggle, TableSearch } from '@/components/table';
 import { DataTable } from '@/components/dynamic-table/data-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
-import { CreditorListPayload, useCreditor, useCreditorList, useDeleteCreditorFn } from '@/api-queries/creditor';
+import {
+    creditorListFn,
+    CreditorListPayload,
+    useCreditor,
+    useCreditorList,
+    useDeleteCreditorFn,
+} from '@/api-queries/creditor';
 import { Button } from '@/components/ui/button';
 import { CompanyCreditor } from '@/types';
 import { ColumnDef } from '@tanstack/react-table';
@@ -16,6 +22,8 @@ import { Input } from '@/components/ui/input';
 import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
 import { toast } from 'sonner';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
+import ImportModule from '@/components/import-sheets/import-module';
+import ExportSheets from '@/components/export-sheets';
 
 const Maintenance = () => {
     const userGroupPermissions = useUsersPermissions();
@@ -232,6 +240,14 @@ const Maintenance = () => {
         }
     };
 
+    async function downloadCSV() {
+        creditorListFn({
+            isCsv: true,
+            csvLabel: 'Creditors',
+            ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        });
+    }
+
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-4 bg-white px-2">
@@ -259,23 +275,38 @@ const Maintenance = () => {
                             />
                         </div>
 
-                        <Button
-                            onClick={() => {
-                                if (
-                                    hasPermission(userGroupPermissions, SYSTEM_MODULES.CREDITORS.MAINTENANCE.code, [
-                                        SYSTEM_PERMISSIONS.CREATE,
-                                    ])
-                                ) {
-                                    handleAdd();
-                                } else {
-                                    setIsPermissionDeniedOpen(true);
-                                }
-                            }}
-                            className="flex items-center gap-2"
-                        >
-                            <Plus className="h-4 w-4" />
-                            Add Creditor
-                        </Button>
+                        <div className="flex items-center gap-2">
+                            <ExportSheets downloadCSV={downloadCSV} />
+
+                            <ImportModule
+                                module="Creditors"
+                                route="companyCreditor"
+                                noLabel
+                                hasPermission={hasPermission(
+                                    userGroupPermissions,
+                                    SYSTEM_MODULES.CREDITORS.MAINTENANCE.code,
+                                    [SYSTEM_PERMISSIONS.CREATE],
+                                )}
+                            />
+
+                            <Button
+                                onClick={() => {
+                                    if (
+                                        hasPermission(userGroupPermissions, SYSTEM_MODULES.CREDITORS.MAINTENANCE.code, [
+                                            SYSTEM_PERMISSIONS.CREATE,
+                                        ])
+                                    ) {
+                                        handleAdd();
+                                    } else {
+                                        setIsPermissionDeniedOpen(true);
+                                    }
+                                }}
+                                className="flex items-center gap-2"
+                            >
+                                <Plus className="h-4 w-4" />
+                                Add Creditor
+                            </Button>
+                        </div>
                     </div>
                 </DataTable>
 

@@ -402,6 +402,27 @@ export const apiUrls = {
             method: 'post',
         },
     },
+
+    debtorTransactions: {
+        list: {
+            url: '/api/company/reports/debtor-transactions',
+            method: 'post',
+        },
+    },
+    creditorTransactions: {
+        list: {
+            url: '/api/company/reports/creditor-transactions',
+            method: 'post',
+        },
+    },
+
+    customerRelations: {
+        list: {
+            url: '/api/company/reports/years-since-first-transaction',
+            method: 'get',
+        },
+    },
+
     warehouses: {
         list: {
             url: '/api/company/companyStockWareHouse/all',

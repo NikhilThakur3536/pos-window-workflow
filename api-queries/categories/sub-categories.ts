@@ -27,8 +27,8 @@ export interface SubCategoryDetails {
     description: string;
     categoryId: string;
     CompanyStockCategory: CategoryDetails;
-    CompanyTaxRate: string;
-    taxRate: TaxRateDetails;
+    taxId: string;
+    CompanyTaxRate: TaxRateDetails;
     timezone: string;
     createdAt: string;
     updatedAt: string;
@@ -91,10 +91,10 @@ export const subCategoryBaseSchema = z.object({
     code: z.string().min(1, 'Sub Category Code is required'),
     description: z.string().optional(),
     categoryId: z.string().min(1, 'Category is required'),
-    taxRateId: z.string().min(1, 'Tax Rate is required'),
+    taxRateId: z.string().optional(),
 });
 
-export const subCategoriesCreateSchema = subCategoryBaseSchema
+export const subCategoryCreateSchema = subCategoryBaseSchema
     .extend({
         timezone: z.string(),
     })
@@ -103,7 +103,7 @@ export const subCategoriesCreateSchema = subCategoryBaseSchema
         message: 'Invalid timezone',
     });
 
-export type SubCategoryCreateSchema = z.infer<typeof subCategoriesCreateSchema>;
+export type SubCategoryCreateSchema = z.infer<typeof subCategoryCreateSchema>;
 
 export type MutateSubCategoryResponse = {
     success: boolean;
@@ -131,9 +131,9 @@ export const useCreateSubCategory = () => {
 
 // Sub Category Update
 
-export const subCategoriesUpdateSchema = subCategoryBaseSchema.extend({ id: z.string() });
+export const subCategoryUpdateSchema = subCategoryBaseSchema.extend({ id: z.string() });
 
-export type SubCategoryUpdateSchema = z.infer<typeof subCategoriesUpdateSchema>;
+export type SubCategoryUpdateSchema = z.infer<typeof subCategoryUpdateSchema>;
 
 export async function updateSubCategory(data: SubCategoryUpdateSchema): Promise<MutateSubCategoryResponse> {
     return (

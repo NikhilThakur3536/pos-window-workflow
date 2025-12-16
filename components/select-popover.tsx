@@ -53,7 +53,9 @@ export default function SelectPopover({
                         variant="outline"
                         className={cn('flex w-full items-center justify-between', selectClass || '')}
                     >
-                        <div className="flex items-center gap-2 overflow-hidden">
+                        <div
+                            className={`${selectedOption ? '' : 'text-gray-600'} flex items-center gap-2 overflow-hidden font-normal`}
+                        >
                             {selectedOption ? selectedOption.label : onlyTitle || `Select ${title}`}
                         </div>
                         <ChevronDown className={`${!mandatoryField && selectedValue ? 'mr-2' : ''} h-4 w-4`} />

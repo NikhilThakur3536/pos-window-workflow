@@ -4,7 +4,6 @@ import moment from 'moment-timezone';
 const validTimezones = moment.tz.names();
 
 export const createStockBaseSchema = z.object({
-    status: z.string({ error: 'Status is required' }),
     itemCode: z.string().min(1, { message: 'Item Code is required' }),
     description: z.string({ error: 'Description is required' }).min(1, { message: 'Description is required' }),
     alternativeDescription: z.string().optional(),
@@ -72,7 +71,10 @@ export const createStockDetailsSchema = createStockBaseSchema
         message: 'Invalid timezone',
     });
 
-export const updateStockDetailsSchema = createStockBaseSchema.extend({ id: z.string() });
+export const updateStockDetailsSchema = createStockBaseSchema.extend({
+    status: z.string({ error: 'Status is required' }),
+    id: z.string(),
+});
 
 export type CreateStockDetailsSchema = z.infer<typeof createStockDetailsSchema>;
 export type UpdateStockDetailsSchema = z.infer<typeof updateStockDetailsSchema>;

@@ -121,6 +121,12 @@ export const getMenuData = (
                 ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.ALLOCATIONS.code)
                     ? [{ label: 'Allocations', href: '/debtors/allocations', icon: ArrowRightLeft }]
                     : []),
+                ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.TRANSACTIONS.code)
+                    ? [{ label: 'Transactions', href: '/debtors/transactions', icon: CreditCard }]
+                    : []),
+                ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.TRANSACTIONS.code)
+                    ? [{ label: 'Customer Relations', href: '/debtors/customer-relations', icon: Users }]
+                    : []),
                 // { label: 'Enquiries', href: '/', icon: FileSearch },
                 // { label: 'Reports', href: '/', icon: BarChart },
                 // { label: 'Interest Charging', href: '/', icon: CreditCard },
@@ -134,6 +140,12 @@ export const getMenuData = (
             'creditors': [
                 ...(isMenuPermission(SYSTEM_MODULES.CREDITORS.MAINTENANCE.code)
                     ? [{ label: 'Maintenance', href: '/creditors/maintenance', icon: UserCog }]
+                    : []),
+                ...(isMenuPermission(SYSTEM_MODULES.CREDITORS.TRANSACTIONS.code)
+                    ? [{ label: 'Transactions', href: '/creditors/transactions', icon: CreditCard }]
+                    : []),
+                ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.TRANSACTIONS.code)
+                    ? [{ label: 'Customer Relations', href: '/creditors/customer-relations', icon: Users }]
                     : []),
                 // { label: 'Payments', href: '/', icon: Banknote },
                 // { label: 'Journals', href: '/', icon: Calculator },

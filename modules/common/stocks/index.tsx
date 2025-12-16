@@ -3,6 +3,7 @@ import {
     StockDetails,
     StockDetailsQuery,
     useCompanyStockDetailsList,
+    useUpdateCompanyStockDetail,
 } from '@/api-queries/company/stock-details';
 import { Button } from '@/components/ui/button';
 import StockDialog from '@/modules/common/stocks/stock-dialog';
@@ -22,6 +23,11 @@ import ImportModule from '@/components/import-sheets/import-module';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import ExportSheets from '@/components/export-sheets';
 import moment from 'moment';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Switch } from '@/components/ui/switch';
+import { PageLoader } from '@/components/custom-components/PageLoader';
+import { UpdateStockDetailsSchema } from '@/schema/company/stock-details';
+import { Badge } from '@/components/ui/badge';
 
 export default function StocksList() {
     const router = useRouter();
@@ -51,6 +57,7 @@ export default function StocksList() {
     });
     const data = query?.data?.data?.rows || [];
     const totalRowCount = query?.data?.data?.count || 0;
+    const { mutate: updateStock, isPending } = useUpdateCompanyStockDetail();
 
     const largestPriceListCount = data.reduce((max, item) => Math.max(max, item.CompanyStockPricing?.length || 0), 0);
 
@@ -153,6 +160,39 @@ export default function StocksList() {
                 );
             },
         },
+        {
+            id: 'status',
+            header: () => <div className="text-center">Status</div>,
+            cell: ({ row }: { row: { original: StockDetails } }) => (
+                <Badge
+                    variant={row.original.status === 'ACTIVE' ? 'default' : 'destructive'}
+                    className={`capitalize ${row.original.status === 'ACTIVE' ? 'bg-green-600' : ''}`}
+                >
+                    {row.original.status?.toLowerCase() || 'Inactive'}
+                </Badge>
+            ),
+        },
+        ...(hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS.MAINTENANCE.code, [SYSTEM_PERMISSIONS.UPDATE])
+            ? [
+                  {
+                      id: 'toggleStatus',
+                      header: () => <div className="text-center">Toggle Status</div>,
+                      cell: ({ row }: { row: { original: StockDetails } }) => (
+                          <div>
+                              <Switch
+                                  checked={row.original.status === 'ACTIVE'}
+                                  onCheckedChange={(val) => {
+                                      updateStock({
+                                          id: row.original.id,
+                                          status: val ? 'ACTIVE' : 'INACIVE',
+                                      } as UpdateStockDetailsSchema);
+                                  }}
+                              />
+                          </div>
+                      ),
+                  },
+              ]
+            : []),
         {
             id: 'actions',
             header: () => <div className="text-center">Actions</div>,
@@ -272,7 +312,7 @@ export default function StocksList() {
             {action ? (
                 <StockDialog open={action} stockId={stockId} setStockId={setStockId} onClose={() => setAction(false)} />
             ) : (
-                <>
+                <PageLoader isLoading={isPending}>
                     <div className="space-y-4 bg-white px-2">
                         <DataTable
                             query={query}
@@ -337,7 +377,7 @@ export default function StocksList() {
                             </div>
                         </DataTable>
                     </div>
-                </>
+                </PageLoader>
             )}
 
             <ViewAccessDeniedDialog
