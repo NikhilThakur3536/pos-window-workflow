@@ -17,7 +17,6 @@ import { Dispatch, SetStateAction, useCallback, useEffect, useMemo, useState } f
 import { ProductDetailsDialog } from '../point-of-sale/cash-sales/product-details';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { PageLoader } from '@/components/custom-components/PageLoader';
-import { useGetPromotionGroups } from '@/api-queries/promotions/groups';
 
 interface ProductSelectionProps {
     isOpen: boolean;
@@ -77,7 +76,15 @@ export function ProductSelection({
                 label: 'Stock',
                 className: 'text-center',
                 render: (item: StockDetails) => {
-                    const stockOnHand = +item?.stockOnHand;
+                    let stockOnHand = +item?.stockOnHand;
+
+                    if (item.reportToItemChildren && item.reportToItemChildren?.length !== 0) {
+                        stockOnHand -= item.reportToItemChildren?.reduce(
+                            (sum, prod) => sum + (prod.stockOnHand || 0) * (prod.packSize || 0),
+                            0,
+                        );
+                    }
+
                     return (
                         <div className={`font-semibold ${stockOnHand <= 5 ? 'text-red-600' : 'text-green-700'}`}>
                             {stockOnHand}
@@ -145,7 +152,15 @@ export function ProductSelection({
             return;
         }
 
-        if (isEmptyStockValidation && selectedProductInModal.stockOnHand <= 0) {
+        let productOnHand = selectedProductInModal.stockOnHand;
+        if (selectedProductInModal.reportToItemChildren && selectedProductInModal.reportToItemChildren?.length !== 0) {
+            productOnHand -= selectedProductInModal.reportToItemChildren?.reduce(
+                (sum, prod) => sum + (prod.stockOnHand || 0) * (prod.packSize || 0),
+                0,
+            );
+        }
+
+        if (isEmptyStockValidation && productOnHand <= 0) {
             setShowEmptyStockDialog(true);
             return;
         }
@@ -173,10 +188,10 @@ export function ProductSelection({
                             ? rows[0].pricingTypes[0]
                             : fallbackPriceType;
 
-                    onSelectProduct(selectedProductInModal, defaultPriceType);
+                    onSelectProduct({ ...selectedProductInModal, stockOnHand: productOnHand }, defaultPriceType);
                 })
                 .catch(() => {
-                    onSelectProduct(selectedProductInModal, fallbackPriceType);
+                    onSelectProduct({ ...selectedProductInModal, stockOnHand: productOnHand }, fallbackPriceType);
                 });
         } else {
             let defaultPriceType = fallbackPriceType;
@@ -186,7 +201,7 @@ export function ProductSelection({
             defaultPriceType =
                 rows && rows?.length > 0 ? rows?.find((type) => type?.isDefault) || rows?.[0] : fallbackPriceType;
 
-            onSelectProduct(selectedProductInModal, defaultPriceType);
+            onSelectProduct({ ...selectedProductInModal, stockOnHand: productOnHand }, defaultPriceType);
         }
     };
 

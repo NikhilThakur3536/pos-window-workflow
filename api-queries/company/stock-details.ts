@@ -127,6 +127,7 @@ export interface StockDetails {
     scaleItem: boolean | null;
     reportToItem: string | null;
     reportToItemDetails: StockDetails | null;
+    reportToItemChildren: StockDetails[] | null;
     domain: Domain;
     company: Company;
     CompanyStockPricing: CompanyStockPricing[];

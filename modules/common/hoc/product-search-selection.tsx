@@ -110,7 +110,15 @@ export function ProductSearchSelection({
             return;
         }
 
-        if (isEmptyStockValidation && product.stockOnHand <= 0) {
+        let productOnHand = selectedProduct?.stockOnHand || 0;
+        if (selectedProduct?.reportToItemChildren && selectedProduct?.reportToItemChildren?.length !== 0) {
+            productOnHand -= selectedProduct.reportToItemChildren?.reduce(
+                (sum, prod) => sum + (prod.stockOnHand || 0) * (prod.packSize || 0),
+                0,
+            );
+        }
+
+        if (isEmptyStockValidation && productOnHand <= 0) {
             setSelectedDefectiveProduct(product);
             setShowEmptyStockDialog(true);
             return;
@@ -212,40 +220,53 @@ export function ProductSearchSelection({
                                 </div>
                             ) : products?.data?.rows && products.data.rows.length > 0 ? (
                                 <div className="p-0">
-                                    {products.data.rows.map((product) => (
-                                        <div
-                                            key={product.id}
-                                            className={cn(
-                                                'hover:bg-accent hover:text-accent-foreground flex cursor-pointer items-center justify-between border-b px-2 py-1 text-sm',
-                                                selectedProduct?.id === product.id &&
-                                                    'bg-accent text-accent-foreground',
-                                            )}
-                                            onClick={() => handleSelectAndClose(product)}
-                                        >
-                                            <div className="flex-1">
-                                                <div className="font-medium">
-                                                    {product.description} ({product.itemCode})
-                                                </div>
+                                    {products.data.rows.map((product) => {
+                                        let stockOnHand = +product?.stockOnHand;
 
-                                                <div className="item-center flex justify-between">
-                                                    <div
-                                                        className={`text-xs font-semibold ${product.stockOnHand <= 5 ? 'text-red-500' : 'text-green-700'}`}
-                                                    >
-                                                        {product.stockOnHand} in inventory
+                                        if (
+                                            product.reportToItemChildren &&
+                                            product.reportToItemChildren?.length !== 0
+                                        ) {
+                                            stockOnHand -= product.reportToItemChildren?.reduce(
+                                                (sum, prod) => sum + (prod.stockOnHand || 0) * (prod.packSize || 0),
+                                                0,
+                                            );
+                                        }
+                                        return (
+                                            <div
+                                                key={product.id}
+                                                className={cn(
+                                                    'hover:bg-accent hover:text-accent-foreground flex cursor-pointer items-center justify-between border-b px-2 py-1 text-sm',
+                                                    selectedProduct?.id === product.id &&
+                                                        'bg-accent text-accent-foreground',
+                                                )}
+                                                onClick={() => handleSelectAndClose(product)}
+                                            >
+                                                <div className="flex-1">
+                                                    <div className="font-medium">
+                                                        {product.description} ({product.itemCode})
                                                     </div>
 
-                                                    {product.barcode && (
-                                                        <div className="text-muted-foreground text-xs">
-                                                            {product.barcode}
+                                                    <div className="item-center flex justify-between">
+                                                        <div
+                                                            className={`text-xs font-semibold ${stockOnHand <= 5 ? 'text-red-500' : 'text-green-700'}`}
+                                                        >
+                                                            {stockOnHand} in inventory
                                                         </div>
-                                                    )}
+
+                                                        {product.barcode && (
+                                                            <div className="text-muted-foreground text-xs">
+                                                                {product.barcode}
+                                                            </div>
+                                                        )}
+                                                    </div>
                                                 </div>
+                                                {externalSelectedProduct?.id === product.id && (
+                                                    <Check className="h-4 w-4" />
+                                                )}
                                             </div>
-                                            {externalSelectedProduct?.id === product.id && (
-                                                <Check className="h-4 w-4" />
-                                            )}
-                                        </div>
-                                    ))}
+                                        );
+                                    })}
                                 </div>
                             ) : (
                                 <div className="text-muted-foreground p-4 text-center text-sm">No product found</div>
