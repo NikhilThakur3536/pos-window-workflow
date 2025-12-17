@@ -265,3 +265,46 @@ export const useRemovePromotion = () => {
         },
     });
 };
+
+// Validate Promotion
+
+export const cartItemSchema = z.object({
+    companyStockDetailId: z.string().min(1, 'Product is required'),
+    quantity: z.number().min(1, 'Quantity must be at least 1'),
+});
+
+export type PromotionValidationCartItemsSchema = z.infer<typeof cartItemSchema>[];
+
+export const promotionValidationSchema = z.object({
+    promotionId: z.string().min(1, 'Promotion is required'),
+    items: z.array(cartItemSchema).min(1, 'At least one product must be selected'),
+});
+
+export type PromotionValidationSchema = z.infer<typeof promotionValidationSchema>;
+
+export type PromotionValidationDetails = {};
+
+export type PromotionValidationResponse = {
+    success: boolean;
+    data: { totalCount: number; promotions: PromotionValidationDetails[] };
+};
+
+export interface AppliedPromotionDetails {
+    promotion: PromotionDetails;
+    validation: PromotionValidationDetails[];
+}
+
+export async function validatePromotion(data: PromotionValidationSchema): Promise<PromotionValidationResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.promotions.validate.url,
+            method: apiUrls.promotions.validate.method,
+            data,
+        })
+    ).data;
+}
+
+export const useValidatePromotion = () =>
+    useMutation({
+        mutationFn: validatePromotion,
+    });

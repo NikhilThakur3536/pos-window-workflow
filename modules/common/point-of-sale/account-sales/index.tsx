@@ -51,6 +51,8 @@ import {
 } from '@/api-queries/point-of-sale/account-sales/types';
 import { UserDetails } from '@/api-queries/user';
 import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
+import { AppliedPromotionDetails } from '@/api-queries/promotions';
+import { PromotionDialog } from '../../hoc/promotion-dialog';
 
 const AccountSales = () => {
     const [asType, setASType] = useState<AccountSalesType>('INVOICE');
@@ -878,6 +880,23 @@ const AccountSales = () => {
         handleSubmit(onSubmit)();
     };
 
+    // Promotions
+
+    const [isApplyPromotionOpen, setIsApplyPromotionOpen] = useState(false);
+    const [appliedPromotion, setAppliedPromotion] = useState<AppliedPromotionDetails | null>(null);
+    const [appliedPromotionDiscount, setAppliedPromotionDiscount] = useState<number | 0>(0);
+
+    function handleApplyPromotion(appliedPromo: AppliedPromotionDetails) {
+        setAppliedPromotion(appliedPromo);
+        setAppliedPromotionDiscount(6);
+    }
+
+    useEffect(() => {
+        if (!appliedPromotion) {
+            setAppliedPromotionDiscount(0);
+        }
+    }, [appliedPromotion]);
+
     return (
         <PageLoader isLoading={isAccountSalePending || isQuotationPending || isSaleOrderPending}>
             <div className="flex flex-col bg-gray-100">
@@ -896,39 +915,69 @@ const AccountSales = () => {
                             isEmptyCart={cartItems.length !== 0}
                             isInclusivePrice={isInclusivePrice}
                         >
-                            {selectedDebtor &&
-                                isOnline &&
-                                asType === 'INVOICE' &&
-                                goodsTotal !== 0 &&
-                                (loyaltyPointRes ? (
-                                    <div className="flex items-center gap-2">
-                                        <div className="w-28 shrink-0 text-xs"></div>
+                            {selectedDebtor && isOnline && asType === 'INVOICE' && goodsTotal !== 0 && (
+                                <div className="flex flex-col items-end">
+                                    {loyaltyPointRes ? (
+                                        <div className="flex !h-max items-center gap-2">
+                                            <div className="w-28 shrink-0 text-xs"></div>
 
-                                        <div className="mt-2 flex w-full items-center justify-end">
-                                            <Badge className="gap-2 bg-green-600 text-xs">
-                                                {loyaltyPointRes?.redeemPointsApplied} point
-                                                {loyaltyPointRes?.redeemPointsApplied <= 1 ? '' : 's'} redeemed
-                                                <Button
-                                                    variant="ghost"
-                                                    size="icon"
-                                                    onClick={() => setLoyaltyPointRes(null)}
-                                                    className="h-max w-max !p-0 text-red-700 hover:bg-transparent"
-                                                >
-                                                    <X size="sm" />
-                                                </Button>
-                                            </Badge>
+                                            <div className="mt-2 flex w-full items-center justify-end">
+                                                <Badge className="gap-2 bg-green-600 text-xs">
+                                                    {loyaltyPointRes?.redeemPointsApplied} point
+                                                    {loyaltyPointRes?.redeemPointsApplied <= 1 ? '' : 's'} redeemed
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        onClick={() => setLoyaltyPointRes(null)}
+                                                        className="h-max w-max !p-0 text-red-700 hover:bg-transparent"
+                                                    >
+                                                        <X size="sm" />
+                                                    </Button>
+                                                </Badge>
+                                            </div>
                                         </div>
-                                    </div>
-                                ) : (
-                                    <Button
-                                        type="button"
-                                        variant="link"
-                                        className="!px-0"
-                                        onClick={(e) => setIsLoyaltyRedemptionOpen(true)}
-                                    >
-                                        Redeem Loyalty Points?
-                                    </Button>
-                                ))}
+                                    ) : (
+                                        <Button
+                                            type="button"
+                                            variant="link"
+                                            className="!px-0 text-xs"
+                                            onClick={(e) => setIsLoyaltyRedemptionOpen(true)}
+                                        >
+                                            Redeem Loyalty Points?
+                                        </Button>
+                                    )}
+
+                                    {appliedPromotion ? (
+                                        <div className="flex !h-max items-center gap-2">
+                                            <div className="w-28 shrink-0 text-xs"></div>
+
+                                            <div className="mt-2 flex w-full items-center justify-end">
+                                                <Badge className="gap-2 bg-green-600 text-xs">
+                                                    {appliedPromotion?.promotion?.promotionDescription} (
+                                                    {appliedPromotion?.promotion?.promotionBatchCode})
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        onClick={() => setAppliedPromotion(null)}
+                                                        className="h-max w-max !p-0 text-red-700 hover:bg-transparent"
+                                                    >
+                                                        <X size="sm" />
+                                                    </Button>
+                                                </Badge>
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <Button
+                                            type="button"
+                                            variant="link"
+                                            className="!px-0 text-xs"
+                                            onClick={(e) => setIsApplyPromotionOpen(true)}
+                                        >
+                                            Apply Promotion
+                                        </Button>
+                                    )}
+                                </div>
+                            )}
                         </InvoiceDetailsForm>
 
                         <div className="mt-4 flex-1 overflow-hidden">
@@ -1016,6 +1065,18 @@ const AccountSales = () => {
                         totalAmount={watch('goodsTotal')}
                         onApply={(val) => setLoyaltyPointRes(val)}
                         saleType="ACCOUNT_SALE"
+                    />
+                )}
+
+                {isApplyPromotionOpen && goodsTotal !== 0 && cartItems?.length !== 0 && (
+                    <PromotionDialog
+                        isOpen={isApplyPromotionOpen}
+                        onClose={() => setIsApplyPromotionOpen(false)}
+                        onApplyPromotion={handleApplyPromotion}
+                        cartItems={cartItems?.map((item) => ({
+                            companyStockDetailId: item.id,
+                            quantity: item.quantity,
+                        }))}
                     />
                 )}
             </div>

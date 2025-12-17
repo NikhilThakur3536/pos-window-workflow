@@ -6,6 +6,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import DataTablePagination from './data-table-pagination';
 import { useNetworkStore } from '@/stores/network.store';
 import OfflineFetchDataError from '@/offline/offline-fetch-no-data';
+import { toast } from 'sonner';
 
 interface Column {
     key: string;
@@ -35,6 +36,7 @@ interface ListOnlyTableProps {
     showNoDataMessage?: string;
     staticTable?: boolean;
     itemError?: any;
+    disabledRows?: string;
 }
 
 export function ListOnlyTable({
@@ -53,6 +55,7 @@ export function ListOnlyTable({
     showNoDataMessage = 'No data found.',
     staticTable = false,
     itemError,
+    disabledRows = '',
 }: ListOnlyTableProps) {
     const isOnline = useNetworkStore((state) => state.online);
 
@@ -136,10 +139,19 @@ export function ListOnlyTable({
                                 return (
                                     <React.Fragment key={row.id}>
                                         <TableRow
-                                            className={`cursor-pointer text-xs hover:bg-gray-50 ${
+                                            className={`text-xs hover:bg-gray-50 ${
+                                                disabledRows &&
+                                                (row?.original?.disabled
+                                                    ? 'cursor-not-allowed bg-gray-50 text-gray-500'
+                                                    : 'cursor-pointer')
+                                            } ${
                                                 isSelected ? 'bg-blue-50 hover:bg-blue-100' : ''
                                             } ${lineComment ? 'border-b-0 pb-0' : ''}`}
                                             onClick={(e) => {
+                                                if (disabledRows && row.original.disabled) {
+                                                    toast.error(disabledRows);
+                                                    return;
+                                                }
                                                 if (e.detail === 1) {
                                                     onRowClick?.(row.original, row.index);
                                                 }

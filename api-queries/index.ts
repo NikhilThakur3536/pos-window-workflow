@@ -1221,6 +1221,10 @@ export const apiUrls = {
             url: '/api/company/promotions/delete',
             method: 'post',
         },
+        validate: {
+            url: '/api/company/promotions/getForItems',
+            method: 'post',
+        },
     },
     promotionTypes: {
         list: {

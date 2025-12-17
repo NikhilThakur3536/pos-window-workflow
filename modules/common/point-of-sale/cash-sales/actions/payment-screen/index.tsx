@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useState, useMemo, useCallback, useEffect, SetStateAction, Dispatch } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -16,16 +16,23 @@ import { DISCOUNT_TYPES, TENDER_TYPES } from '@/lib/constant';
 import { PaymentSuccessType } from '../..';
 import moment from 'moment';
 import { useAuthUser } from '@/stores/auth-user.store';
-import { AppliedDiscountType } from '@/api-queries/point-of-sale/cash-sales';
+import { AppliedDiscountType, CashSaleCartItem } from '@/api-queries/point-of-sale/cash-sales';
 import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
 import LoyaltyPointsRedemption from '@/modules/common/hoc/loyalty-points-redemption';
+import { AppliedPromotionDetails } from '@/api-queries/promotions';
+import { PromotionDialog } from '@/modules/common/hoc/promotion-dialog';
 
 interface PaymentScreenProps {
     cartTotal: number;
     screenHeight: string;
     onBack: () => void;
+    onApplyPromotion: (appliedPromotion: AppliedPromotionDetails) => void;
     onPaymentSuccess: ({}: PaymentSuccessType) => void;
     isOnline: boolean;
+    cartItems: CashSaleCartItem[];
+    appliedPromotion: AppliedPromotionDetails | null;
+    setAppliedPromotion: Dispatch<SetStateAction<AppliedPromotionDetails | null>>;
+    appliedPromotionDiscount: number;
 }
 
 export default function PaymentScreen({
@@ -34,6 +41,11 @@ export default function PaymentScreen({
     onPaymentSuccess,
     screenHeight,
     isOnline,
+    onApplyPromotion,
+    cartItems,
+    appliedPromotion,
+    setAppliedPromotion,
+    appliedPromotionDiscount,
 }: PaymentScreenProps) {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
@@ -56,6 +68,13 @@ export default function PaymentScreen({
     const [cardNumber, setCardNumber] = useState<string>('');
     const [cardExpiryDate, setExpiryDate] = useState<Date | undefined>(undefined);
 
+    // Promotions
+    const [isApplyPromotionOpen, setIsApplyPromotionOpen] = useState(false);
+
+    function handleApplyPromotion(appliedPromo: AppliedPromotionDetails) {
+        onApplyPromotion(appliedPromo);
+    }
+
     // Discount
 
     const [manualDiscount, setManualDiscount] = useState<number>(0);
@@ -68,8 +87,9 @@ export default function PaymentScreen({
     const totalAppliedDiscount = useMemo(() => {
         const loyaltyDiscountAmount = loyaltyPointRes?.redeemableValue || 0;
         const couponVoucherSum = appliedDiscounts.reduce((sum, d) => sum + d.value, 0);
-        return manualDiscount + couponVoucherSum + loyaltyDiscountAmount;
-    }, [manualDiscount, appliedDiscounts, loyaltyPointRes?.redeemableValue]);
+
+        return manualDiscount + couponVoucherSum + loyaltyDiscountAmount + appliedPromotionDiscount;
+    }, [manualDiscount, appliedDiscounts, loyaltyPointRes?.redeemableValue, appliedPromotionDiscount]);
 
     const handleManualDiscountChange = useCallback(
         (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -365,11 +385,22 @@ export default function PaymentScreen({
                         </div>
 
                         {isOnline && netAmountToPay !== 0 && (
-                            <div className="flex w-full justify-end">
+                            <div className="flex w-full flex-wrap items-center justify-end gap-2">
                                 <Button
                                     type="button"
                                     variant="link"
-                                    className="!m-0 !h-max !p-0"
+                                    className="!m-0 !h-max !p-0 text-xs"
+                                    onClick={() => setIsApplyPromotionOpen(true)}
+                                >
+                                    Apply Promotion
+                                </Button>
+
+                                <div className="!m-0 !h-max !p-0 text-xs">|</div>
+
+                                <Button
+                                    type="button"
+                                    variant="link"
+                                    className="!m-0 !h-max !p-0 text-xs"
                                     onClick={() => setIsLoyaltyRedemptionOpen(true)}
                                 >
                                     Redeem Loyalty Points?
@@ -447,6 +478,27 @@ export default function PaymentScreen({
                                         </li>
                                     ))}
 
+                                    {appliedPromotion && (
+                                        <li className="flex items-center justify-between text-sm">
+                                            <span>
+                                                {appliedPromotion?.promotion?.promotionDescription}
+                                                {appliedPromotion?.promotion?.promotionDescription?.slice(0, 10)} (
+                                                {appliedPromotion?.promotion?.promotionBatchCode})
+                                            </span>
+                                            <span className="flex items-center gap-1">
+                                                -{currencySymbol} {appliedPromotionDiscount.toFixed(2)}
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="h-6 w-6 text-red-500 hover:text-red-700"
+                                                    onClick={() => setAppliedPromotion(null)}
+                                                >
+                                                    <Trash2Icon className="h-3 w-3" />
+                                                </Button>
+                                            </span>
+                                        </li>
+                                    )}
+
                                     {loyaltyPointRes?.redeemableValue && (
                                         <li className="flex items-center justify-between text-sm">
                                             <span>
@@ -499,6 +551,15 @@ export default function PaymentScreen({
                     totalAmount={netAmountToPay}
                     onApply={(val) => setLoyaltyPointRes(val)}
                     saleType="CASH_SALE"
+                />
+            )}
+
+            {isApplyPromotionOpen && netAmountToPay !== 0 && cartItems?.length !== 0 && (
+                <PromotionDialog
+                    isOpen={isApplyPromotionOpen}
+                    onClose={() => setIsApplyPromotionOpen(false)}
+                    onApplyPromotion={handleApplyPromotion}
+                    cartItems={cartItems?.map((item) => ({ companyStockDetailId: item.id, quantity: item.quantity }))}
                 />
             )}
         </div>

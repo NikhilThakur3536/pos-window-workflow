@@ -51,6 +51,12 @@ import { UserDetails } from '@/api-queries/user';
 import SupervisorLogin from '../../hoc/supervisor-login';
 import BarcodeScanner from '../../hoc/bar-code-scanner';
 import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
+import {
+    AppliedPromotionDetails,
+    PromotionDetails,
+    PromotionValidationDetails,
+    PromotionValidationResponse,
+} from '@/api-queries/promotions';
 
 export interface PaymentSuccessType {
     netAmountToPay: number;
@@ -747,6 +753,21 @@ export default function POSScreen() {
         );
     };
 
+    // Promotions
+    const [appliedPromotion, setAppliedPromotion] = useState<AppliedPromotionDetails | null>(null);
+    const [appliedPromotionDiscount, setAppliedPromotionDiscount] = useState<number | 0>(0);
+
+    function handleApplyPromotion(appliedPromo: AppliedPromotionDetails) {
+        setAppliedPromotion(appliedPromo);
+        setAppliedPromotionDiscount(6);
+    }
+
+    useEffect(() => {
+        if (!appliedPromotion) {
+            setAppliedPromotionDiscount(0);
+        }
+    }, [appliedPromotion]);
+
     return (
         <PageLoader isLoading={isPending}>
             <div className="flex w-full gap-4 p-2">
@@ -812,6 +833,11 @@ export default function POSScreen() {
                         onPaymentSuccess={handlePaymentSuccess}
                         screenHeight={screenHeight}
                         isOnline={isOnline}
+                        cartItems={cartItems}
+                        onApplyPromotion={handleApplyPromotion}
+                        appliedPromotion={appliedPromotion}
+                        setAppliedPromotion={setAppliedPromotion}
+                        appliedPromotionDiscount={appliedPromotionDiscount}
                     />
                 ) : (
                     <div
