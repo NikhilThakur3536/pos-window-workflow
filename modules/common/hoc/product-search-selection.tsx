@@ -110,9 +110,10 @@ export function ProductSearchSelection({
             return;
         }
 
-        let productOnHand = selectedProduct?.stockOnHand || 0;
-        if (selectedProduct?.reportToItemChildren && selectedProduct?.reportToItemChildren?.length !== 0) {
-            productOnHand -= selectedProduct.reportToItemChildren?.reduce(
+        let productOnHand = product?.stockOnHand || 0;
+
+        if (product?.reportToItemChildren && product?.reportToItemChildren?.length !== 0) {
+            productOnHand -= product.reportToItemChildren?.reduce(
                 (sum, prod) => sum + (prod.stockOnHand || 0) * (prod.packSize || 0),
                 0,
             );
@@ -128,7 +129,7 @@ export function ProductSearchSelection({
 
         if (isOnline) {
             setSelectedProduct(null);
-            setTimeout(() => setSelectedProduct(product), 0);
+            setTimeout(() => setSelectedProduct({ ...product, stockOnHand: productOnHand }), 0);
         } else {
             let defaultPriceType = fallbackPriceType;
 
@@ -137,7 +138,7 @@ export function ProductSearchSelection({
             defaultPriceType =
                 rows && rows?.length > 0 ? rows?.find((type) => type?.isDefault) || rows?.[0] : fallbackPriceType;
 
-            onSelectProduct(product, defaultPriceType);
+            onSelectProduct({ ...product, stockOnHand: productOnHand }, defaultPriceType);
             setPopoverOpen(false);
         }
     };
