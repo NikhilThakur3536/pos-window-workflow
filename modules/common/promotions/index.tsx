@@ -16,6 +16,7 @@ import FilterActionButtons from '@/components/custom-components/filter-action-bu
 import { Input } from '@/components/ui/input';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import moment from 'moment';
+import { Badge } from '@/components/ui/badge';
 
 const Promotions = () => {
     const userGroupPermissions = useUsersPermissions();
@@ -61,7 +62,11 @@ const Promotions = () => {
         {
             accessorKey: 'status',
             header: (data) => <TableHeaderToggle {...data}>Status</TableHeaderToggle>,
-            cell: ({ row }) => <div className="capitalize">{row.original.status?.toLowerCase()}</div>,
+            cell: ({ row }) => (
+                <Badge className={`capitalize ${row.original.status === 'ACTIVE' ? 'bg-green-700' : 'bg-red-500'}`}>
+                    {row.original.status?.toLowerCase() || 'N/A'}
+                </Badge>
+            ),
         },
         {
             accessorKey: 'qualifyingItemsRule',

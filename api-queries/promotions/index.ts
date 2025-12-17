@@ -246,12 +246,12 @@ export const useUpdatePromotion = () => {
 
 // Promotion Delete
 
-export async function removePromotion(promotionId: string): Promise<MutatePromotionResponse> {
+export async function removePromotion(companyStockPromotionId: string): Promise<MutatePromotionResponse> {
     return (
         await axiosInstance({
             url: apiUrls.promotions.delete.url,
             method: apiUrls.promotions.delete.method,
-            data: { promotionId },
+            data: { companyStockPromotionId },
         })
     ).data;
 }
@@ -286,12 +286,12 @@ export type PromotionValidationDetails = {};
 
 export type PromotionValidationResponse = {
     success: boolean;
-    data: { totalCount: number; promotions: PromotionValidationDetails[] };
+    data: AppliedPromotionDetails;
 };
 
 export interface AppliedPromotionDetails {
     promotion: PromotionDetails;
-    validation: PromotionValidationDetails[];
+    validation: PromotionValidationDetails;
 }
 
 export async function validatePromotion(data: PromotionValidationSchema): Promise<PromotionValidationResponse> {

@@ -768,6 +768,8 @@ export default function POSScreen() {
         }
     }, [appliedPromotion]);
 
+    console.log('appliedPromotion', appliedPromotion);
+
     return (
         <PageLoader isLoading={isPending}>
             <div className="flex w-full gap-4 p-2">

@@ -132,7 +132,7 @@ export function PromotionDialog({ isOpen, onClose, onApplyPromotion, cartItems }
 
             validatePromotion(payload, {
                 onSuccess: (data) => {
-                    onApplyPromotion({ promotion: selectedPromotionInModal, validation: data.data.promotions });
+                    onApplyPromotion(data.data);
                     onClose();
                     toast.success('Promotion applied successfully');
                 },

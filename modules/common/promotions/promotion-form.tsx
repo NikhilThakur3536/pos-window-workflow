@@ -94,23 +94,25 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
             priceToPayPerItem: editData?.priceToPayPerItem || 0,
 
             // Items
-            qualifyingItems:
-                editData?.CompanyStockPromotionItems?.map((data) => ({
-                    companyStockDetailId: data?.CompanyStockDetail?.id,
-                    code: data?.CompanyStockDetail?.itemCode,
-                    description: data?.CompanyStockDetail?.description,
-                    ...(data?.promotionalPrice ? { promotionalPrice: data?.promotionalPrice } : {}),
-                    ...(data?.quantityGiven ? { quantityGiven: data?.quantityGiven } : {}),
-                })) || [],
+            qualifyingItems: editData?.CompanyStockPromotionItems
+                ? editData?.CompanyStockPromotionItems?.map((data) => ({
+                      companyStockDetailId: data?.CompanyStockDetail?.id,
+                      code: data?.CompanyStockDetail?.itemCode,
+                      description: data?.CompanyStockDetail?.description,
+                      ...(data?.promotionalPrice ? { promotionalPrice: data?.promotionalPrice } : {}),
+                      ...(data?.quantityGiven ? { quantityGiven: data?.quantityGiven } : {}),
+                  }))
+                : [],
 
             // Groups
-            qualifyingGroups:
-                editData?.CompanyStockPromotionGroup?.map((data) => ({
-                    companyStockPromotionId: data?.group?.id,
-                    colorCode: data?.group?.colorCode,
-                    groupName: data?.group?.groupName,
-                    ...(data?.quantityGiven ? { quantityGiven: data?.quantityGiven } : {}),
-                })) || [],
+            qualifyingGroups: editData?.CompanyStockPromotionGroup
+                ? editData?.CompanyStockPromotionGroup?.map((data) => ({
+                      companyStockPromotionId: data?.group?.id,
+                      colorCode: data?.group?.colorCode,
+                      groupName: data?.group?.groupName,
+                      ...(data?.quantityGiven ? { quantityGiven: data?.quantityGiven } : {}),
+                  }))
+                : [],
         },
     });
 
