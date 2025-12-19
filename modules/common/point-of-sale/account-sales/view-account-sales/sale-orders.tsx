@@ -163,13 +163,14 @@ const ViewAccountSalesSaleOrder = () => {
             cell: ({ row }) => {
                 const discount = row.original?.discountAmount;
                 const goodsTotal = row.original.goodsTotal;
+                const promotionalDiscount = row.original?.promotionDiscountAmount || 0;
 
                 return (
                     <div className="space-y-1">
                         <div className="flex w-full items-center justify-between gap-2">
                             <div>Sub Total:</div>
                             <div>
-                                {currencySymbol} {(+goodsTotal + discount)?.toFixed(2)}
+                                {currencySymbol} {(+goodsTotal + discount + promotionalDiscount)?.toFixed(2)}
                             </div>
                         </div>
                         <div className="flex w-full items-center justify-between gap-2">
@@ -178,6 +179,15 @@ const ViewAccountSalesSaleOrder = () => {
                                 {currencySymbol} {discount?.toFixed(2)}
                             </div>
                         </div>
+
+                        {promotionalDiscount ? (
+                            <div className="flex w-full items-center justify-between gap-2">
+                                <div className="max-w-[160px] whitespace-normal">{row.original.promotionName}:</div>
+                                <div>
+                                    - {currencySymbol} {promotionalDiscount?.toFixed(2)}
+                                </div>
+                            </div>
+                        ) : null}
 
                         <Separator />
                         <div className="flex w-full items-center justify-between text-[13px] font-bold">

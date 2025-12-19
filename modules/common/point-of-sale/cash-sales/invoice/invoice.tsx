@@ -194,7 +194,9 @@ const CashSaleInvoice = ({ printData, type = 'CASH' }: InvoiceProps) => {
                                     </TableCell>
 
                                     <TableCell className="p-1 text-center align-top text-[9px] break-words whitespace-normal">
-                                        {item.CompanyStockDetail?.subCategory?.taxRate.description || 'N/A'} <br />
+                                        {item.CompanyStockDetail?.subCategory?.taxRate.description || 'N/A'}{' '}
+                                        {(item as CashSaleInvoiceType['cartItems'][number])?.isFree ? '(Free)' : ''}
+                                        <br />
                                         {item.CompanyStockDetail?.subCategory?.taxRate.taxRatePercent || '0.00'}
                                     </TableCell>
 
@@ -220,7 +222,9 @@ const CashSaleInvoice = ({ printData, type = 'CASH' }: InvoiceProps) => {
                                                     </>
                                                 ) : null}
 
-                                                {item.lineTotal?.toFixed(2)}
+                                                {(item as CashSaleInvoiceType['cartItems'][number])?.isFree
+                                                    ? '0.00'
+                                                    : item.lineTotal?.toFixed(2)}
                                             </div>
                                         </div>
                                     </TableCell>
@@ -252,36 +256,57 @@ const CashSaleInvoice = ({ printData, type = 'CASH' }: InvoiceProps) => {
                                                     (cashSales.manualDiscount || 0) +
                                                     (cashSales.couponAmount || 0) +
                                                     (cashSales.voucherAmount || 0) +
+                                                    +(cashSales?.promotionDiscountAmount || 0) +
                                                     (loyaltyDiscountAmount || 0),
                                             )}
                                         </span>
                                     </div>
 
                                     <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                                        <span>Applied Discount:</span>
+                                        <span className="flex max-w-[175px] items-start gap-2">
+                                            • Applied Discount:
+                                        </span>
                                         <span>
                                             -{currencySymbol}{' '}
                                             {cashSales.manualDiscount ? cashSales.manualDiscount.toFixed(2) : `0.00`}
                                         </span>
                                     </div>
 
+                                    {cashSales.promotionDiscountAmount && +cashSales.promotionDiscountAmount > 0 ? (
+                                        <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                            <span className="flex max-w-[175px] items-start gap-2">
+                                                <span>• </span>
+                                                {cashSales?.promotionName}
+                                            </span>
+                                            <span>-{formatCurrency(+cashSales.promotionDiscountAmount)}</span>
+                                        </div>
+                                    ) : null}
+
                                     {cashSales.couponAmount && cashSales.couponAmount > 0 && (
                                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                                            <span>{appliedDiscount?.description || 'Coupon Discount :'}</span>
+                                            <span className="flex max-w-[175px] items-start gap-2">
+                                                <span>• </span>
+                                                {appliedDiscount?.description || 'Coupon Discount :'}
+                                            </span>
                                             <span>-{formatCurrency(cashSales.couponAmount)}</span>
                                         </div>
                                     )}
 
                                     {cashSales.voucherAmount && cashSales.voucherAmount > 0 && (
                                         <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                                            <span>{appliedDiscount?.description || 'Voucher Discount :'}</span>
+                                            <span className="flex max-w-[175px] items-start gap-2">
+                                                <span>• </span>
+                                                {appliedDiscount?.description || 'Voucher Discount :'}
+                                            </span>
                                             <span>-{formatCurrency(cashSales.voucherAmount)}</span>
                                         </div>
                                     )}
 
                                     {loyaltyDiscountAmount ? (
                                         <div className="flex justify-between">
-                                            <span>Loyalty Discount:</span>
+                                            <span className="flex max-w-[175px] items-start gap-2">
+                                                <span>• </span>Loyalty Discount:
+                                            </span>
                                             <span>
                                                 -{currencySymbol}{' '}
                                                 {loyaltyDiscountAmount.toFixed(2) ?? Number(0).toFixed(2)}

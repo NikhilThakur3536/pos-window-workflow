@@ -25,7 +25,6 @@ import { AccountSalesType, accountSaleFieldMap } from '@/api-queries/point-of-sa
 import { SaleOrderCreateSchema } from '@/api-queries/point-of-sale/account-sales/sale-order';
 import { QuotationCreateSchema } from '@/api-queries/point-of-sale/account-sales/quotations';
 import moment from 'moment';
-import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
 
 interface InvoiceDetailsFormProps {
     control: Control<AccountSaleCreateSchema | SaleOrderCreateSchema | QuotationCreateSchema>;
@@ -43,6 +42,7 @@ interface InvoiceDetailsFormProps {
     children?: ReactNode;
     isEmptyCart: boolean;
     isInclusivePrice: boolean;
+    appliedPromotionDiscount: number;
 }
 
 export const ACCOUNT_SALES_TYPES: { label: string; value: AccountSalesType }[] = [
@@ -64,6 +64,7 @@ const InvoiceDetailsForm = ({
     children,
     isEmptyCart,
     isInclusivePrice,
+    appliedPromotionDiscount,
 }: InvoiceDetailsFormProps) => {
     const asInvoiceCount = useInvoiceCountState((state) => state.asInvoiceCount);
 
@@ -678,6 +679,7 @@ const InvoiceDetailsForm = ({
                             value={(
                                 control._formValues.goodsTotal +
                                 control._formValues.discountAmount +
+                                control._formValues.promotionDiscountAmount +
                                 (control._formValues.loyaltyDiscountAmount || 0) -
                                 (isInclusivePrice ? 0 : control._formValues.taxAmount)
                             )?.toFixed(2)}
@@ -709,6 +711,33 @@ const InvoiceDetailsForm = ({
                             )}
                         />
                     </div>
+
+                    {appliedPromotionDiscount ? (
+                        <div className="flex items-center gap-2">
+                            <Label htmlFor="promotionDiscountAmount" className="w-28 shrink-0 text-xs">
+                                Promotion Disc.
+                            </Label>
+                            <FormField
+                                control={control}
+                                name="promotionDiscountAmount"
+                                render={({ field }) => (
+                                    <FormItem className="flex-grow">
+                                        <FormControl>
+                                            <Input
+                                                {...field}
+                                                value={field.value?.toFixed(2)}
+                                                type="number"
+                                                step="0.01"
+                                                readOnly
+                                                className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
+                                            />
+                                        </FormControl>
+                                        <FormMessage className="!-mt-2 !text-xs" />
+                                    </FormItem>
+                                )}
+                            />
+                        </div>
+                    ) : null}
 
                     {asType === 'INVOICE' ? (
                         <div className="flex items-center gap-2">
@@ -764,23 +793,15 @@ const InvoiceDetailsForm = ({
                         <Label htmlFor="totalQuantity" className="w-28 shrink-0 text-xs">
                             Total Quantity
                         </Label>
-                        <FormField
-                            control={control}
-                            name="totalQuantity"
-                            render={({ field }) => (
-                                <FormItem className="flex-grow">
-                                    <FormControl>
-                                        <Input
-                                            {...field}
-                                            type="number"
-                                            step="0.01"
-                                            readOnly
-                                            className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
-                                        />
-                                    </FormControl>
-                                    <FormMessage className="!-mt-2 !text-xs" />
-                                </FormItem>
-                            )}
+                        <Input
+                            readOnly
+                            value={
+                                control._formValues.totalQuantity +
+                                (control._formValues.totalFreeQuantity
+                                    ? ` + ${control._formValues.totalFreeQuantity} free`
+                                    : '')
+                            }
+                            className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
                         />
                     </div>
 

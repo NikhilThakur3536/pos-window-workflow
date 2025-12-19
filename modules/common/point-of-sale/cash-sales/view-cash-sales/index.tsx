@@ -128,6 +128,7 @@ const ViewCashSales = () => {
                 const totalPrice = row.original.totalPrice;
                 const voucher = row?.original?.Voucher?.description;
                 const loyaltyDiscount = row.original.loyaltyDiscountAmount || 0;
+                const promotionalDiscount = row.original?.promotionDiscountAmount || 0;
 
                 return (
                     <div className="space-y-1">
@@ -143,6 +144,14 @@ const ViewCashSales = () => {
                                 - {currencySymbol} {manualDiscount?.toFixed(2)}
                             </div>
                         </div>
+                        {promotionalDiscount ? (
+                            <div className="flex w-full items-center justify-between gap-2">
+                                <div className="max-w-[160px] whitespace-normal">{row.original.promotionName}:</div>
+                                <div>
+                                    - {currencySymbol} {promotionalDiscount?.toFixed(2)}
+                                </div>
+                            </div>
+                        ) : null}
                         {couponAmount ? (
                             <div className="flex w-full items-center justify-between gap-2">
                                 <div>{coupon || 'Coupon Discount'}:</div>
@@ -175,6 +184,7 @@ const ViewCashSales = () => {
                                 {(
                                     +totalPrice -
                                     manualDiscount -
+                                    (promotionalDiscount || 0) -
                                     (couponAmount || 0) -
                                     (voucherAmount || 0) -
                                     (loyaltyDiscount || 0)

@@ -56,6 +56,9 @@ export interface CashSaleCartItemBase {
     discount: number;
     lineTotal: number;
     comment?: string;
+    promotionalPrice?: number;
+    freeQuantity?: number;
+    isFree?: boolean;
     lineComment?: string;
     selectedPricing: CartItemPricingType;
 }
@@ -178,7 +181,10 @@ export const cartItemSchema = z.object({
     companyStockPricingId: z.string().min(1, 'Invalid or no pricing found'),
     description: z.string().optional(),
     quantity: z.number().min(1, 'Quantity must be at least 1'),
+    freeQuantity: z.number().optional(),
     unitPrice: z.number().nonnegative(),
+    promotionalPrice: z.number().nonnegative().optional(),
+    isFree: z.boolean().optional(),
     discount: z.number().nonnegative(),
     lineTotal: z.number().nonnegative(),
 });
@@ -212,6 +218,10 @@ export const cashSalesBaseSchema = z.object({
     voucherAmount: z.number().optional(),
     loyaltyCardNumber: z.string().optional(),
     loyaltyDiscountAmount: z.number().optional(),
+
+    promotionId: z.string().optional(),
+    promotionName: z.string().optional(),
+    promotionDiscountAmount: z.number().optional(),
 
     // Cart Items
     items: z.array(cartItemSchema),

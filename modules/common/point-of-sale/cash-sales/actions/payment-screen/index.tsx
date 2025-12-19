@@ -5,7 +5,7 @@ import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { toast } from 'sonner';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { CalendarIcon, Trash2Icon } from 'lucide-react';
+import { CalendarIcon, Trash2Icon, X } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { format } from 'date-fns';
 import { Calendar } from '@/components/ui/calendar';
@@ -21,6 +21,7 @@ import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
 import LoyaltyPointsRedemption from '@/modules/common/hoc/loyalty-points-redemption';
 import { AppliedPromotionDetails } from '@/api-queries/promotions';
 import { PromotionDialog } from '@/modules/common/hoc/promotion-dialog';
+import { Badge } from '@/components/ui/badge';
 
 interface PaymentScreenProps {
     cartTotal: number;
@@ -89,7 +90,13 @@ export default function PaymentScreen({
         const couponVoucherSum = appliedDiscounts.reduce((sum, d) => sum + d.value, 0);
 
         return manualDiscount + couponVoucherSum + loyaltyDiscountAmount + appliedPromotionDiscount;
-    }, [manualDiscount, appliedDiscounts, loyaltyPointRes?.redeemableValue, appliedPromotionDiscount]);
+    }, [
+        manualDiscount,
+        appliedDiscounts,
+        loyaltyPointRes?.redeemableValue,
+        appliedPromotion,
+        appliedPromotionDiscount,
+    ]);
 
     const handleManualDiscountChange = useCallback(
         (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -160,7 +167,13 @@ export default function PaymentScreen({
             return Math.max(0, calculatedChange);
         }
         return 0;
-    }, [selectedPaymentMethod, cashAmountTendered, netAmountToPay, loyaltyPointRes?.redeemableValue]);
+    }, [
+        selectedPaymentMethod,
+        cashAmountTendered,
+        netAmountToPay,
+        loyaltyPointRes?.redeemableValue,
+        appliedPromotionDiscount,
+    ]);
 
     const handleCheckout = useCallback(() => {
         if (selectedPaymentMethod) {
@@ -386,16 +399,39 @@ export default function PaymentScreen({
 
                         {isOnline && netAmountToPay !== 0 && (
                             <div className="flex w-full flex-wrap items-center justify-end gap-2">
-                                <Button
-                                    type="button"
-                                    variant="link"
-                                    className="!m-0 !h-max !p-0 text-xs"
-                                    onClick={() => setIsApplyPromotionOpen(true)}
-                                >
-                                    Apply Promotion
-                                </Button>
+                                {appliedPromotion ? (
+                                    <div className="flex !h-max items-center gap-2">
+                                        <div className="w-28 shrink-0 text-xs"></div>
 
-                                <div className="!m-0 !h-max !p-0 text-xs">|</div>
+                                        <div className="mt-2 flex w-full items-center justify-end">
+                                            <Badge className="gap-2 bg-green-600 text-xs">
+                                                {appliedPromotion?.promotion?.promotionDescription}
+
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    onClick={() => setAppliedPromotion(null)}
+                                                    className="h-max w-max !p-0 text-red-700 hover:bg-transparent"
+                                                >
+                                                    <X size="sm" />
+                                                </Button>
+                                            </Badge>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <>
+                                        <Button
+                                            type="button"
+                                            variant="link"
+                                            className="!px-0 text-xs"
+                                            onClick={(e) => setIsApplyPromotionOpen(true)}
+                                        >
+                                            Apply Promotion
+                                        </Button>
+
+                                        <div className="!m-0 !h-max !p-0 text-xs">|</div>
+                                    </>
+                                )}
 
                                 <Button
                                     type="button"
@@ -445,8 +481,10 @@ export default function PaymentScreen({
                             ) : (
                                 <ul className="space-y-1">
                                     {manualDiscount > 0 && (
-                                        <li className="flex items-center justify-between text-sm">
-                                            <span>Manual Discount</span>
+                                        <li className="flex items-center justify-between text-xs">
+                                            <span className="max-w-[65%] font-semibold whitespace-normal">
+                                                Manual Discount
+                                            </span>
                                             <span className="flex items-center gap-1">
                                                 -{currencySymbol} {manualDiscount.toFixed(2)}
                                                 <Button
@@ -462,8 +500,10 @@ export default function PaymentScreen({
                                     )}
 
                                     {appliedDiscounts.map((d) => (
-                                        <li key={d.id} className="flex items-center justify-between text-sm">
-                                            <span>{d.description}</span>
+                                        <li key={d.id} className="flex items-center justify-between text-xs">
+                                            <span className="max-w-[65%] font-semibold whitespace-normal">
+                                                {d.description}
+                                            </span>
                                             <span className="flex items-center gap-1">
                                                 -{currencySymbol} {d.value.toFixed(2)}
                                                 <Button
@@ -478,15 +518,14 @@ export default function PaymentScreen({
                                         </li>
                                     ))}
 
-                                    {appliedPromotion && (
-                                        <li className="flex items-center justify-between text-sm">
-                                            <span>
-                                                {appliedPromotion?.promotion?.promotionDescription}
-                                                {appliedPromotion?.promotion?.promotionDescription?.slice(0, 10)} (
+                                    {appliedPromotion && appliedPromotionDiscount > 0 && (
+                                        <li className="flex items-center justify-between text-xs">
+                                            <span className="max-w-[65%] font-semibold whitespace-normal">
+                                                {appliedPromotion?.promotion?.promotionDescription} (
                                                 {appliedPromotion?.promotion?.promotionBatchCode})
                                             </span>
                                             <span className="flex items-center gap-1">
-                                                -{currencySymbol} {appliedPromotionDiscount.toFixed(2)}
+                                                -{currencySymbol} {(+appliedPromotionDiscount).toFixed(2)}
                                                 <Button
                                                     variant="ghost"
                                                     size="icon"
@@ -501,7 +540,7 @@ export default function PaymentScreen({
 
                                     {loyaltyPointRes?.redeemableValue && (
                                         <li className="flex items-center justify-between text-sm">
-                                            <span>
+                                            <span className="max-w-[65%] font-semibold whitespace-normal">
                                                 {loyaltyPointRes?.redeemPointsApplied} point
                                                 {loyaltyPointRes?.redeemPointsApplied <= 1 ? '' : 's'} redeemed
                                             </span>

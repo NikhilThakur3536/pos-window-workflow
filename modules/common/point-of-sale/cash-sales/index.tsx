@@ -51,12 +51,7 @@ import { UserDetails } from '@/api-queries/user';
 import SupervisorLogin from '../../hoc/supervisor-login';
 import BarcodeScanner from '../../hoc/bar-code-scanner';
 import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
-import {
-    AppliedPromotionDetails,
-    PromotionDetails,
-    PromotionValidationDetails,
-    PromotionValidationResponse,
-} from '@/api-queries/promotions';
+import { AppliedPromotionDetails } from '@/api-queries/promotions';
 
 export interface PaymentSuccessType {
     netAmountToPay: number;
@@ -99,6 +94,10 @@ export default function POSScreen() {
     const [printData, setPrintData] = useState<CashSaleInvoiceType | null>(null);
 
     const [customerData, setCustomerData] = useState<CashSaleCustomerSchema | null>(null);
+
+    // Promotions Variables
+    const [appliedPromotion, setAppliedPromotion] = useState<AppliedPromotionDetails | null>(null);
+    const [appliedPromotionDiscount, setAppliedPromotionDiscount] = useState<number | 0>(0);
 
     // ----------------- Modals End -----------------
 
@@ -297,6 +296,8 @@ export default function POSScreen() {
         setPrintData(null);
         setCustomerData(null);
         setSupervisorDetails(null);
+        setAppliedPromotion(null);
+        setAppliedPromotionDiscount(0);
     }, []);
 
     const getAppliedDiscountObj = (data: CashSalesDetails) => ({
@@ -319,6 +320,8 @@ export default function POSScreen() {
             appliedDiscount,
             loyaltyPointRes,
         }: PaymentSuccessType) => {
+            const selectedPromotion = appliedPromotion?.promotion;
+
             const payload: CashSaleCreateSchema = {
                 ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
                 ...(suspendedSaleId ? { suspendedSaleId } : {}),
@@ -360,19 +363,48 @@ export default function POSScreen() {
                             voucherAmount: appliedDiscount.value,
                         }
                       : {}),
-                items: cartItems.map((item) => ({
-                    companyStockDetailId: item.id,
-                    companyStockPricingId: item.selectedPricing.id,
-                    quantity: item.quantity,
-                    unitPrice: item.unitPrice,
-                    lineTotal: item.lineTotal,
-                    discount: item.discount,
-                    comment: item.comment,
-                    lineComment: item.lineComment,
-                })),
+                items: cartItems.flatMap((item) => {
+                    const promotionType = appliedPromotion?.promotion?.CompanyStockPromotionType?.code;
+                    const isPromotionalPricePromotion = promotionType === 'SP' || promotionType === 'BMF';
+
+                    const baseItem = {
+                        companyStockDetailId: item.id,
+                        companyStockPricingId: item.selectedPricing.id,
+                        quantity: item.quantity,
+                        unitPrice: item.unitPrice,
+                        ...(isPromotionalPricePromotion && item.promotionalPrice
+                            ? { promotionalPrice: item.promotionalPrice }
+                            : {}),
+                        lineTotal: item.lineTotal,
+                        discount: item.discount,
+                        comment: item.comment,
+                        lineComment: item.lineComment,
+                    };
+
+                    if (selectedPromotion && promotionType === 'B1G1' && item.freeQuantity) {
+                        return [
+                            baseItem,
+                            {
+                                ...baseItem,
+                                freeQuantity: item.freeQuantity,
+                                quantity: 0,
+                                isFree: true,
+                            },
+                        ];
+                    }
+
+                    return [baseItem];
+                }),
                 ...(customerData ? { customer: customerData } : {}),
                 ...(selectedRep ? { representativeId: selectedRep?.id } : {}),
                 ...(supervisorDetails ? { approvedById: supervisorDetails?.id } : {}),
+                ...(selectedPromotion
+                    ? {
+                          promotionId: selectedPromotion?.id,
+                          promotionName: selectedPromotion?.promotionDescription,
+                          promotionDiscountAmount: +appliedPromotionDiscount || 0,
+                      }
+                    : {}),
             };
 
             createCashSales(payload, {
@@ -397,6 +429,9 @@ export default function POSScreen() {
                                         quantity,
                                         discount,
                                         unitPrice,
+                                        freeQuantity,
+                                        isFree,
+                                        promotionalPrice,
                                         comment,
                                         lineComment,
                                         lineTotal,
@@ -409,6 +444,7 @@ export default function POSScreen() {
                                         companyStockPricingId,
                                         discount: discount,
                                         unitPrice: item.unitPrice,
+                                        ...(selectedPromotion ? { freeQuantity, isFree, promotionalPrice } : {}),
                                         lineTotal,
                                         comment,
                                         lineComment,
@@ -442,6 +478,9 @@ export default function POSScreen() {
                                         lineTotal,
                                         selectedPricing,
                                         companyStockPricingId,
+                                        freeQuantity,
+                                        isFree,
+                                        promotionalPrice,
                                         ...product
                                     } = item;
                                     return {
@@ -449,6 +488,7 @@ export default function POSScreen() {
                                         quantity: quantity,
                                         discount: discount,
                                         unitPrice: item.unitPrice,
+                                        ...(selectedPromotion ? { freeQuantity, isFree, promotionalPrice } : {}),
                                         lineTotal,
                                         comment,
                                         lineComment,
@@ -515,12 +555,18 @@ export default function POSScreen() {
                 },
             });
         },
-        [cartItems, customerData],
+        [cartItems, customerData, appliedPromotion],
     );
 
     function onCloseInvoice() {
         setPrintData(null);
         handleResetAllSaleState();
+    }
+
+    function handleBackFromPaymentScreen() {
+        setShowPaymentScreen(false);
+        setAppliedPromotion(null);
+        setAppliedPromotionDiscount(0);
     }
 
     // Void Sale
@@ -561,8 +607,21 @@ export default function POSScreen() {
         handleResetAllSaleState();
     }, [cartItems, customerData, voidSaleReason]);
 
-    const cartColumns = useMemo(
-        () => [
+    // Cart Columns
+
+    const cartColumns = useMemo(() => {
+        const selectedPromotion = appliedPromotion?.promotion;
+        const selectedPromotionType = appliedPromotion?.promotion?.CompanyStockPromotionType?.code;
+
+        const isPromotionalPricePromotion = selectedPromotionType === 'SP' || selectedPromotionType === 'BMF';
+
+        // BIAGDPT
+        const isDiscountPercent = (id: string) =>
+            selectedPromotionType === 'BIAGDPT' &&
+            selectedPromotion?.CompanyStockPromotionItems?.find((data) => data?.companyStockDetailId === id);
+        const discountPercent = (selectedPromotion?.discountPercent || 0) / 100;
+
+        return [
             {
                 key: 'itemCode',
                 label: 'Code',
@@ -590,49 +649,68 @@ export default function POSScreen() {
                 key: 'quantity',
                 label: 'Qty',
                 className: 'w-[100px] text-center',
-                render: (item: CashSaleCartItem) => (
-                    <div className="flex items-center justify-center gap-1">
-                        <Button
-                            variant="outline"
-                            size="icon"
-                            className="h-6 w-6 bg-transparent"
-                            onClick={() => handleCartQuantityChange(item.id, -1, item.selectedSerialNumber)}
-                        >
-                            <MinusIcon className="h-3 w-3" />
-                            <span className="sr-only">Decrease quantity</span>
-                        </Button>
-                        <Input
-                            type="number"
-                            value={item.quantity}
-                            readOnly
-                            className="h-6 w-10 p-0 text-center text-xs"
-                        />
-                        <Button
-                            variant="outline"
-                            size="icon"
-                            className="h-6 w-6 bg-transparent"
-                            onClick={(e) => {
-                                e.preventDefault();
-                                if (item.stockOnHand === item.quantity && !supervisorDetails) {
-                                    setIsInventoryZero(true);
-                                    toast.error('Max limit reached');
-                                } else {
-                                    handleCartQuantityChange(item.id, 1, item.selectedSerialNumber);
-                                }
-                            }}
-                        >
-                            <PlusIcon className="h-3 w-3" />
-                            <span className="sr-only">Increase quantity</span>
-                        </Button>
-                    </div>
-                ),
+                render: (item: CashSaleCartItem) =>
+                    showPaymentScreen ? (
+                        <div>{item.quantity}</div>
+                    ) : (
+                        <div className="flex items-center justify-center gap-1">
+                            <Button
+                                variant="outline"
+                                size="icon"
+                                className="h-6 w-6 bg-transparent"
+                                onClick={() => handleCartQuantityChange(item.id, -1, item.selectedSerialNumber)}
+                            >
+                                <MinusIcon className="h-3 w-3" />
+                                <span className="sr-only">Decrease quantity</span>
+                            </Button>
+                            <Input
+                                type="number"
+                                value={item.quantity}
+                                readOnly
+                                className="h-6 w-10 p-0 text-center text-xs"
+                            />
+                            <Button
+                                variant="outline"
+                                size="icon"
+                                className="h-6 w-6 bg-transparent"
+                                onClick={(e) => {
+                                    e.preventDefault();
+                                    if (item.stockOnHand === item.quantity && !supervisorDetails) {
+                                        setIsInventoryZero(true);
+                                        toast.error('Max limit reached');
+                                    } else {
+                                        handleCartQuantityChange(item.id, 1, item.selectedSerialNumber);
+                                    }
+                                }}
+                            >
+                                <PlusIcon className="h-3 w-3" />
+                                <span className="sr-only">Increase quantity</span>
+                            </Button>
+                        </div>
+                    ),
             },
+            ...(showPaymentScreen && appliedPromotion
+                ? [
+                      {
+                          key: 'freeQuantity',
+                          label: 'Free',
+                          className: 'w-[100px] text-center',
+                          render: (item: CashSaleCartItem) =>
+                              showPaymentScreen && appliedPromotion ? (
+                                  <div className="text-green-700">{item.freeQuantity || 0}</div>
+                              ) : null,
+                      },
+                  ]
+                : []),
             {
                 key: 'stock',
                 label: 'Stock',
                 className: 'w-[60px] text-center',
                 render: (item: CashSaleCartItem) => {
-                    const remainingStock = +item?.stockOnHand - item?.quantity;
+                    const remainingStock =
+                        +item?.stockOnHand -
+                        item?.quantity -
+                        (showPaymentScreen && appliedPromotion ? item?.freeQuantity || 0 : 0);
                     return (
                         <div className={`font-semibold ${remainingStock <= 5 ? 'text-red-600' : 'text-green-700'}`}>
                             {remainingStock}
@@ -644,40 +722,101 @@ export default function POSScreen() {
                 key: 'price',
                 label: 'Price',
                 className: 'w-[80px] text-right',
-                render: (item: CashSaleCartItem) => `${currencySymbol} ${(item?.unitPrice || 0.0).toFixed(2)}`,
+                render: (item: CashSaleCartItem) => (
+                    <>
+                        {showPaymentScreen && selectedPromotion && item.promotionalPrice ? (
+                            <div className="text-green-700">
+                                {currencySymbol} {(item?.promotionalPrice || 0.0).toFixed(2)}
+                            </div>
+                        ) : null}
+
+                        <div
+                            className={`${showPaymentScreen && appliedPromotion && item.promotionalPrice ? 'text-gray-500 line-through' : ''}`}
+                        >
+                            {currencySymbol} {(item?.unitPrice || 0.0).toFixed(2)}
+                        </div>
+                    </>
+                ),
             },
             {
                 key: 'discount',
                 label: 'Disc.',
                 className: 'w-[60px] text-right',
-                render: (item: CashSaleCartItem) => `${currencySymbol} ${item.discount.toFixed(2)}`,
+                render: (item: CashSaleCartItem) => (
+                    <>
+                        <div>
+                            {currencySymbol} {item.discount.toFixed(2)}
+                        </div>
+
+                        {isDiscountPercent(item.id) ? (
+                            <div className="text-[9px] font-semibold text-green-800">
+                                <div>+{discountPercent * 100}% off</div>
+                                <div>extra</div>
+                            </div>
+                        ) : null}
+                    </>
+                ),
             },
             {
                 key: 'lineTotal',
                 label: 'Total',
                 className: 'w-[80px] text-right font-semibold',
-                render: (item: CashSaleCartItem) => `${currencySymbol} ${item.lineTotal.toFixed(2)}`,
-            },
-            {
-                key: 'delete',
-                label: 'Delete',
-                className: 'w-[60px] text-center',
                 render: (item: CashSaleCartItem) => (
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        className="h-6 w-6 text-red-500 hover:text-red-700"
-                        // onClick={() => handleRemoveFromCart(item.id, item.selectedSerialNumber)}
-                        onClick={() => handleRemoveFromCart(item.id)}
-                    >
-                        <Trash2Icon className="h-4 w-4" />
-                        <span className="sr-only">Remove item</span>
-                    </Button>
+                    <>
+                        {showPaymentScreen && selectedPromotion && (
+                            <>
+                                {item.promotionalPrice ? (
+                                    <div className="text-green-700">
+                                        {currencySymbol}{' '}
+                                        {(item?.promotionalPrice * item.quantity - item.discount || 0.0).toFixed(2)}
+                                    </div>
+                                ) : null}
+
+                                {isDiscountPercent(item.id) ? (
+                                    <div className="text-green-700">
+                                        {currencySymbol} {item.lineTotal * (1 - discountPercent)}
+                                    </div>
+                                ) : null}
+                            </>
+                        )}
+
+                        <div
+                            className={`${
+                                showPaymentScreen &&
+                                selectedPromotion &&
+                                (item.promotionalPrice || isDiscountPercent(item.id))
+                                    ? 'text-gray-500 line-through'
+                                    : ''
+                            }`}
+                        >
+                            {currencySymbol} {item.lineTotal.toFixed(2)}
+                        </div>
+                    </>
                 ),
             },
-        ],
-        [handleCartQuantityChange, handleRemoveFromCart],
-    );
+            ...(showPaymentScreen
+                ? []
+                : [
+                      {
+                          key: 'delete',
+                          label: 'Delete',
+                          className: 'w-[60px] text-center',
+                          render: (item: CashSaleCartItem) => (
+                              <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-6 w-6 text-red-500 hover:text-red-700"
+                                  // onClick={() => handleRemoveFromCart(item.id, item.selectedSerialNumber)}
+                                  onClick={() => handleRemoveFromCart(item.id)}
+                              >
+                                  <Trash2Icon className="h-4 w-4" />
+                                  <span className="sr-only">Remove item</span>
+                              </Button>
+                          ),
+                      },
+                  ]),
+        ];
+    }, [handleCartQuantityChange, handleRemoveFromCart, showPaymentScreen, appliedPromotion]);
 
     const handleCustomerInfo = (data: CashSaleCustomerSchema) => {
         setCustomerData(data);
@@ -754,12 +893,88 @@ export default function POSScreen() {
     };
 
     // Promotions
-    const [appliedPromotion, setAppliedPromotion] = useState<AppliedPromotionDetails | null>(null);
-    const [appliedPromotionDiscount, setAppliedPromotionDiscount] = useState<number | 0>(0);
 
     function handleApplyPromotion(appliedPromo: AppliedPromotionDetails) {
         setAppliedPromotion(appliedPromo);
-        setAppliedPromotionDiscount(6);
+
+        const selectedPromotion = appliedPromo?.promotion;
+        const promotionType = selectedPromotion?.CompanyStockPromotionType?.code;
+        const qualifyingItems = selectedPromotion?.CompanyStockPromotionItems;
+
+        let appliedDiscountAmount = 0;
+        const freeQuantity = selectedPromotion?.freeQuantity;
+
+        const updatedItems = cartItems.map((item) => {
+            let updatedItem = { ...item };
+
+            if (promotionType !== 'SP' && promotionType !== 'BMF') {
+                delete updatedItem.promotionalPrice;
+            }
+
+            if (promotionType !== 'B1G1') {
+                delete updatedItem.freeQuantity;
+            }
+
+            const promotionalItem = qualifyingItems?.find((qual) => qual?.companyStockDetailId === item.id);
+
+            // 1) SP && 17) BMF
+            if (promotionalItem && (promotionType === 'SP' || promotionType === 'BMF')) {
+                const promotionalPrice = +promotionalItem.promotionalPrice || 0;
+                appliedDiscountAmount += (item.unitPrice - promotionalPrice) * item.quantity;
+                updatedItem.promotionalPrice = promotionalPrice;
+            }
+
+            // 2) B1G1
+            if (promotionalItem && promotionType === 'B1G1') {
+                updatedItem.freeQuantity = freeQuantity;
+            }
+
+            // 3) B1GDP
+            // 4) B1GDV
+
+            // 5) B1FRV
+            if (promotionType === 'B1FRV') {
+            }
+
+            // 6) BIAGIB
+            // 7) BAGA
+            // 8) BIAGDPB
+
+            // 9) BIAGDPT
+            if (promotionalItem && promotionType === 'BIAGDPT') {
+                const percent = (selectedPromotion?.discountPercent || 0) / 100;
+
+                appliedDiscountAmount += item.unitPrice * percent * item.quantity;
+            }
+
+            // 10) BIAGDVT
+            if (promotionType === 'BIAGDVT') {
+                appliedDiscountAmount = selectedPromotion?.discountValue || 0;
+            }
+
+            // 11) SRVGDVT
+            // 12) SRVGDPT
+            // 13) SRVGIA
+            // 14) BGFRV
+            // 15) BGGDPGI
+            // 16) BGGDVGI
+            // 18) BMMGGRD
+            // 19) BMMGGPD
+            // 20) BIAGV
+            // 21) BXGCF
+            // 22) BAFRV
+            // 23) STVGDA
+            // 24) STVGDP
+            // 25) BMMGPRV
+            // 26) BGGADV
+            // 27) BGGAPP
+            // 28) BGGAP
+
+            return updatedItem;
+        });
+
+        setCartItems(updatedItems);
+        setAppliedPromotionDiscount(appliedDiscountAmount);
     }
 
     useEffect(() => {
@@ -767,8 +982,6 @@ export default function POSScreen() {
             setAppliedPromotionDiscount(0);
         }
     }, [appliedPromotion]);
-
-    console.log('appliedPromotion', appliedPromotion);
 
     return (
         <PageLoader isLoading={isPending}>
@@ -831,7 +1044,7 @@ export default function POSScreen() {
                 {showPaymentScreen ? (
                     <PaymentScreen
                         cartTotal={total}
-                        onBack={() => setShowPaymentScreen(false)}
+                        onBack={handleBackFromPaymentScreen}
                         onPaymentSuccess={handlePaymentSuccess}
                         screenHeight={screenHeight}
                         isOnline={isOnline}

@@ -41,6 +41,9 @@ export interface SaleOrderCartItemBase {
     lineTotal: number;
     unitPrice: number;
     isNewRow?: boolean;
+    promotionalPrice?: number;
+    freeQuantity?: number;
+    isFree?: boolean;
     companyStockPricingTypeId?: string;
     type: {
         name: string;
@@ -153,6 +156,9 @@ export const cartItemSchema = z.object({
     companyStockPricingId: z.string().min(1, 'Invalid or no pricing found'),
     quantity: z.number().min(1, 'Quantity must be at least 1'),
     unitPrice: z.number().nonnegative(),
+    promotionalPrice: z.number().nonnegative().optional(),
+    isFree: z.boolean().optional(),
+    freeQuantity: z.number().optional(),
     discount: z.number().optional(),
     lineTotal: z.number().nonnegative(),
 });
@@ -189,6 +195,9 @@ export const saleOrderBaseSchema = z.object({
     // Cart Details
     goodsTotal: z.number().min(0, 'Goods total cannot be negative'),
     discountAmount: z.number().min(0, 'Discount amount cannot be negative'),
+    promotionId: z.string().optional(),
+    promotionName: z.string().optional(),
+    promotionDiscountAmount: z.number().optional(),
     taxAmount: z.number().min(0, 'Tax amount cannot be negative'),
     totalQuantity: z.number().min(0, 'Total quantity cannot be negative'),
     items: z.array(cartItemSchema).min(1, 'At least one product must be selected'),

@@ -83,6 +83,7 @@ const AccountSales = () => {
             discountAmount: 0,
             taxAmount: 0,
             totalQuantity: 0,
+            totalFreeQuantity: 0,
             timezone: moment.tz.guess(),
             items: [],
         };
@@ -132,6 +133,12 @@ const AccountSales = () => {
     } = form;
 
     const [cartItems, setCartItems] = useState<AccountSaleCartItem[]>([]);
+
+    // Promotions Variables
+
+    const [isApplyPromotionOpen, setIsApplyPromotionOpen] = useState(false);
+    const [appliedPromotion, setAppliedPromotion] = useState<AppliedPromotionDetails | null>(null);
+    const [appliedPromotionDiscount, setAppliedPromotionDiscount] = useState<number | 0>(0);
 
     // ----------------- Modals Start -----------------
 
@@ -289,7 +296,14 @@ const AccountSales = () => {
 
     // Cart and Discounts
 
+    function nullifyPromotionDiscount() {
+        setAppliedPromotionDiscount(0);
+        setAppliedPromotion(null);
+    }
+
     const handleCartQuantityChange = (companyStockDetailId: string, delta: number, selectedSerialNumber?: string) => {
+        nullifyPromotionDiscount();
+
         setCartItems((prevItems) =>
             prevItems.map((item) => {
                 if (item.id === companyStockDetailId && item.selectedSerialNumber === selectedSerialNumber) {
@@ -315,6 +329,8 @@ const AccountSales = () => {
         newDiscount: number,
         selectedSerialNumber?: string,
     ) => {
+        nullifyPromotionDiscount();
+
         setCartItems((prevItems) =>
             prevItems.map((item) => {
                 if (item.id === companyStockDetailId && item.selectedSerialNumber === selectedSerialNumber) {
@@ -336,10 +352,13 @@ const AccountSales = () => {
     };
 
     const handleUpdatePriceLevel = (code: string) => {
+        nullifyPromotionDiscount();
         setIsPriceLevelSelectionOpen(true);
     };
 
     const handleRemoveFromCart = (companyStockDetailId: string, selectedSerialNumber?: string) => {
+        nullifyPromotionDiscount();
+
         setCartItems((prevItems) =>
             prevItems.filter(
                 (item) => !(item.id === companyStockDetailId && item.selectedSerialNumber === selectedSerialNumber),
@@ -352,23 +371,6 @@ const AccountSales = () => {
         [cartItems],
     );
     const discountAmount = useMemo(() => cartItems.reduce((sum, item) => sum + item.discount, 0), [cartItems]);
-
-    const totalUnitProductAmount = useMemo(
-        () =>
-            cartItems.reduce(
-                (sum, item) =>
-                    sum +
-                    (item.unitPrice -
-                        (isInclusivePrice
-                            ? 0
-                            : +calculateTaxDetails(
-                                  item.unitPrice || 0,
-                                  +item?.subCategory?.taxRate?.taxRatePercent || 0,
-                              ).taxAmount.toFixed(2)) || 0),
-                0,
-            ),
-        [cartItems],
-    );
 
     const taxAmount = useMemo(
         () =>
@@ -386,17 +388,50 @@ const AccountSales = () => {
 
     const totalQuantity = useMemo(() => cartItems.reduce((sum, item) => sum + item.quantity, 0), [cartItems]);
 
+    const totalFreeQuantity = useMemo(
+        () => cartItems.reduce((sum, item) => sum + (item?.freeQuantity || 0), 0),
+        [cartItems, appliedPromotion],
+    );
+
     useEffect(() => {
         const loyaltyDiscountAmount = loyaltyPointRes?.redeemableValue || 0;
-        setValue('goodsTotal', +(goodsTotal - discountAmount - loyaltyDiscountAmount).toFixed(2));
+        setValue(
+            'goodsTotal',
+            +(goodsTotal - discountAmount - loyaltyDiscountAmount - appliedPromotionDiscount).toFixed(2),
+        );
         setValue('discountAmount', discountAmount);
         setValue('loyaltyDiscountAmount', loyaltyDiscountAmount);
         setValue('taxAmount', taxAmount);
         setValue('totalQuantity', totalQuantity);
-    }, [goodsTotal, discountAmount, taxAmount, loyaltyPointRes?.redeemableValue, totalQuantity, setValue]);
+        setValue('totalFreeQuantity', totalFreeQuantity);
+    }, [
+        goodsTotal,
+        discountAmount,
+        taxAmount,
+        loyaltyPointRes?.redeemableValue,
+        totalQuantity,
+        totalFreeQuantity,
+        setValue,
+        appliedPromotionDiscount,
+    ]);
 
-    const cartColumns = useMemo(
-        () => [
+    useEffect(() => {
+        setValue('promotionDiscountAmount', appliedPromotionDiscount);
+    }, [appliedPromotionDiscount]);
+
+    const cartColumns = useMemo(() => {
+        const selectedPromotion = appliedPromotion?.promotion;
+        const selectedPromotionType = appliedPromotion?.promotion?.CompanyStockPromotionType?.code;
+
+        const isDiscountAmount = selectedPromotion && appliedPromotionDiscount;
+
+        // BIAGDPT
+        const isDiscountPercent = (id: string) =>
+            selectedPromotionType === 'BIAGDPT' &&
+            selectedPromotion?.CompanyStockPromotionItems?.find((data) => data?.companyStockDetailId === id);
+        const discountPercent = (selectedPromotion?.discountPercent || 0) / 100;
+
+        return [
             {
                 key: 'itemCode',
                 label: 'Code',
@@ -435,7 +470,8 @@ const AccountSales = () => {
                 label: 'Stock',
                 className: 'w-[60px] text-center',
                 render: (item: AccountSaleCartItem) => {
-                    const remainingStock = +item?.stockOnHand - item?.quantity;
+                    const remainingStock =
+                        +item?.stockOnHand - item?.quantity - (appliedPromotion ? item?.freeQuantity || 0 : 0);
                     return item.isNewRow ? null : (
                         <div className={`font-semibold ${remainingStock <= 5 ? 'text-red-600' : 'text-green-700'}`}>
                             {remainingStock}
@@ -517,31 +553,45 @@ const AccountSales = () => {
                         </div>
                     ),
             },
+            ...(appliedPromotion
+                ? [
+                      {
+                          key: 'freeQuantity',
+                          label: 'Free',
+                          className: 'w-[100px] text-center',
+                          render: (item: AccountSaleCartItem) =>
+                              appliedPromotion ? (
+                                  item.isNewRow ? (
+                                      <div className="font-bold text-green-700">{watch('totalFreeQuantity')}</div>
+                                  ) : (
+                                      <div className="font-bold text-green-700">{item.freeQuantity || 0}</div>
+                                  )
+                              ) : null,
+                      },
+                  ]
+                : []),
             {
                 key: 'unitPrice',
-                label: `Product Price (${isInclusivePrice ? 'in' : 'ex'}cl.)`,
+                label: 'Product Price (incl.)',
                 className: 'w-[80px] text-right',
                 render: (item: AccountSaleCartItem) =>
-                    item.isNewRow ? (
-                        <span className="h-6 w-full justify-end text-sm font-semibold">
-                            {currencySymbol} {totalUnitProductAmount.toFixed(2)}
-                        </span>
-                    ) : (
-                        <Input
-                            type="number"
-                            value={
-                                item?.unitPrice
-                                    ? isInclusivePrice
-                                        ? item?.unitPrice?.toFixed(2)
-                                        : calculateTaxDetails(
-                                              item?.unitPrice,
-                                              +item?.subCategory?.taxRate?.taxRatePercent || 0,
-                                          ).exclusivePrice?.toFixed(2)
-                                    : 0.0
-                            }
-                            readOnly
-                            className="h-6 w-full p-0 text-right text-xs"
-                        />
+                    item.isNewRow ? null : (
+                        <>
+                            <Input
+                                type="number"
+                                value={item?.promotionalPrice || item?.unitPrice}
+                                readOnly
+                                className="h-6 w-full p-0 text-right text-xs"
+                            />
+
+                            {selectedPromotion && item.promotionalPrice ? (
+                                <div
+                                    className={`${appliedPromotion && item.promotionalPrice ? 'mt-1 w-full text-right text-xs text-gray-500 line-through' : ''}`}
+                                >
+                                    {currencySymbol} {(item?.unitPrice || 0.0).toFixed(2)}
+                                </div>
+                            ) : null}
+                        </>
                     ),
             },
             {
@@ -552,33 +602,41 @@ const AccountSales = () => {
                     if (item.isNewRow)
                         return (
                             <span className="h-6 w-full justify-end text-sm font-semibold">
-                                {currencySymbol} {discountAmount.toFixed(2)}
+                                {currencySymbol} {discountAmount.toFixed()}
                             </span>
                         );
 
                     return (
-                        <Input
-                            type="number"
-                            defaultValue={item.discount.toFixed(2)}
-                            onKeyDown={(e) => {
-                                if (e.key === 'Enter') {
-                                    e.preventDefault();
-                                    const parsed = parseFloat(e.currentTarget.value);
+                        <>
+                            <Input
+                                type="number"
+                                defaultValue={item.discount.toFixed(2)}
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                        e.preventDefault();
+                                        const parsed = parseFloat(e.currentTarget.value);
+                                        if (!isNaN(parsed)) {
+                                            handleUpdateLineDiscount(item.id, parsed, item.selectedSerialNumber);
+                                            e.currentTarget.blur();
+                                        }
+                                    }
+                                }}
+                                onBlur={(e) => {
+                                    const parsed = parseFloat(e.target.value);
                                     if (!isNaN(parsed)) {
                                         handleUpdateLineDiscount(item.id, parsed, item.selectedSerialNumber);
-                                        e.currentTarget.blur();
                                     }
-                                }
-                            }}
-                            onBlur={(e) => {
-                                const parsed = parseFloat(e.target.value);
-                                if (!isNaN(parsed)) {
-                                    handleUpdateLineDiscount(item.id, parsed, item.selectedSerialNumber);
-                                }
-                            }}
-                            step="0.01"
-                            className="h-6 w-full p-0 text-right text-xs"
-                        />
+                                }}
+                                step="0.01"
+                                className="h-6 w-full p-0 text-right text-xs"
+                            />
+
+                            {isDiscountPercent(item.id) ? (
+                                <div className="mt-1 w-full text-right text-[9px] font-semibold text-green-800">
+                                    +{discountPercent * 100}% extra off
+                                </div>
+                            ) : null}
+                        </>
                     );
                 },
             },
@@ -588,20 +646,45 @@ const AccountSales = () => {
                 className: 'w-[80px] text-right font-semibold',
                 render: (item: AccountSaleCartItem) =>
                     item.isNewRow ? (
-                        <span className="h-6 w-full justify-end text-sm font-semibold">
-                            {currencySymbol}{' '}
-                            {(isInclusivePrice
-                                ? watch('goodsTotal')
-                                : (watch('goodsTotal') - taxAmount || 0)?.toFixed(2)) || '0.00'}
-                        </span>
+                        <>
+                            <div className={`h-6 w-full justify-end text-sm font-semibold`}>
+                                {currencySymbol} {watch('goodsTotal')}
+                            </div>
+                            {appliedPromotion && appliedPromotionDiscount ? (
+                                <div className={`h-6 w-full justify-end text-xs text-gray-500 line-through`}>
+                                    {currencySymbol} {watch('goodsTotal') + appliedPromotionDiscount}
+                                </div>
+                            ) : null}
+                        </>
                     ) : (
-                        `${(isInclusivePrice
-                            ? item.lineTotal
-                            : calculateTaxDetails(
-                                  item.lineTotal + (item.discount || 0),
-                                  +item?.subCategory?.taxRate?.taxRatePercent || 0,
-                              ).exclusivePrice - item.discount
-                        ).toFixed(2)}`
+                        <>
+                            {selectedPromotion ? (
+                                <>
+                                    {item.promotionalPrice ? (
+                                        <div className="text-green-700">
+                                            {currencySymbol}{' '}
+                                            {(item?.promotionalPrice * item.quantity - item.discount || 0.0).toFixed(2)}
+                                        </div>
+                                    ) : null}
+
+                                    {isDiscountPercent(item.id) ? (
+                                        <div className="text-green-700">
+                                            {currencySymbol} {item.lineTotal * (1 - discountPercent)}
+                                        </div>
+                                    ) : null}
+                                </>
+                            ) : null}
+
+                            <div
+                                className={`${
+                                    selectedPromotion && (item.promotionalPrice || isDiscountPercent(item.id))
+                                        ? 'text-xs text-gray-500 line-through'
+                                        : ''
+                                }`}
+                            >
+                                {currencySymbol} {item.lineTotal?.toFixed()}
+                            </div>
+                        </>
                     ),
             },
             {
@@ -624,17 +707,17 @@ const AccountSales = () => {
                         </Button>
                     ),
             },
-        ],
-        [
-            handleCartQuantityChange,
-            handleRemoveFromCart,
-            handleUpdateLineDiscount,
-            handleUpdatePriceLevel,
-            watch,
-            totalUnitProductAmount,
-            discountAmount,
-        ],
-    );
+        ];
+    }, [
+        handleCartQuantityChange,
+        handleRemoveFromCart,
+        handleUpdateLineDiscount,
+        handleUpdatePriceLevel,
+        watch,
+        discountAmount,
+        appliedPromotion,
+        appliedPromotionDiscount,
+    ]);
 
     const displayCartItems = useMemo(() => {
         if (isDebtorSelected) {
@@ -667,23 +750,67 @@ const AccountSales = () => {
         setASInvoiceCount(asInvoiceCount + 1);
         setSupervisorDetails(null);
         setLoyaltyPointRes(null);
+        setAppliedPromotion(null);
+        setAppliedPromotionDiscount(0);
     };
 
     function onSubmit(values: AnyAccountSale) {
         if (!selectedDebtor) return;
 
         const cleanedPayload: Partial<AnyAccountSale> = cleanDataPayload(values);
+        const selectedPromotion = appliedPromotion?.promotion;
+
+        const selectedPromotionPayload = selectedPromotion
+            ? {
+                  promotionId: selectedPromotion?.id,
+                  promotionName: selectedPromotion?.promotionDescription,
+                  promotionDiscountAmount: appliedPromotionDiscount || 0,
+              }
+            : {};
+
+        function cartItemsWithFreeQuantity() {
+            return values.items.flatMap((item) => {
+                const promotionType = appliedPromotion?.promotion?.CompanyStockPromotionType?.code;
+                const cartItem = cartItems.find((data) => data?.id === item.companyStockDetailId);
+
+                const isPromotionalPricePromotion = promotionType === 'SP' || promotionType === 'BMF';
+
+                const baseItem = {
+                    ...item,
+                    ...(isPromotionalPricePromotion && item.promotionalPrice
+                        ? { promotionalPrice: item.promotionalPrice }
+                        : {}),
+                };
+
+                if (selectedPromotion && promotionType === 'B1G1' && cartItem && cartItem.freeQuantity) {
+                    return [
+                        baseItem,
+                        {
+                            ...baseItem,
+                            freeQuantity: cartItem.freeQuantity,
+                            quantity: 0,
+                            isFree: true,
+                        },
+                    ];
+                }
+
+                return [baseItem];
+            });
+        }
 
         if ('invoiceDate' in values) {
             const asValues = cleanedPayload as AccountSaleCreateSchema;
+
             createAccountSale(
                 {
                     ...asValues,
+                    items: cartItemsWithFreeQuantity(),
                     ...(loyaltyPointRes?.loyaltyCardNumber
                         ? { loyaltyCardNumber: loyaltyPointRes?.loyaltyCardNumber }
                         : {}),
                     ...(loyaltyPointRes ? { loyaltyDiscountAmount: loyaltyPointRes?.redeemableValue } : {}),
                     ...(supervisorDetails ? { approvedById: supervisorDetails?.id } : {}),
+                    ...selectedPromotionPayload,
                 },
                 {
                     onSuccess: async (data) => {
@@ -705,6 +832,9 @@ const AccountSales = () => {
                                             quantity,
                                             discount,
                                             unitPrice,
+                                            freeQuantity,
+                                            isFree,
+                                            promotionalPrice,
                                             companyStockPricingId,
                                             type,
                                             selectedPricing,
@@ -714,6 +844,7 @@ const AccountSales = () => {
                                             quantity,
                                             discount,
                                             unitPrice,
+                                            ...(selectedPromotion ? { freeQuantity, isFree, promotionalPrice } : {}),
                                             lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
                                             companyStockPricingId,
                                             type: item?.type,
@@ -740,6 +871,9 @@ const AccountSales = () => {
                                             quantity,
                                             discount,
                                             unitPrice,
+                                            freeQuantity,
+                                            isFree,
+                                            promotionalPrice,
                                             companyStockPricingId,
                                             type,
                                             selectedPricing,
@@ -749,6 +883,7 @@ const AccountSales = () => {
                                             quantity,
                                             discount,
                                             unitPrice,
+                                            ...(selectedPromotion ? { freeQuantity, isFree, promotionalPrice } : {}),
                                             lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
                                             companyStockPricingId,
                                             type: item?.type,
@@ -819,7 +954,12 @@ const AccountSales = () => {
         if ('salesOrderDate' in values) {
             const soValues = cleanedPayload as SaleOrderCreateSchema;
             createSaleOrder(
-                { ...soValues, ...(supervisorDetails ? { approvedById: supervisorDetails?.id } : {}) },
+                {
+                    ...soValues,
+                    ...(supervisorDetails ? { approvedById: supervisorDetails?.id } : {}),
+                    ...selectedPromotionPayload,
+                    items: cartItemsWithFreeQuantity(),
+                },
                 {
                     onSuccess: async (data) => {
                         if (data.success) {
@@ -848,6 +988,8 @@ const AccountSales = () => {
                 {
                     ...pqValues,
                     ...(supervisorDetails ? { approvedById: supervisorDetails?.id } : {}),
+                    ...selectedPromotionPayload,
+                    items: cartItemsWithFreeQuantity(),
                 } as QuotationCreateSchema,
                 {
                     onSuccess: async (data) => {
@@ -882,13 +1024,87 @@ const AccountSales = () => {
 
     // Promotions
 
-    const [isApplyPromotionOpen, setIsApplyPromotionOpen] = useState(false);
-    const [appliedPromotion, setAppliedPromotion] = useState<AppliedPromotionDetails | null>(null);
-    const [appliedPromotionDiscount, setAppliedPromotionDiscount] = useState<number | 0>(0);
-
     function handleApplyPromotion(appliedPromo: AppliedPromotionDetails) {
         setAppliedPromotion(appliedPromo);
-        setAppliedPromotionDiscount(6);
+
+        const selectedPromotion = appliedPromo?.promotion;
+        const promotionType = selectedPromotion?.CompanyStockPromotionType?.code;
+        const qualifyingItems = selectedPromotion?.CompanyStockPromotionItems;
+
+        let appliedDiscountAmount = 0;
+        const freeQuantity = selectedPromotion?.freeQuantity;
+
+        const updatedItems = cartItems.map((item) => {
+            let updatedItem = { ...item };
+
+            if (promotionType !== 'SP' && promotionType !== 'BMF') {
+                delete updatedItem.promotionalPrice;
+            }
+
+            if (promotionType !== 'B1G1') {
+                delete updatedItem.freeQuantity;
+            }
+
+            const promotionalItem = qualifyingItems?.find((qual) => qual?.companyStockDetailId === item.id);
+
+            // 1) SP && 17) BMF
+            if (promotionalItem && (promotionType === 'SP' || promotionType === 'BMF')) {
+                const promotionalPrice = +promotionalItem.promotionalPrice || 0;
+                appliedDiscountAmount += (item.unitPrice - promotionalPrice) * item.quantity;
+                updatedItem.promotionalPrice = promotionalPrice;
+            }
+
+            // 2) B1G1
+            if (promotionalItem && promotionType === 'B1G1') {
+                updatedItem.freeQuantity = freeQuantity;
+            }
+
+            // 3) B1GDP
+            // 4) B1GDV
+
+            // 5) B1FRV
+            if (promotionType === 'B1FRV') {
+            }
+
+            // 6) BIAGIB
+            // 7) BAGA
+            // 8) BIAGDPB
+
+            // 9) BIAGDPT
+            if (promotionalItem && promotionType === 'BIAGDPT') {
+                const percent = (selectedPromotion?.discountPercent || 0) / 100;
+
+                appliedDiscountAmount += item.unitPrice * percent * item.quantity;
+            }
+
+            // 10) BIAGDVT
+            if (promotionType === 'BIAGDVT') {
+                appliedDiscountAmount = selectedPromotion?.discountValue || 0;
+            }
+
+            // 11) SRVGDVT
+            // 12) SRVGDPT
+            // 13) SRVGIA
+            // 14) BGFRV
+            // 15) BGGDPGI
+            // 16) BGGDVGI
+            // 18) BMMGGRD
+            // 19) BMMGGPD
+            // 20) BIAGV
+            // 21) BXGCF
+            // 22) BAFRV
+            // 23) STVGDA
+            // 24) STVGDP
+            // 25) BMMGPRV
+            // 26) BGGADV
+            // 27) BGGAPP
+            // 28) BGGAP
+
+            return updatedItem;
+        });
+
+        setCartItems(updatedItems);
+        setAppliedPromotionDiscount(appliedDiscountAmount);
     }
 
     useEffect(() => {
@@ -914,10 +1130,11 @@ const AccountSales = () => {
                             setASType={setASType}
                             isEmptyCart={cartItems.length !== 0}
                             isInclusivePrice={isInclusivePrice}
+                            appliedPromotionDiscount={appliedPromotionDiscount}
                         >
-                            {selectedDebtor && isOnline && asType === 'INVOICE' && goodsTotal !== 0 && (
+                            {selectedDebtor && isOnline && goodsTotal !== 0 && (
                                 <div className="flex flex-col items-end">
-                                    {loyaltyPointRes ? (
+                                    {asType === 'INVOICE' && loyaltyPointRes ? (
                                         <div className="flex !h-max items-center gap-2">
                                             <div className="w-28 shrink-0 text-xs"></div>
 

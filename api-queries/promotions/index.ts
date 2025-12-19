@@ -82,6 +82,7 @@ export interface PromotionDetails {
     // Items
     CompanyStockPromotionItems: {
         CompanyStockDetail: StockDetails;
+        companyStockDetailId: string;
         quantityGiven: number;
         promotionalPrice: number;
     }[];
@@ -268,6 +269,19 @@ export const useRemovePromotion = () => {
 
 // Validate Promotion
 
+export type PromotionValidationDetails = {
+    items: {
+        companyStockDetailId: string;
+        quantity: number;
+        promotionalPrice?: number;
+    }[];
+};
+
+export interface AppliedPromotionDetails {
+    promotion: PromotionDetails;
+    validation: PromotionValidationDetails;
+}
+
 export const cartItemSchema = z.object({
     companyStockDetailId: z.string().min(1, 'Product is required'),
     quantity: z.number().min(1, 'Quantity must be at least 1'),
@@ -282,17 +296,10 @@ export const promotionValidationSchema = z.object({
 
 export type PromotionValidationSchema = z.infer<typeof promotionValidationSchema>;
 
-export type PromotionValidationDetails = {};
-
 export type PromotionValidationResponse = {
     success: boolean;
     data: AppliedPromotionDetails;
 };
-
-export interface AppliedPromotionDetails {
-    promotion: PromotionDetails;
-    validation: PromotionValidationDetails;
-}
 
 export async function validatePromotion(data: PromotionValidationSchema): Promise<PromotionValidationResponse> {
     return (

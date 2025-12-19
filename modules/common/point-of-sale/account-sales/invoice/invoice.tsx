@@ -110,7 +110,9 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
                         {cartItems.map((item, idx) => (
                             <tr key={idx} className="border-b">
                                 <td className="p-2">{item.CompanyStockDetail.itemCode || 'N/A'}</td>
-                                <td className="p-2">{item.CompanyStockDetail.description || 'N/A'}</td>
+                                <td className="p-2">
+                                    {item.CompanyStockDetail.description || 'N/A'} {item?.isFree ? '(Free)' : ''}
+                                </td>
                                 <td className="p-2 text-left">
                                     {item.selectedPricing?.priceExclusive?.toFixed(2) || '0.00'}
                                 </td>
@@ -120,9 +122,13 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
                                     {item?.CompanyStockDetail?.subCategory?.taxRate?.taxRatePercent || '0.00'}%
                                 </td>
                                 <td className="p-2 text-right">{item.unitPrice?.toFixed(2) ?? '0.00'}</td>
-                                <td className="p-2 text-right">{item.quantity ?? '1'}</td>
+                                <td className="p-2 text-right">
+                                    {(item.isFree ? item.freeQuantity : item.quantity) || '1'}
+                                </td>
                                 <td className="p-2 text-right">{item.discount?.toFixed(2) ?? '0.00'}</td>
-                                <td className="p-2 text-right">{item.lineTotal?.toFixed(2) ?? '0.00'}</td>
+                                <td className="p-2 text-right">
+                                    {item?.isFree ? '0.00' : (item.lineTotal?.toFixed(2) ?? '0.00')}
+                                </td>
                             </tr>
                         ))}
                     </tbody>
@@ -131,30 +137,47 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
                 <div className="mt-6 flex justify-end">
                     <div className="w-64 space-y-1 text-sm">
                         <div className="flex justify-between">
-                            <span>Goods Total:</span>
+                            <span className="font-semibold">Goods Total:</span>
                             <span>
                                 {currencySymbol}{' '}
                                 {(
                                     +accountSales.goodsTotal +
                                     (accountSales.discountAmount ?? 0) +
+                                    +(accountSales.promotionDiscountAmount ?? 0) +
                                     +loyaltyDiscountAmount
                                 ).toFixed(2) ?? Number(0).toFixed(2)}
                             </span>
                         </div>
-                        <div className="flex justify-between">
-                            <span>Discount:</span>
-                            <span>
-                                - {currencySymbol} {accountSales.discountAmount.toFixed(2) ?? Number(0).toFixed(2)}
-                            </span>
-                        </div>
+
+                        {accountSales.discountAmount ||
+                        (!accountSales.promotionDiscountAmount && !loyaltyDiscountAmount) ? (
+                            <div className="flex justify-between">
+                                <span className="font-semibold">Discount:</span>
+                                <span>
+                                    - {currencySymbol} {accountSales.discountAmount.toFixed(2) ?? Number(0).toFixed(2)}
+                                </span>
+                            </div>
+                        ) : null}
+
+                        {accountSales.promotionDiscountAmount ? (
+                            <div className="flex justify-between">
+                                <span className="font-semibold">{accountSales?.promotionName}</span>
+                                <span className="whitespace-nowrap">
+                                    - {currencySymbol}{' '}
+                                    {accountSales.promotionDiscountAmount.toFixed(2) ?? Number(0).toFixed(2)}
+                                </span>
+                            </div>
+                        ) : null}
+
                         {loyaltyDiscountAmount ? (
                             <div className="flex justify-between">
-                                <span>Loyalty Discount:</span>
-                                <span>
+                                <span className="font-semibold">Loyalty Discount:</span>
+                                <span className="w-max">
                                     - {currencySymbol} {loyaltyDiscountAmount.toFixed(2) ?? Number(0).toFixed(2)}
                                 </span>
                             </div>
                         ) : null}
+
                         <div className="flex justify-between border-t pt-2 text-lg font-bold">
                             <span>Grand Total:</span>
                             <span>

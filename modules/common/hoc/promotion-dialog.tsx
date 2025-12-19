@@ -42,7 +42,7 @@ export function PromotionDialog({ isOpen, onClose, onApplyPromotion, cartItems }
         showClearButton,
         pagination,
         setPagination,
-    } = useTableFilters<FilterProps>(initialFilters);
+    } = useTableFilters<FilterProps>(initialFilters, 5);
 
     const [selectedPromotionInModal, setSelectedPromotionInModal] = useState<PromotionDetails | null>(null);
 
@@ -173,7 +173,7 @@ export function PromotionDialog({ isOpen, onClose, onApplyPromotion, cartItems }
                         </div>
                     </DialogHeader>
 
-                    <div className="overflow-y-auto px-4">
+                    <div className="max-h-[55vh] overflow-y-auto px-4">
                         <ListOnlyTable
                             columns={dataColumns}
                             data={

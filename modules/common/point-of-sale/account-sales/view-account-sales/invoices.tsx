@@ -164,13 +164,15 @@ const ViewAccountSalesInvoice = () => {
                 const discount = row.original?.discountAmount;
                 const goodsTotal = row.original.goodsTotal;
                 const loyaltyDiscount = row.original.loyaltyDiscountAmount || 0;
+                const promotionalDiscount = row.original?.promotionDiscountAmount || 0;
 
                 return (
                     <div className="space-y-1">
                         <div className="flex w-full items-center justify-between gap-2">
                             <div>Sub Total:</div>
                             <div>
-                                {currencySymbol} {(+goodsTotal + discount + loyaltyDiscount)?.toFixed(2)}
+                                {currencySymbol}{' '}
+                                {(+goodsTotal + discount + promotionalDiscount + loyaltyDiscount)?.toFixed(2)}
                             </div>
                         </div>
                         <div className="flex w-full items-center justify-between gap-2">
@@ -179,6 +181,16 @@ const ViewAccountSalesInvoice = () => {
                                 {currencySymbol} {discount?.toFixed(2)}
                             </div>
                         </div>
+
+                        {promotionalDiscount ? (
+                            <div className="flex w-full items-center justify-between gap-2">
+                                <div className="max-w-[160px] whitespace-normal">{row.original.promotionName}:</div>
+                                <div>
+                                    - {currencySymbol} {promotionalDiscount?.toFixed(2)}
+                                </div>
+                            </div>
+                        ) : null}
+
                         {loyaltyDiscount ? (
                             <div className="flex w-full items-center justify-between gap-2">
                                 <div>Loyalty Discount:</div>
