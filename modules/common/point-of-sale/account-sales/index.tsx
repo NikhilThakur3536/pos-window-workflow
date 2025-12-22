@@ -1074,7 +1074,7 @@ const AccountSales = () => {
             if (promotionalItem && promotionType === 'BIAGDPT') {
                 const percent = (selectedPromotion?.discountPercent || 0) / 100;
 
-                appliedDiscountAmount += item.unitPrice * percent * item.quantity;
+                appliedDiscountAmount += (item.unitPrice * item.quantity - item.discount) * percent;
             }
 
             // 10) BIAGDVT
