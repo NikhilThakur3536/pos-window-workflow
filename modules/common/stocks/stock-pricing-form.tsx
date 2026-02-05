@@ -25,6 +25,7 @@ import {
     calculatePriceFromMarkup,
 } from '@/utils/helpers';
 import { useAuthUser } from '@/stores/auth-user.store';
+import { useCompanyStockDetailById } from '@/api-queries/company/stock-details';
 
 const EMPTY_ROW = {
     companyStockPricingTypeId: '',
@@ -46,13 +47,14 @@ type FIELD_KEYS_TYPE = {
 };
 
 const FIELD_KEYS: FIELD_KEYS_TYPE[] = [
+    { key: 'priceExclusive', label: 'Price Exclusive', type: 'number' },
     { key: 'priceInclusive', label: 'Price Inclusive', type: 'number' },
-    { key: 'markupPercent', label: 'Markup %', type: 'number' },
     { key: 'gpPercent', label: 'GP %', type: 'number' },
-    { key: 'markupPercentLatestCost', label: 'Markup % (Latest Cost)', type: 'number', disabled: true },
-    { key: 'gpPercentLatestCost', label: 'GP % (Latest Cost)', type: 'number', disabled: true },
-    { key: 'markupPercentFutureCost', label: 'Markup % (Future Cost)', type: 'number', disabled: true },
-    { key: 'gpPercentFutureCost', label: 'GP % (Future Cost)', type: 'number', disabled: true },
+    { key: 'markupPercent', label: 'Markup %', type: 'number' },
+    // { key: 'markupPercentLatestCost', label: 'Markup % (Latest Cost)', type: 'number', disabled: true },
+    // { key: 'gpPercentLatestCost', label: 'GP % (Latest Cost)', type: 'number', disabled: true },
+    // { key: 'markupPercentFutureCost', label: 'Markup % (Future Cost)', type: 'number', disabled: true },
+    // { key: 'gpPercentFutureCost', label: 'GP % (Future Cost)', type: 'number', disabled: true },
 ];
 
 function StockPricingWrapper({
@@ -60,11 +62,13 @@ function StockPricingWrapper({
     stockId,
     backButton,
     onClose,
+    taxRate,
 }: {
     initialData?: CompanyStockPricing;
     stockId: string;
     backButton?: ReactNode;
     onClose: () => void;
+    taxRate: number;
 }) {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
@@ -106,10 +110,10 @@ function StockPricingWrapper({
                       priceInclusive: init.priceInclusive ?? 0,
                       markupPercent: init.markupPercent ?? 0,
                       gpPercent: init.gpPercent ?? 0,
-                      markupPercentLatestCost: init.markupPercentLatestCost ?? 0,
-                      gpPercentLatestCost: init.gpPercentLatestCost ?? 0,
-                      markupPercentFutureCost: init.markupPercentFutureCost ?? 0,
-                      gpPercentFutureCost: init.gpPercentFutureCost ?? 0,
+                      //   markupPercentLatestCost: init.markupPercentLatestCost ?? 0,
+                      //   gpPercentLatestCost: init.gpPercentLatestCost ?? 0,
+                      //   markupPercentFutureCost: init.markupPercentFutureCost ?? 0,
+                      //   gpPercentFutureCost: init.gpPercentFutureCost ?? 0,
                       companyStockPricingTypeId: type.id,
                   }
                 : {
@@ -128,8 +132,8 @@ function StockPricingWrapper({
                   settings: {
                       recommendedGpPercent: initialData?.settings?.recommendedGpPercent ?? 0,
                       priceVariantGroupId: initialData?.settings?.priceVariantGroupId ?? '',
-                      //   unitCost: initialData?.settings?.unitCost ?? 0,
-                      futureCost: initialData?.settings?.futureCost ?? 0,
+                      unitCost: initialData?.settings?.unitCost ?? 0,
+                      //   futureCost: initialData?.settings?.futureCost ?? 0,
                   },
               }
             : undefined,
@@ -246,25 +250,35 @@ function StockPricingWrapper({
 
                                                                         const latestCost =
                                                                             initialData?.costTypes?.latestCost || 0;
-                                                                        const futureCost =
-                                                                            (form.watch(
-                                                                                'settings.futureCost',
-                                                                            ) as number) || 0;
-                                                                        const effectiveFutureCost =
-                                                                            !futureCost || futureCost === latestCost
-                                                                                ? latestCost
-                                                                                : futureCost;
+                                                                        // const futureCost =
+                                                                        //     (form.watch(
+                                                                        //         'settings.futureCost',
+                                                                        //     ) as number) || 0;
+
+                                                                        // const effectiveFutureCost =
+                                                                        //     !futureCost || futureCost === latestCost
+                                                                        //         ? latestCost
+                                                                        //         : futureCost;
 
                                                                         if (col.key === 'priceInclusive') {
                                                                             const gpPercent = calculateGpPercent(
                                                                                 value,
                                                                                 latestCost,
                                                                             );
+
+                                                                            const priceExclusive =
+                                                                                value / (1 + taxRate);
+
                                                                             const markupPercent =
                                                                                 calculateMarkupPercent(
                                                                                     value,
                                                                                     latestCost,
                                                                                 );
+
+                                                                            form.setValue(
+                                                                                `pricingTypes.${idx}.priceExclusive`,
+                                                                                +priceExclusive.toFixed(2),
+                                                                            );
 
                                                                             form.setValue(
                                                                                 `pricingTypes.${idx}.gpPercent`,
@@ -274,26 +288,52 @@ function StockPricingWrapper({
                                                                                 `pricingTypes.${idx}.markupPercent`,
                                                                                 markupPercent,
                                                                             );
+                                                                            // form.setValue(
+                                                                            //     `pricingTypes.${idx}.gpPercentLatestCost`,
+                                                                            //     gpPercent,
+                                                                            // );
+                                                                            // form.setValue(
+                                                                            //     `pricingTypes.${idx}.markupPercentLatestCost`,
+                                                                            //     markupPercent,
+                                                                            // );
+                                                                            // form.setValue(
+                                                                            //     `pricingTypes.${idx}.gpPercentFutureCost`,
+                                                                            //     calculateGpPercent(
+                                                                            //         value,
+                                                                            //         effectiveFutureCost,
+                                                                            //     ),
+                                                                            // );
+                                                                            // form.setValue(
+                                                                            //     `pricingTypes.${idx}.markupPercentFutureCost`,
+                                                                            //     calculateMarkupPercent(
+                                                                            //         value,
+                                                                            //         effectiveFutureCost,
+                                                                            //     ),
+                                                                            // );
+                                                                        } else if (col.key === 'priceExclusive') {
+                                                                            const taxRate = 0.15;
+
+                                                                            const priceInclusive =
+                                                                                value * (1 + taxRate);
+
                                                                             form.setValue(
-                                                                                `pricingTypes.${idx}.gpPercentLatestCost`,
-                                                                                gpPercent,
+                                                                                `pricingTypes.${idx}.priceInclusive`,
+                                                                                +priceInclusive.toFixed(2),
                                                                             );
+
                                                                             form.setValue(
-                                                                                `pricingTypes.${idx}.markupPercentLatestCost`,
-                                                                                markupPercent,
-                                                                            );
-                                                                            form.setValue(
-                                                                                `pricingTypes.${idx}.gpPercentFutureCost`,
+                                                                                `pricingTypes.${idx}.gpPercent`,
                                                                                 calculateGpPercent(
-                                                                                    value,
-                                                                                    effectiveFutureCost,
+                                                                                    priceInclusive,
+                                                                                    latestCost,
                                                                                 ),
                                                                             );
+
                                                                             form.setValue(
-                                                                                `pricingTypes.${idx}.markupPercentFutureCost`,
+                                                                                `pricingTypes.${idx}.markupPercent`,
                                                                                 calculateMarkupPercent(
-                                                                                    value,
-                                                                                    effectiveFutureCost,
+                                                                                    priceInclusive,
+                                                                                    latestCost,
                                                                                 ),
                                                                             );
                                                                         } else if (col.key === 'gpPercent') {
@@ -301,6 +341,12 @@ function StockPricingWrapper({
                                                                                 value,
                                                                                 latestCost,
                                                                             );
+
+                                                                            form.setValue(
+                                                                                `pricingTypes.${idx}.priceExclusive`,
+                                                                                +(newPrice / (1 + taxRate)).toFixed(2),
+                                                                            );
+
                                                                             form.setValue(
                                                                                 `pricingTypes.${idx}.priceInclusive`,
                                                                                 newPrice,
@@ -312,31 +358,31 @@ function StockPricingWrapper({
                                                                                     latestCost,
                                                                                 ),
                                                                             );
-                                                                            form.setValue(
-                                                                                `pricingTypes.${idx}.gpPercentLatestCost`,
-                                                                                value,
-                                                                            );
-                                                                            form.setValue(
-                                                                                `pricingTypes.${idx}.markupPercentLatestCost`,
-                                                                                calculateMarkupPercent(
-                                                                                    newPrice,
-                                                                                    latestCost,
-                                                                                ),
-                                                                            );
-                                                                            form.setValue(
-                                                                                `pricingTypes.${idx}.gpPercentFutureCost`,
-                                                                                calculateGpPercent(
-                                                                                    newPrice,
-                                                                                    effectiveFutureCost,
-                                                                                ),
-                                                                            );
-                                                                            form.setValue(
-                                                                                `pricingTypes.${idx}.markupPercentFutureCost`,
-                                                                                calculateMarkupPercent(
-                                                                                    newPrice,
-                                                                                    effectiveFutureCost,
-                                                                                ),
-                                                                            );
+                                                                            // form.setValue(
+                                                                            //     `pricingTypes.${idx}.gpPercentLatestCost`,
+                                                                            //     value,
+                                                                            // );
+                                                                            // form.setValue(
+                                                                            //     `pricingTypes.${idx}.markupPercentLatestCost`,
+                                                                            //     calculateMarkupPercent(
+                                                                            //         newPrice,
+                                                                            //         latestCost,
+                                                                            //     ),
+                                                                            // );
+                                                                            // form.setValue(
+                                                                            //     `pricingTypes.${idx}.gpPercentFutureCost`,
+                                                                            //     calculateGpPercent(
+                                                                            //         newPrice,
+                                                                            //         effectiveFutureCost,
+                                                                            //     ),
+                                                                            // );
+                                                                            // form.setValue(
+                                                                            //     `pricingTypes.${idx}.markupPercentFutureCost`,
+                                                                            //     calculateMarkupPercent(
+                                                                            //         newPrice,
+                                                                            //         effectiveFutureCost,
+                                                                            //     ),
+                                                                            // );
                                                                         } else if (col.key === 'markupPercent') {
                                                                             const newPrice = calculatePriceFromMarkup(
                                                                                 value,
@@ -346,6 +392,11 @@ function StockPricingWrapper({
                                                                                 `pricingTypes.${idx}.priceInclusive`,
                                                                                 newPrice,
                                                                             );
+
+                                                                            form.setValue(
+                                                                                `pricingTypes.${idx}.priceExclusive`,
+                                                                                +(newPrice / (1 + taxRate)).toFixed(2),
+                                                                            );
                                                                             form.setValue(
                                                                                 `pricingTypes.${idx}.gpPercent`,
                                                                                 calculateGpPercent(
@@ -353,31 +404,31 @@ function StockPricingWrapper({
                                                                                     latestCost,
                                                                                 ),
                                                                             );
-                                                                            form.setValue(
-                                                                                `pricingTypes.${idx}.markupPercentLatestCost`,
-                                                                                value,
-                                                                            );
-                                                                            form.setValue(
-                                                                                `pricingTypes.${idx}.gpPercentLatestCost`,
-                                                                                calculateGpPercent(
-                                                                                    newPrice,
-                                                                                    latestCost,
-                                                                                ),
-                                                                            );
-                                                                            form.setValue(
-                                                                                `pricingTypes.${idx}.gpPercentFutureCost`,
-                                                                                calculateGpPercent(
-                                                                                    newPrice,
-                                                                                    effectiveFutureCost,
-                                                                                ),
-                                                                            );
-                                                                            form.setValue(
-                                                                                `pricingTypes.${idx}.markupPercentFutureCost`,
-                                                                                calculateMarkupPercent(
-                                                                                    newPrice,
-                                                                                    effectiveFutureCost,
-                                                                                ),
-                                                                            );
+                                                                            // form.setValue(
+                                                                            //     `pricingTypes.${idx}.markupPercentLatestCost`,
+                                                                            //     value,
+                                                                            // );
+                                                                            // form.setValue(
+                                                                            //     `pricingTypes.${idx}.gpPercentLatestCost`,
+                                                                            //     calculateGpPercent(
+                                                                            //         newPrice,
+                                                                            //         latestCost,
+                                                                            //     ),
+                                                                            // );
+                                                                            // form.setValue(
+                                                                            //     `pricingTypes.${idx}.gpPercentFutureCost`,
+                                                                            //     calculateGpPercent(
+                                                                            //         newPrice,
+                                                                            //         effectiveFutureCost,
+                                                                            //     ),
+                                                                            // );
+                                                                            // form.setValue(
+                                                                            //     `pricingTypes.${idx}.markupPercentFutureCost`,
+                                                                            //     calculateMarkupPercent(
+                                                                            //         newPrice,
+                                                                            //         effectiveFutureCost,
+                                                                            //     ),
+                                                                            // );
                                                                         }
                                                                     }}
                                                                 />
@@ -397,7 +448,7 @@ function StockPricingWrapper({
                 <div className="mt-8 flex flex-col gap-6 md:flex-row">
                     <div className="bg-muted flex-1 rounded border p-4">
                         <div className="mb-2 text-sm font-semibold">Recommended Retail Based On</div>
-                        <div className="text-muted-foreground mb-3 text-xs">* Recommended GP%: Not Assigned</div>
+                        {/* <div className="text-muted-foreground mb-3 text-xs">* Recommended GP%: Not Assigned</div> */}
                         <div className="grid grid-cols-2 gap-4 text-xs">
                             <div className="col-span-1 flex flex-col gap-2">
                                 <div className="grid grid-cols-[repeat(2,1fr)] gap-1">
@@ -413,7 +464,6 @@ function StockPricingWrapper({
                                         );
                                         const costLevelDate = costLevelValue?.type?.updatedAt;
 
-                                        console.log(costLevelValue);
                                         return (
                                             <Fragment key={level.id}>
                                                 <div className="flex h-7 items-center rounded border bg-white px-2 text-xs">
@@ -435,14 +485,17 @@ function StockPricingWrapper({
                                 </div>
                             </div>
 
-                            <div className="col-span-1 flex flex-col gap-2">
+                            <div className="col-span-1 flex flex-col gap-1">
+                                <div className="mb-1 px-2 font-medium">Costs</div>
+
                                 {[
                                     { label: 'Average Cost', key: 'averageCost' },
                                     { label: 'Latest Cost', key: 'latestCost' },
                                     { label: 'Base Cost', key: 'baseCost' },
-                                    { label: 'Future Cost', key: 'futureCost' },
+                                    // { label: 'Future Cost', key: 'futureCost' },
                                     { label: 'Previous Cost', key: 'previousCost' },
-                                    { label: 'Manager Cost', key: 'managerCost' },
+                                    // { label: 'Manager Cost', key: 'managerCost' },
+                                    { label: 'Highest Cost', key: 'highestCost' },
                                 ].map((cost) => (
                                     <div key={cost.key} className="flex items-center gap-2">
                                         <div className="flex h-7 !w-24 items-center rounded border bg-white px-2 text-xs">
@@ -609,7 +662,15 @@ export default function StockPricingForm({
     // const [stockId] = useQueryState('stockId', { defaultValue: '' });
     const stockPricing = useCompanyStockPricingList(stockId);
     const initialData = stockPricing.data?.rows?.[0];
-    return stockPricing.isLoading ? null : (
-        <StockPricingWrapper stockId={stockId} initialData={initialData} backButton={backButton} onClose={onClose} />
+    const stockDetails = useCompanyStockDetailById(stockId);
+
+    return stockPricing.isLoading && stockDetails.isLoading ? null : (
+        <StockPricingWrapper
+            stockId={stockId}
+            initialData={initialData}
+            backButton={backButton}
+            onClose={onClose}
+            taxRate={(stockDetails?.data?.data?.subCategory?.taxRate?.taxRatePercent || 0) / 100}
+        />
     );
 }

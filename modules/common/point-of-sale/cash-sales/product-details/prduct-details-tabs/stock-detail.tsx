@@ -27,8 +27,8 @@ export default function StockDetail({ product }: StockDetailProps) {
               alternativePrice3: 0.0,
               averageCost: 0.0,
               latestCost: 0.0,
-              futureCost: 0.0,
-              managerCost: 0.0,
+              //   futureCost: 0.0,
+              //   managerCost: 0.0,
               posSales: 0.0,
               availableOnhand: 0.0,
           }
@@ -62,8 +62,8 @@ export default function StockDetail({ product }: StockDetailProps) {
                 {renderField('Available Onhand', displayData.availableOnhand.toFixed(2))}
                 {renderField('Average Cost', displayData.averageCost.toFixed(2))}
                 {renderField('Latest Cost', displayData.latestCost.toFixed(2))}
-                {renderField('Future Cost', displayData.futureCost.toFixed(2))}
-                {renderField('Manager Cost', displayData.managerCost.toFixed(2))}
+                {/* {renderField('Future Cost', displayData.futureCost.toFixed(2))}
+                {renderField('Manager Cost', displayData.managerCost.toFixed(2))} */}
                 {renderField('Regular Supplier', '')}
             </div>
 

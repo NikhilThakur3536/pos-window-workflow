@@ -16,8 +16,8 @@ export interface StockDetailsData {
     alternativePrice3: number;
     averageCost: number;
     latestCost: number;
-    futureCost: number;
-    managerCost: number;
+    // futureCost: number;
+    // managerCost: number;
     posSales: number;
     availableOnhand: number;
 }
@@ -75,8 +75,8 @@ export const DUMMY_STOCK_DETAILS: StockDetailsData = {
     alternativePrice3: 0.0,
     averageCost: 0.0,
     latestCost: 0.0,
-    futureCost: 0.0,
-    managerCost: 0.0,
+    // futureCost: 0.0,
+    // managerCost: 0.0,
     posSales: 0.0,
     availableOnhand: 0.0,
 };

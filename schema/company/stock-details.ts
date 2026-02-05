@@ -102,8 +102,8 @@ export const createStockPricingSchema = z.object({
             previousCost: z.coerce.number().default(0),
             latestCost: z.coerce.number().default(0),
             baseCost: z.coerce.number().default(0),
-            managerCost: z.coerce.number().default(0),
-            futureCost: z.coerce.number().default(0),
+            // managerCost: z.coerce.number().default(0),
+            // futureCost: z.coerce.number().default(0),
         })
         .optional(),
     costLevels: z

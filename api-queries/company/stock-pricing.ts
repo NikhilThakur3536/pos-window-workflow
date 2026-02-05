@@ -53,8 +53,8 @@ export interface CompanyStockCostType {
     previousCost: number;
     latestCost: number;
     baseCost: number;
-    managerCost: number;
-    futureCost: number;
+    // managerCost: number;
+    // futureCost: number;
     createdAt: string;
     updatedAt: string;
     status: string;
