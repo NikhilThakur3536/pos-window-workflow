@@ -51,6 +51,7 @@ import {
     NotepadText,
     ArrowLeftRight,
     UsersRound,
+    Notebook,
 } from 'lucide-react';
 
 export interface TopMenuItem {
@@ -209,6 +210,17 @@ export const getMenuData = (
                     href: '/utilities/data-import-center',
                     icon: Database,
                 },
+                ...(isMenuPermission(
+                    SYSTEM_MODULES.UTILITIES.SETUP.MODULE_PARAMETERS.USER_GROUP_AND_MAINTENANCE.USERS.code,
+                )
+                    ? [
+                          {
+                              label: 'Tills Report',
+                              href: '/utilities/set-up/users-till-report',
+                              icon: Notebook,
+                          },
+                      ]
+                    : []),
             ],
             'support': [{ label: 'Help Center', href: '/', icon: LifeBuoy }],
             'point-of-sale': [

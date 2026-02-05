@@ -1,0 +1,81 @@
+import { getApiKey } from '@/utils/helpers';
+import { apiUrls, axiosInstance } from '@/api-queries';
+import { useQuery } from '@tanstack/react-query';
+
+export type UserTillReportDetails = {
+    cashierName: string;
+    netDrawerBalance: number;
+    openingFloat: number;
+    tillId: string;
+    tillName: string;
+    totalCashSales: number;
+    totalDropsToSafe: number;
+    totalPayouts: number;
+    totalRefunds: number;
+    transactionCount: number;
+};
+
+// <------- Reports Listing and Downloading ------> /
+
+export type FilterProps = {
+    limit?: number;
+    offset?: number;
+    isCsv?: boolean;
+    search?: string;
+    fromDate?: string;
+    toDate?: string;
+};
+
+export interface GetReportsResponse {
+    success: boolean;
+    message: string;
+    // data: {
+    //     count: number;
+    //     rows: UserTillReportDetails[];
+    // };
+    count: number;
+    data: UserTillReportDetails[];
+    summary: {
+        totalCashSales: number;
+        totalDropsToSafe: number;
+        totalRefunds: number;
+        totalCashCurrentlyInTills: number;
+    };
+}
+
+export async function getUserTillReports(props: FilterProps): Promise<GetReportsResponse | void> {
+    if (props?.isCsv) {
+        const response = await axiosInstance({
+            url: apiUrls.userTills.report.url,
+            method: apiUrls.userTills.report.method,
+            data: props,
+        });
+
+        const blob = new Blob([response?.data], {
+            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.style.display = 'none';
+        a.href = url;
+        a.download = 'CASHIER_TILL_REPORT';
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(url);
+    } else {
+        return (
+            await axiosInstance({
+                url: apiUrls.userTills.report.url,
+                method: apiUrls.userTills.report.method,
+                data: props,
+            })
+        ).data;
+    }
+}
+
+export const useGetReports = (props: FilterProps) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.userTills.report.url), props],
+        queryFn: async () => await getUserTillReports(props),
+    });
+};

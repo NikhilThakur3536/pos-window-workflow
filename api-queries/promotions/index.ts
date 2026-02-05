@@ -67,6 +67,7 @@ export interface PromotionDetails {
     promotionTypeId: string;
     CompanyStockPromotionType: PromotionTypesDetails;
     openEnded: boolean;
+    isEligible: boolean;
 
     // Optional Fields
     quantityToBuy: number;
@@ -117,6 +118,34 @@ export const useGetPromotions = (props: FilterProps) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.promotions), props],
         queryFn: async () => await getPromotions(props),
+    });
+};
+
+// Eligible Promotions
+
+export type EligiblePromotionsFilterProps = {
+    search?: string;
+    items: {
+        companyStockDetailId: string;
+        quantity: number;
+    }[];
+    basketTotal: number;
+};
+
+export async function getEligiblePromotions(props: EligiblePromotionsFilterProps): Promise<GetPromotionResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.promotions.eligibleList.url,
+            method: apiUrls.promotions.eligibleList.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useGetElgiblePromotions = (props: EligiblePromotionsFilterProps) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.promotions), props],
+        queryFn: async () => await getEligiblePromotions(props),
     });
 };
 

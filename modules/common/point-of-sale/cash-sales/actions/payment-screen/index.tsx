@@ -20,8 +20,9 @@ import { AppliedDiscountType, CashSaleCartItem } from '@/api-queries/point-of-sa
 import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
 import LoyaltyPointsRedemption from '@/modules/common/hoc/loyalty-points-redemption';
 import { AppliedPromotionDetails } from '@/api-queries/promotions';
-import { PromotionDialog } from '@/modules/common/hoc/promotion-dialog';
 import { Badge } from '@/components/ui/badge';
+import { EligiblePromotionsList } from '@/modules/common/hoc/eligible-promotions';
+import { Separator } from '@/components/ui/separator';
 
 interface PaymentScreenProps {
     cartTotal: number;
@@ -68,9 +69,6 @@ export default function PaymentScreen({
     const [chequeReference, setReference] = useState<string>('');
     const [cardNumber, setCardNumber] = useState<string>('');
     const [cardExpiryDate, setExpiryDate] = useState<Date | undefined>(undefined);
-
-    // Promotions
-    const [isApplyPromotionOpen, setIsApplyPromotionOpen] = useState(false);
 
     function handleApplyPromotion(appliedPromo: AppliedPromotionDetails) {
         onApplyPromotion(appliedPromo);
@@ -231,8 +229,8 @@ export default function PaymentScreen({
 
     return (
         <div className={`flex ${screenHeight} w-full flex-col rounded-lg bg-white shadow-md`}>
-            <div className="flex flex-1">
-                <div className="w-1/2 overflow-y-auto border-r p-4">
+            <div className="flex h-[calc(100%-73px)] flex-1">
+                <div className="flex w-1/2 flex-col overflow-hidden border-r p-4 pb-0">
                     {!selectedPaymentMethod ? (
                         <div className="border-b">
                             <h2 className="text-xl font-semibold">Select Payment Method</h2>
@@ -359,79 +357,19 @@ export default function PaymentScreen({
                         </>
                     )}
 
-                    <div className="mt-auto pt-4">
-                        <h3 className="mb-2 text-lg font-semibold">Add Discount</h3>
-
-                        <div className="mb-2 flex gap-2">
-                            <Label htmlFor="manualDiscountInput" className="sr-only">
-                                Discount Amount
-                            </Label>
-                            <Input
-                                id="manualDiscountInput"
-                                type="number"
-                                placeholder="Enter discount amount"
-                                value={manualDiscount === 0 ? '' : manualDiscount}
-                                onChange={handleManualDiscountChange}
-                                className="h-8 flex-1 text-base"
-                                min="0"
-                            />
-                        </div>
-
-                        <div className="my-2 flex items-center gap-2">
-                            <div className="flex-1 border-t border-gray-300" />
-                            <span className="text-sm text-gray-500">or</span>
-                            <div className="flex-1 border-t border-gray-300" />
-                        </div>
-
-                        <Button
-                            variant="outline"
-                            className="w-full"
-                            onClick={() => setIsCouponSelectionModalOpen(true)}
-                        >
-                            Select Coupon / Voucher
-                        </Button>
-
-                        <div className="my-2 flex items-center gap-2">
-                            <div className="flex-1 border-t border-gray-300" />
-                            <span className="text-sm text-gray-500">or</span>
-                            <div className="flex-1 border-t border-gray-300" />
-                        </div>
-
+                    <div className="pt-2">
                         {isOnline && netAmountToPay !== 0 && (
                             <div className="flex w-full flex-wrap items-center justify-end gap-2">
-                                {appliedPromotion ? (
-                                    <div className="flex !h-max items-center gap-2">
-                                        <div className="w-28 shrink-0 text-xs"></div>
+                                <Button
+                                    type="button"
+                                    variant="link"
+                                    className="!m-0 !h-max !p-0 text-xs"
+                                    onClick={() => setIsCouponSelectionModalOpen(true)}
+                                >
+                                    Select Coupon / Voucher
+                                </Button>
 
-                                        <div className="mt-2 flex w-full items-center justify-end">
-                                            <Badge className="gap-2 bg-green-600 text-xs">
-                                                {appliedPromotion?.promotion?.promotionDescription}
-
-                                                <Button
-                                                    variant="ghost"
-                                                    size="icon"
-                                                    onClick={() => setAppliedPromotion(null)}
-                                                    className="h-max w-max !p-0 text-red-700 hover:bg-transparent"
-                                                >
-                                                    <X size="sm" />
-                                                </Button>
-                                            </Badge>
-                                        </div>
-                                    </div>
-                                ) : (
-                                    <>
-                                        <Button
-                                            type="button"
-                                            variant="link"
-                                            className="!px-0 text-xs"
-                                            onClick={(e) => setIsApplyPromotionOpen(true)}
-                                        >
-                                            Apply Promotion
-                                        </Button>
-
-                                        <div className="!m-0 !h-max !p-0 text-xs">|</div>
-                                    </>
-                                )}
+                                <Separator orientation="vertical" className="!h-4 bg-blue-500" />
 
                                 <Button
                                     type="button"
@@ -442,6 +380,23 @@ export default function PaymentScreen({
                                     Redeem Loyalty Points?
                                 </Button>
                             </div>
+                        )}
+                    </div>
+
+                    <Separator className="my-2" />
+
+                    <div className="flex h-full flex-1 overflow-hidden">
+                        {netAmountToPay !== 0 && cartItems?.length !== 0 && (
+                            <EligiblePromotionsList
+                                onApplyPromotion={handleApplyPromotion}
+                                cartItems={cartItems?.map((item) => ({
+                                    companyStockDetailId: item.id,
+                                    quantity: item.quantity,
+                                }))}
+                                basketTotal={cartTotal}
+                                appliedPromotionId={appliedPromotion?.promotion?.id || ''}
+                                removePromotion={() => setAppliedPromotion(null)}
+                            />
                         )}
                     </div>
                 </div>
@@ -468,6 +423,22 @@ export default function PaymentScreen({
                                 value={`${currencySymbol} ${changeDue.toFixed(2)}`}
                                 readOnly
                                 className="h-auto p-2 text-right text-2xl font-bold"
+                            />
+                        </div>
+
+                        <div className="space-y-1">
+                            <Label htmlFor="manualDiscountInput" className="text-lg font-medium">
+                                Add Discount
+                            </Label>
+
+                            <Input
+                                id="manualDiscountInput"
+                                type="number"
+                                placeholder="Enter discount amount"
+                                value={manualDiscount === 0 ? '' : manualDiscount}
+                                onChange={handleManualDiscountChange}
+                                className="h-auto p-2 text-right text-2xl font-bold placeholder:font-normal"
+                                min="0"
                             />
                         </div>
                     </div>
@@ -564,7 +535,7 @@ export default function PaymentScreen({
                 </div>
             </div>
 
-            <div className="flex w-full flex-none gap-2 border-t p-4">
+            <div className="flex h-[73px] w-full flex-none gap-2 border-t p-4">
                 <Button className="flex-1" size="lg" onClick={handleCheckout}>
                     Checkout
                 </Button>
@@ -590,15 +561,6 @@ export default function PaymentScreen({
                     totalAmount={netAmountToPay}
                     onApply={(val) => setLoyaltyPointRes(val)}
                     saleType="CASH_SALE"
-                />
-            )}
-
-            {isApplyPromotionOpen && netAmountToPay !== 0 && cartItems?.length !== 0 && (
-                <PromotionDialog
-                    isOpen={isApplyPromotionOpen}
-                    onClose={() => setIsApplyPromotionOpen(false)}
-                    onApplyPromotion={handleApplyPromotion}
-                    cartItems={cartItems?.map((item) => ({ companyStockDetailId: item.id, quantity: item.quantity }))}
                 />
             )}
         </div>

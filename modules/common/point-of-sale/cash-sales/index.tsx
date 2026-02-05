@@ -651,7 +651,7 @@ export default function POSScreen() {
                 className: 'w-[100px] text-center',
                 render: (item: CashSaleCartItem) =>
                     showPaymentScreen ? (
-                        <div>{item.quantity}</div>
+                        <div className="font-semibold">{item.quantity}</div>
                     ) : (
                         <div className="flex items-center justify-center gap-1">
                             <Button
@@ -694,7 +694,7 @@ export default function POSScreen() {
                       {
                           key: 'freeQuantity',
                           label: 'Free',
-                          className: 'w-[100px] text-center',
+                          className: 'w-[100px] text-center font-semibold',
                           render: (item: CashSaleCartItem) =>
                               showPaymentScreen && appliedPromotion ? (
                                   <div className="text-green-700">{item.freeQuantity || 0}</div>

@@ -832,6 +832,10 @@ export const apiUrls = {
             url: '/api/company/tillAssign/delete',
             method: 'post',
         },
+        report: {
+            url: '/api/company/reports/till-cashier',
+            method: 'post',
+        },
     },
     userGroupPermissions: {
         list: {
@@ -1203,6 +1207,10 @@ export const apiUrls = {
     promotions: {
         list: {
             url: '/api/company/promotions/all',
+            method: 'post',
+        },
+        eligibleList: {
+            url: '/api/company/promotions/eligible/all',
             method: 'post',
         },
         get: {
