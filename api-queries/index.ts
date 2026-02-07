@@ -637,45 +637,45 @@ export const apiUrls = {
     },
     spVariantGroups: {
         list: {
-            url: '/api/company/selling-price-groups/list',
+            url: '/api/company/sell-price-variant-groups/all',
             method: 'post',
         },
         get: {
-            url: '/api/company/selling-price-groups/get',
+            url: '/api/company/sell-price-variant-groups/get',
             method: 'post',
         },
         create: {
-            url: '/api/company/selling-price-groups/create',
+            url: '/api/company/sell-price-variant-groups/create',
             method: 'post',
         },
         update: {
-            url: '/api/company/selling-price-groups/update',
+            url: '/api/company/sell-price-variant-groups/update',
             method: 'post',
         },
         delete: {
-            url: '/api/company/selling-price-groups/delete/',
+            url: '/api/company/sell-price-variant-groups/delete/',
             method: 'post',
         },
     },
     cpVariantGroups: {
         list: {
-            url: '/api/company/cost-price-groups/list',
+            url: '/api/company/cost-price-variant-groups/all',
             method: 'post',
         },
         get: {
-            url: '/api/company/cost-price-groups/get',
+            url: '/api/company/cost-price-variant-groups/get',
             method: 'post',
         },
         create: {
-            url: '/api/company/cost-price-groups/create',
+            url: '/api/company/cost-price-variant-groups/create',
             method: 'post',
         },
         update: {
-            url: '/api/company/cost-price-groups/update',
+            url: '/api/company/cost-price-variant-groups/update',
             method: 'post',
         },
         delete: {
-            url: '/api/company/cost-price-groups/delete/',
+            url: '/api/company/cost-price-variant-groups/delete/',
             method: 'post',
         },
     },

@@ -122,7 +122,7 @@ export const useCreateCPVariantGroup = () => {
 
 // Cost Price Variant Group Update
 
-export const cpVariantGroupUpdateSchema = cpVariantGroupBaseSchema.extend({ id: z.string() });
+export const cpVariantGroupUpdateSchema = cpVariantGroupBaseSchema.extend({ costPriceVariantGroupId: z.string() });
 
 export type CPVariantGroupUpdateSchema = z.infer<typeof cpVariantGroupUpdateSchema>;
 
@@ -148,12 +148,12 @@ export const useUpdateCPVariantGroup = () => {
 
 // Cost Price Variant Group Delete
 
-export async function removeCPVariantGroup(id: string): Promise<MutateCPVariantGroupResponse> {
+export async function removeCPVariantGroup(costPriceVariantGroupId: string): Promise<MutateCPVariantGroupResponse> {
     return (
         await axiosInstance({
             url: apiUrls.cpVariantGroups.delete.url,
             method: apiUrls.cpVariantGroups.delete.method,
-            data: { id },
+            data: { costPriceVariantGroupId },
         })
     ).data;
 }

@@ -43,7 +43,9 @@ const SellPriceVariantGroupForm = ({ open, editData, onClose }: SellPriceVariant
             name: editData?.name || '',
             code: editData?.code || '',
             description: editData?.description || '',
-            ...(editData ? { id: editData.id } : { timezone: moment.tz.guess(), companyId, domainId }),
+            ...(editData
+                ? { sellPriceVariantGroupId: editData.id }
+                : { timezone: moment.tz.guess(), companyId, domainId }),
         },
     });
 

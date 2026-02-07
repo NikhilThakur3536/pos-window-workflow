@@ -43,7 +43,9 @@ const CostPriceVariantGroupForm = ({ open, editData, onClose }: CostPriceVariant
             name: editData?.name || '',
             code: editData?.code || '',
             description: editData?.description || '',
-            ...(editData ? { id: editData.id } : { timezone: moment.tz.guess(), companyId, domainId }),
+            ...(editData
+                ? { costPriceVariantGroupId: editData.id }
+                : { timezone: moment.tz.guess(), companyId, domainId }),
         },
     });
 

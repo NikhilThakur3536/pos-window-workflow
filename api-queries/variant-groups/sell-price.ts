@@ -122,7 +122,7 @@ export const useCreateSPVariantGroup = () => {
 
 // Sell Price Variant Group Update
 
-export const spVariantGroupUpdateSchema = spVariantGroupBaseSchema.extend({ id: z.string() });
+export const spVariantGroupUpdateSchema = spVariantGroupBaseSchema.extend({ sellPriceVariantGroupId: z.string() });
 
 export type SPVariantGroupUpdateSchema = z.infer<typeof spVariantGroupUpdateSchema>;
 
@@ -148,12 +148,12 @@ export const useUpdateSPVariantGroup = () => {
 
 // Sell Price Variant Group Delete
 
-export async function removeSPVariantGroup(id: string): Promise<MutateSPVariantGroupResponse> {
+export async function removeSPVariantGroup(sellPriceVariantGroupId: string): Promise<MutateSPVariantGroupResponse> {
     return (
         await axiosInstance({
             url: apiUrls.spVariantGroups.delete.url,
             method: apiUrls.spVariantGroups.delete.method,
-            data: { id },
+            data: { sellPriceVariantGroupId },
         })
     ).data;
 }

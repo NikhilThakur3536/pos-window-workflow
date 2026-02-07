@@ -26,6 +26,7 @@ import {
 } from '@/utils/helpers';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { useCompanyStockDetailById } from '@/api-queries/company/stock-details';
+import { useGetSPVariantGroups } from '@/api-queries/variant-groups/sell-price';
 
 const EMPTY_ROW = {
     companyStockPricingTypeId: '',
@@ -72,6 +73,8 @@ function StockPricingWrapper({
 }) {
     const isAdmin = useAuthUser((state) => state.user?.companyUserGroups?.[0]?.group?.name)?.toLowerCase() === 'admin';
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
+
+    const sellingPriceVariantGroups = useGetSPVariantGroups({})?.data?.data?.rows;
 
     const create = useCreateCompanyStockPricing();
     const update = useUpdateCompanyStockPricing();
@@ -533,12 +536,18 @@ function StockPricingWrapper({
                                     <div className="flex items-center gap-2">
                                         <span className="w-32">Selling Price Variant Group</span>
                                         <select
-                                            className="h-7 w-32 rounded border px-2 text-xs"
+                                            className="h-7 w-64 rounded border bg-white px-2 text-xs"
                                             {...field}
                                             value={field.value || ''}
                                         >
                                             <option value="">Select</option>
-                                            {/* TODO: Populate with actual variant groups */}
+                                            {sellingPriceVariantGroups
+                                                ? sellingPriceVariantGroups?.map((group) => (
+                                                      <option key={group.id}>
+                                                          {group.name} ({group.code})
+                                                      </option>
+                                                  ))
+                                                : null}
                                         </select>
                                     </div>
                                 )}
