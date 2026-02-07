@@ -635,6 +635,50 @@ export const apiUrls = {
             method: 'post',
         },
     },
+    spVariantGroups: {
+        list: {
+            url: '/api/company/selling-price-groups/list',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/selling-price-groups/get',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/selling-price-groups/create',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/selling-price-groups/update',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/selling-price-groups/delete/',
+            method: 'post',
+        },
+    },
+    cpVariantGroups: {
+        list: {
+            url: '/api/company/cost-price-groups/list',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/cost-price-groups/get',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/cost-price-groups/create',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/cost-price-groups/update',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/cost-price-groups/delete/',
+            method: 'post',
+        },
+    },
     taxReportPositions: {
         list: {
             url: '/api/company/taxReportPosition/all',

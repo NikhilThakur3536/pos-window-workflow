@@ -90,6 +90,8 @@ export const SYSTEM_MODULES = {
                 },
                 STOCK_CATEGORIES: { code: '100030' },
                 STOCK_SUB_CATEGORIES: { code: '100040' },
+                SELL_PRICE_VARIANT_GROUPS: { code: '100050' },
+                COST_PRICE_VARIANT_GROUPS: { code: '100060' },
             },
             MENU_ACCESS_AND_SECURITY: { code: '90000' },
             MODULE_PARAMETERS: {

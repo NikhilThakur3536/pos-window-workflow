@@ -33,10 +33,10 @@ const EMPTY_ROW = {
     priceInclusive: 0,
     markupPercent: 0,
     gpPercent: 0,
-    markupPercentLatestCost: 0,
-    gpPercentLatestCost: 0,
-    markupPercentFutureCost: 0,
-    gpPercentFutureCost: 0,
+    // markupPercentLatestCost: 0,
+    // gpPercentLatestCost: 0,
+    // markupPercentFutureCost: 0,
+    // gpPercentFutureCost: 0,
 };
 
 type FIELD_KEYS_TYPE = {
@@ -70,6 +70,7 @@ function StockPricingWrapper({
     onClose: () => void;
     taxRate: number;
 }) {
+    const isAdmin = useAuthUser((state) => state.user?.companyUserGroups?.[0]?.group?.name)?.toLowerCase() === 'admin';
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
     const create = useCreateCompanyStockPricing();
@@ -133,7 +134,7 @@ function StockPricingWrapper({
                       recommendedGpPercent: initialData?.settings?.recommendedGpPercent ?? 0,
                       priceVariantGroupId: initialData?.settings?.priceVariantGroupId ?? '',
                       unitCost: initialData?.settings?.unitCost ?? 0,
-                      //   futureCost: initialData?.settings?.futureCost ?? 0,
+                      futureCost: initialData?.settings?.futureCost ?? 0,
                   },
               }
             : undefined,
@@ -518,27 +519,19 @@ function StockPricingWrapper({
                     <div className="bg-muted flex-1 rounded border p-4">
                         <div className="mb-2 text-sm font-semibold">Pricing</div>
                         <div className="flex flex-col gap-2 text-xs">
-                            <FormField
-                                control={form.control}
-                                name="settings.recommendedGpPercent"
-                                render={({ field }) => (
-                                    <div className="flex items-center gap-2">
-                                        <span className="w-32">Recommended GP%</span>
-                                        <Input
-                                            type="number"
-                                            className="h-7 w-20 text-xs"
-                                            {...field}
-                                            value={(field.value || '') as string}
-                                        />
-                                    </div>
-                                )}
-                            />
+                            <div className="flex items-center gap-2">
+                                <span className="w-32">Tax Rate ( % )</span>
+                                <div className="flex h-7 w-20 items-center rounded border bg-gray-100 px-2 text-xs">
+                                    {taxRate * 100}
+                                </div>
+                            </div>
+
                             <FormField
                                 control={form.control}
                                 name="settings.priceVariantGroupId"
                                 render={({ field }) => (
                                     <div className="flex items-center gap-2">
-                                        <span className="w-32">Price Variant Group</span>
+                                        <span className="w-32">Selling Price Variant Group</span>
                                         <select
                                             className="h-7 w-32 rounded border px-2 text-xs"
                                             {...field}
@@ -551,7 +544,7 @@ function StockPricingWrapper({
                                 )}
                             />
 
-                            {/* <FormField
+                            <FormField
                                 control={form.control}
                                 name="settings.unitCost"
                                 render={({ field }) => (
@@ -560,24 +553,30 @@ function StockPricingWrapper({
                                         <Input
                                             type="number"
                                             className="h-7 w-20 text-xs"
-                                            readOnly
-                                            disabled
                                             {...field}
-                                            value={(field.value || '') as string}
+                                            disabled={!isAdmin}
+                                            defaultValue={
+                                                initialData?.settings?.unitCost.toFixed(2) ||
+                                                initialData?.costTypes?.latestCost.toFixed(2)
+                                            }
+                                            value={(field.value || '0') as string}
                                         />
                                     </div>
                                 )}
-                            /> */}
+                            />
 
                             <FormField
                                 control={form.control}
-                                name="settings.unitCost"
-                                render={() => (
+                                name="settings.recommendedGpPercent"
+                                render={({ field }) => (
                                     <div className="flex items-center gap-2">
-                                        <span className="w-32">Unit Cost</span>
-                                        <div className="flex h-7 w-20 items-center rounded border bg-gray-100 px-2 text-xs">
-                                            {initialData?.costTypes?.latestCost?.toFixed(2) ?? '0.00'}
-                                        </div>
+                                        <span className="w-32">Recommended GP%</span>
+                                        <Input
+                                            type="number"
+                                            className="h-7 w-20 text-xs"
+                                            {...field}
+                                            value={(field.value || '0') as string}
+                                        />
                                     </div>
                                 )}
                             />
@@ -592,52 +591,11 @@ function StockPricingWrapper({
                                             type="number"
                                             className="h-7 w-20 text-xs"
                                             {...field}
-                                            value={typeof field.value === 'number' ? field.value : '0.00'}
-                                            onChange={(e) => {
-                                                const value = parseFloat(e.target.value) || 0;
-                                                field.onChange(value);
-
-                                                const latestCost = initialData?.costTypes?.latestCost || 0;
-
-                                                pricingTypes.fields.forEach((_, idx) => {
-                                                    const priceInclusive = form.watch(
-                                                        `pricingTypes.${idx}.priceInclusive`,
-                                                    ) as number;
-
-                                                    if (!priceInclusive || priceInclusive === 0) {
-                                                        form.setValue(`pricingTypes.${idx}.gpPercentFutureCost`, 0);
-                                                        form.setValue(`pricingTypes.${idx}.markupPercentFutureCost`, 0);
-                                                        return;
-                                                    }
-
-                                                    if (!value || value === latestCost) {
-                                                        const gpPercent = form.watch(
-                                                            `pricingTypes.${idx}.gpPercent`,
-                                                        ) as number;
-                                                        const markupPercent = form.watch(
-                                                            `pricingTypes.${idx}.markupPercent`,
-                                                        ) as number;
-
-                                                        form.setValue(
-                                                            `pricingTypes.${idx}.gpPercentFutureCost`,
-                                                            gpPercent,
-                                                        );
-                                                        form.setValue(
-                                                            `pricingTypes.${idx}.markupPercentFutureCost`,
-                                                            markupPercent,
-                                                        );
-                                                    } else {
-                                                        form.setValue(
-                                                            `pricingTypes.${idx}.gpPercentFutureCost`,
-                                                            calculateGpPercent(priceInclusive, value),
-                                                        );
-                                                        form.setValue(
-                                                            `pricingTypes.${idx}.markupPercentFutureCost`,
-                                                            calculateMarkupPercent(priceInclusive, value),
-                                                        );
-                                                    }
-                                                });
-                                            }}
+                                            defaultValue={
+                                                initialData?.settings?.unitCost.toFixed(2) ||
+                                                initialData?.costTypes?.latestCost.toFixed(2)
+                                            }
+                                            value={field.value as string}
                                         />
                                     </div>
                                 )}

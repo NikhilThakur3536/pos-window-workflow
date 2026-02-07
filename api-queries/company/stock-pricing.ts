@@ -28,10 +28,10 @@ export interface CompanyStockPricingType {
     priceInclusive: number;
     markupPercent: number;
     gpPercent: number;
-    markupPercentLatestCost: number;
-    gpPercentLatestCost: number;
-    markupPercentFutureCost: number;
-    gpPercentFutureCost: number;
+    // markupPercentLatestCost: number;
+    // gpPercentLatestCost: number;
+    // markupPercentFutureCost: number;
+    // gpPercentFutureCost: number;
     enable: boolean | number;
     type: CompanyStockPricingTypeDetails;
 }
@@ -90,10 +90,10 @@ export interface CompanyStockPricingSettings {
     priceInclusive?: number;
     markupPercent?: number;
     gpPercent?: number;
-    markupPercentLatestCost?: number;
-    gpPercentLatestCost?: number;
-    markupPercentFutureCost?: number;
-    gpPercentFutureCost?: number;
+    // markupPercentLatestCost?: number;
+    // gpPercentLatestCost?: number;
+    // markupPercentFutureCost?: number;
+    // gpPercentFutureCost?: number;
     effectiveDate: string | null;
     isFuturePrice: boolean;
     appliedDate: string | null;
