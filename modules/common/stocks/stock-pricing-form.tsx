@@ -135,7 +135,7 @@ function StockPricingWrapper({
                   pricingTypes: buildPricingTypes(initialData ?? {}, pricingTypesList),
                   settings: {
                       recommendedGpPercent: initialData?.settings?.recommendedGpPercent ?? 0,
-                      priceVariantGroupId: initialData?.settings?.priceVariantGroupId ?? '',
+                      sellPriceVariantGroupId: initialData?.settings?.sellPriceVariantGroupId ?? '',
                       unitCost: initialData?.settings?.unitCost ?? 0,
                       futureCost: initialData?.settings?.futureCost ?? 0,
                   },
@@ -531,7 +531,7 @@ function StockPricingWrapper({
 
                             <FormField
                                 control={form.control}
-                                name="settings.priceVariantGroupId"
+                                name="settings.sellPriceVariantGroupId"
                                 render={({ field }) => (
                                     <div className="flex items-center gap-2">
                                         <span className="w-32">Selling Price Variant Group</span>

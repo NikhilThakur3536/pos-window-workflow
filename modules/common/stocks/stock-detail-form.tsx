@@ -1340,6 +1340,7 @@ function StockDetailsWrapper({
                     onSelectProduct={handleSelectPackItem}
                     key={initialData?.id || ''}
                     isOnline={isOnline}
+                    isReportToItem={true}
                     isGRV={true}
                 />
             )}

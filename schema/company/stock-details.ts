@@ -118,7 +118,7 @@ export const createStockPricingSchema = z.object({
     settings: z
         .object({
             recommendedGpPercent: z.coerce.number().default(0),
-            priceVariantGroupId: z.string().nullable().optional(),
+            sellPriceVariantGroupId: z.string().nullable().optional(),
             unitCost: z.coerce.number().default(0),
             futureCost: z.coerce.number().default(0),
         })

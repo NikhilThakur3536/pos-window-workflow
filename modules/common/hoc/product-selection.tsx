@@ -31,6 +31,7 @@ interface ProductSelectionProps {
     scannedBarcode?: string;
     setScannedBarcode?: Dispatch<SetStateAction<string>>;
     isGRV?: boolean;
+    isReportToItem?: boolean;
 }
 
 export function ProductSelection({
@@ -46,6 +47,7 @@ export function ProductSelection({
     scannedBarcode,
     setScannedBarcode,
     isGRV = false,
+    isReportToItem = false,
 }: ProductSelectionProps) {
     const initialFilters = {
         search: scannedBarcode || '',
@@ -106,6 +108,7 @@ export function ProductSelection({
               offset: pagination.pageIndex * pagination.pageSize,
               ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
               ...(isGRV ? {} : { pricing: true }),
+              ...(isReportToItem ? { isReportToItem: false } : {}),
           })
         : useCompanyStockDetailsOffline(isOnline);
 

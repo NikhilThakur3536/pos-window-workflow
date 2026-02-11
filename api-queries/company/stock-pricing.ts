@@ -102,7 +102,7 @@ export interface CompanyStockPricingSettings {
     CompanyStockDetail: StockDetails;
     type: CompanyStockPricingType;
     recommendedGpPercent: number;
-    priceVariantGroupId: string;
+    sellPriceVariantGroupId: string;
     unitCost: number;
     futureCost: number;
 }
@@ -110,7 +110,7 @@ export interface CompanyStockPricingSettings {
 export interface CompanyStockPricingDetails {
     pricingTypes: CompanyStockPricing[];
     recommendedGpPercent: number;
-    priceVariantGroupId: string | null;
+    sellPriceVariantGroupId: string | null;
     unitCost: number;
     futureCost: number;
     defaultApplyWhen: string;

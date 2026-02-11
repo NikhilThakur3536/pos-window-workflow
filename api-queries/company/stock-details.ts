@@ -18,6 +18,7 @@ export interface StockDetailsQuery {
     isCsv?: boolean;
     csvLabel?: string;
     pricing?: boolean;
+    isReportToItem?: boolean;
 }
 
 export interface Domain {
