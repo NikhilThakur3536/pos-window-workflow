@@ -52,6 +52,7 @@ import {
     ArrowLeftRight,
     UsersRound,
     Notebook,
+    Percent,
 } from 'lucide-react';
 
 export interface TopMenuItem {
@@ -107,6 +108,9 @@ export const getMenuData = (
                     : []),
                 ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_RETURN.code)
                     ? [{ label: 'Goods Return', href: '/processing/goods-return', icon: FileDown }]
+                    : []),
+                ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_DISCOUNT.code)
+                    ? [{ label: 'Goods Discount', href: '/processing/goods-discount', icon: Percent }]
                     : []),
             ],
             'debtors': [

@@ -945,6 +945,28 @@ export const apiUrls = {
             method: 'post',
         },
     },
+    goodsDiscounts: {
+        list: {
+            url: '/api/company/companyStockQtyDiscounts/all',
+            method: 'post',
+        },
+        get: {
+            url: `/api/company/companyStockQtyDiscounts/get`,
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/companyStockQtyDiscounts/create',
+            method: 'post',
+        },
+        update: {
+            url: `/api/company/companyStockQtyDiscounts/edit`,
+            method: 'post',
+        },
+        delete: {
+            url: `/api/company/companyStockQtyDiscounts/delete`,
+            method: 'post',
+        },
+    },
     creditNotes: {
         list: {
             url: '/api/company/creditNote/list',

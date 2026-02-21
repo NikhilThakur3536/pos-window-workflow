@@ -1,0 +1,187 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { z } from 'zod';
+import { apiUrls, axiosInstance } from '../';
+import moment from 'moment-timezone';
+import { getApiKey } from '@/utils/helpers';
+import { StockDetails } from '../company/stock-details';
+import { CompanyCreditor } from '@/types';
+
+const validTimezones = moment.tz.names();
+
+// --------------------------------------- GOODS DISCOUNT ---------------------------------------
+
+// Goods Discounts Listing
+
+export type FilterProps = {
+    limit?: number;
+    offset?: number;
+    search?: string;
+    status?: string;
+};
+
+export interface GoodsDiscount {
+    quantity: number;
+    discountPercent: number;
+}
+
+export interface GoodsDiscountDetails {
+    id: string;
+    CompanyStockDetail: StockDetails;
+    CompanyCreditor: CompanyCreditor;
+    discounts: GoodsDiscount[];
+    companyId: string;
+    domainId: string;
+    timezone: string;
+    createdAt: string;
+    updatedAt: string;
+    status: 'ACTIVE' | 'INACTIVE';
+}
+
+export interface GetGoodsDiscountResponse {
+    success: boolean;
+    message: string;
+    data: {
+        count: number;
+        rows: GoodsDiscountDetails[];
+    };
+}
+
+export async function getGoodsDiscounts(props: FilterProps): Promise<GetGoodsDiscountResponse | void> {
+    return (
+        await axiosInstance({
+            url: apiUrls.goodsDiscounts.list.url,
+            method: apiUrls.goodsDiscounts.list.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useGetGoodsDiscounts = (props: FilterProps) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.goodsDiscounts), props],
+        queryFn: async () => await getGoodsDiscounts(props),
+    });
+};
+
+// Goods Discount Get By Id
+export interface GetGoodsDiscountByIdResponse {
+    success: boolean;
+    data: GoodsDiscountDetails;
+}
+
+export async function getGoodsDiscountById(id: string): Promise<GetGoodsDiscountByIdResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.goodsDiscounts.get.url,
+            method: apiUrls.goodsDiscounts.get.method,
+            data: { id },
+        })
+    ).data;
+}
+
+export const useGetGoodsDiscountById = (id: string) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.goodsDiscounts), id],
+        queryFn: async () => await getGoodsDiscountById(id),
+    });
+};
+
+// Goods Discount Create
+
+export const goodsDiscountBaseSchema = z.object({
+    companyStockDetailId: z.string().min(1, 'Stock item is required'),
+    companyCreditorId: z.string().min(1, 'Creditor is required'),
+    discounts: z
+        .array(
+            z.object({
+                quantity: z.number().min(1, 'Quantity must be at least 1'),
+                discountPercent: z.number().min(0, 'Discount percent must be at least 0'),
+            }),
+        )
+        .min(1, 'At least one quantity discount is required'),
+});
+
+export const goodsDiscountCreateSchema = goodsDiscountBaseSchema
+    .extend({
+        timezone: z.string(),
+        companyId: z.string().min(1, 'Company id is required'),
+        domainId: z.string().min(1, 'Domain id is required'),
+    })
+    .refine((data) => validTimezones.includes(data.timezone), {
+        path: ['timezone'],
+        message: 'Invalid timezone',
+    });
+
+export type GoodsDiscountCreateSchema = z.infer<typeof goodsDiscountCreateSchema>;
+
+export type MutateGoodsDiscountResponse = {
+    success: boolean;
+};
+
+export async function createGoodsDiscount(data: GoodsDiscountCreateSchema): Promise<MutateGoodsDiscountResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.goodsDiscounts.create.url,
+            method: apiUrls.goodsDiscounts.create.method,
+            data,
+        })
+    ).data;
+}
+
+export const useCreateGoodsDiscount = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: createGoodsDiscount,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.goodsDiscounts)] });
+        },
+    });
+};
+
+// Goods Discount Update
+
+export const goodsDiscountUpdateSchema = goodsDiscountBaseSchema.extend({ companyStockQtyDiscountId: z.string() });
+
+export type GoodsDiscountUpdateSchema = z.infer<typeof goodsDiscountUpdateSchema>;
+
+export async function updateGoodsDiscount(data: GoodsDiscountUpdateSchema): Promise<MutateGoodsDiscountResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.goodsDiscounts.update.url,
+            method: apiUrls.goodsDiscounts.update.method,
+            data,
+        })
+    ).data;
+}
+
+export const useUpdateGoodsDiscount = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: updateGoodsDiscount,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.goodsDiscounts)] });
+        },
+    });
+};
+
+// Goods Discount Delete
+
+export async function removeGoodsDiscount(companyStockQtyDiscountId: string): Promise<MutateGoodsDiscountResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.goodsDiscounts.delete.url,
+            method: apiUrls.goodsDiscounts.delete.method,
+            data: { companyStockQtyDiscountId },
+        })
+    ).data;
+}
+
+export const useRemoveGoodsDiscount = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: removeGoodsDiscount,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.goodsDiscounts)] });
+        },
+    });
+};
