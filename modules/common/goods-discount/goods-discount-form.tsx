@@ -20,7 +20,6 @@ import {
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
-import { Separator } from '@/components/ui/separator';
 import { cleanDataPayload } from '@/utils/helpers';
 import { useCreditorList } from '@/api-queries/creditor';
 import { StockDetails, useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
@@ -49,13 +48,11 @@ const GoodsDiscountForm = ({ open, editData, onClose }: GoodsDiscountFormProps) 
             companyCreditorId: editData?.CompanyCreditor.id || '',
             companyStockDetailId: editData?.CompanyStockDetail.id || '',
             discounts: editData?.discounts || [],
-            ...(editData ? { companyStockQtyDiscountId: editData.id } : { timezone: moment.tz.guess() }),
+            timezone: moment.tz.guess(),
         },
     });
 
-    const { handleSubmit, control, watch, setValue } = form;
-
-    const discountPercents = watch('discounts') || [];
+    const { handleSubmit, control } = form;
 
     const { fields, append, remove } = useFieldArray({
         control,
@@ -66,8 +63,6 @@ const GoodsDiscountForm = ({ open, editData, onClose }: GoodsDiscountFormProps) 
         const payload = cleanDataPayload(values);
 
         if (editData) {
-            if (!editData.id) return toast.error('Goods Discount ID is required');
-
             return updateItemData.mutate(payload as GoodsDiscountUpdateSchema, {
                 onSuccess: (data) => {
                     if (data.success) {
@@ -118,7 +113,7 @@ const GoodsDiscountForm = ({ open, editData, onClose }: GoodsDiscountFormProps) 
 
                 <Form {...form}>
                     <form
-                        onSubmit={handleSubmit(onSubmit, (err) => console.log(err))}
+                        onSubmit={handleSubmit(onSubmit)}
                         className="space-y-3 rounded-md border border-blue-500 bg-gray-100 p-3 text-xs"
                     >
                         <div className="max-h-[70vh] space-y-3 overflow-auto" onWheel={(e) => e.stopPropagation()}>

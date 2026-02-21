@@ -959,7 +959,7 @@ export const apiUrls = {
             method: 'post',
         },
         update: {
-            url: `/api/company/companyStockQtyDiscounts/edit`,
+            url: `/api/company/companyStockQtyDiscounts/create`,
             method: 'post',
         },
         delete: {

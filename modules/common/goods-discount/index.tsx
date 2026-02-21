@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Edit, Trash2, Plus, Check, X } from 'lucide-react';
+import { Edit, Trash2, Plus } from 'lucide-react';
 import GoodsDiscountForm from './goods-discount-form';
 import { type ColumnDef } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -50,8 +50,6 @@ const GoodsDiscounts = () => {
     });
     const { data: goodsDiscounts, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
-
-    console.log('goodsDiscounts', goodsDiscounts);
 
     const columns: ColumnDef<GoodsDiscountDetails>[] = [
         {
@@ -103,14 +101,14 @@ const GoodsDiscounts = () => {
                 return (
                     <div>
                         {discounts?.map((discount, index) => (
-                            <div key={index} className="mb-2">
+                            <div key={index} className="mb-2 flex items-center gap-2">
                                 <div>
                                     <span className="font-bold">Quantity :</span> {discount.quantity}
                                 </div>
+                                |
                                 <div>
                                     <span className="font-bold">Percent :</span> {discount.discountPercent}%
                                 </div>
-                                <br />
                             </div>
                         ))}
                     </div>
@@ -284,7 +282,9 @@ const GoodsDiscounts = () => {
                     </div>
                 </DataTable>
 
-                <GoodsDiscountForm open={open} onClose={onClose} editData={editData} key={editData?.id || null} />
+                {open && (
+                    <GoodsDiscountForm open={open} onClose={onClose} editData={editData} key={editData?.id || null} />
+                )}
 
                 <DeleteConfirmation
                     open={isDeleteOpen}

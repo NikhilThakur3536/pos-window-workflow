@@ -104,8 +104,6 @@ export const goodsDiscountBaseSchema = z.object({
 export const goodsDiscountCreateSchema = goodsDiscountBaseSchema
     .extend({
         timezone: z.string(),
-        companyId: z.string().min(1, 'Company id is required'),
-        domainId: z.string().min(1, 'Domain id is required'),
     })
     .refine((data) => validTimezones.includes(data.timezone), {
         path: ['timezone'],
@@ -140,7 +138,14 @@ export const useCreateGoodsDiscount = () => {
 
 // Goods Discount Update
 
-export const goodsDiscountUpdateSchema = goodsDiscountBaseSchema.extend({ companyStockQtyDiscountId: z.string() });
+export const goodsDiscountUpdateSchema = goodsDiscountBaseSchema
+    .extend({
+        timezone: z.string(),
+    })
+    .refine((data) => validTimezones.includes(data.timezone), {
+        path: ['timezone'],
+        message: 'Invalid timezone',
+    });
 
 export type GoodsDiscountUpdateSchema = z.infer<typeof goodsDiscountUpdateSchema>;
 
