@@ -190,3 +190,37 @@ export const useRemoveGoodsDiscount = () => {
         },
     });
 };
+
+// Applicable GRV Discount Percentage
+
+interface GetPromotionResponse {
+    success: boolean;
+    message: string;
+    data: {
+        discountPercent: number;
+    };
+}
+
+export type ApplicableDiscountFilterProps = {
+    companyCreditorId: string;
+    companyStockDetailId: string;
+    quantity: number;
+};
+
+export async function getApplicableDiscount(props: ApplicableDiscountFilterProps): Promise<GetPromotionResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.goodsDiscounts.applicable.url,
+            method: apiUrls.goodsDiscounts.applicable.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useGetApplicableDiscount = (props: ApplicableDiscountFilterProps, options?: { enabled?: boolean }) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.goodsDiscounts), props],
+        queryFn: async () => await getApplicableDiscount(props),
+        enabled: options?.enabled ?? true,
+    });
+};

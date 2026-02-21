@@ -966,6 +966,10 @@ export const apiUrls = {
             url: `/api/company/companyStockQtyDiscounts/delete`,
             method: 'post',
         },
+        applicable: {
+            url: '/api/company/companyStockQtyDiscounts/applicable',
+            method: 'post',
+        },
     },
     creditNotes: {
         list: {

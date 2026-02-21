@@ -20,7 +20,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useForm, useFormContext, UseFormReturn } from 'react-hook-form';
 import { Label } from '@/components/ui/label';
 import { cleanDataPayload } from '@/utils/helpers';
-import { CartItemPricingType } from '@/api-queries/point-of-sale';
+// import { CartItemPricingType } from '@/api-queries/point-of-sale';
 import { toast } from 'sonner';
 import moment from 'moment-timezone';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
@@ -37,6 +37,10 @@ import {
     calculatePriceFromGp,
     calculatePriceFromMarkup,
 } from '@/utils/helpers';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { getApplicableDiscount } from '@/api-queries/goods-discount';
+import { useAuthUser } from '@/stores/auth-user.store';
+import { PageLoader } from '@/components/custom-components/PageLoader';
 
 const columns = [
     {
@@ -198,28 +202,44 @@ function AccountDetailsForm() {
             <h3 className="text-sm font-semibold text-gray-700">Account Details</h3>
             <div className="flex items-center gap-2">
                 <FormLabel className="w-28 shrink-0 text-xs">Name</FormLabel>
-                <div className="flex-grow">
-                    <FormField
-                        control={form.control}
-                        name="name"
-                        render={({ field }) => (
-                            <FormItem>
-                                <div className="relative">
-                                    <FormControl>
-                                        <Input
-                                            className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
-                                            readOnly
-                                            onClick={() => setIsCreditorDialogOpen(true)}
-                                            {...field}
-                                        />
-                                    </FormControl>
-                                    <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 text-gray-500" />
-                                </div>
-                                <FormMessage className="!-mt-2 !text-xs" />
-                            </FormItem>
+                <TooltipProvider>
+                    <Tooltip>
+                        <TooltipTrigger asChild>
+                            <div className="flex-grow">
+                                <FormField
+                                    control={form.control}
+                                    name="name"
+                                    disabled={form.watch('items').length !== 0}
+                                    render={({ field }) => (
+                                        <FormItem>
+                                            <div className="relative">
+                                                <FormControl>
+                                                    <Input
+                                                        className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                                        readOnly
+                                                        onClick={() => {
+                                                            if (form.watch('items').length === 0) {
+                                                                setIsCreditorDialogOpen(true);
+                                                            }
+                                                        }}
+                                                        {...field}
+                                                    />
+                                                </FormControl>
+                                                <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 text-gray-500" />
+                                            </div>
+                                            <FormMessage className="!-mt-2 !text-xs" />
+                                        </FormItem>
+                                    )}
+                                />
+                            </div>
+                        </TooltipTrigger>
+                        {form.watch('items').length !== 0 && (
+                            <TooltipContent>
+                                <p>Cannot change supplier after adding items</p>
+                            </TooltipContent>
                         )}
-                    />
-                </div>
+                    </Tooltip>
+                </TooltipProvider>
             </div>
             <div className="space-y-2">
                 <FormLabel className="text-xs">Address Details</FormLabel>
@@ -619,7 +639,10 @@ function TotalsForm() {
 
 function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
     const isOnline = useNetworkStore((state) => state?.online);
+    const [isLoading, setIsLoading] = useState(false);
+
     const [isItemDialogOpen, setIsItemDialogOpen] = useState(false);
+    const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
     void useCompanyStockDetailsList({
         limit: 1000,
@@ -642,7 +665,7 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
         form.setValue('discountAmount', discountAmount);
     }, [items, form]);
 
-    const handleSelectProduct = (product: StockDetails) => {
+    const handleSelectProduct = async (product: StockDetails) => {
         const currentItems = form.getValues('items') || [];
 
         const existingItemIndex = currentItems.findIndex((item) => item.companyStockDetailId === product.id);
@@ -658,7 +681,28 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
         //     return;
         // }
 
-        const lineTotal = latestCost * 1;
+        const companyCreditorId = form.getValues('companyCreditorId') || '';
+
+        let discountPercentage = 0;
+
+        if (companyCreditorId) {
+            const result = await getApplicableDiscount({
+                companyCreditorId,
+                companyStockDetailId: product.id,
+                quantity: 1,
+            });
+
+            discountPercentage = result.data.discountPercent;
+        }
+
+        const discountAmount = latestCost * (discountPercentage / 100);
+        const lineTotal = latestCost * 1 - discountAmount;
+
+        if (discountAmount) {
+            toast.success(
+                `A discount of ${currencySymbol} ${discountAmount} has been applied to ${product.description}.`,
+            );
+        }
 
         const newItem: GoodsReceivingCartItem = {
             companyStockDetailId: product.id,
@@ -667,11 +711,11 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
             originalUnitPrice: latestCost,
             quantity: 1,
             freeStock: 0,
-            discountPercentage: 0,
+            discountPercentage: discountPercentage || 0,
             lineTotal: lineTotal,
             code: product.itemCode,
             additionalCost: 0,
-            discount: 0,
+            discount: discountAmount,
             isPriceLocked: false,
         };
 
@@ -695,7 +739,7 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
         setScannedBarcode('');
     }
 
-    const updateItem = (index: number, updates: Partial<GoodsReceivingCartItem>) => {
+    const updateItem = async (index: number, updates: Partial<GoodsReceivingCartItem>) => {
         const currentItems = form.getValues('items');
         const updatedItems = [...currentItems];
 
@@ -712,6 +756,19 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
             'freeStock' in updates ||
             'isPriceLocked' in updates
         ) {
+            const companyCreditorId = form.getValues('companyCreditorId') || '';
+            if ('quantity' in updates && companyCreditorId) {
+                setIsLoading(true);
+                const result = await getApplicableDiscount({
+                    companyCreditorId,
+                    companyStockDetailId: item.companyStockDetailId,
+                    quantity: updates.quantity || item.quantity,
+                });
+
+                setIsLoading(false);
+                item.discountPercentage = result.data.discountPercent;
+            }
+
             const originalUnitPrice = item.originalUnitPrice || item.unitPrice;
 
             const totalItems = item.quantity + item.freeStock;
@@ -735,6 +792,12 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
                 lineTotal = totalLinePrice - discountAmount;
             }
 
+            if ('quantity' in updates && discountAmount) {
+                toast.success(
+                    `A discount of ${currencySymbol} ${discountAmount} has been applied to ${item.description}.`,
+                );
+            }
+
             item.lineTotal = lineTotal;
             item.discount = discountAmount;
         }
@@ -750,98 +813,121 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
     };
 
     return (
-        <div className="mt-4 p-2">
-            <div>
-                <div className="mb-2 flex w-full justify-end gap-2">
-                    <Button onClick={() => setIsItemDialogOpen(true)} variant="outline" type="button">
-                        <CirclePlus className="h-6 w-6 text-gray-600" />
-                        <span className="text-xs">Select Product</span>
-                    </Button>
-                </div>
-                <Table>
-                    <TableHeader>
-                        <TableRow>
-                            {columns.map((col) => (
-                                <TableHead key={col.key}>{col.label}</TableHead>
+        <PageLoader isLoading={isLoading}>
+            <div className="mt-4 p-2">
+                <div>
+                    <div className="mb-2 flex w-full justify-end gap-2">
+                        <TooltipProvider>
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <span>
+                                        <Button
+                                            disabled={!form.watch('companyCreditorId')}
+                                            onClick={() => setIsItemDialogOpen(true)}
+                                            variant="outline"
+                                            type="button"
+                                        >
+                                            <CirclePlus className="h-6 w-6 text-gray-600" />
+                                            <span className="text-xs">Select Product</span>
+                                        </Button>
+                                    </span>
+                                </TooltipTrigger>
+                                {!form.watch('companyCreditorId') && (
+                                    <TooltipContent>Please select a creditor first</TooltipContent>
+                                )}
+                            </Tooltip>
+                        </TooltipProvider>
+                    </div>
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                {columns.map((col) => (
+                                    <TableHead key={col.key}>{col.label}</TableHead>
+                                ))}
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {items.map((item, index) => (
+                                <Fragment key={`${item.companyStockDetailId}-${index}`}>
+                                    <ProductList
+                                        item={item}
+                                        index={index}
+                                        onUpdate={updateItem}
+                                        onRemove={removeItem}
+                                    />
+
+                                    <FormField
+                                        control={form.control}
+                                        name="items"
+                                        render={({ fieldState }) => {
+                                            const itemError =
+                                                fieldState.error && Array.isArray(fieldState.error)
+                                                    ? fieldState.error[index]
+                                                    : null;
+
+                                            if (!itemError) return <></>;
+
+                                            return (
+                                                <TableRow>
+                                                    <TableCell colSpan={columns.length} className="bg-red-50 py-1">
+                                                        <div className="ml-1 text-xs text-red-500">
+                                                            {itemError?.quantity?.message && (
+                                                                <>{itemError?.quantity?.message}</>
+                                                            )}
+                                                            {itemError.freeStock?.message && (
+                                                                <>
+                                                                    {itemError?.quantity?.message ? ' |' : ''}{' '}
+                                                                    {itemError?.freeStock?.message}
+                                                                </>
+                                                            )}
+                                                            {itemError.sellingPrice?.message && (
+                                                                <>
+                                                                    {itemError?.quantity?.message ||
+                                                                    itemError?.freeStock?.message
+                                                                        ? ' | '
+                                                                        : ''}
+                                                                    {itemError?.sellingPrice?.message}
+                                                                </>
+                                                            )}
+                                                        </div>
+                                                    </TableCell>
+                                                </TableRow>
+                                            );
+                                        }}
+                                    />
+                                </Fragment>
                             ))}
-                        </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                        {items.map((item, index) => (
-                            <Fragment key={`${item.companyStockDetailId}-${index}`}>
-                                <ProductList item={item} index={index} onUpdate={updateItem} onRemove={removeItem} />
+                        </TableBody>
+                    </Table>
 
-                                <FormField
-                                    control={form.control}
-                                    name="items"
-                                    render={({ fieldState }) => {
-                                        const itemError =
-                                            fieldState.error && Array.isArray(fieldState.error)
-                                                ? fieldState.error[index]
-                                                : null;
+                    <FormField
+                        control={form.control}
+                        name="items"
+                        render={({ fieldState }) => (
+                            <FormItem>
+                                <FormMessage className="!my-2 ml-1 !text-xs" />
+                            </FormItem>
+                        )}
+                    />
+                </div>
 
-                                        if (!itemError) return <></>;
+                {isItemDialogOpen && (
+                    <ProductSelection
+                        isOpen={isItemDialogOpen}
+                        onClose={onProductSelectionClose}
+                        onSelectProduct={handleSelectProduct}
+                        companyDebtorId={companyCreditorId}
+                        key={companyCreditorId}
+                        isOnline={isOnline}
+                        scannedBarcode={scannedBarcode}
+                        setScannedBarcode={setScannedBarcode}
+                        isGRV={true}
+                    />
+                )}
 
-                                        return (
-                                            <TableRow>
-                                                <TableCell colSpan={columns.length} className="bg-red-50 py-1">
-                                                    <div className="ml-1 text-xs text-red-500">
-                                                        {itemError?.quantity?.message && (
-                                                            <>{itemError?.quantity?.message}</>
-                                                        )}
-                                                        {itemError.freeStock?.message && (
-                                                            <>
-                                                                {itemError?.quantity?.message ? ' |' : ''}{' '}
-                                                                {itemError?.freeStock?.message}
-                                                            </>
-                                                        )}
-                                                        {itemError.sellingPrice?.message && (
-                                                            <>
-                                                                {itemError?.quantity?.message ||
-                                                                itemError?.freeStock?.message
-                                                                    ? ' | '
-                                                                    : ''}
-                                                                {itemError?.sellingPrice?.message}
-                                                            </>
-                                                        )}
-                                                    </div>
-                                                </TableCell>
-                                            </TableRow>
-                                        );
-                                    }}
-                                />
-                            </Fragment>
-                        ))}
-                    </TableBody>
-                </Table>
-
-                <FormField
-                    control={form.control}
-                    name="items"
-                    render={({ fieldState }) => (
-                        <FormItem>
-                            <FormMessage className="!my-2 ml-1 !text-xs" />
-                        </FormItem>
-                    )}
-                />
+                {companyCreditorId && <BarcodeScanner onScan={handleScannedProduct} active={true} />}
             </div>
-
-            {isItemDialogOpen && (
-                <ProductSelection
-                    isOpen={isItemDialogOpen}
-                    onClose={onProductSelectionClose}
-                    onSelectProduct={handleSelectProduct}
-                    companyDebtorId={companyCreditorId}
-                    key={companyCreditorId}
-                    isOnline={isOnline}
-                    scannedBarcode={scannedBarcode}
-                    setScannedBarcode={setScannedBarcode}
-                    isGRV={true}
-                />
-            )}
-
-            {companyCreditorId && <BarcodeScanner onScan={handleScannedProduct} active={true} />}
-        </div>
+        </PageLoader>
     );
 }
 
@@ -1008,8 +1094,6 @@ function ProductList({
                                         const sellingPrice = parseFloat(e.target.value) || 0;
                                         const latestCost = item.lineTotal / (item.quantity + item.freeStock || 0) || 0;
 
-                                        console.log(latestCost);
-
                                         onUpdate(index, {
                                             sellingPrice,
                                             gp: calculateGpPercent(sellingPrice, latestCost),
@@ -1051,8 +1135,6 @@ function ProductList({
                                         const gp = parseFloat(e.target.value) || 0;
                                         const latestCost = item.lineTotal / (item.quantity + item.freeStock || 0) || 0;
                                         const newSellingPrice = calculatePriceFromGp(gp, latestCost);
-
-                                        console.log(latestCost);
 
                                         onUpdate(index, {
                                             gp,
