@@ -50,6 +50,11 @@ export interface StockInventoryDetails {
     status: 'ACTIVE' | 'INACTIVE';
     createdAt: string;
     updatedAt: string;
+
+    lastPhysicalCount: number;
+    lastVariance: number;
+    lastPhysicalCountDate: string;
+    remarks: string;
 }
 
 export interface GetStockInventoryResponse {
@@ -142,12 +147,16 @@ export const useGetStockInventoryByStockId = (props: FilterProps) => {
 
 export const stockInventoryBaseSchema = z.object({
     companyStockDetailId: z.string().min(1, 'Company Stock Detail ID is required'),
-    warehouseId: z.string().min(1, 'Warehouse ID is required'),
-    location: z.string().min(1, 'Location is required'),
-    batchNumber: z.string().min(1, 'Batch Number is required'),
+    warehouseId: z.string().optional(),
+    location: z.string().optional(),
+    batchNumber: z.string().optional(),
     expiryDate: z.string().optional(),
     lastRestockDate: z.string().optional(),
     lastSaleDate: z.string().optional(),
+    lastPhysicalCount: z.number().optional(),
+    lastVariance: z.number().optional(),
+    lastPhysicalCountDate: z.string().optional(),
+    remarks: z.string().optional(),
 
     stockOnHand: z.number().int().min(0, 'Invalid Stock On Hand'),
     reservedStock: z.number().int().min(0, 'Invalid Reserved Stock'),

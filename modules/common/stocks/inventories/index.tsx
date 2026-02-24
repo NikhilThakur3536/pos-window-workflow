@@ -171,6 +171,28 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
             },
         },
         {
+            accessorKey: 'physicalCounts',
+            header: 'Physical Counts',
+            cell: ({ row }) => {
+                const lastPhysicalCount = row?.original?.lastPhysicalCount || 0;
+                const lastVariance = row?.original?.lastVariance || 0;
+                const lastPhysicalCountDate = row?.original?.lastPhysicalCountDate || 0;
+
+                return (
+                    <div className="space-y-1">
+                        <div className={`flex items-center gap-2 font-semibold`}>
+                            Physical Count : {lastPhysicalCount}
+                        </div>
+                        <div className={`flex items-center gap-2 font-semibold`}>Variance : {lastVariance}</div>
+                        <div className={`flex items-center gap-2 font-semibold`}>
+                            Last Count Date :{' '}
+                            {lastPhysicalCountDate ? moment(lastPhysicalCountDate).format('DD MMM, YY') : 'N/A'}
+                        </div>
+                    </div>
+                );
+            },
+        },
+        {
             accessorKey: 'levels',
             header: 'Levels',
             cell: ({ row }) => {

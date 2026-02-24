@@ -26,6 +26,8 @@ import { useGetWarehouses, WarehouseDetails } from '@/api-queries/warehouse';
 import { cleanDataPayload } from '@/utils/helpers';
 import { StockDetails, useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
 import SelectPopover from '@/components/select-popover';
+import { Separator } from '@/components/ui/separator';
+import { Textarea } from '@/components/ui/textarea';
 
 interface StockInventoryFormProps {
     open: boolean;
@@ -51,9 +53,9 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
         resolver: zodResolver(isEditing ? stockInventoryUpdateSchema : stockInventoryCreateSchema),
         defaultValues: {
             companyStockDetailId,
-            warehouseId: editData?.warehouseId || '',
-            location: editData?.location || '',
-            batchNumber: editData?.batchNumber || '',
+            warehouseId: editData?.warehouseId || undefined,
+            location: editData?.location || undefined,
+            batchNumber: editData?.batchNumber || undefined,
             expiryDate: editData?.expiryDate ? moment(editData.expiryDate).format('YYYY-MM-DD') : '',
             lastRestockDate: editData?.lastRestockDate ? moment(editData.lastRestockDate).format('YYYY-MM-DD') : '',
             lastSaleDate: editData?.lastSaleDate ? moment(editData.lastSaleDate).format('YYYY-MM-DD') : '',
@@ -66,6 +68,14 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
 
             unitCost: editData?.unitCost || 0,
             totalValue: editData?.totalValue || 0,
+
+            // Physical Stock fields
+            lastPhysicalCountDate: editData?.lastPhysicalCountDate
+                ? moment(editData.lastPhysicalCountDate).format('YYYY-MM-DD')
+                : '',
+            lastPhysicalCount: editData?.lastPhysicalCount || 0,
+            lastVariance: editData?.lastVariance || 0,
+            remarks: editData?.remarks || '',
 
             ...(editData ? { id: editData.id } : { timezone: moment.tz.guess(), companyId, domainId }),
         },
@@ -119,7 +129,7 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-[820px]">
+            <DialogContent className="sm:max-w-[820px]" onWheel={(e) => e.stopPropagation()}>
                 <DialogHeader>
                     <DialogTitle className="font-semibold">
                         {isEditing ? 'Edit Inventory' : 'Add New Inventory'}
@@ -140,7 +150,7 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
                                         render={({ field }) => (
                                             <FormItem className="gap-1">
                                                 <Label className="gap-1 text-xs">
-                                                    Products <MandatoryField />
+                                                    Products <MandatoryField parentFontSize />
                                                 </Label>
 
                                                 <FormControl>
@@ -152,6 +162,7 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
                                                         title="product"
                                                         selectedValue={field.value}
                                                         onSelect={field.onChange}
+                                                        selectClass="h-7 text-xs"
                                                     />
                                                 </FormControl>
                                                 <FormMessage className="text-[10px]" />
@@ -165,9 +176,7 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
                                     name="warehouseId"
                                     render={({ field }) => (
                                         <FormItem className="gap-1">
-                                            <Label className="gap-1 text-xs">
-                                                Warehouse <MandatoryField />
-                                            </Label>
+                                            <Label className="gap-1 text-xs">Warehouse</Label>
 
                                             <FormControl>
                                                 <Select onValueChange={field.onChange} value={field.value}>
@@ -194,9 +203,7 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
                                     name="batchNumber"
                                     render={({ field }) => (
                                         <FormItem className="gap-1">
-                                            <Label className="gap-1 text-xs">
-                                                Batch Number <MandatoryField />
-                                            </Label>
+                                            <Label className="gap-1 text-xs">Batch Number</Label>
 
                                             <FormControl>
                                                 <Input
@@ -215,9 +222,7 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
                                     name="unitCost"
                                     render={({ field }) => (
                                         <FormItem className="gap-1">
-                                            <Label className="gap-1 text-xs">
-                                                Unit Cost (in {currencySymbol}) <MandatoryField />
-                                            </Label>
+                                            <Label className="gap-1 text-xs">Unit Cost (in {currencySymbol})</Label>
                                             <FormControl>
                                                 <Input
                                                     type="number"
@@ -239,7 +244,7 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
                                     render={({ field }) => (
                                         <FormItem className="gap-1">
                                             <Label className="gap-1 text-xs">
-                                                Total Value <MandatoryField />
+                                                Total Value <MandatoryField parentFontSize />
                                             </Label>
                                             <FormControl>
                                                 <Input
@@ -260,9 +265,7 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
                                     name="location"
                                     render={({ field }) => (
                                         <FormItem className="gap-1">
-                                            <Label className="gap-1 text-xs">
-                                                Location <MandatoryField />
-                                            </Label>
+                                            <Label className="gap-1 text-xs">Location</Label>
 
                                             <FormControl>
                                                 <Input
@@ -284,7 +287,7 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
                                     render={({ field }) => (
                                         <FormItem className="gap-1">
                                             <Label className="gap-1 text-xs">
-                                                Stock on hand <MandatoryField />
+                                                Stock on hand <MandatoryField parentFontSize />
                                             </Label>
                                             <FormControl>
                                                 <Input
@@ -306,7 +309,7 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
                                     render={({ field }) => (
                                         <FormItem className="gap-1">
                                             <Label className="gap-1 text-xs">
-                                                Reserved Stock <MandatoryField />
+                                                Reserved Stock <MandatoryField parentFontSize />
                                             </Label>
                                             <FormControl>
                                                 <Input
@@ -328,7 +331,7 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
                                     render={({ field }) => (
                                         <FormItem className="gap-1">
                                             <Label className="gap-1 text-xs">
-                                                Available Stock <MandatoryField />
+                                                Available Stock <MandatoryField parentFontSize />
                                             </Label>
                                             <FormControl>
                                                 <Input
@@ -350,7 +353,7 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
                                     render={({ field }) => (
                                         <FormItem className="gap-1">
                                             <Label className="gap-1 text-xs">
-                                                Minimum Stock Level <MandatoryField />
+                                                Minimum Stock Level <MandatoryField parentFontSize />
                                             </Label>
                                             <FormControl>
                                                 <Input
@@ -372,7 +375,7 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
                                     render={({ field }) => (
                                         <FormItem className="gap-1">
                                             <Label className="gap-1 text-xs">
-                                                Maximum Stock Level <MandatoryField />
+                                                Maximum Stock Level <MandatoryField parentFontSize />
                                             </Label>
                                             <FormControl>
                                                 <Input
@@ -390,6 +393,11 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
                             </div>
 
                             <div className="grid grid-cols-3 items-start gap-3">
+                                <div className="col-span-3">
+                                    <Separator className="my-2" />
+                                    <div className="font-semibold underline">Dates</div>
+                                </div>
+
                                 <FormField
                                     control={control}
                                     name="expiryDate"
@@ -431,6 +439,88 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
                                         </FormItem>
                                     )}
                                 />
+                            </div>
+
+                            <div className="grid grid-cols-3 items-start gap-3">
+                                <div className="col-span-3">
+                                    <Separator className="my-2" />
+                                    <div className="font-semibold underline">Physical Stock</div>
+                                </div>
+
+                                <FormField
+                                    control={control}
+                                    name="lastPhysicalCount"
+                                    render={({ field }) => (
+                                        <FormItem className="gap-1">
+                                            <Label className="gap-1 text-xs">Physical Count</Label>
+                                            <FormControl>
+                                                <Input
+                                                    type="number"
+                                                    {...field}
+                                                    value={field.value ?? ''}
+                                                    onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
+                                                    className="h-7 text-xs"
+                                                />
+                                            </FormControl>
+                                            <FormMessage className="text-[10px]" />
+                                        </FormItem>
+                                    )}
+                                />
+
+                                <FormField
+                                    control={control}
+                                    name="lastVariance"
+                                    render={({ field }) => (
+                                        <FormItem className="gap-1">
+                                            <Label className="gap-1 text-xs">Variance</Label>
+                                            <FormControl>
+                                                <Input
+                                                    type="number"
+                                                    {...field}
+                                                    value={field.value ?? ''}
+                                                    onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
+                                                    className="h-7 text-xs"
+                                                />
+                                            </FormControl>
+                                            <FormMessage className="text-[10px]" />
+                                        </FormItem>
+                                    )}
+                                />
+
+                                <FormField
+                                    control={control}
+                                    name="lastPhysicalCountDate"
+                                    render={({ field }) => (
+                                        <FormItem className="gap-1">
+                                            <Label className="gap-1 text-xs">Physical Count Date</Label>
+                                            <FormControl>
+                                                <Input type="date" {...field} className="h-7 text-xs" />
+                                            </FormControl>
+                                            <FormMessage className="text-[10px]" />
+                                        </FormItem>
+                                    )}
+                                />
+
+                                <div className="col-span-3">
+                                    <FormField
+                                        control={control}
+                                        name="remarks"
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label htmlFor="remarks" className="text-xs">
+                                                    Remarks
+                                                </Label>
+                                                <FormControl>
+                                                    <Textarea
+                                                        {...field}
+                                                        className="border-input h-12 rounded-md border bg-white text-xs"
+                                                    />
+                                                </FormControl>
+                                                <FormMessage className="!-mt-2 !text-xs" />
+                                            </FormItem>
+                                        )}
+                                    />
+                                </div>
                             </div>
                         </div>
 
