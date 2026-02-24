@@ -79,321 +79,471 @@ export const getMenuData = (
         hasPermission(userGroupPermissions, key, [SYSTEM_PERMISSIONS.SHOW_IN_MENU]);
 
     return {
-        topMenuItems: [
-            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.code) ? [{ id: 'processing', label: 'Processing' }] : []),
-            ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.code) ? [{ id: 'debtors', label: 'Debtors' }] : []),
-            ...(isMenuPermission(SYSTEM_MODULES.CREDITORS.code) ? [{ id: 'creditors', label: 'Creditors' }] : []),
-            ...(isMenuPermission(SYSTEM_MODULES.STOCK.code) ? [{ id: 'stock', label: 'Stock', href: '/stocks' }] : []),
-            { id: 'ledger', label: 'Ledger' },
-            ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.code) ? [{ id: 'utilities', label: 'Utilities' }] : []),
-            { id: 'support', label: 'Support', href: '/' },
-            ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.code)
-                ? [{ id: 'point-of-sale', label: 'Point of Sale' }]
-                : []),
-            { id: 'windows', label: 'Windows', href: '/' },
-            { id: 'help', label: 'Help' },
-            { id: 'shortcuts', label: 'Shortcuts', href: '/' },
-        ],
-        actionsByTabId: {
-            'processing': [
-                ...(authUserType === 'COMPANY-USER'
-                    ? [
-                          //   { label: 'New Processing', href: '/', icon: FileText },
-                          //   { label: 'Edit Processing', href: '/', icon: FileText },
-                          //   { label: 'Open Processing Modal', href: '/', icon: MonitorDot },
-                      ]
-                    : []),
-                ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_RECEIVING.code)
-                    ? [{ label: 'Good Receivings', href: '/processing/goods-receiving', icon: TruckElectricIcon }]
-                    : []),
-                ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_RETURN.code)
-                    ? [{ label: 'Goods Return', href: '/processing/goods-return', icon: FileDown }]
-                    : []),
-                ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_DISCOUNT.code)
-                    ? [{ label: 'Goods Discount', href: '/processing/goods-discount', icon: Percent }]
-                    : []),
-            ],
-            'debtors': [
-                ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.MAINTENANCE.code)
-                    ? [{ label: 'Maintenance', href: '/debtors/maintenance', icon: UserCog }]
-                    : []),
-                ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.RECEIPTS.code)
-                    ? [{ label: 'Receipts', href: '/debtors/receipts', icon: Receipt }]
-                    : []),
-                // { label: 'Cash Deposits', href: '/', icon: Wallet },
-                // { label: 'Deposit Refunds', href: '/', icon: HandCoins },
-                // { label: 'Journals', href: '/', icon: Calculator },
-                ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.ALLOCATIONS.code)
-                    ? [{ label: 'Allocations', href: '/debtors/allocations', icon: ArrowRightLeft }]
-                    : []),
-                ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.TRANSACTIONS.code)
-                    ? [{ label: 'Transactions', href: '/debtors/transactions', icon: CreditCard }]
-                    : []),
-                ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.TRANSACTIONS.code)
-                    ? [{ label: 'Customer Relations', href: '/debtors/customer-relations', icon: Users }]
-                    : []),
-                // { label: 'Enquiries', href: '/', icon: FileSearch },
-                // { label: 'Reports', href: '/', icon: BarChart },
-                // { label: 'Interest Charging', href: '/', icon: CreditCard },
-                // { label: 'Recurring Charges', href: '/', icon: RefreshCw },
-                // { label: 'Marketing', href: '/', icon: Megaphone },
-                // { label: 'Credit Control', href: '/', icon: ShieldCheck },
-                // { label: 'Notifications', href: '/', icon: Bell },
-                // { label: 'Close Debtor Period', href: '/', icon: UserX },
-                // { label: 'Month End', href: '/', icon: CalendarDays },
-            ],
-            'creditors': [
-                ...(isMenuPermission(SYSTEM_MODULES.CREDITORS.MAINTENANCE.code)
-                    ? [{ label: 'Maintenance', href: '/creditors/maintenance', icon: UserCog }]
-                    : []),
-                ...(isMenuPermission(SYSTEM_MODULES.CREDITORS.TRANSACTIONS.code)
-                    ? [{ label: 'Transactions', href: '/creditors/transactions', icon: CreditCard }]
-                    : []),
-                ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.TRANSACTIONS.code)
-                    ? [{ label: 'Customer Relations', href: '/creditors/customer-relations', icon: Users }]
-                    : []),
-                // { label: 'Payments', href: '/', icon: Banknote },
-                // { label: 'Journals', href: '/', icon: Calculator },
-                // { label: 'Allocations', href: '/', icon: ArrowRightLeft },
-                // { label: 'Enquiries', href: '/', icon: FileSearch },
-                // { label: 'Reports', href: '/', icon: BarChart },
-                // { label: 'Payment Run and Reconciliation', href: '/', icon: FileText },
-                // { label: 'Close Creditor Period', href: '/', icon: UserX },
-                // { label: 'Month End', href: '/', icon: CalendarDays },
-            ],
-            'stock': [
-                ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.code)
-                    ? [
-                          { label: 'View Stocks', href: '/stocks', icon: ShoppingCart },
-                          { label: 'Add Stock Item', href: '/stocks?action=true', icon: ClipboardCheck },
-                      ]
-                    : []),
-                ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code)
-                    ? [{ label: 'Stock Inventory', href: '/stocks/inventory', icon: Archive }]
-                    : []),
-                ...(isMenuPermission(SYSTEM_MODULES.STOCK.CONTRACT_PRICE_MAINTENANCE.code)
-                    ? [{ label: 'Contract Price Maintenance', href: '/stocks/contract-prices', icon: File }]
-                    : []),
-            ],
-            'ledger': [
-                // { label: 'View Ledger', href: '/', icon: Book },
-                // { label: 'New Entry', href: '/', icon: FileText },
-            ],
-            'utilities': [
-                {
-                    label: 'Set Up',
-                    icon: Settings,
-                    subMenuItems: [
-                        {
-                            label: 'User Group & Maintenance',
-                            href: '/utilities/set-up/user-group-maintenance',
-                            icon: Users,
-                        },
-                        ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.SETUP.COMPANY_DETAILS.code)
-                            ? [
-                                  {
-                                      label: 'Company Details',
-                                      href: '/utilities/set-up/company-details',
-                                      icon: BuildingIcon,
-                                  },
-                              ]
-                            : []),
-                        ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.SETUP.DEFAULT_TABLES.code)
-                            ? [
-                                  {
-                                      label: 'Default Tables',
-                                      href: '/utilities/set-up/masters',
-                                      icon: Table,
-                                  },
-                              ]
-                            : []),
-                    ],
-                },
-                {
-                    label: 'Data Import Center',
-                    href: '/utilities/data-import-center',
-                    icon: Database,
-                },
-                ...(isMenuPermission(
-                    SYSTEM_MODULES.UTILITIES.SETUP.MODULE_PARAMETERS.USER_GROUP_AND_MAINTENANCE.USERS.code,
-                )
-                    ? [
-                          {
-                              label: 'Tills Report',
-                              href: '/utilities/set-up/users-till-report',
-                              icon: Notebook,
-                          },
-                      ]
-                    : []),
-            ],
-            'support': [{ label: 'Help Center', href: '/', icon: LifeBuoy }],
-            'point-of-sale': [
-                ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_SALE.code)
-                    ? [
-                          {
-                              label: 'Cash Sales',
-                              href: '/point-of-sale/cash-sales',
-                              icon: Banknote,
-                          },
-                      ]
-                    : []),
-                ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_REFUND.code)
-                    ? [
-                          {
-                              label: 'Cash Refund',
-                              href: '/point-of-sale/cash-refund',
-                              icon: ArrowLeftRight,
-                          },
-                      ]
-                    : []),
-                ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.ACCOUNT_SALES.code)
-                    ? [
-                          {
-                              label: 'Account Sales',
-                              href: '/point-of-sale/account-sales',
-                              icon: CreditCard,
-                          },
-                      ]
-                    : []),
+        topMenuItems:
+            authUserType === 'COMPANY-DEBTOR-USER'
+                ? [
+                      ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.code)
+                          ? [{ id: 'processing', label: 'Processing' }]
+                          : []),
+                      ...(isMenuPermission(SYSTEM_MODULES.STOCK.code)
+                          ? [{ id: 'stock', label: 'Stock', href: '/stocks' }]
+                          : []),
+                      ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.code)
+                          ? [{ id: 'point-of-sale', label: 'Point of Sale' }]
+                          : []),
+                  ]
+                : [
+                      ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.code)
+                          ? [{ id: 'processing', label: 'Processing' }]
+                          : []),
+                      ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.code) ? [{ id: 'debtors', label: 'Debtors' }] : []),
+                      ...(isMenuPermission(SYSTEM_MODULES.CREDITORS.code)
+                          ? [{ id: 'creditors', label: 'Creditors' }]
+                          : []),
+                      ...(isMenuPermission(SYSTEM_MODULES.STOCK.code)
+                          ? [{ id: 'stock', label: 'Stock', href: '/stocks' }]
+                          : []),
+                      { id: 'ledger', label: 'Ledger' },
+                      ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.code)
+                          ? [{ id: 'utilities', label: 'Utilities' }]
+                          : []),
+                      { id: 'support', label: 'Support', href: '/' },
+                      ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.code)
+                          ? [{ id: 'point-of-sale', label: 'Point of Sale' }]
+                          : []),
+                      { id: 'windows', label: 'Windows', href: '/' },
+                      { id: 'help', label: 'Help' },
+                      { id: 'shortcuts', label: 'Shortcuts', href: '/' },
+                  ],
+        actionsByTabId:
+            authUserType === 'COMPANY-DEBTOR-USER'
+                ? // ------ COMPANY DEBTOR USER ---------
+                  {
+                      'processing': [
+                          ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_RECEIVING.code)
+                              ? [
+                                    {
+                                        label: 'Good Receivings',
+                                        href: '/processing/goods-receiving',
+                                        icon: TruckElectricIcon,
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_RETURN.code)
+                              ? [{ label: 'Goods Return', href: '/processing/goods-return', icon: FileDown }]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_DISCOUNT.code)
+                              ? [{ label: 'Goods Discount', href: '/processing/goods-discount', icon: Percent }]
+                              : []),
+                      ],
+                      'stock': [
+                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.code)
+                              ? [
+                                    { label: 'View Stocks', href: '/stocks', icon: ShoppingCart },
+                                    { label: 'Add Stock Item', href: '/stocks?action=true', icon: ClipboardCheck },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code)
+                              ? [{ label: 'Stock Inventory', href: '/stocks/inventory', icon: Archive }]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.CONTRACT_PRICE_MAINTENANCE.code)
+                              ? [{ label: 'Contract Price Maintenance', href: '/stocks/contract-prices', icon: File }]
+                              : []),
+                      ],
 
-                ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.ACCOUNT_SALES.code) ||
-                isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_SALE.code)
-                    ? [
-                          {
-                              label: 'View Sales',
-                              icon: ShoppingCartIcon,
-                              subMenuItems: [
-                                  ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_SALE.code)
-                                      ? [
+                      'point-of-sale': [
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_SALE.code)
+                              ? [
+                                    {
+                                        label: 'Cash Sales',
+                                        href: '/point-of-sale/cash-sales',
+                                        icon: Banknote,
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_REFUND.code)
+                              ? [
+                                    {
+                                        label: 'Cash Refund',
+                                        href: '/point-of-sale/cash-refund',
+                                        icon: ArrowLeftRight,
+                                    },
+                                ]
+                              : []),
+
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.ACCOUNT_SALES.code) ||
+                          isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_SALE.code)
+                              ? [
+                                    {
+                                        label: 'View Sales',
+                                        icon: ShoppingCartIcon,
+                                        subMenuItems: [
+                                            ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_SALE.code)
+                                                ? [
+                                                      {
+                                                          label: 'Cash Sales',
+                                                          href: '/point-of-sale/cash-sales/view-sales',
+                                                          icon: Banknote,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.ACCOUNT_SALES.code)
+                                                ? [
+                                                      {
+                                                          label: 'Account Sales',
+                                                          href: '/point-of-sale/account-sales/view-sales/invoices',
+                                                          icon: CreditCard,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
+                                    },
+                                ]
+                              : []),
+
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CREDIT_NOTES.code)
+                              ? [{ label: 'Credit Note', href: '/processing/credit-note', icon: FileUp }]
+                              : []),
+
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.LOYALTY_SETUP.code)
+                              ? [
+                                    {
+                                        label: 'Loyalty',
+                                        icon: UsersRound,
+                                        subMenuItems: [
                                             {
-                                                label: 'Cash Sales',
-                                                href: '/point-of-sale/cash-sales/view-sales',
-                                                icon: Banknote,
+                                                label: 'Memberships',
+                                                href: '/loyalty/memberships',
+                                                icon: Award,
                                             },
-                                        ]
-                                      : []),
-                                  ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.ACCOUNT_SALES.code)
-                                      ? [
                                             {
-                                                label: 'Account Sales',
-                                                href: '/point-of-sale/account-sales/view-sales/invoices',
+                                                label: 'Cards',
+                                                href: '/loyalty/cards',
                                                 icon: CreditCard,
                                             },
+                                            {
+                                                label: 'Transactions',
+                                                href: '/loyalty/transactions',
+                                                icon: Wallet,
+                                            },
+                                            {
+                                                label: 'Reports',
+                                                href: '/loyalty/reports/transaction-summary',
+                                                icon: NotepadText,
+                                            },
+                                        ],
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.code)
+                              ? [{ label: 'Promotions', href: '/promotions', icon: Star }]
+                              : []),
+                      ],
+                  }
+                : {
+                      'processing': [
+                          ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_RECEIVING.code)
+                              ? [
+                                    {
+                                        label: 'Good Receivings',
+                                        href: '/processing/goods-receiving',
+                                        icon: TruckElectricIcon,
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_RETURN.code)
+                              ? [{ label: 'Goods Return', href: '/processing/goods-return', icon: FileDown }]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_DISCOUNT.code)
+                              ? [{ label: 'Goods Discount', href: '/processing/goods-discount', icon: Percent }]
+                              : []),
+                      ],
+                      'debtors': [
+                          ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.MAINTENANCE.code)
+                              ? [{ label: 'Maintenance', href: '/debtors/maintenance', icon: UserCog }]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.RECEIPTS.code)
+                              ? [{ label: 'Receipts', href: '/debtors/receipts', icon: Receipt }]
+                              : []),
+                          // { label: 'Cash Deposits', href: '/', icon: Wallet },
+                          // { label: 'Deposit Refunds', href: '/', icon: HandCoins },
+                          // { label: 'Journals', href: '/', icon: Calculator },
+                          ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.ALLOCATIONS.code)
+                              ? [{ label: 'Allocations', href: '/debtors/allocations', icon: ArrowRightLeft }]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.TRANSACTIONS.code)
+                              ? [{ label: 'Transactions', href: '/debtors/transactions', icon: CreditCard }]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.TRANSACTIONS.code)
+                              ? [{ label: 'Customer Relations', href: '/debtors/customer-relations', icon: Users }]
+                              : []),
+                          // { label: 'Enquiries', href: '/', icon: FileSearch },
+                          // { label: 'Reports', href: '/', icon: BarChart },
+                          // { label: 'Interest Charging', href: '/', icon: CreditCard },
+                          // { label: 'Recurring Charges', href: '/', icon: RefreshCw },
+                          // { label: 'Marketing', href: '/', icon: Megaphone },
+                          // { label: 'Credit Control', href: '/', icon: ShieldCheck },
+                          // { label: 'Notifications', href: '/', icon: Bell },
+                          // { label: 'Close Debtor Period', href: '/', icon: UserX },
+                          // { label: 'Month End', href: '/', icon: CalendarDays },
+                      ],
+                      'creditors': [
+                          ...(isMenuPermission(SYSTEM_MODULES.CREDITORS.MAINTENANCE.code)
+                              ? [{ label: 'Maintenance', href: '/creditors/maintenance', icon: UserCog }]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.CREDITORS.TRANSACTIONS.code)
+                              ? [{ label: 'Transactions', href: '/creditors/transactions', icon: CreditCard }]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.TRANSACTIONS.code)
+                              ? [{ label: 'Customer Relations', href: '/creditors/customer-relations', icon: Users }]
+                              : []),
+                          // { label: 'Payments', href: '/', icon: Banknote },
+                          // { label: 'Journals', href: '/', icon: Calculator },
+                          // { label: 'Allocations', href: '/', icon: ArrowRightLeft },
+                          // { label: 'Enquiries', href: '/', icon: FileSearch },
+                          // { label: 'Reports', href: '/', icon: BarChart },
+                          // { label: 'Payment Run and Reconciliation', href: '/', icon: FileText },
+                          // { label: 'Close Creditor Period', href: '/', icon: UserX },
+                          // { label: 'Month End', href: '/', icon: CalendarDays },
+                      ],
+                      'stock': [
+                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.code)
+                              ? [
+                                    { label: 'View Stocks', href: '/stocks', icon: ShoppingCart },
+                                    { label: 'Add Stock Item', href: '/stocks?action=true', icon: ClipboardCheck },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code)
+                              ? [{ label: 'Stock Inventory', href: '/stocks/inventory', icon: Archive }]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.CONTRACT_PRICE_MAINTENANCE.code)
+                              ? [{ label: 'Contract Price Maintenance', href: '/stocks/contract-prices', icon: File }]
+                              : []),
+                      ],
+                      'ledger': [
+                          // { label: 'View Ledger', href: '/', icon: Book },
+                          // { label: 'New Entry', href: '/', icon: FileText },
+                      ],
+                      'utilities': [
+                          {
+                              label: 'Set Up',
+                              icon: Settings,
+                              subMenuItems: [
+                                  {
+                                      label: 'User Group & Maintenance',
+                                      href: '/utilities/set-up/user-group-maintenance',
+                                      icon: Users,
+                                  },
+                                  ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.SETUP.COMPANY_DETAILS.code)
+                                      ? [
+                                            {
+                                                label: 'Company Details',
+                                                href: '/utilities/set-up/company-details',
+                                                icon: BuildingIcon,
+                                            },
+                                        ]
+                                      : []),
+                                  ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.SETUP.DEFAULT_TABLES.code)
+                                      ? [
+                                            {
+                                                label: 'Default Tables',
+                                                href: '/utilities/set-up/masters',
+                                                icon: Table,
+                                            },
                                         ]
                                       : []),
                               ],
                           },
-                      ]
-                    : []),
+                          {
+                              label: 'Data Import Center',
+                              href: '/utilities/data-import-center',
+                              icon: Database,
+                          },
+                          ...(isMenuPermission(
+                              SYSTEM_MODULES.UTILITIES.SETUP.MODULE_PARAMETERS.USER_GROUP_AND_MAINTENANCE.USERS.code,
+                          )
+                              ? [
+                                    {
+                                        label: 'Tills Report',
+                                        href: '/utilities/set-up/users-till-report',
+                                        icon: Notebook,
+                                    },
+                                ]
+                              : []),
+                      ],
+                      'support': [{ label: 'Help Center', href: '/', icon: LifeBuoy }],
+                      'point-of-sale': [
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_SALE.code)
+                              ? [
+                                    {
+                                        label: 'Cash Sales',
+                                        href: '/point-of-sale/cash-sales',
+                                        icon: Banknote,
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_REFUND.code)
+                              ? [
+                                    {
+                                        label: 'Cash Refund',
+                                        href: '/point-of-sale/cash-refund',
+                                        icon: ArrowLeftRight,
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.ACCOUNT_SALES.code)
+                              ? [
+                                    {
+                                        label: 'Account Sales',
+                                        href: '/point-of-sale/account-sales',
+                                        icon: CreditCard,
+                                    },
+                                ]
+                              : []),
 
-                ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CREDIT_NOTES.code)
-                    ? [{ label: 'Credit Note', href: '/processing/credit-note', icon: FileUp }]
-                    : []),
-                ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.POS_SETUP.code)
-                    ? [
-                          {
-                              label: 'POS Set Up',
-                              icon: Wrench,
-                              subMenuItems: [
-                                  ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.POS_SETUP.DEFAULT_SETTINGS.code)
-                                      ? [
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.ACCOUNT_SALES.code) ||
+                          isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_SALE.code)
+                              ? [
+                                    {
+                                        label: 'View Sales',
+                                        icon: ShoppingCartIcon,
+                                        subMenuItems: [
+                                            ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_SALE.code)
+                                                ? [
+                                                      {
+                                                          label: 'Cash Sales',
+                                                          href: '/point-of-sale/cash-sales/view-sales',
+                                                          icon: Banknote,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.ACCOUNT_SALES.code)
+                                                ? [
+                                                      {
+                                                          label: 'Account Sales',
+                                                          href: '/point-of-sale/account-sales/view-sales/invoices',
+                                                          icon: CreditCard,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
+                                    },
+                                ]
+                              : []),
+
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CREDIT_NOTES.code)
+                              ? [{ label: 'Credit Note', href: '/processing/credit-note', icon: FileUp }]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.POS_SETUP.code)
+                              ? [
+                                    {
+                                        label: 'POS Set Up',
+                                        icon: Wrench,
+                                        subMenuItems: [
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.POINT_OF_SALE.POS_SETUP.DEFAULT_SETTINGS.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Default Settings',
+                                                          href: '/point-of-sale/pos-set-up/default-settings',
+                                                          icon: Settings,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.POINT_OF_SALE.POS_SETUP.SLIP_DETAILS_AND_LAYBYE_CONTRACTS
+                                                    .code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Slip Details & Laybye Contracts',
+                                                          href: '/point-of-sale/pos-set-up/slip-details',
+                                                          icon: ScrollText,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.POINT_OF_SALE.POS_SETUP.DEFAULT_SCAN_CODES.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Define Scan Codes',
+                                                          href: '/point-of-sale/pos-set-up/define-scan-codes',
+                                                          icon: QrCode,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.SALES_REPORT.code)
+                              ? [
+                                    {
+                                        label: 'Sales Report',
+                                        icon: Clipboard,
+                                        subMenuItems: [
                                             {
-                                                label: 'Default Settings',
-                                                href: '/point-of-sale/pos-set-up/default-settings',
-                                                icon: Settings,
+                                                label: 'Stock Wise Sales',
+                                                href: '/point-of-sale/reports/stock-wise',
+                                                icon: ShoppingCart,
                                             },
-                                        ]
-                                      : []),
-                                  ...(isMenuPermission(
-                                      SYSTEM_MODULES.POINT_OF_SALE.POS_SETUP.SLIP_DETAILS_AND_LAYBYE_CONTRACTS.code,
-                                  )
-                                      ? [
                                             {
-                                                label: 'Slip Details & Laybye Contracts',
-                                                href: '/point-of-sale/pos-set-up/slip-details',
-                                                icon: ScrollText,
+                                                label: 'Category Wise Sales',
+                                                href: '/point-of-sale/reports/category-wise',
+                                                icon: Grid,
                                             },
-                                        ]
-                                      : []),
-                                  ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.POS_SETUP.DEFAULT_SCAN_CODES.code)
-                                      ? [
                                             {
-                                                label: 'Define Scan Codes',
-                                                href: '/point-of-sale/pos-set-up/define-scan-codes',
-                                                icon: QrCode,
+                                                label: 'Debtor Wise Sales',
+                                                href: '/point-of-sale/reports/debtor-wise',
+                                                icon: User,
                                             },
-                                        ]
-                                      : []),
-                              ],
-                          },
-                      ]
-                    : []),
-                ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.SALES_REPORT.code)
-                    ? [
-                          {
-                              label: 'Sales Report',
-                              icon: Clipboard,
-                              subMenuItems: [
-                                  {
-                                      label: 'Stock Wise Sales',
-                                      href: '/point-of-sale/reports/stock-wise',
-                                      icon: ShoppingCart,
-                                  },
-                                  {
-                                      label: 'Category Wise Sales',
-                                      href: '/point-of-sale/reports/category-wise',
-                                      icon: Grid,
-                                  },
-                                  {
-                                      label: 'Debtor Wise Sales',
-                                      href: '/point-of-sale/reports/debtor-wise',
-                                      icon: User,
-                                  },
-                              ],
-                          },
-                      ]
-                    : []),
-                ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.LOYALTY_SETUP.code)
-                    ? [
-                          {
-                              label: 'Loyalty',
-                              icon: UsersRound,
-                              subMenuItems: [
-                                  {
-                                      label: 'Memberships',
-                                      href: '/loyalty/memberships',
-                                      icon: Award,
-                                  },
-                                  {
-                                      label: 'Cards',
-                                      href: '/loyalty/cards',
-                                      icon: CreditCard,
-                                  },
-                                  {
-                                      label: 'Transactions',
-                                      href: '/loyalty/transactions',
-                                      icon: Wallet,
-                                  },
-                                  {
-                                      label: 'Reports',
-                                      href: '/loyalty/reports/transaction-summary',
-                                      icon: NotepadText,
-                                  },
-                              ],
-                          },
-                      ]
-                    : []),
-                ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.code)
-                    ? [{ label: 'Promotions', href: '/promotions', icon: Star }]
-                    : []),
-            ],
-            'windows': [{ label: 'Open Window', href: '/', icon: MonitorDot }],
-            'help': [
-                { label: 'FAQ', href: '/', icon: CircleHelp },
-                { label: 'Contact', href: '/', icon: MessageCircle },
-            ],
-            'shortcuts': [{ label: 'My Shortcuts', href: '/', icon: ClipboardList }],
-        },
+                                        ],
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.LOYALTY_SETUP.code)
+                              ? [
+                                    {
+                                        label: 'Loyalty',
+                                        icon: UsersRound,
+                                        subMenuItems: [
+                                            {
+                                                label: 'Memberships',
+                                                href: '/loyalty/memberships',
+                                                icon: Award,
+                                            },
+                                            {
+                                                label: 'Cards',
+                                                href: '/loyalty/cards',
+                                                icon: CreditCard,
+                                            },
+                                            {
+                                                label: 'Transactions',
+                                                href: '/loyalty/transactions',
+                                                icon: Wallet,
+                                            },
+                                            {
+                                                label: 'Reports',
+                                                href: '/loyalty/reports/transaction-summary',
+                                                icon: NotepadText,
+                                            },
+                                        ],
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.code)
+                              ? [{ label: 'Promotions', href: '/promotions', icon: Star }]
+                              : []),
+                      ],
+                      'windows': [{ label: 'Open Window', href: '/', icon: MonitorDot }],
+                      'help': [
+                          { label: 'FAQ', href: '/', icon: CircleHelp },
+                          { label: 'Contact', href: '/', icon: MessageCircle },
+                      ],
+                      'shortcuts': [{ label: 'My Shortcuts', href: '/', icon: ClipboardList }],
+                  },
     };
 };
 

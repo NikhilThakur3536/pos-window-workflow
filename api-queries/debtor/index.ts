@@ -1,5 +1,5 @@
 import { apiUrls, axiosDownloadCSV, axiosInstance, axiosNetworkInstance, handleError } from '@/api-queries';
-import { CompanyCreditor } from '@/types';
+import { CompanyCreditor, CompanyDebtorType } from '@/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getApiKey, getIDBKey } from '@/utils/helpers';
 import { getDBData, setDBData } from '@/offline/db';
@@ -10,6 +10,7 @@ export type FilterProps = {
     search?: string;
     status?: string;
     isCsv?: boolean;
+    companyDebtorType?: CompanyDebtorType;
     csvLabel?: string;
 };
 

@@ -97,3 +97,13 @@ export function calculatePriceFromMarkup(markupPercent: number, cost: number): n
     const result = cost * (1 + markupPercent / 100);
     return toFixedNumber(result);
 }
+
+export function getLabelFromEnumValue(value: string): string {
+    if (!value) return '';
+
+    return value
+        .toLowerCase()
+        .split('_')
+        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+        .join(' ');
+}

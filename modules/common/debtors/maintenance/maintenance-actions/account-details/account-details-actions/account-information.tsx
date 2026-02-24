@@ -6,7 +6,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import { useEffect, useState } from 'react';
-import { TaxStatus, UpdatedCompanyCreditor } from '@/types/creditor.types';
+import { COMPANY_DEBTOR_TYPES, CompanyDebtorType, TaxStatus, UpdatedCompanyCreditor } from '@/types/creditor.types';
 import { useCreateDebtorFn, useUpdateDebtorFn } from '@/api-queries/debtor';
 import { toast } from 'sonner';
 import moment from 'moment-timezone';
@@ -38,6 +38,7 @@ interface AccountInformationFormData {
     deliveryPostalCode?: string;
     deliveryRoute?: string;
     picture?: FileList | null;
+    companyDebtorType: CompanyDebtorType;
 }
 
 const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCreditor | null; onClose: () => void }) => {
@@ -68,6 +69,7 @@ const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCredito
             deliveryAddress: debtor?.deliveryAddress || '',
             deliveryPostalCode: debtor?.deliveryAddressPostalCode || '',
             deliveryRoute: debtor?.deliveryAddress || '',
+            companyDebtorType: debtor?.companyDebtorType || 'EXTERNAL',
         },
     });
     const { mutate: createDebtor } = useCreateDebtorFn();
@@ -153,6 +155,7 @@ const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCredito
                                 </Label>
                                 <Input id="accountNumber" {...register('accountNumber')} className="col-span-2 h-8" />
                             </div>
+
                             <div className="grid grid-cols-3 items-center gap-2">
                                 <Label htmlFor="name" className="text-sm">
                                     Name
@@ -165,6 +168,7 @@ const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCredito
                                 </Label>
                                 <Input id="alterNativeName" {...register('alterNativeName')} className="col-span-2 h-8" />
                             </div> */}
+
                             <div className="grid grid-cols-3 items-center gap-2">
                                 <Label htmlFor="companyRegisterNo" className="text-sm">
                                     Trading As
@@ -175,6 +179,31 @@ const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCredito
                                     className="col-span-2 h-8"
                                 />
                             </div>
+
+                            <div className="grid grid-cols-3 items-center gap-2">
+                                <Label htmlFor="companyDebtorType" className="text-sm">
+                                    Debtor Type
+                                </Label>
+                                <Controller
+                                    name="companyDebtorType"
+                                    control={control}
+                                    render={({ field }) => (
+                                        <Select onValueChange={field.onChange} value={field.value}>
+                                            <SelectTrigger className="col-span-2 h-8 w-full">
+                                                <SelectValue placeholder="Select company debtor type" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {COMPANY_DEBTOR_TYPES?.map((type) => (
+                                                    <SelectItem key={type.value} value={type.value}>
+                                                        {type.label}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    )}
+                                />
+                            </div>
+
                             <div className="grid grid-cols-3 items-center gap-2">
                                 <Label htmlFor="taxNo" className="text-sm">
                                     Company Registry No

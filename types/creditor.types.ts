@@ -12,6 +12,13 @@ export interface CompanyCreditorSetting extends BaseCompanySettings {
     creditorSubGroupId: string | null;
 }
 
+export const COMPANY_DEBTOR_TYPES = [
+    { value: 'COMPANY_OWNED', label: 'Company Owned' },
+    { value: 'EXTERNAL', label: 'External' },
+];
+
+export type CompanyDebtorType = (typeof COMPANY_DEBTOR_TYPES)[number]['value'];
+
 export interface CompanyCreditor {
     id: string;
     timezone: string;
@@ -44,6 +51,7 @@ export interface CompanyCreditor {
     updatedAt: string;
     CompanyCreditorSetting: CompanyCreditorSetting;
     CompanyCreditorBankingInfo: BaseBankingInfo;
+    companyDebtorType: CompanyDebtorType;
 }
 
 export interface UpdatedCompanyCreditor extends Partial<CompanyCreditor> {

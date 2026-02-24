@@ -2,12 +2,15 @@ import React, { useState, useEffect } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Phone, Smartphone, Mail, MapPin, User } from 'lucide-react';
 import { ListOnlyTable } from '@/components/list-only-table';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { useDebtorList, FilterProps, useGetDebtorsOffline } from '@/api-queries/debtor';
-import { CompanyCreditor } from '@/types';
+import { COMPANY_DEBTOR_TYPES, CompanyCreditor } from '@/types';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { PageLoader } from '@/components/custom-components/PageLoader';
+import { getLabelFromEnumValue } from '@/utils/helpers';
+import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@/components/ui/select';
 
 interface DebtorDialogProps {
     isOpen: boolean;
@@ -39,15 +42,18 @@ export function DebtorDialog({ isOpen, onClose, onSelectDebtor, isOnline }: Debt
               limit: pagination.pageSize,
               offset: pagination.pageIndex * pagination.pageSize,
               ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+              ...(appliedFilters?.companyDebtorType ? { companyDebtorType: appliedFilters?.companyDebtorType } : {}),
           })
         : useGetDebtorsOffline(false);
 
     const debtorColumns = [
         {
-            key: 'idNumber',
-            label: 'ID',
+            key: 'companyDebtorType',
+            label: 'Debtor Type',
             className: 'hidden md:table-cell',
-            render: (row: CompanyCreditor) => row.idNumber || '--',
+            render: (row: CompanyCreditor) => (
+                <div className="font-bold">{getLabelFromEnumValue(row.companyDebtorType) || '--'}</div>
+            ),
         },
         {
             key: 'accountNumber',
@@ -61,16 +67,60 @@ export function DebtorDialog({ isOpen, onClose, onSelectDebtor, isOnline }: Debt
             render: (row: CompanyCreditor) => row.name || '--',
         },
         {
-            key: 'telephoneNumberOne',
-            label: 'Telephone',
-            className: 'w-[120px] hidden md:table-cell',
-            render: (row: CompanyCreditor) => row.telephoneNumberOne || '--',
-        },
-        {
-            key: 'cellphoneNumber',
-            label: 'Cellphone',
-            className: 'w-[120px] hidden md:table-cell',
-            render: (row: CompanyCreditor) => row.cellphoneNumber || '--',
+            key: 'contactInfo',
+            label: 'Contact & Addresses',
+            render: (row: CompanyCreditor) => {
+                const { contact, telephoneNumberOne, cellphoneNumber, postalAddress, emailAddress } = row;
+
+                const hasAny = contact || telephoneNumberOne || cellphoneNumber || postalAddress || emailAddress;
+
+                if (!hasAny) {
+                    return <span className="text-muted-foreground text-xs italic">No contact details available</span>;
+                }
+
+                return (
+                    <div className="group flex flex-col space-y-1 text-xs">
+                        <div className="flex flex-wrap items-center gap-4">
+                            {contact && (
+                                <div className="flex items-center gap-1 font-medium">
+                                    <User className="text-muted-foreground h-4 w-4" />
+                                    {contact}
+                                </div>
+                            )}
+
+                            {telephoneNumberOne && (
+                                <div className="flex items-center gap-1">
+                                    <Phone className="text-muted-foreground h-4 w-4" />
+                                    <span>{telephoneNumberOne}</span>
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="text-muted-foreground flex flex-wrap items-center gap-4">
+                            {cellphoneNumber && (
+                                <div className="flex items-center gap-1">
+                                    <Smartphone className="h-4 w-4" />
+                                    <span>{cellphoneNumber}</span>
+                                </div>
+                            )}
+
+                            {emailAddress && (
+                                <div className="flex items-center gap-1">
+                                    <Mail className="h-4 w-4" />
+                                    <span>{emailAddress}</span>
+                                </div>
+                            )}
+                        </div>
+
+                        {postalAddress && (
+                            <div className="text-muted-foreground hidden items-center gap-1 pt-1 text-xs group-hover:flex">
+                                <MapPin className="h-3 w-3" />
+                                {postalAddress}
+                            </div>
+                        )}
+                    </div>
+                );
+            },
         },
     ];
 
@@ -114,6 +164,23 @@ export function DebtorDialog({ isOpen, onClose, onSelectDebtor, isOnline }: Debt
                                 onKeyDown={handleKeyDown}
                                 className="max-w-sm p-1"
                             />
+
+                            <Select
+                                value={filters.companyDebtorType || ''}
+                                onValueChange={(value) => setFilters({ ...filters, companyDebtorType: value })}
+                            >
+                                <SelectTrigger className="h-8 w-[180px]">
+                                    <SelectValue placeholder="Select debtor Type" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {COMPANY_DEBTOR_TYPES.map((type) => (
+                                        <SelectItem key={type.value} value={type.value}>
+                                            {type.label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+
                             <FilterActionButtons
                                 onApplyFilters={handleApplyFilters}
                                 onClearClick={handleClearSearch}

@@ -31,7 +31,6 @@ import { useGetWarehouses, WarehouseDetails } from '@/api-queries/warehouse';
 import { useDebtorList } from '@/api-queries/debtor';
 import { X } from 'lucide-react';
 import { CompanyCreditor } from '@/types';
-import { useEffect } from 'react';
 
 interface UserFormProps {
     onClose: () => void;

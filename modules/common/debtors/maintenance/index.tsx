@@ -3,7 +3,7 @@ import { DataTable } from '@/components/dynamic-table/data-table';
 import { Button } from '@/components/ui/button';
 import { CompanyCreditor } from '@/types';
 import { ColumnDef } from '@tanstack/react-table';
-import { Edit, Plus, Trash2 } from 'lucide-react';
+import { Edit, Plus, Trash2, Phone, Smartphone, Mail, MapPin, User, Copy } from 'lucide-react';
 import { useState } from 'react';
 import MaintenanceModal from './maintenance-modal';
 import { debtorListFn, FilterProps, useDebtor, useDebtorList, useDeleteDebtorFn } from '@/api-queries/debtor';
@@ -18,8 +18,14 @@ import FilterActionButtons from '@/components/custom-components/filter-action-bu
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import ImportModule from '@/components/import-sheets/import-module';
 import ExportSheets from '@/components/export-sheets';
+import { getLabelFromEnumValue } from '@/utils/helpers';
 
 const Maintenance = () => {
+    const copyToClipboard = (value: string, type: string) => {
+        navigator.clipboard.writeText(value);
+        toast.success(`${getLabelFromEnumValue(type)} copied to clipboard`);
+    };
+
     const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
@@ -57,64 +63,82 @@ const Maintenance = () => {
     const columns: ColumnDef<CompanyCreditor>[] = [
         { accessorKey: 'accountNumber', header: (data) => <TableHeaderToggle {...data}>Account</TableHeaderToggle> },
         { accessorKey: 'name', header: (data) => <TableHeaderToggle {...data}>Name</TableHeaderToggle> },
-        { accessorKey: 'contact', header: (data) => <TableHeaderToggle {...data}>Contact</TableHeaderToggle> },
         {
-            accessorKey: 'telephoneNumberOne',
-            header: (data) => <TableHeaderToggle {...data}>Telephone</TableHeaderToggle>,
+            accessorKey: 'companyDebtorType',
+            header: () => <div className="text-center">Debtor Type</div>,
+            cell: ({ row }) => (
+                <div className="text-center">{getLabelFromEnumValue(row.original?.companyDebtorType)}</div>
+            ),
         },
+
         {
-            accessorKey: 'cellphoneNumber',
-            header: (data) => <TableHeaderToggle {...data}>Cellphone</TableHeaderToggle>,
+            accessorKey: 'contact',
+            header: (data) => <TableHeaderToggle {...data}>Contact & Addresses</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const { contact, telephoneNumberOne, cellphoneNumber, postalAddress, emailAddress } = row.original;
+
+                const hasAny = contact || telephoneNumberOne || cellphoneNumber || postalAddress || emailAddress;
+
+                if (!hasAny) {
+                    return <span className="text-muted-foreground text-xs italic">No contact details available</span>;
+                }
+
+                return (
+                    <div className="group flex flex-col space-y-1 text-xs">
+                        <div className="flex flex-wrap items-center gap-4">
+                            {contact && (
+                                <div className="flex items-center gap-1 font-medium">
+                                    <User className="text-muted-foreground h-4 w-4" />
+                                    {contact}
+                                </div>
+                            )}
+
+                            {telephoneNumberOne && (
+                                <div className="flex items-center gap-1">
+                                    <Phone className="text-muted-foreground h-4 w-4" />
+                                    <span>{telephoneNumberOne}</span>
+                                    <Copy
+                                        className="h-3 w-3 cursor-pointer opacity-0 group-hover:opacity-100"
+                                        onClick={() => copyToClipboard(telephoneNumberOne, 'telephone')}
+                                    />
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="text-muted-foreground flex flex-wrap items-center gap-4">
+                            {cellphoneNumber && (
+                                <div className="flex items-center gap-1">
+                                    <Smartphone className="h-4 w-4" />
+                                    <span>{cellphoneNumber}</span>
+                                    <Copy
+                                        className="h-3 w-3 cursor-pointer opacity-0 group-hover:opacity-100"
+                                        onClick={() => copyToClipboard(cellphoneNumber, 'mobile')}
+                                    />
+                                </div>
+                            )}
+
+                            {emailAddress && (
+                                <div className="flex items-center gap-1">
+                                    <Mail className="h-4 w-4" />
+                                    <span>{emailAddress}</span>
+                                    <Copy
+                                        className="h-3 w-3 cursor-pointer opacity-0 group-hover:opacity-100"
+                                        onClick={() => copyToClipboard(emailAddress, 'email')}
+                                    />
+                                </div>
+                            )}
+                        </div>
+
+                        {postalAddress && (
+                            <div className="text-muted-foreground hidden items-center gap-1 pt-1 text-xs group-hover:flex">
+                                <MapPin className="h-3 w-3" />
+                                {postalAddress}
+                            </div>
+                        )}
+                    </div>
+                );
+            },
         },
-        { accessorKey: 'postalAddress', header: (data) => <TableHeaderToggle {...data}>Address</TableHeaderToggle> },
-        { accessorKey: 'emailAddress', header: (data) => <TableHeaderToggle {...data}>Email</TableHeaderToggle> },
-        // {
-        //     accessorKey: 'sellprice_no',
-        //     header: (data) => (
-        //         <TableHeaderToggle {...data} className="text-center">
-        //             Sellprice No
-        //         </TableHeaderToggle>
-        //     ),
-        //     cell: ({ row }) => <div className="text-center">{row.original?.taxNumber}</div>,
-        // },
-        // {
-        //     accessorKey: 'normalrep',
-        //     header: (data) => (
-        //         <TableHeaderToggle {...data} className="text-center">
-        //             Normal Rep
-        //         </TableHeaderToggle>
-        //     ),
-        //     cell: () => <div className="text-center">—</div>,
-        // },
-        // {
-        //     accessorKey: 'terms',
-        //     header: (data) => (
-        //         <TableHeaderToggle {...data} className="text-center">
-        //             Terms
-        //         </TableHeaderToggle>
-        //     ),
-        //     cell: ({ row }) => <div className="text-center">{row.original?.CompanyCreditorBankingInfo?.terms}</div>,
-        // },
-        // {
-        //     accessorKey: 'crlimit',
-        //     header: (data) => (
-        //         <TableHeaderToggle {...data} className="text-center">
-        //             CR Limit
-        //         </TableHeaderToggle>
-        //     ),
-        //     cell: ({ row }) => (
-        //         <div className="text-right">{row.original?.CompanyCreditorBankingInfo?.creditLimit}</div>
-        //     ),
-        // },
-        // {
-        //     accessorKey: 'balance',
-        //     header: (data) => (
-        //         <TableHeaderToggle {...data} className="text-right">
-        //             Balance
-        //         </TableHeaderToggle>
-        //     ),
-        //     cell: () => <div className="text-right">—</div>,
-        // },
         {
             id: 'actions',
             header: () => <div className="text-center">Actions</div>,
