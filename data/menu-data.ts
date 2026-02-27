@@ -187,15 +187,7 @@ export const getMenuData = (
                                                       },
                                                   ]
                                                 : []),
-                                            ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.ACCOUNT_SALES.code)
-                                                ? [
-                                                      {
-                                                          label: 'Account Sales',
-                                                          href: '/point-of-sale/account-sales/view-sales/invoices',
-                                                          icon: CreditCard,
-                                                      },
-                                                  ]
-                                                : []),
+                                           
                                         ],
                                     },
                                 ]

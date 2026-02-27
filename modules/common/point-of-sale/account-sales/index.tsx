@@ -172,6 +172,7 @@ const AccountSales = () => {
         const formattedCartItems: CartItemReponse[] = cartItems.map((item) => ({
             companyStockDetailId: item.id,
             companyStockPricingId: item?.companyStockPricingId || '',
+            companyStockPricingTypeId: item?.companyStockPricingTypeId || '',
             quantity: item.quantity,
             discount: item.discount,
             unitPrice: item.unitPrice,
@@ -196,7 +197,6 @@ const AccountSales = () => {
         // if (product.hasSerialNumber) {
         //     setIsSerialNumberModalOpen(true);
         // } else {
-
         if (!companyStockPrice) {
             toast.error('Invalid pricing! Please choose another product.');
             return;
@@ -211,6 +211,7 @@ const AccountSales = () => {
             unitPrice: inclusiveUnitPrice,
             lineTotal: inclusiveUnitPrice,
             companyStockPricingId: companyStockPrice?.id,
+            companyStockPricingTypeId: companyStockPrice?.companyStockPricingTypeId,
             type: companyStockPrice?.type,
             selectedPricing: companyStockPrice,
         };
@@ -228,7 +229,6 @@ const AccountSales = () => {
             setScannedBarcode('');
             return [...prevItems, newCartItem];
         });
-
         // }
     };
 

@@ -30,6 +30,7 @@ export type FilterProps = {
 export interface CartItemReponse {
     companyStockDetailId: string;
     companyStockPricingId: string;
+    companyStockPricingTypeId: string;
     quantity: number;
     unitPrice: number;
     lineTotal: number;
@@ -46,6 +47,7 @@ export interface AccountSaleCartItemBase {
     freeQuantity?: number;
     isFree?: boolean;
     companyStockPricingId?: string;
+    companyStockPricingTypeId?: string;
     type: {
         name: string;
     };
@@ -156,6 +158,7 @@ export const useGetAccountSaleById = (id: string) => {
 export const cartItemSchema = z.object({
     companyStockDetailId: z.string().min(1, 'Product is required'),
     companyStockPricingId: z.string().min(1, 'Invalid or no pricing found'),
+    companyStockPricingTypeId: z.string().min(1, 'Invalid or no pricing found'),
     quantity: z.number().min(1, 'Quantity must be at least 1'),
     unitPrice: z.number().nonnegative(),
     promotionalPrice: z.number().nonnegative().optional(),

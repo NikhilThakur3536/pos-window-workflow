@@ -8,9 +8,11 @@ export interface GRVInvoiceProps {
 }
 
 const GRVInvoice = ({ printData }: GRVInvoiceProps) => {
+    const isCompanyDebtor = useAuthUser((state) => state.user?.userType) === 'COMPANY-DEBTOR-USER';
     const companyDetails = useAuthUser((state) => state?.company);
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
-    const cartItems = printData.CreditorGoodsReceivingOrderItems;
+    const cartItems =
+        printData[isCompanyDebtor ? 'DebtorGoodsReceivingOrderItems' : 'CreditorGoodsReceivingOrderItems'];
 
     return (
         <>

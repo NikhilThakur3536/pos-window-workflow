@@ -82,6 +82,8 @@ const GoodsReturnForm = ({ onClose }: { onClose: () => void }) => {
         formState: { errors },
     } = form;
 
+    const isCompanyDebtor = useAuthUser((state) => state.user?.userType) === 'COMPANY-DEBTOR-USER';
+
     const [cartItems, setCartItems] = useState<GoodsReturnCartItem[]>([]);
 
     // ----------------- Modals Start -----------------
@@ -372,9 +374,11 @@ const GoodsReturnForm = ({ onClose }: { onClose: () => void }) => {
                                 size="icon"
                                 className="h-6 w-6 bg-transparent"
                                 onClick={(e) => {
-                                    const selectedGRVItems = selectedGRV?.CreditorGoodsReceivingOrderItems?.find(
-                                        (grvCart) => grvCart.companyStockDetailId === item.id,
-                                    );
+                                    const selectedGRVItems = selectedGRV?.[
+                                        isCompanyDebtor
+                                            ? 'DebtorGoodsReceivingOrderItems'
+                                            : 'CreditorGoodsReceivingOrderItems'
+                                    ]?.find((grvCart) => grvCart.companyStockDetailId === item.id);
                                     e.preventDefault();
                                     item.stockOnHand === item.quantity
                                         ? toast.error('Max limit reached')
@@ -641,7 +645,9 @@ const GoodsReturnForm = ({ onClose }: { onClose: () => void }) => {
     useEffect(() => {
         if (selectedGRV) {
             setCartItems(
-                selectedGRV.CreditorGoodsReceivingOrderItems?.map((item) => ({
+                selectedGRV[
+                    isCompanyDebtor ? 'DebtorGoodsReceivingOrderItems' : 'CreditorGoodsReceivingOrderItems'
+                ]?.map((item) => ({
                     ...item.CompanyStockDetail,
                     unitPrice: item.unitPrice,
                     quantity: item.quantity + (item.freeStock || 0),

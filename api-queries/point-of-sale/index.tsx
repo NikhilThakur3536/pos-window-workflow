@@ -18,6 +18,7 @@ export type FilterProps = {
 
 export interface CartItemPricingType {
     id: string;
+    companyStockPricingTypeId: string;
     isDefault?: boolean;
     priceInclusive: number;
     priceExclusive: number;

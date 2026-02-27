@@ -10,6 +10,7 @@ import { GoodsReceivingDetails, GoodsReceivingFilter, useGetGoodsReceivingList }
 import moment from 'moment';
 import { Eye } from 'lucide-react';
 import GRVInvoiceDialog from '../goods-receiving/invoice/invoice-dialog';
+import { useAuthUser } from '@/stores/auth-user.store';
 
 interface GRVDialogProps {
     isOpen: boolean;
@@ -18,6 +19,8 @@ interface GRVDialogProps {
 }
 
 export function GRVDialog({ isOpen, onClose, onSelectGRV }: GRVDialogProps) {
+    const isCompanyDebtor = useAuthUser((state) => state.user?.userType) === 'COMPANY-DEBTOR-USER';
+
     const initialFilters = {
         search: '',
     };
@@ -68,10 +71,9 @@ export function GRVDialog({ isOpen, onClose, onSelectGRV }: GRVDialogProps) {
             className: 'flex-1',
             render: (row: GoodsReceivingDetails) => {
                 const totalQuantity =
-                    row.CreditorGoodsReceivingOrderItems?.reduce(
-                        (acc, item) => acc + (item.quantity + (item.freeStock || 0) || 0),
-                        0,
-                    ) || 0;
+                    row[
+                        isCompanyDebtor ? 'DebtorGoodsReceivingOrderItems' : 'CreditorGoodsReceivingOrderItems'
+                    ]?.reduce((acc, item) => acc + (item.quantity + (item.freeStock || 0) || 0), 0) || 0;
                 return <div>{totalQuantity}</div>;
             },
         },

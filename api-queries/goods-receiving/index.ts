@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import moment from 'moment-timezone';
 import { z } from 'zod';
 import { StockDetails } from '../company/stock-details';
+import { useAuthUser } from '@/stores/auth-user.store';
 
 const validTimezones = moment.tz.names();
 
@@ -156,6 +157,7 @@ export interface GoodsReceivingDetails {
     taxAmount: number;
     totalQuantity: number;
     CreditorGoodsReceivingOrderItems: GoodsReceivingItem[];
+    DebtorGoodsReceivingOrderItems: GoodsReceivingItem[];
 }
 
 export interface GetGoodsReceivingListResponse {

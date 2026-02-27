@@ -27,6 +27,7 @@ import ExportSheets from '@/components/export-sheets';
 
 const GoodsReceiving = () => {
     const userGroupPermissions = useUsersPermissions();
+    const isCompanyDebtor = useAuthUser((state) => state.user?.userType) === 'COMPANY-DEBTOR-USER';
 
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
@@ -100,10 +101,9 @@ const GoodsReceiving = () => {
             header: 'Total Products',
             cell: ({ row }) => {
                 const totalQuantity =
-                    row.original.CreditorGoodsReceivingOrderItems?.reduce(
-                        (acc, item) => acc + (item.quantity || 0),
-                        0,
-                    ) || 0;
+                    row.original[
+                        isCompanyDebtor ? 'DebtorGoodsReceivingOrderItems' : 'CreditorGoodsReceivingOrderItems'
+                    ]?.reduce((acc, item) => acc + (item.quantity || 0), 0) || 0;
                 return <div>{totalQuantity}</div>;
             },
         },
