@@ -35,6 +35,7 @@ export const SYSTEM_PERMISSIONS = {
 } as const;
 
 // Modules
+
 export const SYSTEM_MODULES = {
     PROCESSING: {
         code: '50500',
