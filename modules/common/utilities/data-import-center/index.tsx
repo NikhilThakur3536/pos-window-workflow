@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Separator } from '@/components/ui/separator';
-import { FileSpreadsheet, ShoppingCart, Store, Tag } from 'lucide-react';
+import { FileSpreadsheet, History, ShoppingCart, Store, Tag } from 'lucide-react';
 import { hasPermission } from '@/components/permission-guards';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
@@ -91,6 +91,17 @@ const DataImportCenter = () => {
                                         <CardDescription className="text-xs">
                                             Import and manage {sheet.module.replace(/_/g, ' ').toLowerCase()} data
                                         </CardDescription>
+
+                                        <Button
+                                            variant="outline"
+                                            onClick={() => {
+                                                if (sheet.url) {
+                                                    router.push(`${sheet.url}/import-history`);
+                                                }
+                                            }}
+                                        >
+                                            <History /> View History
+                                        </Button>
                                     </CardHeader>
 
                                     <CardContent className="bg-white p-0 py-2">
