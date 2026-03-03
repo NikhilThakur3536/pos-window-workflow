@@ -32,6 +32,7 @@ interface DataTableProps<TData, TQuery> {
     globalFilter?: string;
     viewColumns?: boolean;
     children?: ReactNode;
+    rowClassName?: (rowData: TData, row: Row<TData>) => string;
 }
 
 export function DataTable<TData, TQuery>({
@@ -44,6 +45,7 @@ export function DataTable<TData, TQuery>({
     totalRowCount,
     globalFilter = '',
     viewColumns = true,
+    rowClassName,
     children,
 }: DataTableProps<TData, TQuery>) {
     // Memoize the table state to prevent unnecessary re-renders
@@ -86,7 +88,13 @@ export function DataTable<TData, TQuery>({
         <>
             {children && children}
 
-            <TableContent table={table} query={query} columns={columns} onRowClick={onRowClick} />
+            <TableContent
+                table={table}
+                query={query}
+                columns={columns}
+                onRowClick={onRowClick}
+                rowClassName={rowClassName}
+            />
 
             <div className="flex items-center justify-between pb-4">
                 <div>{viewColumns && <DataTableViewOptions table={table} />}</div>

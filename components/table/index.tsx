@@ -26,9 +26,16 @@ type TableContentProps<TData, TQuery> = {
     query: UseQueryResult<TQuery> | UseSuspenseQueryResult<TQuery>;
     columns: ColumnDef<TData>[];
     onRowClick?: (row: Row<TData>) => void;
+    rowClassName?: (rowData: TData, row: Row<TData>) => string;
 };
 
-export function TableContent<TData, TQuery>({ table, query, columns, onRowClick }: TableContentProps<TData, TQuery>) {
+export function TableContent<TData, TQuery>({
+    table,
+    query,
+    columns,
+    onRowClick,
+    rowClassName,
+}: TableContentProps<TData, TQuery>) {
     const isOnline = useNetworkStore((state) => state.online);
 
     return (
@@ -75,6 +82,11 @@ export function TableContent<TData, TQuery>({ table, query, columns, onRowClick 
                                 <TableRow
                                     key={row.id}
                                     data-state={row.getIsSelected() && 'selected'}
+                                    className={cn(
+                                        'transition-colors',
+                                        onRowClick && 'cursor-pointer',
+                                        rowClassName?.(row.original, row),
+                                    )}
                                     onClick={() => onRowClick && onRowClick(row)}
                                 >
                                     {row.getVisibleCells().map((cell) => (

@@ -50,7 +50,7 @@ export interface StockInventoryDetails {
     status: 'ACTIVE' | 'INACTIVE';
     createdAt: string;
     updatedAt: string;
-
+    isSuccess?: boolean;
     lastPhysicalCount: number;
     lastVariance: number;
     lastPhysicalCountDate: string;
