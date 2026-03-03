@@ -952,6 +952,24 @@ export const apiUrls = {
             method: 'post',
         },
     },
+    debitNote: {
+        list: {
+            url: '/api/company/debitNote/list',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/debitNote/create',
+            method: 'post',
+        },
+        syncCreated: {
+            url: '/api/company/pos/debitNote/sync',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/debitNote/get',
+            method: 'post',
+        },
+    },
     goodsDiscounts: {
         list: {
             url: '/api/company/companyStockQtyDiscounts/all',

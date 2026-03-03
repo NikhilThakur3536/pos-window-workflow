@@ -96,7 +96,8 @@ const DataImportCenter = () => {
                                             variant="outline"
                                             onClick={() => {
                                                 if (sheet.url) {
-                                                    router.push(`${sheet.url}/import-history`);
+                                                    // router.push(`${sheet.url}/import-history`);
+                                                    router.push(`/stocks/inventory/import-history`);
                                                 }
                                             }}
                                         >

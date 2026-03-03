@@ -19,7 +19,8 @@ import SelectPopover from '@/components/select-popover';
 import { useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
 import ExportSheets from '@/components/export-sheets';
 import { useAuthUser } from '@/stores/auth-user.store';
-import { cn } from '@/lib/utils';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { IMPORT_RESULTS_STATUSES } from '@/api-queries/global-types';
 
 interface ImportDetailsItem {
     id: string;
@@ -81,6 +82,7 @@ export default function ImportDetails({ importId }: { importId: string }) {
         offset: pagination.pageIndex * pagination.pageSize,
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
         ...(appliedFilters?.companyStockDetailId ? { companyStockDetailId: appliedFilters?.companyStockDetailId } : {}),
+        ...(appliedFilters?.importStatus ? { importStatus: appliedFilters?.importStatus } : {}),
     });
 
     const stockDetails = useCompanyStockDetailsList({})?.data?.data?.rows;
@@ -294,6 +296,7 @@ export default function ImportDetails({ importId }: { importId: string }) {
                             onKeyDown={handleKeyDown}
                             className="!max-w-sm"
                         />
+
                         <SelectPopover
                             title="product"
                             selectedValue={filters.companyStockDetailId}
@@ -307,6 +310,22 @@ export default function ImportDetails({ importId }: { importId: string }) {
                             }
                             onSelect={(val) => setFilters({ ...filters, companyStockDetailId: val })}
                         />
+
+                        <Select
+                            value={filters.importStatus}
+                            onValueChange={(val) => setFilters({ ...filters, importStatus: val })}
+                        >
+                            <SelectTrigger className="!w-40 capitalize">
+                                <SelectValue placeholder="Select Result Status" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                {IMPORT_RESULTS_STATUSES.map((option) => (
+                                    <SelectItem key={option} value={option} className="capitalize">
+                                        {option?.toLowerCase()}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
 
                         <FilterActionButtons
                             onApplyFilters={handleApplyFilters}

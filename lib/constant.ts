@@ -44,6 +44,7 @@ export const SYSTEM_MODULES = {
         GOODS_RECEIVING: { code: '50503' },
         RECEIPTS: { code: '50504' },
         GOODS_DISCOUNT: { code: '50505' },
+        DEBIT_NOTE: { code: '50506' },
     },
     POINT_OF_SALE: {
         code: '80000',
