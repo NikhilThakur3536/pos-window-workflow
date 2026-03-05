@@ -6,7 +6,13 @@ import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { DataTable } from '@/components/dynamic-table/data-table';
-import { useGetPromotions, FilterProps, useRemovePromotion, PromotionDetails } from '@/api-queries/promotions';
+import {
+    useGetPromotions,
+    FilterProps,
+    useRemovePromotion,
+    PromotionDetails,
+    getPromotions,
+} from '@/api-queries/promotions';
 import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
 import { toast } from 'sonner';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
@@ -17,6 +23,8 @@ import { Input } from '@/components/ui/input';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import moment from 'moment';
 import { Badge } from '@/components/ui/badge';
+import ExportSheets from '@/components/export-sheets';
+import ImportModule from '@/components/import-sheets/import-module';
 
 const Promotions = () => {
     const userGroupPermissions = useUsersPermissions();
@@ -155,7 +163,7 @@ const Promotions = () => {
                         size="sm"
                         onClick={(e) => {
                             if (
-                                hasPermission(userGroupPermissions, SYSTEM_MODULES.POINT_OF_SALE.LOYALTY_SETUP.code, [
+                                hasPermission(userGroupPermissions, SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.code, [
                                     SYSTEM_PERMISSIONS.UPDATE,
                                 ])
                             ) {
@@ -176,7 +184,7 @@ const Promotions = () => {
                         size="sm"
                         onClick={(e) => {
                             if (
-                                hasPermission(userGroupPermissions, SYSTEM_MODULES.POINT_OF_SALE.LOYALTY_SETUP.code, [
+                                hasPermission(userGroupPermissions, SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.code, [
                                     SYSTEM_PERMISSIONS.DELETE,
                                 ])
                             ) {
@@ -250,6 +258,16 @@ const Promotions = () => {
         setIsPermissionDeniedOpen(false);
     };
 
+    // Export
+
+    async function downloadCSV() {
+        getPromotions({
+            isCsv: true,
+            csvLabel: 'Tax_Rates',
+            ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        });
+    }
+
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-2 p-3">
@@ -279,26 +297,41 @@ const Promotions = () => {
                                     showClearButton={showClearButton}
                                 />
                             </div>
-                            <Button
-                                onClick={() => {
-                                    if (
-                                        hasPermission(
-                                            userGroupPermissions,
-                                            SYSTEM_MODULES.POINT_OF_SALE.LOYALTY_SETUP.code,
-                                            [SYSTEM_PERMISSIONS.CREATE],
-                                        )
-                                    ) {
-                                        onAddData();
-                                    } else {
-                                        setIsPermissionDeniedOpen(true);
-                                        return;
-                                    }
-                                }}
-                                className="flex items-center gap-2"
-                            >
-                                <Plus className="h-4 w-4" />
-                                Add Promotion
-                            </Button>
+
+                            <div className="flex items-center gap-2">
+                                <ExportSheets downloadCSV={downloadCSV} />
+
+                                <ImportModule
+                                    module="Promotion_Wholesale"
+                                    route="promotionWholesale"
+                                    noLabel
+                                    hasPermission={hasPermission(
+                                        userGroupPermissions,
+                                        SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.code,
+                                        [SYSTEM_PERMISSIONS.CREATE],
+                                    )}
+                                />
+                                <Button
+                                    onClick={() => {
+                                        if (
+                                            hasPermission(
+                                                userGroupPermissions,
+                                                SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.code,
+                                                [SYSTEM_PERMISSIONS.CREATE],
+                                            )
+                                        ) {
+                                            onAddData();
+                                        } else {
+                                            setIsPermissionDeniedOpen(true);
+                                            return;
+                                        }
+                                    }}
+                                    className="flex items-center gap-2"
+                                >
+                                    <Plus className="h-4 w-4" />
+                                    Add Promotion
+                                </Button>
+                            </div>
                         </div>
                     </DataTable>
                 )}

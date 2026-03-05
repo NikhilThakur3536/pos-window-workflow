@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Separator } from '@/components/ui/separator';
-import { FileSpreadsheet, History, ShoppingCart, Store, Tag } from 'lucide-react';
+import { Box, FileSpreadsheet, History, ShoppingCart, Store, Tag } from 'lucide-react';
 import { hasPermission } from '@/components/permission-guards';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
@@ -42,17 +42,63 @@ const DataImportCenter = () => {
                     hasImportPermission: hasImportPermission(SYSTEM_MODULES.PROCESSING.GOODS_RECEIVING.code),
                     url: '/processing/goods-receiving',
                 },
+                {
+                    module: 'Markup',
+                    route: 'markup',
+                    hasImportPermission: hasImportPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code),
+                    url: '/stocks/inventory',
+                },
             ],
         },
         {
             name: 'Outlets & Users',
             icon: <Store className="h-5 w-5 text-orange-500" />,
-            items: [],
+            items: [
+                {
+                    module: 'Debtors ( Stores )',
+                    route: 'companyDebtor',
+                    hasImportPermission: hasImportPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.code),
+                    url: '/debtors/maintenance',
+                },
+                {
+                    module: 'Creditors ( Suppliers )',
+                    route: 'companyCreditor',
+                    hasImportPermission: hasImportPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.code),
+                    url: '/creditors/maintenance',
+                },
+            ],
         },
         {
             name: 'Products & Categories',
-            icon: <Tag className="h-5 w-5 text-green-500" />,
-            items: [],
+            icon: <Box className="h-5 w-5 text-green-500" />,
+            items: [
+                {
+                    module: 'Tax_Rates',
+                    route: 'taxRates',
+                    hasImportPermission: hasImportPermission(
+                        SYSTEM_MODULES.UTILITIES.SETUP.COMPANY_DETAILS.TAX_RATES.code,
+                    ),
+                    url: '/utilities/set-up/company-details',
+                },
+            ],
+        },
+        {
+            name: 'Promotions & Discounts',
+            icon: <Tag className="h-5 w-5 text-red-500" />,
+            items: [
+                {
+                    module: 'Goods_Discount',
+                    route: 'goodsDiscount',
+                    hasImportPermission: hasImportPermission(SYSTEM_MODULES.PROCESSING.GOODS_DISCOUNT.code),
+                    url: '/processing/goods-discount',
+                },
+                {
+                    module: 'Promotion_Wholesale',
+                    route: 'promotionWholesale',
+                    hasImportPermission: hasImportPermission(SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.code),
+                    url: '/promotions',
+                },
+            ],
         },
     ];
 

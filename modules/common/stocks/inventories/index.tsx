@@ -446,6 +446,16 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                                     )}
                                 />
 
+                                <ImportModule
+                                    module="Markup"
+                                    route="markup"
+                                    hasPermission={hasPermission(
+                                        userGroupPermissions,
+                                        SYSTEM_MODULES?.STOCK.MAINTENANCE.STOCK_INVENTORY.code,
+                                        [SYSTEM_PERMISSIONS.CREATE],
+                                    )}
+                                />
+
                                 <Button
                                     onClick={() => {
                                         if (

@@ -10,6 +10,7 @@ import {
     FilterProps,
     GoodsDiscountDetails,
     useRemoveGoodsDiscount,
+    getGoodsDiscounts,
 } from '@/api-queries/goods-discount';
 import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
 import { toast } from 'sonner';
@@ -20,6 +21,8 @@ import FilterActionButtons from '@/components/custom-components/filter-action-bu
 import { Input } from '@/components/ui/input';
 import moment from 'moment';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
+import ImportModule from '@/components/import-sheets/import-module';
+import ExportSheets from '@/components/export-sheets';
 
 const GoodsDiscounts = () => {
     const userGroupPermissions = useUsersPermissions();
@@ -230,6 +233,14 @@ const GoodsDiscounts = () => {
 
     // Export
 
+    async function downloadCSV() {
+        getGoodsDiscounts({
+            isCsv: true,
+            csvLabel: 'Goods_Discount',
+            ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        });
+    }
+
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-2 p-4">
@@ -258,6 +269,19 @@ const GoodsDiscounts = () => {
                         </div>
 
                         <div className="flex items-center gap-2">
+                            <ExportSheets downloadCSV={downloadCSV} />
+
+                            <ImportModule
+                                module="Goods_Discount"
+                                route="goodsDiscount"
+                                noLabel
+                                hasPermission={hasPermission(
+                                    userGroupPermissions,
+                                    SYSTEM_MODULES.UTILITIES.SETUP.COMPANY_DETAILS.TAX_RATES.code,
+                                    [SYSTEM_PERMISSIONS.CREATE],
+                                )}
+                            />
+
                             <Button
                                 onClick={() => {
                                     if (
