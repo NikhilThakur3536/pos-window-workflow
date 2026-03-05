@@ -314,10 +314,10 @@ export const getMenuData = (
                               ? [{ label: 'Contract Price Maintenance', href: '/stocks/contract-prices', icon: File }]
                               : []),
                       ],
-                      'ledger': [
-                          // { label: 'View Ledger', href: '/', icon: Book },
-                          // { label: 'New Entry', href: '/', icon: FileText },
-                      ],
+                      //   'ledger': [
+                      //       // { label: 'View Ledger', href: '/', icon: Book },
+                      //       // { label: 'New Entry', href: '/', icon: FileText },
+                      //   ],
                       'utilities': [
                           {
                               label: 'Set Up',
@@ -365,7 +365,6 @@ export const getMenuData = (
                                 ]
                               : []),
                       ],
-                      'support': [{ label: 'Help Center', href: '/', icon: LifeBuoy }],
                       'point-of-sale': [
                           ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_SALE.code)
                               ? [
@@ -531,12 +530,13 @@ export const getMenuData = (
                               ? [{ label: 'Promotions', href: '/promotions', icon: Star }]
                               : []),
                       ],
-                      'windows': [{ label: 'Open Window', href: '/', icon: MonitorDot }],
-                      'help': [
-                          { label: 'FAQ', href: '/', icon: CircleHelp },
-                          { label: 'Contact', href: '/', icon: MessageCircle },
-                      ],
-                      'shortcuts': [{ label: 'My Shortcuts', href: '/', icon: ClipboardList }],
+                      //   'support': [{ label: 'Help Center', href: '/', icon: LifeBuoy }],
+                      //   'windows': [{ label: 'Open Window', href: '/', icon: MonitorDot }],
+                      //   'help': [
+                      //       { label: 'FAQ', href: '/', icon: CircleHelp },
+                      //       { label: 'Contact', href: '/', icon: MessageCircle },
+                      //   ],
+                      //   'shortcuts': [{ label: 'My Shortcuts', href: '/', icon: ClipboardList }],
                   },
     };
 };
