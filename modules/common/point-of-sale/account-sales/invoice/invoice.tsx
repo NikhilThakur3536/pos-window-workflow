@@ -41,9 +41,9 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
         <>
             <div className="print-color-adjust-exact mb-4 flex w-full items-center justify-between bg-[#ED8D68] p-2 px-8 print:!bg-[#ED8D68] print:text-white">
                 <div className="flex items-center gap-2">
-                    <img src="/assets/images/logo.jpg" className="!h-8 rounded-full" />
+                    <img src="/assets/images/onetouch-logo.jpg" className="!h-8 rounded-full" />
                     <span className="font-bold text-white" style={{ letterSpacing: '0.04rem' }}>
-                        Infooware
+                        OneTouch
                     </span>
                 </div>
                 <div className="text-sm text-white">&copy; All rights reserved</div>

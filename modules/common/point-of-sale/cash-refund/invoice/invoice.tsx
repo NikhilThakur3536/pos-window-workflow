@@ -219,7 +219,7 @@ const CashSaleInvoice = ({ printData }: CashSaleInvoiceTypeProp) => {
 
                 <div className="pointer-events-none mt-2 flex items-center justify-center">
                     <img
-                        src="/assets/images/logo.jpg"
+                        src="/assets/images/onetouch-logo.jpg"
                         alt="Watermark"
                         className="max-h-[150px] max-w-[150px] rounded-full object-contain"
                     />

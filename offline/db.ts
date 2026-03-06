@@ -1,6 +1,6 @@
 import { openDB } from 'idb';
 
-const DB_NAME = 'infooware-retail-db';
+const DB_NAME = 'onetouch-retail-db';
 const STORE_NAME = 'offline-db-data';
 
 export async function getDb() {

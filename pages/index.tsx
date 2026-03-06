@@ -34,7 +34,7 @@ const Dashboard: NextPageWithLayout = () => {
             <div className="absolute inset-0 bg-slate-900/40"></div>
             <div className="relative z-10 flex min-h-[calc(100vh-78px)] flex-col items-center justify-center px-8">
                 <div className="my-8 text-center">
-                    <img src={`/assets/images/logo.jpg`} className="!h-36 rounded-full" />
+                    <img src={`/assets/images/onetouch-logo.jpg`} className="!h-36 rounded-full" />
                 </div>
                 <div className="mb-16 grid grid-cols-4 gap-8">
                     {modules.map((module) => {
@@ -60,14 +60,15 @@ const Dashboard: NextPageWithLayout = () => {
             <div className="absolute right-0 bottom-0 left-0 bg-slate-800/90 text-white backdrop-blur-sm">
                 <div className="flex items-center justify-between px-6 py-3">
                     <div className="space-y-1 text-xs">
-                        <div>Application: Infooware Retail POS</div>
+                        <div>Application: OneTouch Retail POS</div>
                         <div>Version: {APP_VERSION}</div>
                     </div>
                     <div className="flex items-center gap-3">
                         <div className="text-right">
                             <div className="text-2xl font-bold">
-                                I<span className="text-[#ED8D68]">n</span>f<span className="text-[#ED8D68]">oo</span>
-                                ware
+                                <span className="text-[#ED8D68]">O</span>ne
+                                <span className="text-[#ED8D68]">T</span>
+                                ouch
                             </div>
                             <div className="text-xs text-gray-300">Commercial Systems Company</div>
                         </div>

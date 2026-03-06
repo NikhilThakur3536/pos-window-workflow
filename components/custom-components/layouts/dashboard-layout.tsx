@@ -94,7 +94,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     <div className="flex items-center justify-between bg-slate-600 px-4 py-2 text-white">
                         <div className="flex items-center gap-4">
                             <div className="flex items-center gap-2">
-                                <img src="/assets/images/logo.jpg" className="!h-6 rounded-full" />
+                                <img src="/assets/images/onetouch-logo.jpg" className="!h-6 rounded-full" />
 
                                 <span className="font-medium">
                                     Retail SAAS - <b className="text-[#ED8D68]">{APP_VERSION}</b>
