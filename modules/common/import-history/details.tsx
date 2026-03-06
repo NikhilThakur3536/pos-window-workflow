@@ -9,7 +9,7 @@ import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { useRouter } from 'next/router';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { IMPORT_RESULTS_STATUSES } from '@/api-queries/global-types';
+import { IMPORT_RESULTS_STATUSES, ImportResultsStatus } from '@/api-queries/global-types';
 import {
     useGetImportHistoryDetails,
     FilterProps,
@@ -47,7 +47,7 @@ export default function ImportDetails({ importBatchId, importType, children }: I
         importBatchId,
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
-        ...(appliedFilters?.importStatus ? { importStatus: appliedFilters?.importStatus } : {}),
+        ...(appliedFilters?.status ? { status: appliedFilters?.status } : {}),
     });
 
     const { data: historyDetails, isLoading } = query;
@@ -132,8 +132,8 @@ export default function ImportDetails({ importBatchId, importType, children }: I
                     <div className="flex items-center justify-between">
                         <div className="flex w-full items-center gap-2">
                             <Select
-                                value={filters.importStatus}
-                                onValueChange={(val) => setFilters({ ...filters, importStatus: val })}
+                                value={filters.status}
+                                onValueChange={(val: ImportResultsStatus) => setFilters({ ...filters, status: val })}
                             >
                                 <SelectTrigger className="!w-40 capitalize">
                                     <SelectValue placeholder="Select Result Status" />

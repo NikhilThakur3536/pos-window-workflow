@@ -8,7 +8,7 @@ export type FilterProps = {
     limit?: number;
     offset?: number;
     importBatchId: string;
-    importStatus?: ImportResultsStatus;
+    status?: ImportResultsStatus;
 };
 
 export interface ImportHistoryDetailsType {
