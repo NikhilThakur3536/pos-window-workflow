@@ -6,7 +6,6 @@ import { getApiKey } from '@/utils/helpers';
 import { CompanyCreditor } from '@/types';
 import { WarehouseDetails } from '../warehouse';
 import { StockDetails } from './stock-details';
-import { ImportResultsStatus } from '../global-types';
 
 const validTimezones = moment.tz.names();
 
@@ -22,7 +21,6 @@ export type FilterProps = {
     companyStockDetailId?: string;
     isCsv?: boolean;
     csvLabel?: string;
-    importStatus?: ImportResultsStatus;
 };
 
 export interface StockInventoryDetails {

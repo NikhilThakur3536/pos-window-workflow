@@ -46,7 +46,11 @@ const DataImportCenter = () => {
                     module: 'Markup',
                     route: 'markup',
                     hasImportPermission: hasImportPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code),
-                    url: '/stocks/inventory',
+                    url: '/stocks',
+                    detailsRoute: '/stocks/markup',
+                    isDirect: true,
+                    customRoute: '/supplier-markup/import',
+                    fileFieldName: 'file',
                 },
             ],
         },
@@ -142,8 +146,7 @@ const DataImportCenter = () => {
                                             variant="outline"
                                             onClick={() => {
                                                 if (sheet.url) {
-                                                    // router.push(`${sheet.url}/import-history`);
-                                                    router.push(`/stocks/inventory/import-history`);
+                                                    router.push(`${sheet.detailsRoute || sheet.url}/import-history`);
                                                 }
                                             }}
                                         >
@@ -174,6 +177,9 @@ const DataImportCenter = () => {
                                             route={sheet.route}
                                             hasPermission={sheet.hasImportPermission}
                                             noLabel
+                                            {...(sheet.isDirect && { isDirect: sheet.isDirect })}
+                                            {...(sheet.customRoute && { customRoute: sheet.customRoute })}
+                                            {...(sheet.fileFieldName && { fileFieldName: sheet.fileFieldName })}
                                         />
                                     </CardFooter>
                                 </Card>

@@ -9,9 +9,20 @@ type ImportModuleProps = {
     route: string;
     noLabel?: boolean;
     hasPermission?: boolean;
+    isDirect?: boolean;
+    customRoute?: string;
+    fileFieldName?: string;
 };
 
-function ImportModule({ module, route, noLabel, hasPermission = true }: ImportModuleProps) {
+function ImportModule({
+    module,
+    route,
+    noLabel,
+    hasPermission = true,
+    isDirect = false,
+    customRoute,
+    fileFieldName,
+}: ImportModuleProps) {
     const [openImport, setOpenImport] = useState(false);
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
@@ -36,7 +47,15 @@ function ImportModule({ module, route, noLabel, hasPermission = true }: ImportMo
 
             {hasPermission
                 ? openImport && (
-                      <ImportSheetModal open={openImport} module={module} route={route} onClose={onCloseHandler} />
+                      <ImportSheetModal
+                          open={openImport}
+                          module={module}
+                          route={route}
+                          onClose={onCloseHandler}
+                          isDirect={isDirect}
+                          customRoute={customRoute}
+                          fileFieldName={fileFieldName}
+                      />
                   )
                 : isPermissionDeniedOpen && (
                       <ViewAccessDeniedDialog

@@ -1341,6 +1341,20 @@ export const apiUrls = {
             method: 'post',
         },
     },
+    importHistory: {
+        list: {
+            url: '/api/company/importLogs/list-batches',
+            method: 'post',
+        },
+        details: {
+            url: '/api/company/importLogs/list-rows',
+            method: 'post',
+        },
+        logs: {
+            url: '/api/company/importLogs/list-logs',
+            method: 'post',
+        },
+    },
 } as const;
 
 // Download CSV

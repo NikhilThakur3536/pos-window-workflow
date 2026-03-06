@@ -14,9 +14,21 @@ type ImportSheetModalProps = {
     route: string;
     module: string;
     type?: string;
+    isDirect?: boolean;
+    customRoute?: string;
+    fileFieldName?: string;
 };
 
-const ImportSheetModal = ({ open, onClose, route, module, type = 'company' }: ImportSheetModalProps) => {
+const ImportSheetModal = ({
+    open,
+    onClose,
+    route,
+    module,
+    type = 'company',
+    isDirect = false,
+    customRoute,
+    fileFieldName,
+}: ImportSheetModalProps) => {
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [percentage, setPercentage] = useState<number | null>(null);
     const [isUploading, setIsUploading] = useState<boolean>(false);
@@ -34,12 +46,16 @@ const ImportSheetModal = ({ open, onClose, route, module, type = 'company' }: Im
         }
 
         const formData: any = new FormData();
-        formData.append(route, selectedFile);
+        formData.append(fileFieldName || route, selectedFile);
         formData.append('timezone', moment.tz.guess());
+
+        if (isDirect) {
+            formData.append('isDirect', true);
+        }
 
         setIsUploading(true);
         const resData = await axiosFormDataInstance
-            .post(`/${type}/import/${route}`, formData, {
+            .post(`/${type}${customRoute || `/import/${route}`}`, formData, {
                 headers: {
                     'Content-Type': 'multipart/form-data',
                 },

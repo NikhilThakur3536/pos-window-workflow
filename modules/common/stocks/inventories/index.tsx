@@ -454,6 +454,9 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                                         SYSTEM_MODULES?.STOCK.MAINTENANCE.STOCK_INVENTORY.code,
                                         [SYSTEM_PERMISSIONS.CREATE],
                                     )}
+                                    isDirect
+                                    customRoute="/supplier-markup/import"
+                                    fileFieldName="file"
                                 />
 
                                 <Button
