@@ -82,14 +82,12 @@ export default function ImportDetails({ importBatchId, importType, children }: I
         }));
     }, [historyDetails]);
 
-    const columns = [
+    const columns: ColumnDef<ImportHistoryDetailsType>[] = [
         ...dynamicColumns,
         {
             accessorKey: 'validationMessage',
             header: 'Validation Message',
-            cell: ({ row }: { row: { original: ImportHistoryDetailsType } }) => (
-                <div className="max-w-md truncate">{row.original.validationMessage || 'N/A'}</div>
-            ),
+            cell: ({ row }) => <div className="max-w-md truncate">{row.original.validationMessage || 'N/A'}</div>,
         },
     ];
 
