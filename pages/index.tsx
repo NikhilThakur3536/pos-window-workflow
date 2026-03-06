@@ -33,16 +33,8 @@ const Dashboard: NextPageWithLayout = () => {
         >
             <div className="absolute inset-0 bg-slate-900/40"></div>
             <div className="relative z-10 flex min-h-[calc(100vh-78px)] flex-col items-center justify-center px-8">
-                <div className="mb-16 text-center">
-                    <div className="mb-8">
-                        <h1 className="mb-4 text-6xl font-bold text-white">
-                            I<span className="text-[#ED8D68]">n</span>f<span className="text-[#ED8D68]">oo</span>ware
-                        </h1>
-                        <div className="flex items-center justify-center gap-3 text-xl text-white">
-                            <div className="h-8 w-8 rotate-45 transform bg-[#ED8D68]"></div>
-                            <span>Commercial Systems Company</span>
-                        </div>
-                    </div>
+                <div className="my-8 text-center">
+                    <img src={`/assets/images/logo.jpg`} className="!h-36 rounded-full" />
                 </div>
                 <div className="mb-16 grid grid-cols-4 gap-8">
                     {modules.map((module) => {

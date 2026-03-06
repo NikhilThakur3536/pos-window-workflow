@@ -87,8 +87,8 @@ const LoginPage: NextPageWithLayout = () => {
         <>
             <div className="p-8">
                 <div className="mb-8 text-center">
-                    <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-blue-100">
-                        <User className="h-8 w-8 text-blue-600" />
+                    <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full">
+                        <img src={`/assets/images/logo.jpg`} className="h-full w-full rounded-full" />
                     </div>
                     <h1 className="mb-2 text-xl font-semibold text-gray-800">Sign In</h1>
                     <p className="text-sm text-gray-600">Enter your credentials to access your account</p>
