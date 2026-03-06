@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { apiUrls, axiosInstance } from '..';
 import { getApiKey } from '@/utils/helpers';
+import { ImportHistoryDetails, ImportUserType } from '.';
 
 export type FilterProps = {
     limit?: number;
@@ -14,7 +15,7 @@ export interface ImportHistoryLogDetails {
     message: string;
     action: string;
 
-    performedBy: string;
+    performedBy: ImportUserType;
 
     status: string;
     timezone: string;
@@ -34,6 +35,7 @@ export interface GetImportHistoryLogsResponse {
     data: {
         count: number;
         rows: ImportHistoryLogDetails[];
+        importDetails: ImportHistoryDetails;
     };
 }
 

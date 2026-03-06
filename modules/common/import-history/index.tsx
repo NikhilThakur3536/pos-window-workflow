@@ -180,7 +180,7 @@ export default function ImportHistory({ importType, isPrintLabel = false }: Impo
             accessorKey: 'taxRatePercent',
             header: 'Imported By',
             cell: ({ row }) => {
-                const createdBy = row.original.createdBy;
+                const createdBy = row.original.createdBy?.name;
                 return <div>{createdBy}</div>;
             },
         },

@@ -16,19 +16,8 @@ import {
     ImportHistoryDetailsType,
 } from '@/api-queries/import-history/details';
 import { ReactNode, useMemo } from 'react';
-import { ImportHistoryDetails, ImportHistoryTypesType } from '@/api-queries/import-history';
+import { ImportHistoryTypesType } from '@/api-queries/import-history';
 import { Separator } from '@/components/ui/separator';
-
-const data: ImportHistoryDetails = {
-    id: '1',
-    createdBy: 'Ashish Sharma',
-    createdAt: '2026-03-01T10:30:00',
-    fileName: 'Stock_Inventory_March.xlsx',
-    s3FileUrl: '#',
-    validRows: 45,
-    invalidRows: 3,
-    totalRows: 48,
-};
 
 export interface ImportHistoryDetailsProps {
     importBatchId: string;
@@ -37,7 +26,6 @@ export interface ImportHistoryDetailsProps {
 }
 
 export default function ImportDetails({ importBatchId, importType, children }: ImportHistoryDetailsProps) {
-    console.log(importType);
     const router = useRouter();
 
     const initialFilters = {
@@ -63,6 +51,7 @@ export default function ImportDetails({ importBatchId, importType, children }: I
     });
 
     const { data: historyDetails, isLoading } = query;
+    const historyDetailsData = historyDetails?.data?.importDetails;
 
     const totalRowCount = historyDetails?.data?.count || 0;
 
@@ -110,24 +99,30 @@ export default function ImportDetails({ importBatchId, importType, children }: I
                     <div className="grid grid-cols-4 gap-x-6 gap-y-3 text-sm">
                         <div>
                             <p className="text-muted-foreground text-xs">Imported By</p>
-                            <p className="font-medium">{data.createdBy}</p>
+                            <p className="font-medium">{historyDetailsData?.createdBy?.name}</p>
                         </div>
 
                         <div>
                             <p className="text-muted-foreground text-xs">Date</p>
-                            <p className="font-medium">{moment(data.createdAt).format('DD MMM YYYY, hh:mm A')}</p>
+                            <p className="font-medium">
+                                {moment(historyDetailsData?.createdAt).format('DD MMM YYYY, hh:mm A')}
+                            </p>
                         </div>
 
                         <div>
                             <p className="text-muted-foreground text-xs">Sheet Name</p>
-                            <p className="truncate font-medium">{data.fileName}</p>
+                            <p className="truncate font-medium">{historyDetailsData?.fileName}</p>
                         </div>
 
                         <div className="space-y-1">
                             <p className="text-muted-foreground text-xs">Import Results</p>
                             <p className="flex gap-2 truncate font-medium">
-                                <Badge className="bg-green-100 text-green-700">Success : {data.validRows}</Badge>
-                                <Badge className="bg-red-100 text-red-700">Failed : {data.invalidRows}</Badge>
+                                <Badge className="bg-green-100 text-green-700">
+                                    Success : {historyDetailsData?.validRows}
+                                </Badge>
+                                <Badge className="bg-red-100 text-red-700">
+                                    Failed : {historyDetailsData?.invalidRows}
+                                </Badge>
                             </p>
                         </div>
                     </div>
@@ -173,7 +168,7 @@ export default function ImportDetails({ importBatchId, importType, children }: I
                                 asChild
                                 className="flex items-center gap-2 bg-green-100 text-green-700 hover:bg-green-300 hover:text-green-800"
                             >
-                                <a href={data.s3FileUrl} download>
+                                <a href={historyDetailsData?.s3FileUrl} download>
                                     <Download className="h-4 w-4" /> Download
                                 </a>
                             </Button>

@@ -14,6 +14,11 @@ export type FilterProps = {
     csvLabel?: string;
 };
 
+export type ImportUserType = {
+    id: string;
+    name: string;
+};
+
 export interface ImportHistoryDetails {
     id: string;
     importType?: ImportHistoryTypesType;
@@ -25,7 +30,7 @@ export interface ImportHistoryDetails {
     fileName: string;
     s3FileUrl: string;
     createdAt: string;
-    createdBy: string;
+    createdBy: ImportUserType;
     approvedAt?: string | null;
     approvedBy?: string | null;
 }

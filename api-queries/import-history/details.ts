@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { apiUrls, axiosInstance } from '..';
 import { getApiKey } from '@/utils/helpers';
 import { ImportResultsStatus } from '../global-types';
+import { ImportHistoryDetails } from '.';
 
 export type FilterProps = {
     limit?: number;
@@ -12,14 +13,9 @@ export type FilterProps = {
 
 export interface ImportHistoryDetailsType {
     id: string;
-    isSuccess: boolean;
     isFlushed: boolean;
     validationMessage: boolean;
     rawData: Record<string, string | number | boolean | null>;
-    createdAt: string;
-    createdBy: string;
-    approvedAt: string | null;
-    approvedBy: string | null;
 }
 
 export interface GetImportHistoryDetailsResponse {
@@ -27,6 +23,7 @@ export interface GetImportHistoryDetailsResponse {
     message: string;
     data: {
         count: number;
+        importDetails: ImportHistoryDetails;
         rows: ImportHistoryDetailsType[];
     };
 }

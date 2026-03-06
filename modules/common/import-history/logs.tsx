@@ -8,20 +8,9 @@ import { DataTable } from '@/components/dynamic-table/data-table';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { useRouter } from 'next/router';
 import { useGetImportHistoryLogs, FilterProps, ImportHistoryLogDetails } from '@/api-queries/import-history/logs';
-import { ImportHistoryDetails, ImportHistoryTypesType } from '@/api-queries/import-history';
+import { ImportHistoryTypesType } from '@/api-queries/import-history';
 import { Separator } from '@/components/ui/separator';
 import { ReactNode } from 'react';
-
-const data: ImportHistoryDetails = {
-    id: '1',
-    createdBy: 'Ashish Sharma',
-    createdAt: '2026-03-01T10:30:00',
-    fileName: 'Stock_Inventory_March.xlsx',
-    s3FileUrl: '#',
-    validRows: 45,
-    invalidRows: 3,
-    totalRows: 48,
-};
 
 export interface ImportHistoryLogsProps {
     importBatchId: string;
@@ -30,7 +19,6 @@ export interface ImportHistoryLogsProps {
 }
 
 export default function ImportLogs({ importBatchId, importType, children }: ImportHistoryLogsProps) {
-    console.log(importType);
     const router = useRouter();
 
     const initialFilters = {
@@ -46,14 +34,18 @@ export default function ImportLogs({ importBatchId, importType, children }: Impo
     });
 
     const { data: historyLogs, isLoading } = query;
-
+    const historyLogsData = historyLogs?.data?.importDetails;
     const totalRowCount = historyLogs?.data?.count || 0;
 
     const columns: ColumnDef<ImportHistoryLogDetails>[] = [
         {
             accessorKey: 'importBatchId',
             header: 'Import Batch Id',
-            cell: ({ row }) => <div className="font-medium">{row.original.importBatchId || 'N/A'}</div>,
+            cell: ({ row }) => (
+                <div className="font-medium">
+                    #{row.original.importBatchId?.replaceAll('-', '')?.toUpperCase() || 'N/A'}
+                </div>
+            ),
         },
         {
             accessorKey: 'message',
@@ -68,7 +60,7 @@ export default function ImportLogs({ importBatchId, importType, children }: Impo
         {
             accessorKey: 'performedBy',
             header: 'Performed By',
-            cell: ({ row }) => <div>{row.original.performedBy || 'N/A'}</div>,
+            cell: ({ row }) => <div>{row.original.performedBy?.name || 'N/A'}</div>,
         },
     ];
 
@@ -79,24 +71,30 @@ export default function ImportLogs({ importBatchId, importType, children }: Impo
                     <div className="grid grid-cols-4 gap-x-6 gap-y-3 text-sm">
                         <div>
                             <p className="text-muted-foreground text-xs">Imported By</p>
-                            <p className="font-medium">{data.createdBy}</p>
+                            <p className="font-medium">{historyLogsData?.createdBy?.name}</p>
                         </div>
 
                         <div>
                             <p className="text-muted-foreground text-xs">Date</p>
-                            <p className="font-medium">{moment(data.createdAt).format('DD MMM YYYY, hh:mm A')}</p>
+                            <p className="font-medium">
+                                {moment(historyLogsData?.createdAt).format('DD MMM YYYY, hh:mm A')}
+                            </p>
                         </div>
 
                         <div>
                             <p className="text-muted-foreground text-xs">Sheet Name</p>
-                            <p className="truncate font-medium">{data.fileName}</p>
+                            <p className="truncate font-medium">{historyLogsData?.fileName}</p>
                         </div>
 
                         <div className="space-y-1">
                             <p className="text-muted-foreground text-xs">Import Results</p>
                             <p className="flex gap-2 truncate font-medium">
-                                <Badge className="bg-green-100 text-green-700">Success : {data.validRows}</Badge>
-                                <Badge className="bg-red-100 text-red-700">Failed : {data.invalidRows}</Badge>
+                                <Badge className="bg-green-100 text-green-700">
+                                    Success : {historyLogsData?.validRows}
+                                </Badge>
+                                <Badge className="bg-red-100 text-red-700">
+                                    Failed : {historyLogsData?.invalidRows}
+                                </Badge>
                             </p>
                         </div>
                     </div>
@@ -120,7 +118,7 @@ export default function ImportLogs({ importBatchId, importType, children }: Impo
                                 asChild
                                 className="flex items-center gap-2 bg-green-100 text-green-700 hover:bg-green-300 hover:text-green-800"
                             >
-                                <a href={data.s3FileUrl} download>
+                                <a href={historyLogsData?.s3FileUrl} download>
                                     <Download className="h-4 w-4" /> Download
                                 </a>
                             </Button>
