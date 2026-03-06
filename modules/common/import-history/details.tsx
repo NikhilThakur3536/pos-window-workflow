@@ -82,7 +82,16 @@ export default function ImportDetails({ importBatchId, importType, children }: I
         }));
     }, [historyDetails]);
 
-    const columns = dynamicColumns;
+    const columns = [
+        ...dynamicColumns,
+        {
+            accessorKey: 'validationMessage',
+            header: 'Validation Message',
+            cell: ({ row }: { row: { original: ImportHistoryDetailsType } }) => (
+                <div className="max-w-md truncate">{row.original.validationMessage || 'N/A'}</div>
+            ),
+        },
+    ];
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Enter') handleApplyFilters();

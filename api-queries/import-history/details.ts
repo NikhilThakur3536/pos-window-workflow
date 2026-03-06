@@ -14,6 +14,7 @@ export interface ImportHistoryDetailsType {
     id: string;
     isSuccess: boolean;
     isFlushed: boolean;
+    validationMessage: boolean;
     rawData: Record<string, string | number | boolean | null>;
     createdAt: string;
     createdBy: string;
