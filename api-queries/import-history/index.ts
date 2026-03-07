@@ -2,9 +2,17 @@ import { useQuery } from '@tanstack/react-query';
 import { apiUrls, axiosDownloadCSV, axiosInstance } from '..';
 import { getApiKey } from '@/utils/helpers';
 
-export const IMPORT_HISTORY_TYPES = ['SUPPLIER_MARKUP', 'PRODUCT_WISE_DISCOUNT'] as const;
+export const IMPORT_HISTORY_TYPES = {
+    SUPPLIER_MARKUP: 'SUPPLIER_MARKUP',
+    PRODUCT_WISE_QTY_DISCOUNT: 'PRODUCT_WISE_QTY_DISCOUNT',
+    PRODUCT_WISE_QTY_DISCOUNT_DEBTOR: 'PRODUCT_WISE_QTY_DISCOUNT_DEBTOR',
+    PROMOTIONAL_PRICE_WHOLESALE: 'PROMOTIONAL_PRICE_WHOLESALE',
+    PROMOTIONAL_PRICE_RETAIL: 'PROMOTIONAL_PRICE_RETAIL',
+    SUPPLIERS: 'SUPPLIERS',
+    ALL_SHOPS: 'ALL_SHOPS',
+} as const;
 
-export type ImportHistoryTypesType = (typeof IMPORT_HISTORY_TYPES)[number];
+export type ImportHistoryTypesType = (typeof IMPORT_HISTORY_TYPES)[keyof typeof IMPORT_HISTORY_TYPES];
 
 export type FilterProps = {
     limit?: number;

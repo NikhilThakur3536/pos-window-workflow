@@ -2,11 +2,12 @@ import { NextPageWithLayout } from '@/types';
 import PermissionGuard from '@/components/permission-guards/PermissionGuard';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import ImportHistory from '@/modules/common/import-history';
+import { IMPORT_HISTORY_TYPES } from '@/api-queries/import-history';
 
 const Page: NextPageWithLayout = () => {
     return (
         <PermissionGuard module={SYSTEM_MODULES?.STOCK.MAINTENANCE.code} permission={[SYSTEM_PERMISSIONS?.CREATE]}>
-            <ImportHistory importType="SUPPLIER_MARKUP" />
+            <ImportHistory importType={IMPORT_HISTORY_TYPES?.SUPPLIER_MARKUP} isPrintLabel />
         </PermissionGuard>
     );
 };

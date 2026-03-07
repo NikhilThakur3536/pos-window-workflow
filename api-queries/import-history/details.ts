@@ -8,13 +8,14 @@ export type FilterProps = {
     limit?: number;
     offset?: number;
     importBatchId: string;
-    status?: ImportResultsStatus;
+    validationStatus?: ImportResultsStatus;
 };
 
 export interface ImportHistoryDetailsType {
     id: string;
     isFlushed: boolean;
     validationMessage: boolean;
+    validationStatus: ImportResultsStatus;
     rawData: Record<string, string | number | boolean | null>;
 }
 

@@ -6,6 +6,7 @@ import ImportLogs from '@/modules/common/import-history/logs';
 import { useRouter } from 'next/router';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { IMPORT_HISTORY_TYPES } from '@/api-queries/import-history';
 
 const Page: NextPageWithLayout = () => {
     const { query } = useRouter();
@@ -24,11 +25,11 @@ const Page: NextPageWithLayout = () => {
             permission={[SYSTEM_PERMISSIONS?.CREATE, SYSTEM_PERMISSIONS?.READ]}
         >
             {isLogs ? (
-                <ImportLogs importBatchId={importBatchId} importType="SUPPLIER_MARKUP">
+                <ImportLogs importBatchId={importBatchId} importType={IMPORT_HISTORY_TYPES?.SUPPLIER_MARKUP}>
                     {btnChildHandler(false)}
                 </ImportLogs>
             ) : (
-                <ImportDetails importBatchId={importBatchId} importType="SUPPLIER_MARKUP">
+                <ImportDetails importBatchId={importBatchId} importType={IMPORT_HISTORY_TYPES?.SUPPLIER_MARKUP}>
                     {btnChildHandler(true)}
                 </ImportDetails>
             )}
