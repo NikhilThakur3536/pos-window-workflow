@@ -74,6 +74,8 @@ function StockPricingWrapper({
     const isAdmin = useAuthUser((state) => state.user?.companyUserGroups?.[0]?.group?.name)?.toLowerCase() === 'admin';
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
+    const authUserType = useAuthUser((state) => state.user?.userType);
+
     const sellingPriceVariantGroups = useGetSPVariantGroups({})?.data?.data?.rows;
 
     const create = useCreateCompanyStockPricing();
@@ -81,7 +83,9 @@ function StockPricingWrapper({
     const fn = !!stockId ? update : create;
 
     const costLevelsList = useCompanyStockPricingLevelList({})?.data?.data?.rows;
-    const pricingTypesList = useCompanyStockPricingTypeList({})?.data?.data?.rows;
+    const pricingTypesList = useCompanyStockPricingTypeList({})?.data?.data?.rows?.filter((data) =>
+        authUserType === 'COMPANY-DEBTOR-USER' ? data.code === 'P8' : true,
+    );
 
     useEffect(() => {
         if (pricingTypesList && !initialData) {

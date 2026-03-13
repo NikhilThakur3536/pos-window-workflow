@@ -23,7 +23,6 @@ import ImportModule from '@/components/import-sheets/import-module';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import ExportSheets from '@/components/export-sheets';
 import moment from 'moment';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Switch } from '@/components/ui/switch';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { UpdateStockDetailsSchema } from '@/schema/company/stock-details';
@@ -172,7 +171,7 @@ export default function StocksList() {
                 </Badge>
             ),
         },
-        ...(hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS.MAINTENANCE.code, [SYSTEM_PERMISSIONS.UPDATE])
+        ...(hasPermission(userGroupPermissions, SYSTEM_MODULES.STOCK.MAINTENANCE.code, [SYSTEM_PERMISSIONS.UPDATE])
             ? [
                   {
                       id: 'toggleStatus',
@@ -238,7 +237,7 @@ export default function StocksList() {
                         size="sm"
                         onClick={(e) => {
                             if (
-                                hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS.MAINTENANCE.code, [
+                                hasPermission(userGroupPermissions, SYSTEM_MODULES.STOCK.MAINTENANCE.code, [
                                     SYSTEM_PERMISSIONS.UPDATE,
                                 ])
                             ) {
@@ -260,7 +259,7 @@ export default function StocksList() {
                         size="sm"
                         onClick={(e) => {
                             if (
-                                hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS.MAINTENANCE.code, [
+                                hasPermission(userGroupPermissions, SYSTEM_MODULES.STOCK.MAINTENANCE.code, [
                                     SYSTEM_PERMISSIONS.DELETE,
                                 ])
                             ) {

@@ -41,6 +41,7 @@ const QuantityWiseDiscounts = ({ isGoodsDiscount = false }: QuantityWiseDiscount
 
     const initialFilters = {
         search: '',
+        isGoodsDiscount,
     };
 
     const {
@@ -57,6 +58,7 @@ const QuantityWiseDiscounts = ({ isGoodsDiscount = false }: QuantityWiseDiscount
     const query = useGetQuantityWiseDiscounts({
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
+        isGoodsDiscount,
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
     });
     const { data: quantityWiseDiscounts, isLoading } = query;
@@ -261,6 +263,7 @@ const QuantityWiseDiscounts = ({ isGoodsDiscount = false }: QuantityWiseDiscount
     async function downloadCSV() {
         getQuantityWiseDiscounts({
             isCsv: true,
+            isGoodsDiscount,
             csvLabel: isGoodsDiscount ? 'Sales_Discount' : 'Goods_Discount',
             ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
         });

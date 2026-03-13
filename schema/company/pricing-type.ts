@@ -22,7 +22,7 @@ export const createCompanyPricingTypeSchema = companyPricingTypeBaseSchema
 export type CreateCompanyPricingTypeSchema = z.infer<typeof createCompanyPricingTypeSchema>;
 
 export const updateCompanyPricingTypeSchema = companyPricingTypeBaseSchema.extend({
-    id: z.string().min(1, 'Company Pricing Type Id is required'),
+    pricingTypeId: z.string().min(1, 'Company Pricing Type Id is required'),
 });
 
 export type UpdateCompanyPricingTypeSchema = z.infer<typeof updateCompanyPricingTypeSchema>;

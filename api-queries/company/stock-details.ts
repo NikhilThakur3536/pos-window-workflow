@@ -73,6 +73,9 @@ export interface StockDetails {
     domainId: string;
     companyId: string;
     itemCode: string;
+    unitCode: string;
+    caseCode: string;
+    shrinkCode: string;
     description: string;
     alternativeDescription: string;
     barcode: string;

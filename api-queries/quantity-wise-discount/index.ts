@@ -19,6 +19,7 @@ export type FilterProps = {
     status?: string;
     isCsv?: boolean;
     csvLabel?: string;
+    isGoodsDiscount: boolean;
 };
 
 export interface QuantityWiseDiscount {
@@ -96,6 +97,7 @@ const quantityWiseDiscountBaseSchema = (isGoodsDiscount: boolean) =>
         companyStockDetailId: z.string().min(1, 'Stock item is required'),
         companyCreditorId: isGoodsDiscount ? z.string().min(1, 'Creditor is required') : z.string().optional(),
         companyDebtorId: !isGoodsDiscount ? z.string().min(1, 'Debtor is required') : z.string().optional(),
+        isApplicableForCashSale: z.boolean(),
         discounts: z
             .array(
                 z.object({

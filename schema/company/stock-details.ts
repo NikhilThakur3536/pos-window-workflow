@@ -4,7 +4,12 @@ import moment from 'moment-timezone';
 const validTimezones = moment.tz.names();
 
 export const createStockBaseSchema = z.object({
+    // Codes
     itemCode: z.string().min(1, { message: 'Item Code is required' }),
+    unitCode: z.string().optional(),
+    caseCode: z.string().optional(),
+    shrinkCode: z.string().optional(),
+
     description: z.string({ error: 'Description is required' }).min(1, { message: 'Description is required' }),
     alternativeDescription: z.string().optional(),
     barcode: z.string().optional(),

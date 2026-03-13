@@ -29,6 +29,7 @@ import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { ProductSelection } from '../hoc/product-selection';
 import { useNetworkStore } from '@/stores/network.store';
 import { Button } from '@/components/ui/button';
+import { useAuthUser } from '@/stores/auth-user.store';
 
 function StockDetailsWrapper({
     initialData,
@@ -41,6 +42,8 @@ function StockDetailsWrapper({
     backButton?: ReactNode;
     onClose: () => void;
 }) {
+    const authUserType = useAuthUser((state) => state.user?.userType);
+
     const isOnline = useNetworkStore((state) => state?.online);
     const [enablePackOptions, setEnablePackOptions] = useState(false);
 
@@ -392,6 +395,64 @@ function StockDetailsWrapper({
                                     }}
                                 />
                             </div>
+
+                            <FormField
+                                control={form.control}
+                                name="unitCode"
+                                render={({ field }) => (
+                                    <div className="grid grid-cols-1">
+                                        <FormItem className="item-center flex gap-2">
+                                            <FormLabel className="w-28 text-xs">Unit Code</FormLabel>
+                                            <div className="w-full">
+                                                <FormControl>
+                                                    <Input {...field} className="h-7 text-xs" />
+                                                </FormControl>
+                                                <FormMessage className="!mt-1 !text-xs" />
+                                            </div>
+                                        </FormItem>
+                                    </div>
+                                )}
+                            />
+
+                            {authUserType === 'COMPANY-DEBTOR-USER' ? null : (
+                                <>
+                                    <FormField
+                                        control={form.control}
+                                        name="caseCode"
+                                        render={({ field }) => (
+                                            <div className="grid grid-cols-1">
+                                                <FormItem className="item-center flex gap-2">
+                                                    <FormLabel className="w-28 text-xs">Case Code</FormLabel>
+                                                    <div className="w-full">
+                                                        <FormControl>
+                                                            <Input {...field} className="h-7 text-xs" />
+                                                        </FormControl>
+                                                        <FormMessage className="!mt-1 !text-xs" />
+                                                    </div>
+                                                </FormItem>
+                                            </div>
+                                        )}
+                                    />
+
+                                    <FormField
+                                        control={form.control}
+                                        name="shrinkCode"
+                                        render={({ field }) => (
+                                            <div className="grid grid-cols-1">
+                                                <FormItem className="item-center flex gap-2">
+                                                    <FormLabel className="w-28 text-xs">Shrink Code</FormLabel>
+                                                    <div className="w-full">
+                                                        <FormControl>
+                                                            <Input {...field} className="h-7 text-xs" />
+                                                        </FormControl>
+                                                        <FormMessage className="!mt-1 !text-xs" />
+                                                    </div>
+                                                </FormItem>
+                                            </div>
+                                        )}
+                                    />
+                                </>
+                            )}
 
                             {enablePackOptions ? (
                                 <>

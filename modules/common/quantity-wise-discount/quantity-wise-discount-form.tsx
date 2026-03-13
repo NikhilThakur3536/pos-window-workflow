@@ -27,6 +27,7 @@ import SelectPopover from '@/components/select-popover';
 import { CompanyCreditor } from '@/types';
 import { Plus, Trash2 } from 'lucide-react';
 import { useDebtorList } from '@/api-queries/debtor';
+import { Checkbox } from '@/components/ui/checkbox';
 
 interface QuantityWiseDiscountFormProps {
     open: boolean;
@@ -62,6 +63,7 @@ const QuantityWiseDiscountForm = ({
             companyCreditorId: editData?.CompanyCreditor?.id || '',
             companyDebtorId: editData?.CompanyDebtor?.id || '',
             companyStockDetailId: editData?.CompanyStockDetail.id || '',
+            isApplicableForCashSale: false,
             discounts: editData?.discounts || [],
             timezone: moment.tz.guess(),
         },
@@ -300,13 +302,34 @@ const QuantityWiseDiscountForm = ({
                             </div>
                         </div>
 
-                        <div className="flex justify-end gap-2 pt-2">
-                            <Button type="button" variant="outline" className="px-2 py-1 text-xs" onClick={onClose}>
-                                Cancel
-                            </Button>
-                            <Button type="submit" className="bg-blue-600 px-3 py-1 text-xs hover:bg-blue-700">
-                                {isEditing ? 'Update' : 'Create'}
-                            </Button>
+                        <div className="flex justify-between gap-2 pt-2">
+                            <div>
+                                {isGoodsDiscount ? null : (
+                                    <FormField
+                                        control={control}
+                                        name="isApplicableForCashSale"
+                                        render={({ field }) => (
+                                            <FormItem className="flex items-center gap-2">
+                                                <FormControl>
+                                                    <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                                                </FormControl>
+                                                <Label className="text-sm" htmlFor="isApplicableForCashSale">
+                                                    Applicable for cash sale as well?
+                                                </Label>
+                                            </FormItem>
+                                        )}
+                                    />
+                                )}
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                                <Button type="button" variant="outline" className="px-2 py-1 text-xs" onClick={onClose}>
+                                    Cancel
+                                </Button>
+                                <Button type="submit" className="bg-blue-600 px-3 py-1 text-xs hover:bg-blue-700">
+                                    {isEditing ? 'Update' : 'Create'}
+                                </Button>
+                            </div>
                         </div>
                     </form>
                 </Form>

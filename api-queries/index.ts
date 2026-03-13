@@ -235,8 +235,8 @@ export const apiUrls = {
                 method: 'post',
             },
             update: {
-                url: (id: string) => `/api/company/companyStockPricingTypes/update/${id}`,
-                method: 'put',
+                url: `/api/company/companyStockPricingTypes/edit`,
+                method: 'post',
             },
             delete: {
                 url: (id: string) => `/api/company/companyStockPricingTypes/delete/${id}`,
