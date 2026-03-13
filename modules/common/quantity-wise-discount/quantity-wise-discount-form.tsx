@@ -9,14 +9,14 @@ import { Form, FormItem, FormField, FormControl, FormMessage } from '@/component
 // APIs & Types
 
 import {
-    GoodsDiscountDetails,
-    GoodsDiscountCreateSchema,
-    GoodsDiscountUpdateSchema,
-    goodsDiscountCreateSchema,
-    goodsDiscountUpdateSchema,
-    useCreateGoodsDiscount,
-    useUpdateGoodsDiscount,
-} from '@/api-queries/goods-discount';
+    QuantityWiseDiscountDetails,
+    QuantityWiseDiscountCreateSchema,
+    QuantityWiseDiscountUpdateSchema,
+    quantityWiseDiscountCreateSchema,
+    quantityWiseDiscountUpdateSchema,
+    useCreateQuantityWiseDiscount,
+    useUpdateQuantityWiseDiscount,
+} from '@/api-queries/quantity-wise-discount';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
@@ -26,26 +26,41 @@ import { StockDetails, useCompanyStockDetailsList } from '@/api-queries/company/
 import SelectPopover from '@/components/select-popover';
 import { CompanyCreditor } from '@/types';
 import { Plus, Trash2 } from 'lucide-react';
+import { useDebtorList } from '@/api-queries/debtor';
 
-interface GoodsDiscountFormProps {
+interface QuantityWiseDiscountFormProps {
     open: boolean;
     onClose: () => void;
-    editData: GoodsDiscountDetails | null;
+    editData: QuantityWiseDiscountDetails | null;
+    isGoodsDiscount?: boolean;
 }
 
-const GoodsDiscountForm = ({ open, editData, onClose }: GoodsDiscountFormProps) => {
-    const creditors = useCreditorList({})?.data?.data?.rows;
+const QuantityWiseDiscountForm = ({
+    open,
+    editData,
+    onClose,
+    isGoodsDiscount = false,
+}: QuantityWiseDiscountFormProps) => {
+    const usersList = isGoodsDiscount ? useCreditorList({})?.data?.data?.rows : useDebtorList({})?.data?.data?.rows;
     const stockDetails = useCompanyStockDetailsList({})?.data?.data?.rows;
 
-    const createItemData = useCreateGoodsDiscount();
-    const updateItemData = useUpdateGoodsDiscount();
+    const discountLabel = isGoodsDiscount ? 'Goods' : 'Sales';
+    const userLabel = isGoodsDiscount ? 'Creditor' : 'Debtor';
+
+    const createItemData = useCreateQuantityWiseDiscount();
+    const updateItemData = useUpdateQuantityWiseDiscount();
 
     const isEditing = !!editData;
 
-    const form = useForm<GoodsDiscountCreateSchema | GoodsDiscountUpdateSchema>({
-        resolver: zodResolver(isEditing ? goodsDiscountUpdateSchema : goodsDiscountCreateSchema),
+    const form = useForm<QuantityWiseDiscountCreateSchema | QuantityWiseDiscountUpdateSchema>({
+        resolver: zodResolver(
+            isEditing
+                ? quantityWiseDiscountUpdateSchema(isGoodsDiscount)
+                : quantityWiseDiscountCreateSchema(isGoodsDiscount),
+        ),
         defaultValues: {
-            companyCreditorId: editData?.CompanyCreditor.id || '',
+            companyCreditorId: editData?.CompanyCreditor?.id || '',
+            companyDebtorId: editData?.CompanyDebtor?.id || '',
             companyStockDetailId: editData?.CompanyStockDetail.id || '',
             discounts: editData?.discounts || [],
             timezone: moment.tz.guess(),
@@ -59,11 +74,11 @@ const GoodsDiscountForm = ({ open, editData, onClose }: GoodsDiscountFormProps) 
         name: 'discounts',
     });
 
-    function onSubmit(values: GoodsDiscountCreateSchema | GoodsDiscountUpdateSchema) {
+    function onSubmit(values: QuantityWiseDiscountCreateSchema | QuantityWiseDiscountUpdateSchema) {
         const payload = cleanDataPayload(values);
 
         if (editData) {
-            return updateItemData.mutate(payload as GoodsDiscountUpdateSchema, {
+            return updateItemData.mutate(payload as QuantityWiseDiscountUpdateSchema, {
                 onSuccess: (data) => {
                     if (data.success) {
                         toast.success('Goods Discount updated successfully');
@@ -80,7 +95,7 @@ const GoodsDiscountForm = ({ open, editData, onClose }: GoodsDiscountFormProps) 
             });
         }
 
-        createItemData.mutate(payload as GoodsDiscountCreateSchema, {
+        createItemData.mutate(payload as QuantityWiseDiscountCreateSchema, {
             onSuccess: (data) => {
                 if (data.success) {
                     toast.success('Goods Discount created successfully');
@@ -107,7 +122,7 @@ const GoodsDiscountForm = ({ open, editData, onClose }: GoodsDiscountFormProps) 
             <DialogContent className="sm:max-w-[820px]">
                 <DialogHeader>
                     <DialogTitle className="font-semibold">
-                        {isEditing ? 'Edit Goods Discount' : 'Add New Goods Discount'}
+                        {isEditing ? 'Edit' : 'Add New'} {discountLabel} Discount
                     </DialogTitle>
                 </DialogHeader>
 
@@ -120,21 +135,21 @@ const GoodsDiscountForm = ({ open, editData, onClose }: GoodsDiscountFormProps) 
                             <div className="grid grid-cols-2 items-start gap-3">
                                 <FormField
                                     control={control}
-                                    name="companyCreditorId"
+                                    name={isGoodsDiscount ? 'companyCreditorId' : 'companyDebtorId'}
                                     render={({ field }) => (
                                         <FormItem className="gap-1">
                                             <Label className="gap-1 text-xs">
-                                                Company Creditor <MandatoryField />
+                                                Company {userLabel} <MandatoryField />
                                             </Label>
 
                                             <FormControl>
-                                                {creditors && (
+                                                {usersList && (
                                                     <SelectPopover
-                                                        options={creditors.map((data: CompanyCreditor) => ({
+                                                        options={usersList.map((data: CompanyCreditor) => ({
                                                             label: `${data.name} (${data.accountNumber})`,
                                                             value: data.id,
                                                         }))}
-                                                        title="company creditor"
+                                                        title={userLabel}
                                                         selectedValue={field.value}
                                                         onSelect={field.onChange}
                                                     />
@@ -219,6 +234,12 @@ const GoodsDiscountForm = ({ open, editData, onClose }: GoodsDiscountFormProps) 
                                                                                 step={1}
                                                                                 className="h-6 text-[11px]"
                                                                                 {...field}
+                                                                                value={field.value || ''}
+                                                                                onChange={(e) =>
+                                                                                    field.onChange(
+                                                                                        e.target.valueAsNumber || '',
+                                                                                    )
+                                                                                }
                                                                             />
                                                                         </FormControl>
                                                                         <FormMessage className="text-[10px]" />
@@ -239,6 +260,12 @@ const GoodsDiscountForm = ({ open, editData, onClose }: GoodsDiscountFormProps) 
                                                                                 step={0.01}
                                                                                 className="h-6 text-[11px]"
                                                                                 {...field}
+                                                                                value={field.value || ''}
+                                                                                onChange={(e) =>
+                                                                                    field.onChange(
+                                                                                        e.target.valueAsNumber || '',
+                                                                                    )
+                                                                                }
                                                                             />
                                                                         </FormControl>
                                                                         <FormMessage className="text-[10px]" />
@@ -278,7 +305,7 @@ const GoodsDiscountForm = ({ open, editData, onClose }: GoodsDiscountFormProps) 
                                 Cancel
                             </Button>
                             <Button type="submit" className="bg-blue-600 px-3 py-1 text-xs hover:bg-blue-700">
-                                {isEditing ? 'Update Goods Discount' : 'Create Goods Discount'}
+                                {isEditing ? 'Update' : 'Create'}
                             </Button>
                         </div>
                     </form>
@@ -288,4 +315,4 @@ const GoodsDiscountForm = ({ open, editData, onClose }: GoodsDiscountFormProps) 
     );
 };
 
-export default GoodsDiscountForm;
+export default QuantityWiseDiscountForm;

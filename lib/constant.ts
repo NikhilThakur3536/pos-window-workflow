@@ -65,6 +65,7 @@ export const SYSTEM_MODULES = {
             DEBTOR_WISE_SALES: { code: '60030' },
         },
         PROMOTIONS: { code: '80400' },
+        SALES_DISCOUNT: { code: '80500' },
         LOYALTY_SETUP: {
             code: '70000',
         },

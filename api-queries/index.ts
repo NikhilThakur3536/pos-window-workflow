@@ -970,7 +970,7 @@ export const apiUrls = {
             method: 'post',
         },
     },
-    goodsDiscounts: {
+    quantityWiseDiscounts: {
         list: {
             url: '/api/company/companyStockQtyDiscounts/all',
             method: 'post',

@@ -38,7 +38,7 @@ import {
     calculatePriceFromMarkup,
 } from '@/utils/helpers';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { getApplicableDiscount } from '@/api-queries/goods-discount';
+import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 

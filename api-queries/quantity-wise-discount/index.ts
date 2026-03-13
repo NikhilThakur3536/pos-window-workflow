@@ -1,0 +1,235 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { z } from 'zod';
+import { apiUrls, axiosInstance } from '..';
+import moment from 'moment-timezone';
+import { getApiKey } from '@/utils/helpers';
+import { StockDetails } from '../company/stock-details';
+import { CompanyCreditor } from '@/types';
+
+const validTimezones = moment.tz.names();
+
+// --------------------------------------- QUANTITY WISE DISCOUNT ---------------------------------------
+
+// Quantity Wise Discounts Listing
+
+export type FilterProps = {
+    limit?: number;
+    offset?: number;
+    search?: string;
+    status?: string;
+    isCsv?: boolean;
+    csvLabel?: string;
+};
+
+export interface QuantityWiseDiscount {
+    quantity: number;
+    discountPercent: number;
+}
+
+export interface QuantityWiseDiscountDetails {
+    id: string;
+    CompanyStockDetail: StockDetails;
+    CompanyCreditor: CompanyCreditor;
+    CompanyDebtor: CompanyCreditor;
+    discounts: QuantityWiseDiscount[];
+    companyId: string;
+    domainId: string;
+    timezone: string;
+    createdAt: string;
+    updatedAt: string;
+    status: 'ACTIVE' | 'INACTIVE';
+}
+
+export interface GetQuantityWiseDiscountResponse {
+    success: boolean;
+    message: string;
+    data: {
+        count: number;
+        rows: QuantityWiseDiscountDetails[];
+    };
+}
+
+export async function getQuantityWiseDiscounts(props: FilterProps): Promise<GetQuantityWiseDiscountResponse | void> {
+    return (
+        await axiosInstance({
+            url: apiUrls.quantityWiseDiscounts.list.url,
+            method: apiUrls.quantityWiseDiscounts.list.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useGetQuantityWiseDiscounts = (props: FilterProps) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.quantityWiseDiscounts), props],
+        queryFn: async () => await getQuantityWiseDiscounts(props),
+    });
+};
+
+// Quantity Wise Discount Get By Id
+export interface GetQuantityWiseDiscountByIdResponse {
+    success: boolean;
+    data: QuantityWiseDiscountDetails;
+}
+
+export async function getQuantityWiseDiscountById(id: string): Promise<GetQuantityWiseDiscountByIdResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.quantityWiseDiscounts.get.url,
+            method: apiUrls.quantityWiseDiscounts.get.method,
+            data: { id },
+        })
+    ).data;
+}
+
+export const useGetQuantityWiseDiscountById = (id: string) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.quantityWiseDiscounts), id],
+        queryFn: async () => await getQuantityWiseDiscountById(id),
+    });
+};
+
+// Quantity Wise Discount Create
+
+const quantityWiseDiscountBaseSchema = (isGoodsDiscount: boolean) =>
+    z.object({
+        companyStockDetailId: z.string().min(1, 'Stock item is required'),
+        companyCreditorId: isGoodsDiscount ? z.string().min(1, 'Creditor is required') : z.string().optional(),
+        companyDebtorId: !isGoodsDiscount ? z.string().min(1, 'Debtor is required') : z.string().optional(),
+        discounts: z
+            .array(
+                z.object({
+                    quantity: z.number().min(1, 'Quantity must be at least 1'),
+                    discountPercent: z.number().min(0, 'Discount percent must be at least 0'),
+                }),
+            )
+            .min(1, 'At least one quantity discount is required'),
+    });
+
+export const quantityWiseDiscountCreateSchema = (isGoodsDiscount: boolean) =>
+    quantityWiseDiscountBaseSchema(isGoodsDiscount)
+        .extend({ timezone: z.string() })
+        .refine((data) => validTimezones.includes(data.timezone), {
+            path: ['timezone'],
+            message: 'Invalid timezone',
+        });
+
+export type QuantityWiseDiscountCreateSchema = z.infer<ReturnType<typeof quantityWiseDiscountCreateSchema>>;
+
+export type MutateQuantityWiseDiscountResponse = {
+    success: boolean;
+};
+
+export async function createQuantityWiseDiscount(
+    data: QuantityWiseDiscountCreateSchema,
+): Promise<MutateQuantityWiseDiscountResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.quantityWiseDiscounts.create.url,
+            method: apiUrls.quantityWiseDiscounts.create.method,
+            data,
+        })
+    ).data;
+}
+
+export const useCreateQuantityWiseDiscount = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: createQuantityWiseDiscount,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.quantityWiseDiscounts)] });
+        },
+    });
+};
+
+// Quantity Wise Discount Update
+
+export const quantityWiseDiscountUpdateSchema = (isGoodsDiscount: boolean) =>
+    quantityWiseDiscountBaseSchema(isGoodsDiscount)
+        .extend({ timezone: z.string() })
+        .refine((data) => validTimezones.includes(data.timezone), {
+            path: ['timezone'],
+            message: 'Invalid timezone',
+        });
+
+export type QuantityWiseDiscountUpdateSchema = z.infer<ReturnType<typeof quantityWiseDiscountUpdateSchema>>;
+
+export async function updateQuantityWiseDiscount(
+    data: QuantityWiseDiscountUpdateSchema,
+): Promise<MutateQuantityWiseDiscountResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.quantityWiseDiscounts.update.url,
+            method: apiUrls.quantityWiseDiscounts.update.method,
+            data,
+        })
+    ).data;
+}
+
+export const useUpdateQuantityWiseDiscount = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: updateQuantityWiseDiscount,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.quantityWiseDiscounts)] });
+        },
+    });
+};
+
+// Quantity Wise Discount Delete
+
+export async function removeQuantityWiseDiscount(
+    companyStockQtyDiscountId: string,
+): Promise<MutateQuantityWiseDiscountResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.quantityWiseDiscounts.delete.url,
+            method: apiUrls.quantityWiseDiscounts.delete.method,
+            data: { companyStockQtyDiscountId },
+        })
+    ).data;
+}
+
+export const useRemoveQuantityWiseDiscount = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: removeQuantityWiseDiscount,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.quantityWiseDiscounts)] });
+        },
+    });
+};
+
+// Applicable GRV Discount Percentage
+
+interface GetPromotionResponse {
+    success: boolean;
+    message: string;
+    data: {
+        discountPercent: number;
+    };
+}
+
+export type ApplicableDiscountFilterProps = {
+    companyCreditorId: string;
+    companyStockDetailId: string;
+    quantity: number;
+};
+
+export async function getApplicableDiscount(props: ApplicableDiscountFilterProps): Promise<GetPromotionResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.quantityWiseDiscounts.applicable.url,
+            method: apiUrls.quantityWiseDiscounts.applicable.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useGetApplicableDiscount = (props: ApplicableDiscountFilterProps, options?: { enabled?: boolean }) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.quantityWiseDiscounts), props],
+        queryFn: async () => await getApplicableDiscount(props),
+        enabled: options?.enabled ?? true,
+    });
+};

@@ -107,13 +107,13 @@ export const getMenuData = (
                       ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.code)
                           ? [{ id: 'utilities', label: 'Utilities' }]
                           : []),
-                      { id: 'support', label: 'Support', href: '/' },
                       ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.code)
                           ? [{ id: 'point-of-sale', label: 'Point of Sale' }]
                           : []),
-                      { id: 'windows', label: 'Windows', href: '/' },
-                      { id: 'help', label: 'Help' },
-                      { id: 'shortcuts', label: 'Shortcuts', href: '/' },
+                      //   { id: 'support', label: 'Support', href: '/' },
+                      //   { id: 'windows', label: 'Windows', href: '/' },
+                      //   { id: 'help', label: 'Help' },
+                      //   { id: 'shortcuts', label: 'Shortcuts', href: '/' },
                   ],
         actionsByTabId:
             authUserType === 'COMPANY-DEBTOR-USER'
@@ -528,6 +528,9 @@ export const getMenuData = (
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.code)
                               ? [{ label: 'Promotions', href: '/promotions', icon: Star }]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.SALES_DISCOUNT.code)
+                              ? [{ label: 'Sales Discount', href: '/point-of-sale/sales-discount', icon: Percent }]
                               : []),
                       ],
                       //   'support': [{ label: 'Help Center', href: '/', icon: LifeBuoy }],

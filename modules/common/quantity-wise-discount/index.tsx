@@ -1,17 +1,17 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Edit, Trash2, Plus } from 'lucide-react';
-import GoodsDiscountForm from './goods-discount-form';
+import QuantityWiseDiscountForm from './quantity-wise-discount-form';
 import { type ColumnDef } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { DataTable } from '@/components/dynamic-table/data-table';
 import {
-    useGetGoodsDiscounts,
+    useGetQuantityWiseDiscounts,
     FilterProps,
-    GoodsDiscountDetails,
-    useRemoveGoodsDiscount,
-    getGoodsDiscounts,
-} from '@/api-queries/goods-discount';
+    QuantityWiseDiscountDetails,
+    useRemoveQuantityWiseDiscount,
+    getQuantityWiseDiscounts,
+} from '@/api-queries/quantity-wise-discount';
 import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
 import { toast } from 'sonner';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
@@ -24,11 +24,19 @@ import useUsersPermissions from '@/components/permission-guards/useUsersPermissi
 import ImportModule from '@/components/import-sheets/import-module';
 import ExportSheets from '@/components/export-sheets';
 
-const GoodsDiscounts = () => {
+export interface QuantityWiseDiscountsProps {
+    isGoodsDiscount?: boolean;
+}
+
+const QuantityWiseDiscounts = ({ isGoodsDiscount = false }: QuantityWiseDiscountsProps) => {
     const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
-    const [selectedItem, setSelectedItem] = useState<GoodsDiscountDetails | null>(null);
+    const permissionModuleType = isGoodsDiscount
+        ? SYSTEM_MODULES.PROCESSING.GOODS_DISCOUNT.code
+        : SYSTEM_MODULES.POINT_OF_SALE.SALES_DISCOUNT.code;
+
+    const [selectedItem, setSelectedItem] = useState<QuantityWiseDiscountDetails | null>(null);
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 
     const initialFilters = {
@@ -46,35 +54,56 @@ const GoodsDiscounts = () => {
         setPagination,
     } = useTableFilters<FilterProps>(initialFilters);
 
-    const query = useGetGoodsDiscounts({
+    const query = useGetQuantityWiseDiscounts({
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
     });
-    const { data: goodsDiscounts, isLoading } = query;
+    const { data: quantityWiseDiscounts, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
 
-    const columns: ColumnDef<GoodsDiscountDetails>[] = [
-        {
-            accessorKey: 'companyCreditor',
-            header: `Creditor Details`,
-            cell: ({ row }) => {
-                const customer = row.original?.CompanyCreditor;
-                return (
-                    <div>
-                        <div>
-                            <span className="font-bold">Name :</span> {customer?.name || 'N/A'}
-                        </div>
-                        <div>
-                            <span className="font-bold">Account No. :</span> {customer?.accountNumber || 'N/A'}
-                        </div>
-                        <div>
-                            <span className="font-bold">Contact :</span> {customer?.contact || 'N/A'}
-                        </div>
-                    </div>
-                );
-            },
-        },
+    const columns: ColumnDef<QuantityWiseDiscountDetails>[] = [
+        isGoodsDiscount
+            ? {
+                  accessorKey: 'companyCreditor',
+                  header: `Creditor Details`,
+                  cell: ({ row }) => {
+                      const customer = row.original?.CompanyCreditor;
+                      return (
+                          <div>
+                              <div>
+                                  <span className="font-bold">Name :</span> {customer?.name || 'N/A'}
+                              </div>
+                              <div>
+                                  <span className="font-bold">Account No. :</span> {customer?.accountNumber || 'N/A'}
+                              </div>
+                              <div>
+                                  <span className="font-bold">Contact :</span> {customer?.contact || 'N/A'}
+                              </div>
+                          </div>
+                      );
+                  },
+              }
+            : {
+                  accessorKey: 'companyDebtor',
+                  header: `Debtor Details`,
+                  cell: ({ row }) => {
+                      const customer = row.original?.CompanyDebtor;
+                      return (
+                          <div>
+                              <div>
+                                  <span className="font-bold">Name :</span> {customer?.name || 'N/A'}
+                              </div>
+                              <div>
+                                  <span className="font-bold">Account No. :</span> {customer?.accountNumber || 'N/A'}
+                              </div>
+                              <div>
+                                  <span className="font-bold">Contact :</span> {customer?.contact || 'N/A'}
+                              </div>
+                          </div>
+                      );
+                  },
+              },
         {
             accessorKey: 'companyStockDetails',
             header: `Stock Details`,
@@ -136,9 +165,7 @@ const GoodsDiscounts = () => {
                         size="sm"
                         onClick={(e) => {
                             if (
-                                hasPermission(userGroupPermissions, SYSTEM_MODULES.PROCESSING.GOODS_DISCOUNT.code, [
-                                    SYSTEM_PERMISSIONS.UPDATE,
-                                ])
+                                hasPermission(userGroupPermissions, permissionModuleType, [SYSTEM_PERMISSIONS.UPDATE])
                             ) {
                                 e.stopPropagation();
                                 onEditData(row.original);
@@ -157,9 +184,7 @@ const GoodsDiscounts = () => {
                         size="sm"
                         onClick={(e) => {
                             if (
-                                hasPermission(userGroupPermissions, SYSTEM_MODULES.PROCESSING.GOODS_DISCOUNT.code, [
-                                    SYSTEM_PERMISSIONS.DELETE,
-                                ])
+                                hasPermission(userGroupPermissions, permissionModuleType, [SYSTEM_PERMISSIONS.DELETE])
                             ) {
                                 e.preventDefault();
                                 setSelectedItem(row.original);
@@ -179,7 +204,7 @@ const GoodsDiscounts = () => {
     ];
 
     const [open, setOpen] = useState(false);
-    const [editData, setEditData] = useState<GoodsDiscountDetails | null>(null);
+    const [editData, setEditData] = useState<QuantityWiseDiscountDetails | null>(null);
 
     const onAddData = () => {
         setEditData(null);
@@ -187,7 +212,7 @@ const GoodsDiscounts = () => {
         setOpen(true);
     };
 
-    const onEditData = (data: GoodsDiscountDetails) => {
+    const onEditData = (data: QuantityWiseDiscountDetails) => {
         setEditData(data);
         setSelectedItem(null);
         setOpen(true);
@@ -211,14 +236,14 @@ const GoodsDiscounts = () => {
         handleFilters(filters);
     };
 
-    const { mutate: removeCompany } = useRemoveGoodsDiscount();
+    const { mutate: removeCompany } = useRemoveQuantityWiseDiscount();
 
     const handleDelete = () => {
         if (selectedItem?.id)
             removeCompany(selectedItem?.id, {
                 onSuccess: () => {
                     setSelectedItem(null);
-                    toast.success('Goods discount deleted successfully');
+                    toast.success('Discount deleted successfully');
                 },
                 onError: (error) => {
                     // @ts-ignore
@@ -234,9 +259,9 @@ const GoodsDiscounts = () => {
     // Export
 
     async function downloadCSV() {
-        getGoodsDiscounts({
+        getQuantityWiseDiscounts({
             isCsv: true,
-            csvLabel: 'Goods_Discount',
+            csvLabel: isGoodsDiscount ? 'Sales_Discount' : 'Goods_Discount',
             ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
         });
     }
@@ -246,7 +271,7 @@ const GoodsDiscounts = () => {
             <div className="space-y-2 p-4">
                 <DataTable
                     query={query}
-                    data={goodsDiscounts?.data?.rows || []}
+                    data={quantityWiseDiscounts?.data?.rows || []}
                     columns={columns}
                     pagination={pagination}
                     setPagination={setPagination}
@@ -255,7 +280,7 @@ const GoodsDiscounts = () => {
                     <div className="flex items-center justify-between">
                         <div className="flex w-full items-center gap-2">
                             <Input
-                                placeholder="Search by creditor or stock item..."
+                                placeholder={`Search by ${isGoodsDiscount ? 'creditor' : 'debtor'} name or stock item...`}
                                 value={filters.search || ''}
                                 onChange={(e) => setFilters({ ...filters, search: e.target.value })}
                                 onKeyDown={handleKeyDown}
@@ -272,24 +297,20 @@ const GoodsDiscounts = () => {
                             <ExportSheets downloadCSV={downloadCSV} />
 
                             <ImportModule
-                                module="Goods_Discount"
-                                route="goodsDiscount"
+                                module={isGoodsDiscount ? 'Goods_Discount' : 'Sales_Discount'}
+                                route={isGoodsDiscount ? 'goodsDiscount' : 'salesDiscount'}
                                 noLabel
-                                hasPermission={hasPermission(
-                                    userGroupPermissions,
-                                    SYSTEM_MODULES.UTILITIES.SETUP.COMPANY_DETAILS.TAX_RATES.code,
-                                    [SYSTEM_PERMISSIONS.CREATE],
-                                )}
+                                hasPermission={hasPermission(userGroupPermissions, permissionModuleType, [
+                                    SYSTEM_PERMISSIONS.CREATE,
+                                ])}
                             />
 
                             <Button
                                 onClick={() => {
                                     if (
-                                        hasPermission(
-                                            userGroupPermissions,
-                                            SYSTEM_MODULES.PROCESSING.GOODS_DISCOUNT.code,
-                                            [SYSTEM_PERMISSIONS.CREATE],
-                                        )
+                                        hasPermission(userGroupPermissions, permissionModuleType, [
+                                            SYSTEM_PERMISSIONS.CREATE,
+                                        ])
                                     ) {
                                         onAddData();
                                     } else {
@@ -300,14 +321,20 @@ const GoodsDiscounts = () => {
                                 className="flex items-center gap-2"
                             >
                                 <Plus className="h-4 w-4" />
-                                Add Goods Discount
+                                Add {isGoodsDiscount ? 'Goods' : 'Sales'} Discount
                             </Button>
                         </div>
                     </div>
                 </DataTable>
 
                 {open && (
-                    <GoodsDiscountForm open={open} onClose={onClose} editData={editData} key={editData?.id || null} />
+                    <QuantityWiseDiscountForm
+                        open={open}
+                        onClose={onClose}
+                        editData={editData}
+                        key={editData?.id || null}
+                        isGoodsDiscount={isGoodsDiscount}
+                    />
                 )}
 
                 <DeleteConfirmation
@@ -321,10 +348,10 @@ const GoodsDiscounts = () => {
             <ViewAccessDeniedDialog
                 open={isPermissionDeniedOpen}
                 onClose={onClosePermissionDenied}
-                options={{ description: "You don't have access to add/update the goods discounts." }}
+                options={{ description: "You don't have access to add/update the quantity wise discounts." }}
             />
         </PageLoader>
     );
 };
 
-export default GoodsDiscounts;
+export default QuantityWiseDiscounts;
