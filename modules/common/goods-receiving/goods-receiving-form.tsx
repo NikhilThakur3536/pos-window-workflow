@@ -700,7 +700,7 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
 
         if (discountAmount) {
             toast.success(
-                `A discount of ${currencySymbol} ${discountAmount} has been applied to ${product.description}.`,
+                `A discount of ${currencySymbol} ${discountAmount?.toFixed(2)} has been applied to ${product.description}.`,
             );
         }
 
@@ -794,7 +794,7 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
 
             if ('quantity' in updates && discountAmount) {
                 toast.success(
-                    `A discount of ${currencySymbol} ${discountAmount} has been applied to ${item.description}.`,
+                    `A discount of ${currencySymbol} ${discountAmount?.toFixed(2)} has been applied to ${item.description}.`,
                 );
             }
 

@@ -38,6 +38,7 @@ export interface QuantityWiseDiscountDetails {
     timezone: string;
     createdAt: string;
     updatedAt: string;
+    isApplicableForCashSale: boolean;
     status: 'ACTIVE' | 'INACTIVE';
 }
 
@@ -95,8 +96,8 @@ export const useGetQuantityWiseDiscountById = (id: string) => {
 const quantityWiseDiscountBaseSchema = (isGoodsDiscount: boolean) =>
     z.object({
         companyStockDetailId: z.string().min(1, 'Stock item is required'),
-        companyCreditorId: isGoodsDiscount ? z.string().min(1, 'Creditor is required') : z.string().optional(),
-        companyDebtorId: !isGoodsDiscount ? z.string().min(1, 'Debtor is required') : z.string().optional(),
+        companyCreditorId: z.string().optional(),
+        companyDebtorId: z.string().optional(),
         isApplicableForCashSale: z.boolean(),
         discounts: z
             .array(
@@ -111,9 +112,30 @@ const quantityWiseDiscountBaseSchema = (isGoodsDiscount: boolean) =>
 export const quantityWiseDiscountCreateSchema = (isGoodsDiscount: boolean) =>
     quantityWiseDiscountBaseSchema(isGoodsDiscount)
         .extend({ timezone: z.string() })
-        .refine((data) => validTimezones.includes(data.timezone), {
-            path: ['timezone'],
-            message: 'Invalid timezone',
+        .superRefine((data, ctx) => {
+            if (!validTimezones.includes(data.timezone)) {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: ['timezone'],
+                    message: 'Invalid timezone',
+                });
+            }
+            if (!data.isApplicableForCashSale) {
+                if (isGoodsDiscount && !data.companyCreditorId) {
+                    ctx.addIssue({
+                        code: 'custom',
+                        path: ['companyCreditorId'],
+                        message: 'Creditor is required',
+                    });
+                }
+                if (!isGoodsDiscount && !data.companyDebtorId) {
+                    ctx.addIssue({
+                        code: 'custom',
+                        path: ['companyDebtorId'],
+                        message: 'Debtor is required',
+                    });
+                }
+            }
         });
 
 export type QuantityWiseDiscountCreateSchema = z.infer<ReturnType<typeof quantityWiseDiscountCreateSchema>>;
@@ -149,9 +171,30 @@ export const useCreateQuantityWiseDiscount = () => {
 export const quantityWiseDiscountUpdateSchema = (isGoodsDiscount: boolean) =>
     quantityWiseDiscountBaseSchema(isGoodsDiscount)
         .extend({ timezone: z.string() })
-        .refine((data) => validTimezones.includes(data.timezone), {
-            path: ['timezone'],
-            message: 'Invalid timezone',
+        .superRefine((data, ctx) => {
+            if (!validTimezones.includes(data.timezone)) {
+                ctx.addIssue({
+                    code: 'custom',
+                    path: ['timezone'],
+                    message: 'Invalid timezone',
+                });
+            }
+            if (!data.isApplicableForCashSale) {
+                if (isGoodsDiscount && !data.companyCreditorId) {
+                    ctx.addIssue({
+                        code: 'custom',
+                        path: ['companyCreditorId'],
+                        message: 'Creditor is required',
+                    });
+                }
+                if (!isGoodsDiscount && !data.companyDebtorId) {
+                    ctx.addIssue({
+                        code: 'custom',
+                        path: ['companyDebtorId'],
+                        message: 'Debtor is required',
+                    });
+                }
+            }
         });
 
 export type QuantityWiseDiscountUpdateSchema = z.infer<ReturnType<typeof quantityWiseDiscountUpdateSchema>>;
@@ -213,8 +256,10 @@ interface GetPromotionResponse {
 }
 
 export type ApplicableDiscountFilterProps = {
-    companyCreditorId: string;
+    companyCreditorId?: string;
+    companyDebtorId?: string;
     companyStockDetailId: string;
+    isApplicableForCashSale?: boolean;
     quantity: number;
 };
 

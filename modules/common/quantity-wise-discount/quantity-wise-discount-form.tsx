@@ -28,6 +28,7 @@ import { CompanyCreditor } from '@/types';
 import { Plus, Trash2 } from 'lucide-react';
 import { useDebtorList } from '@/api-queries/debtor';
 import { Checkbox } from '@/components/ui/checkbox';
+import { useEffect } from 'react';
 
 interface QuantityWiseDiscountFormProps {
     open: boolean;
@@ -119,6 +120,15 @@ const QuantityWiseDiscountForm = ({
         onClose();
     }
 
+    const isApplicableForCashSale = form.watch('isApplicableForCashSale');
+
+    useEffect(() => {
+        if (isApplicableForCashSale) {
+            form.setValue('companyCreditorId', '');
+            form.setValue('companyDebtorId', '');
+        }
+    }, [isApplicableForCashSale]);
+
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-[820px]">
@@ -130,37 +140,39 @@ const QuantityWiseDiscountForm = ({
 
                 <Form {...form}>
                     <form
-                        onSubmit={handleSubmit(onSubmit)}
+                        onSubmit={handleSubmit(onSubmit, (err) => console.log(err))}
                         className="space-y-3 rounded-md border border-blue-500 bg-gray-100 p-3 text-xs"
                     >
                         <div className="max-h-[70vh] space-y-3 overflow-auto" onWheel={(e) => e.stopPropagation()}>
                             <div className="grid grid-cols-2 items-start gap-3">
-                                <FormField
-                                    control={control}
-                                    name={isGoodsDiscount ? 'companyCreditorId' : 'companyDebtorId'}
-                                    render={({ field }) => (
-                                        <FormItem className="gap-1">
-                                            <Label className="gap-1 text-xs">
-                                                Company {userLabel} <MandatoryField />
-                                            </Label>
+                                {isApplicableForCashSale ? null : (
+                                    <FormField
+                                        control={control}
+                                        name={isGoodsDiscount ? 'companyCreditorId' : 'companyDebtorId'}
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">
+                                                    Company {userLabel} <MandatoryField />
+                                                </Label>
 
-                                            <FormControl>
-                                                {usersList && (
-                                                    <SelectPopover
-                                                        options={usersList.map((data: CompanyCreditor) => ({
-                                                            label: `${data.name} (${data.accountNumber})`,
-                                                            value: data.id,
-                                                        }))}
-                                                        title={userLabel}
-                                                        selectedValue={field.value}
-                                                        onSelect={field.onChange}
-                                                    />
-                                                )}
-                                            </FormControl>
-                                            <FormMessage className="text-[10px]" />
-                                        </FormItem>
-                                    )}
-                                />
+                                                <FormControl>
+                                                    {usersList && (
+                                                        <SelectPopover
+                                                            options={usersList.map((data: CompanyCreditor) => ({
+                                                                label: `${data.name} (${data.accountNumber})`,
+                                                                value: data.id,
+                                                            }))}
+                                                            title={userLabel}
+                                                            selectedValue={field.value}
+                                                            onSelect={field.onChange}
+                                                        />
+                                                    )}
+                                                </FormControl>
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
+                                )}
 
                                 <FormField
                                     control={control}

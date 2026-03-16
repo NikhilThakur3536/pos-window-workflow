@@ -453,169 +453,172 @@ function StockPricingWrapper({
                         </tbody>
                     </table>
                 </div>
-                <div className="mt-8 flex flex-col gap-6 md:flex-row">
-                    <div className="bg-muted flex-1 rounded border p-4">
-                        <div className="mb-2 text-sm font-semibold">Recommended Retail Based On</div>
-                        {/* <div className="text-muted-foreground mb-3 text-xs">* Recommended GP%: Not Assigned</div> */}
-                        <div className="grid grid-cols-2 gap-4 text-xs">
-                            <div className="col-span-1 flex flex-col gap-2">
-                                <div className="grid grid-cols-[repeat(2,1fr)] gap-1">
-                                    <div className="mb-1 px-2 font-medium">Price Level</div>
-                                    <div className="mb-1 flex items-center justify-between gap-2 px-2 font-medium">
-                                        <div>Level Value</div>
-                                        <div>Date</div>
+                {authUserType === 'COMPANY-DEBTOR-USER' ? null : (
+                    <div className="mt-8 flex flex-col gap-6 md:flex-row">
+                        <div className="bg-muted flex-1 rounded border p-4">
+                            <div className="mb-2 text-sm font-semibold">Recommended Retail Based On</div>
+                            {/* <div className="text-muted-foreground mb-3 text-xs">* Recommended GP%: Not Assigned</div> */}
+                            <div className="grid grid-cols-2 gap-4 text-xs">
+                                <div className="col-span-1 flex flex-col gap-2">
+                                    <div className="grid grid-cols-[repeat(2,1fr)] gap-1">
+                                        <div className="mb-1 px-2 font-medium">Price Level</div>
+                                        <div className="mb-1 flex items-center justify-between gap-2 px-2 font-medium">
+                                            <div>Level Value</div>
+                                            <div>Date</div>
+                                        </div>
+
+                                        {costLevelsList?.map((level) => {
+                                            const costLevelValue = initialData?.costLevels?.find(
+                                                (item) => item.companyStockPricingCostLevelTypeId === level.id,
+                                            );
+                                            const costLevelDate = costLevelValue?.type?.updatedAt;
+
+                                            return (
+                                                <Fragment key={level.id}>
+                                                    <div className="flex h-7 items-center rounded border bg-white px-2 text-xs">
+                                                        {level.name}
+                                                    </div>
+                                                    <div className="bg-muted flex h-7 items-center justify-between gap-2 rounded border px-2 text-xs">
+                                                        <div>
+                                                            {currencySymbol}{' '}
+                                                            {Number(costLevelValue?.value || 0).toFixed(2)}
+                                                        </div>
+                                                        <div>
+                                                            {costLevelDate
+                                                                ? moment(costLevelDate).format('DD/MM/YY')
+                                                                : 'N/A'}
+                                                        </div>
+                                                    </div>
+                                                </Fragment>
+                                            );
+                                        })}
                                     </div>
+                                </div>
 
-                                    {costLevelsList?.map((level) => {
-                                        const costLevelValue = initialData?.costLevels?.find(
-                                            (item) => item.companyStockPricingCostLevelTypeId === level.id,
-                                        );
-                                        const costLevelDate = costLevelValue?.type?.updatedAt;
+                                <div className="col-span-1 flex flex-col gap-1">
+                                    <div className="mb-1 px-2 font-medium">Costs</div>
 
-                                        return (
-                                            <Fragment key={level.id}>
-                                                <div className="flex h-7 items-center rounded border bg-white px-2 text-xs">
-                                                    {level.name}
-                                                </div>
-                                                <div className="bg-muted flex h-7 items-center justify-between gap-2 rounded border px-2 text-xs">
-                                                    <div>
-                                                        {currencySymbol} {Number(costLevelValue?.value || 0).toFixed(2)}
-                                                    </div>
-                                                    <div>
-                                                        {costLevelDate
-                                                            ? moment(costLevelDate).format('DD/MM/YY')
-                                                            : 'N/A'}
-                                                    </div>
-                                                </div>
-                                            </Fragment>
-                                        );
-                                    })}
+                                    {[
+                                        { label: 'Average Cost', key: 'averageCost' },
+                                        { label: 'Latest Cost', key: 'latestCost' },
+                                        { label: 'Base Cost', key: 'baseCost' },
+                                        // { label: 'Future Cost', key: 'futureCost' },
+                                        { label: 'Previous Cost', key: 'previousCost' },
+                                        // { label: 'Manager Cost', key: 'managerCost' },
+                                        { label: 'Highest Cost', key: 'highestCost' },
+                                    ].map((cost) => (
+                                        <div key={cost.key} className="flex items-center gap-2">
+                                            <div className="flex h-7 !w-24 items-center rounded border bg-white px-2 text-xs">
+                                                {cost.label}
+                                            </div>
+                                            <div className="bg-muted flex h-7 flex-1 items-center rounded border px-2 text-xs">
+                                                {currencySymbol}{' '}
+                                                {Number(
+                                                    initialData?.costTypes?.[
+                                                        cost.key as keyof typeof initialData.costTypes
+                                                    ] || 0,
+                                                ).toFixed(2)}
+                                            </div>
+                                        </div>
+                                    ))}
                                 </div>
                             </div>
-
-                            <div className="col-span-1 flex flex-col gap-1">
-                                <div className="mb-1 px-2 font-medium">Costs</div>
-
-                                {[
-                                    { label: 'Average Cost', key: 'averageCost' },
-                                    { label: 'Latest Cost', key: 'latestCost' },
-                                    { label: 'Base Cost', key: 'baseCost' },
-                                    // { label: 'Future Cost', key: 'futureCost' },
-                                    { label: 'Previous Cost', key: 'previousCost' },
-                                    // { label: 'Manager Cost', key: 'managerCost' },
-                                    { label: 'Highest Cost', key: 'highestCost' },
-                                ].map((cost) => (
-                                    <div key={cost.key} className="flex items-center gap-2">
-                                        <div className="flex h-7 !w-24 items-center rounded border bg-white px-2 text-xs">
-                                            {cost.label}
-                                        </div>
-                                        <div className="bg-muted flex h-7 flex-1 items-center rounded border px-2 text-xs">
-                                            {currencySymbol}{' '}
-                                            {Number(
-                                                initialData?.costTypes?.[
-                                                    cost.key as keyof typeof initialData.costTypes
-                                                ] || 0,
-                                            ).toFixed(2)}
-                                        </div>
+                        </div>
+                        {/* Pricing  */}
+                        <div className="bg-muted flex-1 rounded border p-4">
+                            <div className="mb-2 text-sm font-semibold">Pricing</div>
+                            <div className="flex flex-col gap-2 text-xs">
+                                <div className="flex items-center gap-2">
+                                    <span className="w-32">Tax Rate ( % )</span>
+                                    <div className="flex h-7 w-20 items-center rounded border bg-gray-100 px-2 text-xs">
+                                        {taxRate * 100}
                                     </div>
-                                ))}
+                                </div>
+
+                                <FormField
+                                    control={form.control}
+                                    name="settings.sellPriceVariantGroupId"
+                                    render={({ field }) => (
+                                        <div className="flex items-center gap-2">
+                                            <span className="w-32">Selling Price Variant Group</span>
+                                            <select
+                                                className="h-7 w-64 rounded border bg-white px-2 text-xs"
+                                                {...field}
+                                                value={field.value || ''}
+                                            >
+                                                <option value="">Select</option>
+                                                {sellingPriceVariantGroups
+                                                    ? sellingPriceVariantGroups?.map((group) => (
+                                                          <option key={group.id}>
+                                                              {group.name} ({group.code})
+                                                          </option>
+                                                      ))
+                                                    : null}
+                                            </select>
+                                        </div>
+                                    )}
+                                />
+
+                                <FormField
+                                    control={form.control}
+                                    name="settings.unitCost"
+                                    render={({ field }) => (
+                                        <div className="flex items-center gap-2">
+                                            <span className="w-32">Unit Cost</span>
+                                            <Input
+                                                type="number"
+                                                className="h-7 w-20 text-xs"
+                                                {...field}
+                                                disabled={!isAdmin}
+                                                defaultValue={
+                                                    initialData?.settings?.unitCost.toFixed(2) ||
+                                                    initialData?.costTypes?.latestCost.toFixed(2)
+                                                }
+                                                value={(field.value || '0') as string}
+                                            />
+                                        </div>
+                                    )}
+                                />
+
+                                <FormField
+                                    control={form.control}
+                                    name="settings.recommendedGpPercent"
+                                    render={({ field }) => (
+                                        <div className="flex items-center gap-2">
+                                            <span className="w-32">Recommended GP%</span>
+                                            <Input
+                                                type="number"
+                                                className="h-7 w-20 text-xs"
+                                                {...field}
+                                                value={(field.value || '0') as string}
+                                            />
+                                        </div>
+                                    )}
+                                />
+
+                                <FormField
+                                    control={form.control}
+                                    name="settings.futureCost"
+                                    render={({ field }) => (
+                                        <div className="flex items-center gap-2">
+                                            <span className="w-32">Future Cost</span>
+                                            <Input
+                                                type="number"
+                                                className="h-7 w-20 text-xs"
+                                                {...field}
+                                                defaultValue={
+                                                    initialData?.settings?.unitCost.toFixed(2) ||
+                                                    initialData?.costTypes?.latestCost.toFixed(2)
+                                                }
+                                                value={field.value as string}
+                                            />
+                                        </div>
+                                    )}
+                                />
                             </div>
                         </div>
                     </div>
-                    {/* Pricing */}
-                    <div className="bg-muted flex-1 rounded border p-4">
-                        <div className="mb-2 text-sm font-semibold">Pricing</div>
-                        <div className="flex flex-col gap-2 text-xs">
-                            <div className="flex items-center gap-2">
-                                <span className="w-32">Tax Rate ( % )</span>
-                                <div className="flex h-7 w-20 items-center rounded border bg-gray-100 px-2 text-xs">
-                                    {taxRate * 100}
-                                </div>
-                            </div>
-
-                            <FormField
-                                control={form.control}
-                                name="settings.sellPriceVariantGroupId"
-                                render={({ field }) => (
-                                    <div className="flex items-center gap-2">
-                                        <span className="w-32">Selling Price Variant Group</span>
-                                        <select
-                                            className="h-7 w-64 rounded border bg-white px-2 text-xs"
-                                            {...field}
-                                            value={field.value || ''}
-                                        >
-                                            <option value="">Select</option>
-                                            {sellingPriceVariantGroups
-                                                ? sellingPriceVariantGroups?.map((group) => (
-                                                      <option key={group.id}>
-                                                          {group.name} ({group.code})
-                                                      </option>
-                                                  ))
-                                                : null}
-                                        </select>
-                                    </div>
-                                )}
-                            />
-
-                            <FormField
-                                control={form.control}
-                                name="settings.unitCost"
-                                render={({ field }) => (
-                                    <div className="flex items-center gap-2">
-                                        <span className="w-32">Unit Cost</span>
-                                        <Input
-                                            type="number"
-                                            className="h-7 w-20 text-xs"
-                                            {...field}
-                                            disabled={!isAdmin}
-                                            defaultValue={
-                                                initialData?.settings?.unitCost.toFixed(2) ||
-                                                initialData?.costTypes?.latestCost.toFixed(2)
-                                            }
-                                            value={(field.value || '0') as string}
-                                        />
-                                    </div>
-                                )}
-                            />
-
-                            <FormField
-                                control={form.control}
-                                name="settings.recommendedGpPercent"
-                                render={({ field }) => (
-                                    <div className="flex items-center gap-2">
-                                        <span className="w-32">Recommended GP%</span>
-                                        <Input
-                                            type="number"
-                                            className="h-7 w-20 text-xs"
-                                            {...field}
-                                            value={(field.value || '0') as string}
-                                        />
-                                    </div>
-                                )}
-                            />
-
-                            <FormField
-                                control={form.control}
-                                name="settings.futureCost"
-                                render={({ field }) => (
-                                    <div className="flex items-center gap-2">
-                                        <span className="w-32">Future Cost</span>
-                                        <Input
-                                            type="number"
-                                            className="h-7 w-20 text-xs"
-                                            {...field}
-                                            defaultValue={
-                                                initialData?.settings?.unitCost.toFixed(2) ||
-                                                initialData?.costTypes?.latestCost.toFixed(2)
-                                            }
-                                            value={field.value as string}
-                                        />
-                                    </div>
-                                )}
-                            />
-                        </div>
-                    </div>
-                </div>
+                )}
             </form>
         </Form>
     );

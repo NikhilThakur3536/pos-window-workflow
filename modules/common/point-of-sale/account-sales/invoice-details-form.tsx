@@ -126,6 +126,7 @@ const InvoiceDetailsForm = ({
                             <FormField
                                 control={control}
                                 name="companyDebtorId"
+                                disabled={isEmptyCart}
                                 render={({ field }) => (
                                     <FormItem>
                                         <div className="relative">

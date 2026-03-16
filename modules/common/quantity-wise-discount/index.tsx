@@ -71,7 +71,9 @@ const QuantityWiseDiscounts = ({ isGoodsDiscount = false }: QuantityWiseDiscount
                   header: `Creditor Details`,
                   cell: ({ row }) => {
                       const customer = row.original?.CompanyCreditor;
-                      return (
+                      return row.original.isApplicableForCashSale ? (
+                          <div className="font-bold">Applicable for cash sale</div>
+                      ) : (
                           <div>
                               <div>
                                   <span className="font-bold">Name :</span> {customer?.name || 'N/A'}
@@ -91,7 +93,9 @@ const QuantityWiseDiscounts = ({ isGoodsDiscount = false }: QuantityWiseDiscount
                   header: `Debtor Details`,
                   cell: ({ row }) => {
                       const customer = row.original?.CompanyDebtor;
-                      return (
+                      return row.original.isApplicableForCashSale ? (
+                          <div className="font-bold">Applicable for cash sale</div>
+                      ) : (
                           <div>
                               <div>
                                   <span className="font-bold">Name :</span> {customer?.name || 'N/A'}

@@ -53,10 +53,12 @@ import { UserDetails } from '@/api-queries/user';
 import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
 import { AppliedPromotionDetails } from '@/api-queries/promotions';
 import { PromotionDialog } from '../../hoc/promotion-dialog';
+import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
 
 const AccountSales = () => {
     const [asType, setASType] = useState<AccountSalesType>('INVOICE');
     const queryClient = useQueryClient();
+    const [isLoading, setIsLoading] = useState(false);
 
     const isOnline = useNetworkStore((state) => state?.online);
     const { asInvoiceCount, setASInvoiceCount } = useInvoiceCountState();
@@ -193,7 +195,7 @@ const AccountSales = () => {
               ? watch('quotationInclusive') === 'Yes'
               : watch('invoiceInclusive') === 'Yes';
 
-    const handleSelectProduct = (product: StockDetails, companyStockPrice: CartItemPricingType | null) => {
+    const handleSelectProduct = async (product: StockDetails, companyStockPrice: CartItemPricingType | null) => {
         // if (product.hasSerialNumber) {
         //     setIsSerialNumberModalOpen(true);
         // } else {
@@ -204,12 +206,35 @@ const AccountSales = () => {
 
         const inclusiveUnitPrice = companyStockPrice?.priceInclusive || 0;
 
+        const companyDebtorId = form.getValues('companyDebtorId') || '';
+
+        let discountPercentage = 0;
+
+        if (companyDebtorId) {
+            const result = await getApplicableDiscount({
+                companyDebtorId,
+                companyStockDetailId: product.id,
+                quantity: 1,
+            });
+
+            discountPercentage = result?.data?.discountPercent || 0;
+        }
+
+        const discountAmount = inclusiveUnitPrice * (discountPercentage / 100);
+        const lineTotal = inclusiveUnitPrice * 1 - discountAmount;
+
+        if (discountAmount) {
+            toast.success(
+                `A discount of ${currencySymbol} ${discountAmount?.toFixed(2)} has been applied to ${product.description}.`,
+            );
+        }
+
         const newCartItem: AccountSaleCartItem = {
             ...product,
             quantity: 1,
-            discount: 0,
+            discount: discountAmount || 0,
             unitPrice: inclusiveUnitPrice,
-            lineTotal: inclusiveUnitPrice,
+            lineTotal,
             companyStockPricingId: companyStockPrice?.id,
             companyStockPricingTypeId: companyStockPrice?.companyStockPricingTypeId,
             type: companyStockPrice?.type,
@@ -301,25 +326,66 @@ const AccountSales = () => {
         setAppliedPromotion(null);
     }
 
-    const handleCartQuantityChange = (companyStockDetailId: string, delta: number, selectedSerialNumber?: string) => {
+    const handleCartQuantityChange = async (
+        companyStockDetailId: string,
+        delta: number,
+        selectedSerialNumber?: string,
+    ) => {
         nullifyPromotionDiscount();
 
+        const companyDebtorId = form.getValues('companyDebtorId') || '';
+
+        const item = cartItems.find(
+            (i) => i.id === companyStockDetailId && i.selectedSerialNumber === selectedSerialNumber,
+        );
+
+        if (!item) return;
+
+        const newQuantity = Math.max(1, item.quantity + delta);
+
+        let discountAmount = item.discount || 0;
+
+        if (companyDebtorId) {
+            try {
+                setIsLoading(true);
+
+                const result = await getApplicableDiscount({
+                    companyDebtorId,
+                    companyStockDetailId: item.id,
+                    quantity: newQuantity,
+                });
+
+                const discountPercent = result?.data?.discountPercent || 0;
+                const baseAmount = (item.unitPrice || 0) * newQuantity;
+                discountAmount = baseAmount * (discountPercent / 100);
+
+                if (discountAmount) {
+                    toast.success(
+                        `A discount of ${currencySymbol} ${discountAmount.toFixed(2)} has been applied to ${item.description}.`,
+                    );
+                }
+            } finally {
+                setIsLoading(false);
+            }
+        }
+
         setCartItems((prevItems) =>
-            prevItems.map((item) => {
-                if (item.id === companyStockDetailId && item.selectedSerialNumber === selectedSerialNumber) {
-                    const newQuantity = Math.max(1, item.quantity + delta);
+            prevItems.map((cartItem) => {
+                if (cartItem.id === companyStockDetailId && cartItem.selectedSerialNumber === selectedSerialNumber) {
                     return {
-                        ...item,
+                        ...cartItem,
                         quantity: newQuantity,
+                        discount: discountAmount,
                         lineTotal: calculateLineTotal({
-                            ...item,
+                            ...cartItem,
                             quantity: newQuantity,
-                            unitPrice: item?.unitPrice || 0,
-                            discount: item.discount,
+                            unitPrice: cartItem.unitPrice || 0,
+                            discount: discountAmount,
                         }),
                     };
                 }
-                return item;
+
+                return cartItem;
             }),
         );
     };
@@ -1114,7 +1180,7 @@ const AccountSales = () => {
     }, [appliedPromotion]);
 
     return (
-        <PageLoader isLoading={isAccountSalePending || isQuotationPending || isSaleOrderPending}>
+        <PageLoader isLoading={isAccountSalePending || isQuotationPending || isSaleOrderPending || isLoading}>
             <div className="flex flex-col bg-gray-100">
                 <Form {...form}>
                     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col">

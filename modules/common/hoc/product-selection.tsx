@@ -170,6 +170,7 @@ export function ProductSelection({
 
         const fallbackPriceType: CartItemPricingType = {
             id: '',
+            companyStockPricingTypeId: '',
             priceExclusive: 0,
             priceInclusive: 0,
             type: {
