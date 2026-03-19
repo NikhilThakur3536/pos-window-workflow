@@ -251,6 +251,9 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_DISCOUNT.code)
                               ? [{ label: 'Goods Discount', href: '/processing/goods-discount', icon: Percent }]
                               : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_DISCOUNT.code)
+                              ? [{ label: 'Supplier Deal Price', href: '/processing/supplier-deals', icon: HandCoins }]
+                              : []),
                       ],
                       'debtors': [
                           ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.MAINTENANCE.code)

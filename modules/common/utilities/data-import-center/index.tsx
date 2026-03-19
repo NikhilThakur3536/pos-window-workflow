@@ -133,6 +133,12 @@ const DataImportCenter = () => {
                     fileFieldName: 'file',
                     showHistory: true,
                 },
+                {
+                    module: 'Supplier_Deals',
+                    route: 'supplierDeal',
+                    hasImportPermission: hasImportPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_DEALS.code),
+                    url: '/processing/supplier-deals',
+                },
             ],
         },
     ];
