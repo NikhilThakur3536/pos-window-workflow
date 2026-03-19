@@ -187,7 +187,7 @@ export default function POSScreen() {
             });
 
             const discountPercent = result?.data?.discountPercent || 0;
-            const baseAmount = formPrice.priceInclusive * quantityToAdd;
+            const baseAmount = formPrice.priceInclusive * totalQuantity;
             discountAmount = baseAmount * (discountPercent / 100);
 
             if (discountAmount) {
@@ -215,7 +215,7 @@ export default function POSScreen() {
 
                 const newQuantity = existingItem.quantity + quantityToAdd;
                 const baseAmount = existingItem.unitPrice * newQuantity;
-                const finalDiscount = existingItem.discount + (discountAmount || formDiscount);
+                const finalDiscount = discountAmount || existingItem.discount + formDiscount;
                 const newLineTotal = baseAmount - finalDiscount;
 
                 updatedItems[existingItemIndex] = {

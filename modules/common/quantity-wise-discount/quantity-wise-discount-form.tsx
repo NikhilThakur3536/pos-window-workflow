@@ -129,6 +129,12 @@ const QuantityWiseDiscountForm = ({
         }
     }, [isApplicableForCashSale]);
 
+    useEffect(() => {
+        if (editData?.isApplicableForCashSale) {
+            form.setValue('isApplicableForCashSale', editData?.isApplicableForCashSale);
+        }
+    }, [editData?.isApplicableForCashSale]);
+
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-[820px]">

@@ -80,12 +80,12 @@ export function ProductSelection({
                 render: (item: StockDetails) => {
                     let stockOnHand = +item?.stockOnHand;
 
-                    if (item.reportToItemChildren && item.reportToItemChildren?.length !== 0) {
-                        stockOnHand -= item.reportToItemChildren?.reduce(
-                            (sum, prod) => sum + (prod.stockOnHand || 0) * (prod.packSize || 0),
-                            0,
-                        );
-                    }
+                    // if (item.reportToItemChildren && item.reportToItemChildren?.length !== 0) {
+                    //     stockOnHand -= item.reportToItemChildren?.reduce(
+                    //         (sum, prod) => sum + (prod.stockOnHand || 0) * (prod.packSize || 0),
+                    //         0,
+                    //     );
+                    // }
 
                     return (
                         <div className={`font-semibold ${stockOnHand <= 5 ? 'text-red-600' : 'text-green-700'}`}>

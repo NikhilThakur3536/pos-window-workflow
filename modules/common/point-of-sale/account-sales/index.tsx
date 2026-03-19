@@ -204,6 +204,13 @@ const AccountSales = () => {
             return;
         }
 
+        const existingItem = cartItems.find((item) => item.id === product.id && !item.selectedSerialNumber);
+
+        if (existingItem) {
+            toast.error('This item is already in the cart!!');
+            return cartItems;
+        }
+
         const inclusiveUnitPrice = companyStockPrice?.priceInclusive || 0;
 
         const companyDebtorId = form.getValues('companyDebtorId') || '';
@@ -242,14 +249,6 @@ const AccountSales = () => {
         };
 
         setCartItems((prevItems) => {
-            const existingItemIndex = prevItems.findIndex(
-                (item) => item.id === product.id && !item.selectedSerialNumber,
-            );
-            if (existingItemIndex > -1) {
-                toast.error('This item is already in the cart!!');
-                return prevItems;
-            }
-
             setIsProductSelectionOpen(false);
             setScannedBarcode('');
             return [...prevItems, newCartItem];
