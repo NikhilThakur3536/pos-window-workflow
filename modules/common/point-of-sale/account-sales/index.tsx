@@ -7,7 +7,7 @@ import { ListOnlyTable } from '@/components/list-only-table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Form, FormField } from '@/components/ui/form';
-import { ChevronDown, MinusIcon, PlusIcon, Trash2Icon, X } from 'lucide-react';
+import { ChevronDown, Loader2, MinusIcon, PlusIcon, Trash2Icon, X } from 'lucide-react';
 import { ProductSelection } from '../../hoc/product-selection';
 // import { SerialNumber } from '../cash-sales/cash-sales-types';
 import { PriceLevelDialog } from '../../hoc/price-level-dialog';
@@ -233,6 +233,7 @@ const AccountSales = () => {
         if (discountAmount) {
             toast.success(
                 `A discount of ${currencySymbol} ${discountAmount?.toFixed(2)} has been applied to ${product.description}.`,
+                { position: 'top-right' },
             );
         }
 
@@ -361,6 +362,7 @@ const AccountSales = () => {
                 if (discountAmount) {
                     toast.success(
                         `A discount of ${currencySymbol} ${discountAmount.toFixed(2)} has been applied to ${item.description}.`,
+                        { position: 'top-right' },
                     );
                 }
             } finally {
@@ -580,41 +582,47 @@ const AccountSales = () => {
                         <span className="h-6 w-full text-sm font-semibold">{watch('totalQuantity')}</span>
                     ) : (
                         <div className="flex items-center justify-center gap-1">
-                            <Button
-                                variant="outline"
-                                size="icon"
-                                className="h-6 w-6 bg-transparent"
-                                onClick={(e) => {
-                                    e.preventDefault();
-                                    handleCartQuantityChange(item.id, -1, item.selectedSerialNumber);
-                                }}
-                            >
-                                <MinusIcon className="h-3 w-3" />
-                                <span className="sr-only">Decrease quantity</span>
-                            </Button>
-                            <Input
-                                type="number"
-                                value={item.quantity}
-                                readOnly
-                                className="h-6 w-10 p-0 text-center text-xs"
-                            />
-                            <Button
-                                variant="outline"
-                                size="icon"
-                                className="h-6 w-6 bg-transparent"
-                                onClick={(e) => {
-                                    e.preventDefault();
-                                    if (item.stockOnHand === item.quantity && !supervisorDetails) {
-                                        setIsInventoryZero(true);
-                                        toast.error('Max limit reached');
-                                    } else {
-                                        handleCartQuantityChange(item.id, 1, item.selectedSerialNumber);
-                                    }
-                                }}
-                            >
-                                <PlusIcon className="h-3 w-3" />
-                                <span className="sr-only">Increase quantity</span>
-                            </Button>
+                            {isLoading ? (
+                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            ) : (
+                                <>
+                                    <Button
+                                        variant="outline"
+                                        size="icon"
+                                        className="h-6 w-6 bg-transparent"
+                                        onClick={(e) => {
+                                            e.preventDefault();
+                                            handleCartQuantityChange(item.id, -1, item.selectedSerialNumber);
+                                        }}
+                                    >
+                                        <MinusIcon className="h-3 w-3" />
+                                        <span className="sr-only">Decrease quantity</span>
+                                    </Button>
+                                    <Input
+                                        type="number"
+                                        value={item.quantity}
+                                        readOnly
+                                        className="h-6 w-10 p-0 text-center text-xs"
+                                    />
+                                    <Button
+                                        variant="outline"
+                                        size="icon"
+                                        className="h-6 w-6 bg-transparent"
+                                        onClick={(e) => {
+                                            e.preventDefault();
+                                            if (item.stockOnHand === item.quantity && !supervisorDetails) {
+                                                setIsInventoryZero(true);
+                                                toast.error('Max limit reached');
+                                            } else {
+                                                handleCartQuantityChange(item.id, 1, item.selectedSerialNumber);
+                                            }
+                                        }}
+                                    >
+                                        <PlusIcon className="h-3 w-3" />
+                                        <span className="sr-only">Increase quantity</span>
+                                    </Button>
+                                </>
+                            )}
                         </div>
                     ),
             },
@@ -1179,7 +1187,7 @@ const AccountSales = () => {
     }, [appliedPromotion]);
 
     return (
-        <PageLoader isLoading={isAccountSalePending || isQuotationPending || isSaleOrderPending || isLoading}>
+        <PageLoader isLoading={isAccountSalePending || isQuotationPending || isSaleOrderPending}>
             <div className="flex flex-col bg-gray-100">
                 <Form {...form}>
                     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col">

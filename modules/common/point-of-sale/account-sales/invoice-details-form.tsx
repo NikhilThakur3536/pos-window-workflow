@@ -126,7 +126,6 @@ const InvoiceDetailsForm = ({
                             <FormField
                                 control={control}
                                 name="companyDebtorId"
-                                disabled={isEmptyCart}
                                 render={({ field }) => (
                                     <FormItem>
                                         <div className="relative">
@@ -134,9 +133,9 @@ const InvoiceDetailsForm = ({
                                                 <Input
                                                     {...field}
                                                     value={selectedDebtor?.accountNumber || ''}
-                                                    className="border-input h-7 w-full cursor-pointer rounded-md border bg-white px-2 py-1 pr-8 text-xs"
+                                                    className={`border-input h-7 w-full rounded-md border ${isEmptyCart ? 'cursor-not-allowed bg-gray-100' : 'cursor-pointer bg-white'} px-2 py-1 pr-8 text-xs`}
                                                     readOnly
-                                                    onClick={() => setIsDebtorDialogOpen(true)}
+                                                    onClick={() => (isEmptyCart ? null : setIsDebtorDialogOpen(true))}
                                                 />
                                             </FormControl>
                                             <ChevronDown className="pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 text-gray-500" />
