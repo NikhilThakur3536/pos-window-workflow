@@ -9,6 +9,7 @@ import { CategoryDetails } from '../categories';
 import { SubCategoryDetails } from '../categories/sub-categories';
 import { TaxRateDetails } from '../company-details/tax-rates';
 import { CompanyStockCostType } from './stock-pricing';
+import { SupplierDealDetails } from '../goods-receiving/supplier-deals';
 
 export interface StockDetailsQuery {
     limit?: number;
@@ -147,6 +148,7 @@ export interface StockDetails {
         name: string;
         email: string;
     };
+    companySupplierDeal: SupplierDealDetails;
 }
 
 export type CompanyStockDetailsListResponse = {

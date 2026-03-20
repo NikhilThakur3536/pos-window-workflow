@@ -512,9 +512,9 @@ function TotalsForm() {
                                     readOnly
                                     className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
                                     {...field}
-                                    value={
+                                    value={(
                                         form.control._formValues.goodsTotal + form.control._formValues.discountAmount
-                                    }
+                                    )?.toFixed(2)}
                                 />
                             </FormControl>
                             <FormMessage className="!-mt-2 !text-xs" />
@@ -675,7 +675,7 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
             return;
         }
 
-        const latestCost = product?.costTypes?.latestCost || 0;
+        const latestCost = product?.companySupplierDeal?.dealUnit || product?.costTypes?.latestCost || 0;
         // if (!latestCost) {
         //     toast.error('Invalid pricing! Please choose another product.');
         //     return;

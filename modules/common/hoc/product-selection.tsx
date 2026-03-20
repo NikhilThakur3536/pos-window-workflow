@@ -32,6 +32,7 @@ interface ProductSelectionProps {
     setScannedBarcode?: Dispatch<SetStateAction<string>>;
     isGRV?: boolean;
     isReportToItem?: boolean;
+    companyCreditorId?: string;
 }
 
 export function ProductSelection({
@@ -109,6 +110,7 @@ export function ProductSelection({
               ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
               ...(isGRV ? {} : { pricing: true }),
               ...(isReportToItem ? { isReportToItem: false } : {}),
+              ...(companyDebtorId ? { companyCreditorId: companyDebtorId } : {}),
           })
         : useCompanyStockDetailsOffline(isOnline);
 
