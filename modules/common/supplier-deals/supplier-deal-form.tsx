@@ -57,7 +57,7 @@ const SupplierDealForm = ({ open, editData, onClose }: SupplierDealFormProps) =>
             dealShrink: editData?.dealShrink || 0,
             startDate: editData?.startDate ? moment(editData.startDate).format('yyyy-MM-DD') : '',
             endDate: editData?.endDate ? moment(editData.endDate).format('yyyy-MM-DD') : '',
-            ...(editData ? { id: editData.id } : { timezone: moment.tz.guess() }),
+            ...(editData ? { supplierDealId: editData.id } : { timezone: moment.tz.guess() }),
         },
     });
 

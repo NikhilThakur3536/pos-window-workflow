@@ -156,12 +156,12 @@ export function ProductSelection({
         }
 
         let productOnHand = selectedProductInModal.stockOnHand;
-        if (selectedProductInModal.reportToItemChildren && selectedProductInModal.reportToItemChildren?.length !== 0) {
-            productOnHand -= selectedProductInModal.reportToItemChildren?.reduce(
-                (sum, prod) => sum + (prod.stockOnHand || 0) * (prod.packSize || 0),
-                0,
-            );
-        }
+        // if (selectedProductInModal.reportToItemChildren && selectedProductInModal.reportToItemChildren?.length !== 0) {
+        //     productOnHand -= selectedProductInModal.reportToItemChildren?.reduce(
+        //         (sum, prod) => sum + (prod.stockOnHand || 0) * (prod.packSize || 0),
+        //         0,
+        //     );
+        // }
 
         if (isEmptyStockValidation && productOnHand <= 0) {
             setShowEmptyStockDialog(true);

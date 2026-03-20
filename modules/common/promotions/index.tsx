@@ -25,6 +25,7 @@ import moment from 'moment';
 import { Badge } from '@/components/ui/badge';
 import ExportSheets from '@/components/export-sheets';
 import ImportModule from '@/components/import-sheets/import-module';
+import RetailPromotionForm from './retail-promotion-form';
 
 const Promotions = () => {
     const userGroupPermissions = useUsersPermissions();
@@ -226,6 +227,8 @@ const Promotions = () => {
         setOpen(false);
     };
 
+    const [openRetailPromotion, setOpenRetailPromotion] = useState(false);
+
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Enter') handleApplyFilters();
     };
@@ -320,6 +323,27 @@ const Promotions = () => {
                                                 [SYSTEM_PERMISSIONS.CREATE],
                                             )
                                         ) {
+                                            setOpenRetailPromotion(true);
+                                        } else {
+                                            setIsPermissionDeniedOpen(true);
+                                            return;
+                                        }
+                                    }}
+                                    className="flex items-center gap-2"
+                                >
+                                    <Plus className="h-4 w-4" />
+                                    Retail Promotion
+                                </Button>
+
+                                <Button
+                                    onClick={() => {
+                                        if (
+                                            hasPermission(
+                                                userGroupPermissions,
+                                                SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.code,
+                                                [SYSTEM_PERMISSIONS.CREATE],
+                                            )
+                                        ) {
                                             onAddData();
                                         } else {
                                             setIsPermissionDeniedOpen(true);
@@ -342,6 +366,10 @@ const Promotions = () => {
                     title={`Are you sure you want to delete ${selectedItem?.promotionDescription}`}
                     onConfirm={handleDelete}
                 />
+
+                {openRetailPromotion ? (
+                    <RetailPromotionForm open={openRetailPromotion} onClose={() => setOpenRetailPromotion(false)} />
+                ) : null}
             </div>
 
             <ViewAccessDeniedDialog

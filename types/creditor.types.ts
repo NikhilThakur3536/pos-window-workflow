@@ -48,6 +48,7 @@ export interface CompanyCreditor {
     deliveryAddress?: string | null;
     deliveryAddressPostalCode?: string | null;
     createdAt: string;
+    isAlreadyMapped: boolean;
     updatedAt: string;
     CompanyCreditorSetting: CompanyCreditorSetting;
     CompanyCreditorBankingInfo: BaseBankingInfo;

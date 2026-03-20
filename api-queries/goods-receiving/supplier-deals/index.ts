@@ -153,7 +153,7 @@ export const useCreateSupplierDeal = () => {
 
 // Supplier Deal Update
 
-export const supplierDealUpdateSchema = supplierDealBaseSchema.extend({ id: z.string() });
+export const supplierDealUpdateSchema = supplierDealBaseSchema.extend({ supplierDealId: z.string() });
 
 export type SupplierDealUpdateSchema = z.infer<typeof supplierDealUpdateSchema>;
 
@@ -179,12 +179,12 @@ export const useUpdateSupplierDeal = () => {
 
 // Supplier Deal Delete
 
-export async function removeSupplierDeal(id: string): Promise<MutateSupplierDealResponse> {
+export async function removeSupplierDeal(supplierDealId: string): Promise<MutateSupplierDealResponse> {
     return (
         await axiosInstance({
             url: apiUrls.supplierDeals.delete.url,
             method: apiUrls.supplierDeals.delete.method,
-            data: { id },
+            data: { supplierDealId },
         })
     ).data;
 }
