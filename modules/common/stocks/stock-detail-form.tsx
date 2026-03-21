@@ -53,6 +53,7 @@ function StockDetailsWrapper({
 
     const form = useForm({
         resolver: zodResolver(isEditing ? updateStockDetailsSchema : createStockDetailsSchema),
+        disabled: authUserType === 'COMPANY-DEBTOR-USER',
         values: {
             id: initialData?.id || '',
             ...(isEditing ? { status: initialData?.status || '' } : { timezone: moment.tz.guess() }),
@@ -200,15 +201,17 @@ function StockDetailsWrapper({
 
     return (
         <Form {...form}>
-            <AcceptHintActions
-                onShowHints={handleShowHints}
-                onAccept={handleAccept}
-                containerClassName="flex-none !p-0 border-t-0 absolute right-0 top-0"
-                SaveButtonIcon={Save}
-                saveButtonTitle="Save"
-            >
-                {backButton ? backButton : null}
-            </AcceptHintActions>
+            {authUserType === 'COMPANY-DEBTOR-USER' ? backButton : (
+                <AcceptHintActions
+                    onShowHints={handleShowHints}
+                    onAccept={handleAccept}
+                    containerClassName="flex-none !p-0 border-t-0 absolute right-0 top-0"
+                    SaveButtonIcon={Save}
+                    saveButtonTitle="Save"
+                >
+                    {backButton ? backButton : null}
+                </AcceptHintActions>
+            )}
 
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
                 <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
