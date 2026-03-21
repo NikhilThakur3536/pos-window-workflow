@@ -1350,10 +1350,6 @@ export const apiUrls = {
             url: '/api/company/promotions/getForItems',
             method: 'post',
         },
-        retailMapping: {
-            url: '/api/company/retail-promotions/create',
-            method: 'post',
-        },
     },
     promotionTypes: {
         list: {

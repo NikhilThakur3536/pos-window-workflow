@@ -1,7 +1,6 @@
 import moment from 'moment-timezone';
 import { useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Form, FormItem, FormField, FormControl, FormMessage, FormLabel } from '@/components/ui/form';
 
@@ -13,7 +12,6 @@ import {
     useCreateRetailPromotion,
 } from '@/api-queries/promotions/retail-promotions';
 import { zodResolver } from '@hookform/resolvers/zod';
-import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { Separator } from '@/components/ui/separator';
 import { cleanDataPayload } from '@/utils/helpers';
 import SelectPopover from '@/components/select-popover';
@@ -22,6 +20,7 @@ import { useDebtorList } from '@/api-queries/debtor';
 import MultiSelectFormElement from '@/components/multi-select-form-element';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useEffect, useState } from 'react';
+import { toast } from 'sonner';
 
 interface RetailPromotionFormProps {
     open: boolean;
@@ -36,15 +35,16 @@ const RetailPromotionForm = ({ open, onClose }: RetailPromotionFormProps) => {
     const form = useForm<RetailPromotionCreateSchema>({
         resolver: zodResolver(retailRetailPromotionCreateSchema),
         defaultValues: {
-            promotionId: '',
+            companyStockPromotionId: '',
             storeIds: [],
+            allStore: false,
             timezone: moment.tz.guess(),
         },
     });
 
-    const { handleSubmit, control, setValue, watch } = form;
+    const { handleSubmit, control } = form;
 
-    const selectedPromotion = form.watch('promotionId');
+    const selectedPromotion = form.watch('companyStockPromotionId');
     const promotionBatchCode = promotions?.find((promotion) => promotion?.id === selectedPromotion)?.promotionBatchCode;
 
     const retailStores = useDebtorList({ ...(promotionBatchCode ? { promotionBatchCode } : {}) })?.data?.data?.rows;
@@ -52,23 +52,26 @@ const RetailPromotionForm = ({ open, onClose }: RetailPromotionFormProps) => {
     function onSubmit(values: RetailPromotionCreateSchema) {
         const payload = cleanDataPayload(values);
 
-        console.log(payload);
+        if (payload?.storeIds && payload?.storeIds[0] === 'ALL') {
+            delete payload.storeIds;
+            payload.allStore = true;
+        }
 
-        // createItemData.mutate(payload as RetailPromotionCreateSchema, {
-        //     onSuccess: (data) => {
-        //         if (data.success) {
-        //             toast.success('Retail Promotion(s) created successfully');
-        //             form.reset();
-        //             onClose();
-        //         } else {
-        //             toast.error('Retail Promotion(s) creation failed');
-        //         }
-        //     },
-        //     onError: (error) => {
-        //         // @ts-ignore
-        //         toast.error(error?.response.data.message || 'Internal Server Error!');
-        //     },
-        // });
+        createItemData.mutate(payload as RetailPromotionCreateSchema, {
+            onSuccess: (data) => {
+                if (data.success) {
+                    toast.success('Retail Promotion(s) created successfully');
+                    form.reset();
+                    onClose();
+                } else {
+                    toast.error('Retail Promotion(s) creation failed');
+                }
+            },
+            onError: (error) => {
+                // @ts-ignore
+                toast.error(error?.response.data.message || 'Internal Server Error!');
+            },
+        });
     }
 
     function onOpenChange() {
@@ -108,7 +111,7 @@ const RetailPromotionForm = ({ open, onClose }: RetailPromotionFormProps) => {
                             <div className="grid grid-cols-2 items-center gap-3">
                                 <FormField
                                     control={control}
-                                    name="promotionId"
+                                    name="companyStockPromotionId"
                                     render={({ field }) => (
                                         <FormItem className="gap-1">
                                             <FormControl>
@@ -160,7 +163,7 @@ const RetailPromotionForm = ({ open, onClose }: RetailPromotionFormProps) => {
                                                     {retailStores && (
                                                         <MultiSelectFormElement
                                                             options={retailStores
-                                                                ?.filter((store) => store?.isAlreadyMapped)
+                                                                ?.filter((store) => !store?.isPromotionExist)
                                                                 .map((data) => ({
                                                                     label: `${data.name} (${data?.accountNumber})`,
                                                                     value: data.id,
@@ -189,7 +192,7 @@ const RetailPromotionForm = ({ open, onClose }: RetailPromotionFormProps) => {
                                 <div className="text-base font-semibold text-blue-700">Already Mapped Stores : </div>
 
                                 <div className="h-full flex-1 overflow-auto">
-                                    {retailStores?.filter((store) => !store?.isAlreadyMapped)?.length === 0 ? (
+                                    {retailStores?.filter((store) => store?.isPromotionExist)?.length === 0 ? (
                                         <div className="flex h-full w-full items-center justify-center text-base text-gray-800 italic">
                                             {selectedPromotion
                                                 ? 'No stores mapped yet to the selected promotion'
@@ -198,7 +201,7 @@ const RetailPromotionForm = ({ open, onClose }: RetailPromotionFormProps) => {
                                     ) : (
                                         <div className="flex flex-wrap items-center gap-2">
                                             {retailStores
-                                                ?.filter((store) => !store?.isAlreadyMapped)
+                                                ?.filter((store) => !store?.isPromotionExist)
                                                 ?.map((store) => (
                                                     <div key={store?.id} className="rounded-sm bg-white p-1">
                                                         {store?.name} ({store?.accountNumber})

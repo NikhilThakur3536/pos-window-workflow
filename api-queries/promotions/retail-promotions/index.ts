@@ -9,8 +9,9 @@ const validTimezones = moment.tz.names();
 // Retail Promotion Create
 
 export const retailRetailPromotionBaseSchema = z.object({
-    promotionId: z.string().min(1, 'Promotion is required'),
+    companyStockPromotionId: z.string().min(1, 'Promotion is required'),
     storeIds: z.array(z.string()).min(1, 'At least one store is required'),
+    allStore: z.boolean(),
 });
 
 export const retailRetailPromotionCreateSchema = retailRetailPromotionBaseSchema
@@ -31,8 +32,8 @@ export type MutateRetailPromotionResponse = {
 export async function createRetailPromotion(data: RetailPromotionCreateSchema): Promise<MutateRetailPromotionResponse> {
     return (
         await axiosInstance({
-            url: apiUrls.promotions.retailMapping.url,
-            method: apiUrls.promotions.retailMapping.method,
+            url: apiUrls.promotions.update.url,
+            method: apiUrls.promotions.update.method,
             data,
         })
     ).data;
