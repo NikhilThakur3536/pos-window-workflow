@@ -473,6 +473,16 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                                             fileFieldName="file"
                                         />
 
+                                        <ImportModule
+                                            module="Stores_Stock_Quantity"
+                                            route="companyStoreStockQuantity"
+                                            hasPermission={hasPermission(
+                                                userGroupPermissions,
+                                                SYSTEM_MODULES?.STOCK.MAINTENANCE.STOCK_INVENTORY.code,
+                                                [SYSTEM_PERMISSIONS.CREATE],
+                                            )}
+                                        />
+
                                         <Button
                                             onClick={() => {
                                                 if (
