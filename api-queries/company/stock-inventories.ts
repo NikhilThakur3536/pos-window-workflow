@@ -21,6 +21,7 @@ export type FilterProps = {
     companyStockDetailId?: string;
     isCsv?: boolean;
     csvLabel?: string;
+    companyDebtorId?: string;
 };
 
 export interface StockInventoryDetails {

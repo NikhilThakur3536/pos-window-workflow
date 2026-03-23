@@ -43,6 +43,7 @@ function StockDetailsWrapper({
     onClose: () => void;
 }) {
     const authUserType = useAuthUser((state) => state.user?.userType);
+    const isCompanyDebtor = authUserType === 'COMPANY-DEBTOR-USER';
 
     const isOnline = useNetworkStore((state) => state?.online);
     const [enablePackOptions, setEnablePackOptions] = useState(false);
@@ -201,7 +202,9 @@ function StockDetailsWrapper({
 
     return (
         <Form {...form}>
-            {authUserType === 'COMPANY-DEBTOR-USER' ? backButton : (
+            {authUserType === 'COMPANY-DEBTOR-USER' ? (
+                <div className="absolute top-0 right-0 flex-none border-t-0 !p-0">{backButton}</div>
+            ) : (
                 <AcceptHintActions
                     onShowHints={handleShowHints}
                     onAccept={handleAccept}
@@ -308,7 +311,7 @@ function StockDetailsWrapper({
                                         <FormLabel className="w-28 text-xs">Stock Type</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="!h-fit text-xs">
+                                                <SelectTrigger disabled={isCompanyDebtor} className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -333,7 +336,10 @@ function StockDetailsWrapper({
                                         <div className="w-full">
                                             <FormControl>
                                                 <Select onValueChange={field.onChange} value={field.value}>
-                                                    <SelectTrigger className="!h-fit text-xs">
+                                                    <SelectTrigger
+                                                        disabled={isCompanyDebtor}
+                                                        className="!h-fit text-xs"
+                                                    >
                                                         <SelectValue placeholder="Select a category" />
                                                     </SelectTrigger>
                                                     <SelectContent>
@@ -363,7 +369,10 @@ function StockDetailsWrapper({
                                         <div className="w-full">
                                             <FormControl>
                                                 <Select onValueChange={field.onChange} value={field.value}>
-                                                    <SelectTrigger className="!h-fit text-xs" disabled={!categoryId}>
+                                                    <SelectTrigger
+                                                        className="!h-fit text-xs"
+                                                        disabled={!categoryId || isCompanyDebtor}
+                                                    >
                                                         <SelectValue placeholder="Select a sub category" />
                                                     </SelectTrigger>
                                                     <SelectContent>
@@ -568,7 +577,7 @@ function StockDetailsWrapper({
                                         <FormLabel className="w-28 text-xs">Generic Type</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="!h-fit text-xs">
+                                                <SelectTrigger className="!h-fit text-xs" disabled={isCompanyDebtor}>
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -589,7 +598,7 @@ function StockDetailsWrapper({
                                         <FormLabel className="w-28 text-xs">Brand</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="!h-fit text-xs">
+                                                <SelectTrigger disabled={isCompanyDebtor} className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -610,7 +619,7 @@ function StockDetailsWrapper({
                                         <FormLabel className="w-28 text-xs">Model</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="!h-fit text-xs">
+                                                <SelectTrigger disabled={isCompanyDebtor} className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -631,7 +640,7 @@ function StockDetailsWrapper({
                                         <FormLabel className="w-28 text-xs">Technical Specifications</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="!h-fit text-xs">
+                                                <SelectTrigger disabled={isCompanyDebtor} className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -652,7 +661,7 @@ function StockDetailsWrapper({
                                         <FormLabel className="w-28 text-xs">Supplier Hierarchy</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="!h-fit text-xs">
+                                                <SelectTrigger disabled={isCompanyDebtor} className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -673,7 +682,7 @@ function StockDetailsWrapper({
                                         <FormLabel className="w-28 text-xs">Supplier Department</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="!h-fit text-xs">
+                                                <SelectTrigger disabled={isCompanyDebtor} className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -694,7 +703,7 @@ function StockDetailsWrapper({
                                         <FormLabel className="w-28 text-xs">Tariff Code</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="!h-fit text-xs">
+                                                <SelectTrigger disabled={isCompanyDebtor} className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -715,7 +724,7 @@ function StockDetailsWrapper({
                                         <FormLabel className="w-28 text-xs">Material</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="!h-fit text-xs">
+                                                <SelectTrigger disabled={isCompanyDebtor} className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -736,7 +745,7 @@ function StockDetailsWrapper({
                                         <FormLabel className="w-28 text-xs">Assembly Type</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="!h-fit text-xs">
+                                                <SelectTrigger disabled={isCompanyDebtor} className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -757,7 +766,7 @@ function StockDetailsWrapper({
                                         <FormLabel className="w-28 text-xs">Import Type</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="!h-fit text-xs">
+                                                <SelectTrigger disabled={isCompanyDebtor} className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -778,7 +787,7 @@ function StockDetailsWrapper({
                                         <FormLabel className="w-28 text-xs">Colour Detailed</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="!h-fit text-xs">
+                                                <SelectTrigger disabled={isCompanyDebtor} className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -800,7 +809,7 @@ function StockDetailsWrapper({
                                         <FormLabel className="w-28 text-xs">Inco Terms</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="!h-fit text-xs">
+                                                <SelectTrigger disabled={isCompanyDebtor} className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -821,7 +830,7 @@ function StockDetailsWrapper({
                                         <FormLabel className="w-28 text-xs">Guarantee Terms</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="!h-fit text-xs">
+                                                <SelectTrigger disabled={isCompanyDebtor} className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -842,7 +851,7 @@ function StockDetailsWrapper({
                                         <FormLabel className="w-28 text-xs">Buyer</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="!h-fit text-xs">
+                                                <SelectTrigger disabled={isCompanyDebtor} className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -868,7 +877,11 @@ function StockDetailsWrapper({
                                 render={({ field }) => (
                                     <FormItem className="flex flex-row items-center space-y-0 space-x-2">
                                         <FormControl>
-                                            <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                                            <Checkbox
+                                                disabled={isCompanyDebtor}
+                                                checked={field.value}
+                                                onCheckedChange={field.onChange}
+                                            />
                                         </FormControl>
                                         <FormLabel className="w-28 text-xs">
                                             Under Batch Control - Tick for Yes
@@ -883,7 +896,11 @@ function StockDetailsWrapper({
                                 render={({ field }) => (
                                     <FormItem className="flex flex-row items-center space-y-0 space-x-2">
                                         <FormControl>
-                                            <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                                            <Checkbox
+                                                disabled={isCompanyDebtor}
+                                                checked={field.value}
+                                                onCheckedChange={field.onChange}
+                                            />
                                         </FormControl>
                                         <FormLabel className="w-28 text-xs">
                                             Disallow Decimals - Tick to Disallow
@@ -898,7 +915,11 @@ function StockDetailsWrapper({
                                 render={({ field }) => (
                                     <FormItem className="flex flex-row items-center space-y-0 space-x-2">
                                         <FormControl>
-                                            <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                                            <Checkbox
+                                                disabled={isCompanyDebtor}
+                                                checked={field.value}
+                                                onCheckedChange={field.onChange}
+                                            />
                                         </FormControl>
                                         <FormLabel className="w-28 text-xs">Section 7 Exempt - Tick for Yes</FormLabel>
                                     </FormItem>
@@ -911,7 +932,11 @@ function StockDetailsWrapper({
                                 render={({ field }) => (
                                     <FormItem className="flex flex-row items-center space-y-0 space-x-2">
                                         <FormControl>
-                                            <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                                            <Checkbox
+                                                disabled={isCompanyDebtor}
+                                                checked={field.value}
+                                                onCheckedChange={field.onChange}
+                                            />
                                         </FormControl>
                                         <FormLabel className="w-28 text-xs">
                                             Domestic Reverse Charge - Tick for Yes
@@ -928,7 +953,7 @@ function StockDetailsWrapper({
                                         <FormLabel className="w-28 text-xs">ABC Classification</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="!h-fit text-xs">
+                                                <SelectTrigger disabled={isCompanyDebtor} className="!h-fit text-xs">
                                                     <SelectValue placeholder="Not Defined" />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -950,7 +975,11 @@ function StockDetailsWrapper({
                                     render={({ field }) => (
                                         <FormItem className="flex flex-row items-center space-y-0 space-x-2">
                                             <FormControl>
-                                                <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                                                <Checkbox
+                                                    disabled={isCompanyDebtor}
+                                                    checked={field.value}
+                                                    onCheckedChange={field.onChange}
+                                                />
                                             </FormControl>
                                             <FormLabel className="w-28 text-xs">
                                                 Override GRV Label Qty - Override
@@ -977,7 +1006,11 @@ function StockDetailsWrapper({
                                 render={({ field }) => (
                                     <FormItem className="flex flex-row items-center space-y-0 space-x-2">
                                         <FormControl>
-                                            <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                                            <Checkbox
+                                                disabled={isCompanyDebtor}
+                                                checked={field.value}
+                                                onCheckedChange={field.onChange}
+                                            />
                                         </FormControl>
                                         <FormLabel className="w-28 text-xs">
                                             Exclude from Extra Charge Cost Allocation on GRV - Tick for Yes
@@ -992,7 +1025,11 @@ function StockDetailsWrapper({
                                 render={({ field }) => (
                                     <FormItem className="flex flex-row items-center space-y-0 space-x-2">
                                         <FormControl>
-                                            <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                                            <Checkbox
+                                                disabled={isCompanyDebtor}
+                                                checked={field.value}
+                                                onCheckedChange={field.onChange}
+                                            />
                                         </FormControl>
                                         <FormLabel className="w-28 text-xs">
                                             Ignore {"'Quantity Change'"} Security Override - Tick for Yes
@@ -1018,7 +1055,7 @@ function StockDetailsWrapper({
                                         <FormLabel className="w-28 text-xs">Major Department</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="!h-fit text-xs">
+                                                <SelectTrigger disabled={isCompanyDebtor} className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -1039,7 +1076,7 @@ function StockDetailsWrapper({
                                         <FormLabel className="w-28 text-xs">Minor Department</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="!h-fit text-xs">
+                                                <SelectTrigger disabled={isCompanyDebtor} className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -1060,7 +1097,7 @@ function StockDetailsWrapper({
                                         <FormLabel className="w-28 text-xs">Ranges</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="!h-fit text-xs">
+                                                <SelectTrigger disabled={isCompanyDebtor} className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -1081,7 +1118,7 @@ function StockDetailsWrapper({
                                         <FormLabel className="w-28 text-xs">Cycle</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="!h-fit text-xs">
+                                                <SelectTrigger disabled={isCompanyDebtor} className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -1102,7 +1139,7 @@ function StockDetailsWrapper({
                                         <FormLabel className="w-28 text-xs">Tax Rate</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="!h-fit text-xs">
+                                                <SelectTrigger disabled={isCompanyDebtor} className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -1168,7 +1205,7 @@ function StockDetailsWrapper({
                                         <FormLabel className="w-28 text-xs">Default Line Rep</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="!h-fit text-xs">
+                                                <SelectTrigger disabled={isCompanyDebtor} className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -1196,7 +1233,7 @@ function StockDetailsWrapper({
                                         <FormLabel className="w-28 text-xs">Unit of Measure (Holding)</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="!h-fit text-xs">
+                                                <SelectTrigger disabled={isCompanyDebtor} className="!h-fit text-xs">
                                                     <SelectValue placeholder="Units" />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -1218,7 +1255,7 @@ function StockDetailsWrapper({
                                         <FormLabel className="w-28 text-xs">Unit of Measure (Input)</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
-                                                <SelectTrigger className="!h-fit text-xs">
+                                                <SelectTrigger disabled={isCompanyDebtor} className="!h-fit text-xs">
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -1289,7 +1326,11 @@ function StockDetailsWrapper({
                                 render={({ field }) => (
                                     <FormItem className="flex flex-row items-center space-y-0 space-x-2">
                                         <FormControl>
-                                            <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                                            <Checkbox
+                                                disabled={isCompanyDebtor}
+                                                checked={field.value}
+                                                onCheckedChange={field.onChange}
+                                            />
                                         </FormControl>
                                         <FormLabel className="w-28 text-xs">
                                             Allow Selling under cost - Tick for Yes
@@ -1304,7 +1345,11 @@ function StockDetailsWrapper({
                                 render={({ field }) => (
                                     <FormItem className="flex flex-row items-center space-y-0 space-x-2">
                                         <FormControl>
-                                            <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                                            <Checkbox
+                                                disabled={isCompanyDebtor}
+                                                checked={field.value}
+                                                onCheckedChange={field.onChange}
+                                            />
                                         </FormControl>
                                         <FormLabel className="w-28 text-xs">
                                             Allow Selling Into Negative - Tick for Yes
@@ -1319,7 +1364,11 @@ function StockDetailsWrapper({
                                 render={({ field }) => (
                                     <FormItem className="flex flex-row items-center space-y-0 space-x-2">
                                         <FormControl>
-                                            <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                                            <Checkbox
+                                                disabled={isCompanyDebtor}
+                                                checked={field.value}
+                                                onCheckedChange={field.onChange}
+                                            />
                                         </FormControl>
                                         <FormLabel className="w-28 text-xs">
                                             Allow Discount - Click for Options
@@ -1337,7 +1386,11 @@ function StockDetailsWrapper({
                                         render={({ field }) => (
                                             <FormItem className="flex flex-row items-center space-y-0 space-x-2">
                                                 <FormControl>
-                                                    <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                                                    <Checkbox
+                                                        disabled={isCompanyDebtor}
+                                                        checked={field.value}
+                                                        onCheckedChange={field.onChange}
+                                                    />
                                                 </FormControl>
                                                 <FormLabel className="w-28 text-xs">
                                                     Item on Hold - Click for Options
@@ -1367,7 +1420,11 @@ function StockDetailsWrapper({
                                         render={({ field }) => (
                                             <FormItem className="flex flex-row items-center space-y-0 space-x-2">
                                                 <FormControl>
-                                                    <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                                                    <Checkbox
+                                                        disabled={isCompanyDebtor}
+                                                        checked={field.value}
+                                                        onCheckedChange={field.onChange}
+                                                    />
                                                 </FormControl>
                                                 <FormLabel className="w-28 text-xs">
                                                     Store Serial Numbers - Tick for Yes
@@ -1382,7 +1439,11 @@ function StockDetailsWrapper({
                                         render={({ field }) => (
                                             <FormItem className="flex flex-row items-center space-y-0 space-x-2">
                                                 <FormControl>
-                                                    <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                                                    <Checkbox
+                                                        disabled={isCompanyDebtor}
+                                                        checked={field.value}
+                                                        onCheckedChange={field.onChange}
+                                                    />
                                                 </FormControl>
                                                 <FormLabel className="w-28 text-xs">
                                                     Scale Item - Tick for Yes

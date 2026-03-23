@@ -85,7 +85,7 @@ function StockPricingWrapper({
 
     const costLevelsList = useCompanyStockPricingLevelList({})?.data?.data?.rows;
     const pricingTypesList = useCompanyStockPricingTypeList({})?.data?.data?.rows?.filter((data) =>
-        authUserType === 'COMPANY-DEBTOR-USER' ? data.code === 'P8' : true,
+        authUserType === 'COMPANY-DEBTOR-USER' ? data.code === 'P1' : true,
     );
 
     useEffect(() => {

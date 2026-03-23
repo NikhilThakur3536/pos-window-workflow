@@ -201,7 +201,7 @@ const RetailPromotionForm = ({ open, onClose }: RetailPromotionFormProps) => {
                                     ) : (
                                         <div className="flex flex-wrap items-center gap-2">
                                             {retailStores
-                                                ?.filter((store) => !store?.isPromotionExist)
+                                                ?.filter((store) => store?.isPromotionExist)
                                                 ?.map((store) => (
                                                     <div key={store?.id} className="rounded-sm bg-white p-1">
                                                         {store?.name} ({store?.accountNumber})
