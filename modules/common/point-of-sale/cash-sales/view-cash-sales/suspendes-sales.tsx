@@ -18,8 +18,14 @@ import {
     getSuspendedSales,
 } from '@/api-queries/point-of-sale/suspended-sales';
 import ExportSheets from '@/components/export-sheets';
+import { useDebtorList } from '@/api-queries/debtor';
+import SelectPopover from '@/components/select-popover';
+import { useAuthUser } from '@/stores/auth-user.store';
 
 const ViewSuspendedSales = () => {
+    const isCompanyDebtor = useAuthUser((state) => state.user?.userType) === 'COMPANY-DEBTOR-USER';
+    const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data?.rows;
+
     const initialFilters = {
         search: '',
     };
@@ -36,6 +42,7 @@ const ViewSuspendedSales = () => {
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        ...(appliedFilters?.companyDebtorId ? { companyDebtorId: appliedFilters?.companyDebtorId } : {}),
     });
 
     const { data: cashSales, isLoading } = query;
@@ -133,11 +140,18 @@ const ViewSuspendedSales = () => {
         });
     }
 
+    // Store Filters
+
+    const selectedDebtor = debtors?.find((data) => data?.id === appliedFilters?.companyDebtorId);
+
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-4 px-2">
                 <div className="item-center mb-2 flex w-full justify-between space-y-2">
-                    <div className="text-lg font-bold">Cash Sales</div>
+                    <div className="text-lg font-bold">
+                        Suspended Sales{' '}
+                        {selectedDebtor ? `for ${selectedDebtor?.name} (${selectedDebtor?.accountNumber})` : ''}
+                    </div>
 
                     <div className="flex items-center gap-2">
                         <Input
@@ -147,6 +161,22 @@ const ViewSuspendedSales = () => {
                             onKeyDown={handleKeyDown}
                             className="w-[320px]"
                         />
+
+                        {isCompanyDebtor ? null : (
+                            <SelectPopover
+                                title="debtor (store)"
+                                selectedValue={filters.companyDebtorId}
+                                options={
+                                    debtors
+                                        ? debtors?.map((debtor) => ({
+                                              value: debtor?.id,
+                                              label: `${debtor?.name} (${debtor?.accountNumber})`,
+                                          }))
+                                        : []
+                                }
+                                onSelect={(val) => setFilters({ ...filters, companyDebtorId: val })}
+                            />
+                        )}
 
                         <FilterActionButtons
                             onApplyFilters={handleApplyFilters}

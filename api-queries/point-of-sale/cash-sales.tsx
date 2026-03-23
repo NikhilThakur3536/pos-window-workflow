@@ -25,6 +25,7 @@ export type FilterProps = {
     status?: string;
     isCsv?: boolean;
     csvLabel?: string;
+    companyDebtorId?: string;
 };
 
 export interface DiscountType {
