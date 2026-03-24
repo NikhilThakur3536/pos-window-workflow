@@ -20,6 +20,7 @@ export type FilterProps = {
     status?: string;
     isCsv?: boolean;
     csvLabel?: string;
+    companyDebtorId?: string;
 };
 
 export const PROGRESSIVE_LEVELS = ['NONE', 'APPLY_TO_ALL', 'APPLY_INCREMENTAL'];

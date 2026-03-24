@@ -21,6 +21,7 @@ import MultiSelectFormElement from '@/components/multi-select-form-element';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
+import ImportModule from '@/components/import-sheets/import-module';
 
 interface RetailPromotionFormProps {
     open: boolean;
@@ -36,7 +37,7 @@ const RetailPromotionForm = ({ open, onClose }: RetailPromotionFormProps) => {
         resolver: zodResolver(retailRetailPromotionCreateSchema),
         defaultValues: {
             companyStockPromotionId: '',
-            storeIds: [],
+            companyDebtorIds: [],
             allStore: false,
             timezone: moment.tz.guess(),
         },
@@ -47,13 +48,16 @@ const RetailPromotionForm = ({ open, onClose }: RetailPromotionFormProps) => {
     const selectedPromotion = form.watch('companyStockPromotionId');
     const promotionBatchCode = promotions?.find((promotion) => promotion?.id === selectedPromotion)?.promotionBatchCode;
 
-    const retailStores = useDebtorList({ ...(promotionBatchCode ? { promotionBatchCode } : {}) })?.data?.data?.rows;
+    const retailStores = useDebtorList({
+        ...(promotionBatchCode ? { promotionBatchCode } : {}),
+        companyDebtorType: 'COMPANY_OWNED',
+    })?.data?.data?.rows;
 
     function onSubmit(values: RetailPromotionCreateSchema) {
         const payload = cleanDataPayload(values);
 
-        if (payload?.storeIds && payload?.storeIds[0] === 'ALL') {
-            delete payload.storeIds;
+        if (payload?.companyDebtorIds && payload?.companyDebtorIds[0] === 'ALL') {
+            delete payload.companyDebtorIds;
             payload.allStore = true;
         }
 
@@ -83,9 +87,9 @@ const RetailPromotionForm = ({ open, onClose }: RetailPromotionFormProps) => {
 
     useEffect(() => {
         if (isForAll) {
-            form.setValue('storeIds', ['ALL']);
+            form.setValue('companyDebtorIds', ['ALL']);
         } else {
-            form.setValue('storeIds', []);
+            form.setValue('companyDebtorIds', []);
         }
     }, [isForAll]);
 
@@ -156,7 +160,7 @@ const RetailPromotionForm = ({ open, onClose }: RetailPromotionFormProps) => {
                                 ) : (
                                     <FormField
                                         control={control}
-                                        name="storeIds"
+                                        name="companyDebtorIds"
                                         render={({ field }) => (
                                             <FormItem className="gap-1">
                                                 <FormControl>
@@ -217,6 +221,9 @@ const RetailPromotionForm = ({ open, onClose }: RetailPromotionFormProps) => {
                             <Button type="button" variant="outline" className="px-2 py-1 text-xs" onClick={onClose}>
                                 Cancel
                             </Button>
+
+                            <ImportModule module="Promotion_Retail" route="simplePromotionRetail" noLabel />
+
                             <Button type="submit" className="bg-blue-600 px-3 py-1 text-xs hover:bg-blue-700">
                                 Create Promotion
                             </Button>

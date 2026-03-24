@@ -74,6 +74,8 @@ export default function POSScreen() {
     const isOnline = useNetworkStore((state) => state?.online);
 
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
+    const isCompanyDebtor = useAuthUser((state) => state.user?.userType) === 'COMPANY-DEBTOR-USER';
+
     const isElectronApp = process.env.NEXT_PUBLIC_IS_ELECTRON_APP === 'true';
     const screenHeight = isElectronApp ? 'h-[75vh]' : 'h-[81vh]';
     const [cartItems, setCartItems] = useState<CashSaleCartItem[]>([]);
@@ -177,26 +179,28 @@ export default function POSScreen() {
 
         let discountAmount = 0;
 
-        try {
-            setIsLoading(true);
+        if (!isCompanyDebtor) {
+            try {
+                setIsLoading(true);
 
-            const result = await getApplicableDiscount({
-                isApplicableForCashSale: true,
-                companyStockDetailId: formProduct.id,
-                quantity: totalQuantity,
-            });
+                const result = await getApplicableDiscount({
+                    isApplicableForCashSale: true,
+                    companyStockDetailId: formProduct.id,
+                    quantity: totalQuantity,
+                });
 
-            const discountPercent = result?.data?.discountPercent || 0;
-            const baseAmount = formPrice.priceInclusive * totalQuantity;
-            discountAmount = baseAmount * (discountPercent / 100);
+                const discountPercent = result?.data?.discountPercent || 0;
+                const baseAmount = formPrice.priceInclusive * totalQuantity;
+                discountAmount = baseAmount * (discountPercent / 100);
 
-            if (discountAmount) {
-                toast.success(
-                    `A discount of ${currencySymbol} ${discountAmount.toFixed(2)} has been applied to ${formProduct.description}.`,
-                );
+                if (discountAmount) {
+                    toast.success(
+                        `A discount of ${currencySymbol} ${discountAmount.toFixed(2)} has been applied to ${formProduct.description}.`,
+                    );
+                }
+            } finally {
+                setIsLoading(false);
             }
-        } finally {
-            setIsLoading(false);
         }
 
         setCartItems((prevItems) => {
@@ -306,28 +310,30 @@ export default function POSScreen() {
 
             let discountAmount = 0;
 
-            try {
-                setIsLoading(true);
+            if (!isCompanyDebtor) {
+                try {
+                    setIsLoading(true);
 
-                const result = await getApplicableDiscount({
-                    isApplicableForCashSale: true,
-                    companyStockDetailId: targetItem.id,
-                    quantity: newQuantity,
-                });
+                    const result = await getApplicableDiscount({
+                        isApplicableForCashSale: true,
+                        companyStockDetailId: targetItem.id,
+                        quantity: newQuantity,
+                    });
 
-                const discountPercent = result?.data?.discountPercent || 0;
+                    const discountPercent = result?.data?.discountPercent || 0;
 
-                const baseAmount = (targetItem.unitPrice || 0) * newQuantity;
+                    const baseAmount = (targetItem.unitPrice || 0) * newQuantity;
 
-                discountAmount = baseAmount * (discountPercent / 100);
+                    discountAmount = baseAmount * (discountPercent / 100);
 
-                if (discountAmount) {
-                    toast.success(
-                        `A discount of ${currencySymbol} ${discountAmount.toFixed(2)} has been applied to ${targetItem.description}.`,
-                    );
+                    if (discountAmount) {
+                        toast.success(
+                            `A discount of ${currencySymbol} ${discountAmount.toFixed(2)} has been applied to ${targetItem.description}.`,
+                        );
+                    }
+                } finally {
+                    setIsLoading(false);
                 }
-            } finally {
-                setIsLoading(false);
             }
 
             setCartItems(

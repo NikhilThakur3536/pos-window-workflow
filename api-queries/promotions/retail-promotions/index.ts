@@ -10,7 +10,7 @@ const validTimezones = moment.tz.names();
 
 export const retailRetailPromotionBaseSchema = z.object({
     companyStockPromotionId: z.string().min(1, 'Promotion is required'),
-    storeIds: z.array(z.string()).min(1, 'At least one store is required'),
+    companyDebtorIds: z.array(z.string()).min(1, 'At least one store is required'),
     allStore: z.boolean(),
 });
 

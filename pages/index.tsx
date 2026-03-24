@@ -1,21 +1,43 @@
 import { cn } from '@/lib/utils';
-import { Calculator, Coffee, DollarSign, Globe, Package, ShoppingCart, Smartphone, Users } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { BarChart2, Database, DollarSign, Package, Receipt, ShoppingCart, Users, Warehouse } from 'lucide-react';
+import { useState } from 'react';
 import type { NextPageWithLayout } from '@/types/next-page.types';
-import { useAuthUser } from '@/stores/auth-user.store';
-import { useGetUsersPermissions } from '@/api-queries/user';
-import { useNetworkStore } from '@/stores/network.store';
 import { APP_VERSION } from '@/lib/constant';
+import Link from 'next/link';
 
 const modules = [
-    { id: 'accounting', name: 'ACCOUNTING', icon: Calculator, color: 'text-blue-600' },
-    { id: 'pos', name: 'POS', icon: ShoppingCart, color: 'text-green-600' },
-    { id: 'payroll', name: 'PAYROLL', icon: DollarSign, color: 'text-purple-600' },
-    { id: 'crm', name: 'CRM', icon: Users, color: 'text-orange-600' },
-    { id: 'hospitality', name: 'HOSPITALITY', icon: Coffee, color: 'text-red-600' },
-    { id: 'erp', name: 'ERP', icon: Package, color: 'text-indigo-600' },
-    { id: 'mobile', name: 'MOBILE', icon: Smartphone, color: 'text-pink-600' },
-    { id: 'ecommerce', name: 'ECOMMERCE', icon: Globe, color: 'text-teal-600' },
+    {
+        id: 'sales',
+        name: 'SALES REPORT',
+        icon: BarChart2,
+        color: 'text-blue-600',
+        href: '/point-of-sale/reports/stock-wise',
+    },
+    { id: 'pos', name: 'POS', icon: ShoppingCart, color: 'text-green-600', href: '/point-of-sale/cash-sales' },
+    {
+        id: 'promotions',
+        name: 'PROMOTIONS',
+        icon: DollarSign,
+        color: 'text-purple-600',
+        href: '/promotions',
+    },
+    {
+        id: 'users',
+        name: 'USERS',
+        icon: Users,
+        color: 'text-orange-600',
+        href: '/utilities/set-up/user-group-maintenance',
+    },
+    { id: 'stocks', name: 'STOCKS', icon: Package, color: 'text-red-600', href: '/stocks' },
+    { id: 'inventory', name: 'INVENTORY', icon: Warehouse, color: 'text-indigo-600', href: '/stocks/inventory' },
+    { id: 'grv', name: 'GRV', icon: Receipt, color: 'text-pink-600', href: '/processing/goods-receiving' },
+    {
+        id: 'dataImportCenter',
+        name: 'DATA IMPORT CENTER',
+        icon: Database,
+        color: 'text-teal-600',
+        href: '/utilities/data-import-center',
+    },
 ];
 
 const Dashboard: NextPageWithLayout = () => {
@@ -39,19 +61,27 @@ const Dashboard: NextPageWithLayout = () => {
                 <div className="mb-16 grid grid-cols-4 gap-8">
                     {modules.map((module) => {
                         const IconComponent = module.icon;
-                        return (
-                            <button
-                                key={module.id}
-                                onClick={() => setActiveModule(module.id)}
-                                className={cn(
-                                    'flex flex-col items-center gap-3 rounded-lg border border-white/20 bg-white/10 p-6 backdrop-blur-sm transition-all duration-200 hover:scale-105 hover:bg-white/20 hover:shadow-lg',
-                                    activeModule === module.id ? 'scale-105 bg-white/25' : '',
-                                )}
-                            >
+                        const content = (
+                            <>
                                 <div className="flex h-16 w-16 items-center justify-center rounded-lg bg-white">
                                     <IconComponent className={cn('h-8 w-8', module.color)} />
                                 </div>
                                 <span className="text-sm font-medium tracking-wide text-white">{module.name}</span>
+                            </>
+                        );
+
+                        const className = cn(
+                            'flex flex-col items-center gap-3 rounded-lg border border-white/20 bg-white/10 p-6 backdrop-blur-sm transition-all duration-200 hover:scale-105 hover:bg-white/20 hover:shadow-lg',
+                            activeModule === module.id ? 'scale-105 bg-white/25' : '',
+                        );
+
+                        return module.href ? (
+                            <Link key={module.id} href={module.href} className={className}>
+                                {content}
+                            </Link>
+                        ) : (
+                            <button key={module.id} onClick={() => setActiveModule(module.id)} className={className}>
+                                {content}
                             </button>
                         );
                     })}

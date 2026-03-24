@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Edit, Trash2, Plus, CheckIcon, XIcon } from 'lucide-react';
+import { Edit, Trash2, Plus, CheckIcon, XIcon, Eye } from 'lucide-react';
 import PromotionForm from './promotion-form';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef } from '@tanstack/react-table';
@@ -27,9 +27,12 @@ import ExportSheets from '@/components/export-sheets';
 import ImportModule from '@/components/import-sheets/import-module';
 import RetailPromotionForm from './retail-promotion-form';
 import { useAuthUser } from '@/stores/auth-user.store';
+import { useDebtorList } from '@/api-queries/debtor';
+import SelectPopover from '@/components/select-popover';
 
 const Promotions = () => {
     const isCompanyDebtor = useAuthUser((state) => state.user?.userType === 'COMPANY-DEBTOR-USER');
+    const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data?.rows;
 
     const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
@@ -56,6 +59,7 @@ const Promotions = () => {
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        ...(appliedFilters?.companyDebtorId ? { companyDebtorId: appliedFilters?.companyDebtorId } : {}),
     });
     const { data: promotions, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
@@ -157,64 +161,58 @@ const Promotions = () => {
                 return <div className="w-64 whitespace-pre-wrap">{value}</div>;
             },
         },
-        ...(isCompanyDebtor
-            ? []
-            : [
-                  {
-                      id: 'actions',
-                      header: ({}) => <div className="text-center">Actions</div>,
-                      cell: ({ row }: { row: { original: PromotionDetails } }) => (
-                          <div className="flex items-center justify-center gap-1">
-                              <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={(e) => {
-                                      if (
-                                          hasPermission(
-                                              userGroupPermissions,
-                                              SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.code,
-                                              [SYSTEM_PERMISSIONS.UPDATE],
-                                          )
-                                      ) {
-                                          e.stopPropagation();
-                                          onEditData(row.original);
-                                      } else {
-                                          setIsPermissionDeniedOpen(true);
-                                          return;
-                                      }
-                                  }}
-                                  className="h-8 w-8 p-0"
-                              >
-                                  <Edit className="h-4 w-4" />
-                              </Button>
+        {
+            id: 'actions',
+            header: ({}) => <div className="text-center">Actions</div>,
+            cell: ({ row }: { row: { original: PromotionDetails } }) => (
+                <div className="flex items-center justify-center gap-1">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={(e) => {
+                            if (
+                                hasPermission(userGroupPermissions, SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.code, [
+                                    SYSTEM_PERMISSIONS.UPDATE,
+                                ])
+                            ) {
+                                e.stopPropagation();
+                                onEditData(row.original);
+                            } else {
+                                setIsPermissionDeniedOpen(true);
+                                return;
+                            }
+                        }}
+                        className="h-8 w-8 p-0"
+                    >
+                        {isCompanyDebtor ? <Eye className="h-4 w-4" /> : <Edit className="h-4 w-4" />}
+                    </Button>
 
-                              <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={(e) => {
-                                      if (
-                                          hasPermission(
-                                              userGroupPermissions,
-                                              SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.code,
-                                              [SYSTEM_PERMISSIONS.DELETE],
-                                          )
-                                      ) {
-                                          e.preventDefault();
-                                          setSelectedItem(row.original);
-                                          setIsDeleteOpen(true);
-                                      } else {
-                                          setIsPermissionDeniedOpen(true);
-                                          return;
-                                      }
-                                  }}
-                                  className="h-8 w-8 p-0 text-red-600 hover:bg-red-50 hover:text-red-700"
-                              >
-                                  <Trash2 className="h-4 w-4" />
-                              </Button>
-                          </div>
-                      ),
-                  },
-              ]),
+                    {isCompanyDebtor ? null : (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={(e) => {
+                                if (
+                                    hasPermission(userGroupPermissions, SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.code, [
+                                        SYSTEM_PERMISSIONS.DELETE,
+                                    ])
+                                ) {
+                                    e.preventDefault();
+                                    setSelectedItem(row.original);
+                                    setIsDeleteOpen(true);
+                                } else {
+                                    setIsPermissionDeniedOpen(true);
+                                    return;
+                                }
+                            }}
+                            className="h-8 w-8 p-0 text-red-600 hover:bg-red-50 hover:text-red-700"
+                        >
+                            <Trash2 className="h-4 w-4" />
+                        </Button>
+                    )}
+                </div>
+            ),
+        },
     ];
 
     const [open, setOpen] = useState(false);
@@ -282,6 +280,10 @@ const Promotions = () => {
         });
     }
 
+    // Store Filters
+
+    const selectedDebtor = debtors?.find((data) => data?.id === appliedFilters?.companyDebtorId);
+
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-2 p-3">
@@ -305,6 +307,23 @@ const Promotions = () => {
                                     onKeyDown={handleKeyDown}
                                     className="!max-w-sm"
                                 />
+
+                                {isCompanyDebtor ? null : (
+                                    <SelectPopover
+                                        title="debtor (store)"
+                                        selectedValue={filters.companyDebtorId}
+                                        options={
+                                            debtors
+                                                ? debtors?.map((debtor) => ({
+                                                      value: debtor?.id,
+                                                      label: `${debtor?.name} (${debtor?.accountNumber})`,
+                                                  }))
+                                                : []
+                                        }
+                                        onSelect={(val) => setFilters({ ...filters, companyDebtorId: val })}
+                                    />
+                                )}
+
                                 <FilterActionButtons
                                     onApplyFilters={handleApplyFilters}
                                     onClearClick={handleClearSearch}
@@ -319,7 +338,7 @@ const Promotions = () => {
                                     <>
                                         <ImportModule
                                             module="Promotion_Wholesale"
-                                            route="promotionWholesale"
+                                            route="simplePromotionWholesale"
                                             noLabel
                                             hasPermission={hasPermission(
                                                 userGroupPermissions,
