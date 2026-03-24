@@ -21,6 +21,7 @@ import {
     useGetStockInventories,
     getStockInventories,
     getStockInventoryByStockId,
+    exportMarkup,
 } from '@/api-queries/company/stock-inventories';
 import { useRouter } from 'next/router';
 import SelectPopover from '@/components/select-popover';
@@ -385,6 +386,17 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
 
     const selectedDebtor = debtors?.find((data) => data?.id === appliedFilters?.companyDebtorId);
 
+    async function exportMarkupCSV() {
+        const csvObject = {
+            csvLabel: 'Markup',
+        };
+
+        exportMarkup({
+            ...csvObject,
+            ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        });
+    }
+
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-2 p-3">
@@ -449,6 +461,8 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
 
                                 {isCompanyDebtor ? null : (
                                     <>
+                                        <ExportSheets downloadCSV={exportMarkupCSV} title="Markup" />
+
                                         <ImportModule
                                             module="Company_Stock_Inventory"
                                             route="companyStockInventory"
@@ -469,7 +483,7 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                                                 [SYSTEM_PERMISSIONS.CREATE],
                                             )}
                                             isDirect
-                                            customRoute="/supplier-markup/import"
+                                            customRoute="/simple-pricing/import"
                                             fileFieldName="file"
                                         />
 

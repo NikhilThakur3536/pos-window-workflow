@@ -253,3 +253,9 @@ export const useRemoveStockInventory = () => {
         },
     });
 };
+
+// Stock Markup Export
+
+export async function exportMarkup(props: FilterProps) {
+    axiosDownloadCSV({ filters: props, key: 'markup', label: props?.csvLabel });
+}

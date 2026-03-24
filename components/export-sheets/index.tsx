@@ -3,12 +3,12 @@ import React from 'react';
 import { Button } from '../ui/button';
 import { Download } from 'lucide-react';
 
-const ExportSheets = ({ downloadCSV }: { downloadCSV: () => void }) => {
+const ExportSheets = ({ downloadCSV, title="" }: { downloadCSV: () => void; title?: string }) => {
     const isOnline = useNetworkStore((state) => state.online);
 
     return isOnline ? (
         <Button onClick={downloadCSV} variant="outline">
-            <Download /> Export
+            <Download /> Export {title}
         </Button>
     ) : null;
 };

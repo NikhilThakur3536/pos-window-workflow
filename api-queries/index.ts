@@ -548,6 +548,12 @@ export const apiUrls = {
             method: 'delete',
         },
     },
+    markup: {
+        list: {
+            url: '/api/company/export/markup',
+            method: 'get',
+        },
+    },
     stockInventoryLogs: {
         list: {
             url: '/api/company/companyStockInventory/logs',
