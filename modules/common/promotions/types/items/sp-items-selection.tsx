@@ -173,7 +173,7 @@ const SPItemsSelection = ({ watch, setValue, isQuantityCol = false }: SPItemsSel
                                             step={1}
                                             min={0}
                                             className="h-6 w-full pl-5 text-[11px]"
-                                            value={item.promotionalPrice?.toFixed(2) || '0.00'}
+                                            value={item.promotionalPrice || ''}
                                             onChange={(e) =>
                                                 handleUpdatePromotionPrice(index, e.target.valueAsNumber || 0)
                                             }
