@@ -10,6 +10,7 @@ import { TaxStatus, UpdatedCompanyCreditor } from '@/types/creditor.types';
 import { useCreateCreditorFn, useUpdateCreditorFn } from '@/api-queries/creditor';
 import { toast } from 'sonner';
 import moment from 'moment-timezone';
+import { cleanDataPayload } from '@/utils/helpers';
 
 interface AccountInformationFormData {
     accountNumber: string;
@@ -80,11 +81,13 @@ const AccountInformation = ({
     const { mutate: updateCreditor } = useUpdateCreditorFn();
 
     const onSubmit = (data: AccountInformationFormData) => {
+        const payload = cleanDataPayload(data);
+
         if (creditor) {
             updateCreditor(
                 {
                     creditorId: creditor?.id,
-                    ...data,
+                    ...payload,
                 },
                 {
                     onSuccess: () => {
@@ -101,7 +104,7 @@ const AccountInformation = ({
         } else {
             createCreditor(
                 {
-                    ...data,
+                    ...payload,
                     timezone: moment.tz.guess(),
                 },
                 {

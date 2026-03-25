@@ -1,4 +1,4 @@
-import { TableHeaderToggle, TableSearch } from '@/components/table';
+import { TableHeaderToggle } from '@/components/table';
 import { DataTable } from '@/components/dynamic-table/data-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import {
@@ -11,7 +11,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { CompanyCreditor } from '@/types';
 import { ColumnDef } from '@tanstack/react-table';
-import { Edit, Plus, Trash2 } from 'lucide-react';
+import { Edit, Plus, Trash2, Phone, Smartphone, Mail, MapPin, User, Copy } from 'lucide-react';
 import { useState } from 'react';
 import MaintenanceModal from './maintenance-modal';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
@@ -24,8 +24,14 @@ import { toast } from 'sonner';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import ImportModule from '@/components/import-sheets/import-module';
 import ExportSheets from '@/components/export-sheets';
+import { getLabelFromEnumValue } from '@/utils/helpers';
 
 const Maintenance = () => {
+    const copyToClipboard = (value: string, type: string) => {
+        navigator.clipboard.writeText(value);
+        toast.success(`${getLabelFromEnumValue(type)} copied to clipboard`);
+    };
+
     const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
@@ -83,17 +89,74 @@ const Maintenance = () => {
         // },
         { accessorKey: 'accountNumber', header: (data) => <TableHeaderToggle {...data}>Account</TableHeaderToggle> },
         { accessorKey: 'name', header: (data) => <TableHeaderToggle {...data}>Name</TableHeaderToggle> },
-        { accessorKey: 'contact', header: (data) => <TableHeaderToggle {...data}>Contact</TableHeaderToggle> },
         {
-            accessorKey: 'telephoneNumberOne',
-            header: (data) => <TableHeaderToggle {...data}>Telephone</TableHeaderToggle>,
+            accessorKey: 'contact',
+            header: (data) => <TableHeaderToggle {...data}>Contact & Addresses</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const { contact, telephoneNumberOne, cellphoneNumber, postalAddress, emailAddress } = row.original;
+
+                const hasAny = contact || telephoneNumberOne || cellphoneNumber || postalAddress || emailAddress;
+
+                if (!hasAny) {
+                    return <span className="text-muted-foreground text-xs italic">No contact details available</span>;
+                }
+
+                return (
+                    <div className="group flex flex-col space-y-1 text-xs">
+                        <div className="flex flex-wrap items-center gap-4">
+                            {contact && (
+                                <div className="flex items-center gap-1 font-medium">
+                                    <User className="text-muted-foreground h-4 w-4" />
+                                    {contact}
+                                </div>
+                            )}
+
+                            {telephoneNumberOne && (
+                                <div className="flex items-center gap-1">
+                                    <Phone className="text-muted-foreground h-4 w-4" />
+                                    <span>{telephoneNumberOne}</span>
+                                    <Copy
+                                        className="h-3 w-3 cursor-pointer opacity-0 group-hover:opacity-100"
+                                        onClick={() => copyToClipboard(telephoneNumberOne, 'telephone')}
+                                    />
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="text-muted-foreground flex flex-wrap items-center gap-4">
+                            {cellphoneNumber && (
+                                <div className="flex items-center gap-1">
+                                    <Smartphone className="h-4 w-4" />
+                                    <span>{cellphoneNumber}</span>
+                                    <Copy
+                                        className="h-3 w-3 cursor-pointer opacity-0 group-hover:opacity-100"
+                                        onClick={() => copyToClipboard(cellphoneNumber, 'mobile')}
+                                    />
+                                </div>
+                            )}
+
+                            {emailAddress && (
+                                <div className="flex items-center gap-1">
+                                    <Mail className="h-4 w-4" />
+                                    <span>{emailAddress}</span>
+                                    <Copy
+                                        className="h-3 w-3 cursor-pointer opacity-0 group-hover:opacity-100"
+                                        onClick={() => copyToClipboard(emailAddress, 'email')}
+                                    />
+                                </div>
+                            )}
+                        </div>
+
+                        {postalAddress && (
+                            <div className="text-muted-foreground hidden items-center gap-1 pt-1 text-xs group-hover:flex">
+                                <MapPin className="h-3 w-3" />
+                                {postalAddress}
+                            </div>
+                        )}
+                    </div>
+                );
+            },
         },
-        {
-            accessorKey: 'cellphoneNumber',
-            header: (data) => <TableHeaderToggle {...data}>Cellphone</TableHeaderToggle>,
-        },
-        { accessorKey: 'postalAddress', header: (data) => <TableHeaderToggle {...data}>Address</TableHeaderToggle> },
-        { accessorKey: 'emailAddress', header: (data) => <TableHeaderToggle {...data}>Email</TableHeaderToggle> },
         // {
         //     accessorKey: 'sellprice_no',
         //     header: (data) => (
@@ -212,6 +275,7 @@ const Maintenance = () => {
     };
 
     const handleAdd = () => {
+        setSelectedCreditor(null);
         setSelectedItem(null);
         setIsModalOpen(true);
     };
@@ -313,8 +377,9 @@ const Maintenance = () => {
                 <MaintenanceModal
                     isOpen={isModalOpen}
                     onClose={() => setIsModalOpen(false)}
-                    creditor={isModalOpen && creditor ? creditor : null}
+                    creditor={isModalOpen && creditor ? creditor?.data : null}
                     isLoading={isLoading}
+                    key={creditor?.id || null}
                 />
 
                 <ViewAccessDeniedDialog

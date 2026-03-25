@@ -62,6 +62,7 @@ const AccountSales = () => {
 
     const isOnline = useNetworkStore((state) => state?.online);
     const { asInvoiceCount, setASInvoiceCount } = useInvoiceCountState();
+    const [loadingRowId, setLoadingRowId] = useState<string | null>(null);
 
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
@@ -331,6 +332,8 @@ const AccountSales = () => {
         delta: number,
         selectedSerialNumber?: string,
     ) => {
+        setLoadingRowId(companyStockDetailId);
+
         nullifyPromotionDiscount();
 
         const companyDebtorId = form.getValues('companyDebtorId') || '';
@@ -367,6 +370,7 @@ const AccountSales = () => {
                 }
             } finally {
                 setIsLoading(false);
+                setLoadingRowId(null);
             }
         }
 
@@ -582,7 +586,7 @@ const AccountSales = () => {
                         <span className="h-6 w-full text-sm font-semibold">{watch('totalQuantity')}</span>
                     ) : (
                         <div className="flex items-center justify-center gap-1">
-                            {isLoading ? (
+                            {isLoading && loadingRowId === item.id ? (
                                 <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                             ) : (
                                 <>

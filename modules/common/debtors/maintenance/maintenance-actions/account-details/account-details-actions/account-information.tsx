@@ -10,6 +10,7 @@ import { COMPANY_DEBTOR_TYPES, CompanyDebtorType, TaxStatus, UpdatedCompanyCredi
 import { useCreateDebtorFn, useUpdateDebtorFn } from '@/api-queries/debtor';
 import { toast } from 'sonner';
 import moment from 'moment-timezone';
+import { cleanDataPayload } from '@/utils/helpers';
 
 interface AccountInformationFormData {
     accountNumber: string;
@@ -76,11 +77,12 @@ const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCredito
     const { mutate: updateDebtor } = useUpdateDebtorFn();
 
     const onSubmit = (data: AccountInformationFormData) => {
+        const payload = cleanDataPayload(data);
         if (debtor) {
             updateDebtor(
                 {
                     debtorId: debtor?.id,
-                    ...data,
+                    ...payload,
                 },
                 {
                     onSuccess: () => {
@@ -97,7 +99,7 @@ const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCredito
         } else {
             createDebtor(
                 {
-                    ...data,
+                    ...payload,
                     timezone: moment.tz.guess(),
                 },
                 {

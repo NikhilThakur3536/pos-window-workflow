@@ -103,7 +103,7 @@ export const getMenuData = (
                       ...(isMenuPermission(SYSTEM_MODULES.STOCK.code)
                           ? [{ id: 'stock', label: 'Stock', href: '/stocks' }]
                           : []),
-                      { id: 'ledger', label: 'Ledger' },
+                      //   { id: 'ledger', label: 'Ledger' },
                       ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.code)
                           ? [{ id: 'utilities', label: 'Utilities' }]
                           : []),

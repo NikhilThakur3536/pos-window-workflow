@@ -309,7 +309,7 @@ const Maintenance = () => {
                 <MaintenanceModal
                     isOpen={isModalOpen}
                     onClose={() => setIsModalOpen(false)}
-                    debtor={isModalOpen && debtor ? debtor : null}
+                    debtor={isModalOpen && debtor ? debtor?.data : null}
                     isLoading={isLoading}
                 />
 
