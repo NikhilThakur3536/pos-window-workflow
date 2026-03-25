@@ -1,6 +1,6 @@
 {
     "name": "onetouch-retail-pos",
-    "version": "0.0.7",
+    "version": "0.0.8",
     "description": "OneTouch Retail POS",
     "main": "main/main.js",
     "private": true,
