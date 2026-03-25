@@ -32,6 +32,7 @@ interface ProductSelectionProps {
     setScannedBarcode?: Dispatch<SetStateAction<string>>;
     isGRV?: boolean;
     isReportToItem?: boolean;
+    companyCreditorId?: string;
 }
 
 export function ProductSelection({
@@ -80,12 +81,12 @@ export function ProductSelection({
                 render: (item: StockDetails) => {
                     let stockOnHand = +item?.stockOnHand;
 
-                    if (item.reportToItemChildren && item.reportToItemChildren?.length !== 0) {
-                        stockOnHand -= item.reportToItemChildren?.reduce(
-                            (sum, prod) => sum + (prod.stockOnHand || 0) * (prod.packSize || 0),
-                            0,
-                        );
-                    }
+                    // if (item.reportToItemChildren && item.reportToItemChildren?.length !== 0) {
+                    //     stockOnHand -= item.reportToItemChildren?.reduce(
+                    //         (sum, prod) => sum + (prod.stockOnHand || 0) * (prod.packSize || 0),
+                    //         0,
+                    //     );
+                    // }
 
                     return (
                         <div className={`font-semibold ${stockOnHand <= 5 ? 'text-red-600' : 'text-green-700'}`}>
@@ -109,6 +110,7 @@ export function ProductSelection({
               ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
               ...(isGRV ? {} : { pricing: true }),
               ...(isReportToItem ? { isReportToItem: false } : {}),
+              ...(companyDebtorId ? { companyCreditorId: companyDebtorId } : {}),
           })
         : useCompanyStockDetailsOffline(isOnline);
 
@@ -156,12 +158,12 @@ export function ProductSelection({
         }
 
         let productOnHand = selectedProductInModal.stockOnHand;
-        if (selectedProductInModal.reportToItemChildren && selectedProductInModal.reportToItemChildren?.length !== 0) {
-            productOnHand -= selectedProductInModal.reportToItemChildren?.reduce(
-                (sum, prod) => sum + (prod.stockOnHand || 0) * (prod.packSize || 0),
-                0,
-            );
-        }
+        // if (selectedProductInModal.reportToItemChildren && selectedProductInModal.reportToItemChildren?.length !== 0) {
+        //     productOnHand -= selectedProductInModal.reportToItemChildren?.reduce(
+        //         (sum, prod) => sum + (prod.stockOnHand || 0) * (prod.packSize || 0),
+        //         0,
+        //     );
+        // }
 
         if (isEmptyStockValidation && productOnHand <= 0) {
             setShowEmptyStockDialog(true);
@@ -170,6 +172,7 @@ export function ProductSelection({
 
         const fallbackPriceType: CartItemPricingType = {
             id: '',
+            companyStockPricingTypeId: '',
             priceExclusive: 0,
             priceInclusive: 0,
             type: {

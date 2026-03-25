@@ -1,17 +1,17 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Edit, Trash2, Plus } from 'lucide-react';
-import GoodsDiscountForm from './goods-discount-form';
+import { Edit, Trash2, Plus, Check, X } from 'lucide-react';
+import SupplierDealForm from './supplier-deal-form';
 import { type ColumnDef } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { DataTable } from '@/components/dynamic-table/data-table';
 import {
-    useGetGoodsDiscounts,
+    useGetSupplierDeals,
     FilterProps,
-    GoodsDiscountDetails,
-    useRemoveGoodsDiscount,
-    getGoodsDiscounts,
-} from '@/api-queries/goods-discount';
+    SupplierDealDetails,
+    useRemoveSupplierDeal,
+    getSupplierDeals,
+} from '@/api-queries/goods-receiving/supplier-deals';
 import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
 import { toast } from 'sonner';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
@@ -24,11 +24,11 @@ import useUsersPermissions from '@/components/permission-guards/useUsersPermissi
 import ImportModule from '@/components/import-sheets/import-module';
 import ExportSheets from '@/components/export-sheets';
 
-const GoodsDiscounts = () => {
+const SupplierDeals = () => {
     const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
-    const [selectedItem, setSelectedItem] = useState<GoodsDiscountDetails | null>(null);
+    const [selectedItem, setSelectedItem] = useState<SupplierDealDetails | null>(null);
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 
     const initialFilters = {
@@ -46,18 +46,18 @@ const GoodsDiscounts = () => {
         setPagination,
     } = useTableFilters<FilterProps>(initialFilters);
 
-    const query = useGetGoodsDiscounts({
+    const query = useGetSupplierDeals({
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
     });
-    const { data: goodsDiscounts, isLoading } = query;
+    const { data: supplierDeals, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
 
-    const columns: ColumnDef<GoodsDiscountDetails>[] = [
+    const columns: ColumnDef<SupplierDealDetails>[] = [
         {
             accessorKey: 'companyCreditor',
-            header: `Creditor Details`,
+            header: `Supplier Details`,
             cell: ({ row }) => {
                 const customer = row.original?.CompanyCreditor;
                 return (
@@ -97,38 +97,32 @@ const GoodsDiscounts = () => {
             },
         },
         {
-            accessorKey: 'discounts',
-            header: `Discount Details`,
+            accessorKey: 'dealUnit',
+            header: 'Deal Price',
             cell: ({ row }) => {
-                const discounts = row.original?.discounts;
-                return (
-                    <div>
-                        {discounts?.map((discount, index) => (
-                            <div key={index} className="mb-2 flex items-center gap-2">
-                                <div>
-                                    <span className="font-bold">Quantity :</span> {discount.quantity}
-                                </div>
-                                |
-                                <div>
-                                    <span className="font-bold">Percent :</span> {discount.discountPercent}%
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                );
+                const value = row.original.dealUnit;
+                return <div>{value ? value : 'N/A'}</div>;
             },
         },
         {
-            accessorKey: 'createdAt',
-            header: 'Created At',
+            accessorKey: 'startDate',
+            header: 'Start Date',
             cell: ({ row }) => {
-                const startDate = row.original.createdAt;
+                const startDate = row.original.startDate;
                 return <div>{startDate ? moment(startDate).format('DD MMM, YY') : 'N/A'}</div>;
             },
         },
         {
+            accessorKey: 'endDate',
+            header: 'End Date',
+            cell: ({ row }) => {
+                const endDate = row.original.endDate;
+                return <div>{endDate ? moment(endDate).format('DD MMM, YY') : 'N/A'}</div>;
+            },
+        },
+        {
             id: 'actions',
-            header: ({ column }) => <div className="text-center">Actions</div>,
+            header: () => <div className="text-center">Actions</div>,
             cell: ({ row }) => (
                 <div className="flex items-center justify-center gap-1">
                     <Button
@@ -136,7 +130,7 @@ const GoodsDiscounts = () => {
                         size="sm"
                         onClick={(e) => {
                             if (
-                                hasPermission(userGroupPermissions, SYSTEM_MODULES.PROCESSING.GOODS_DISCOUNT.code, [
+                                hasPermission(userGroupPermissions, SYSTEM_MODULES.PROCESSING.SUPPLIER_DEALS.code, [
                                     SYSTEM_PERMISSIONS.UPDATE,
                                 ])
                             ) {
@@ -157,7 +151,7 @@ const GoodsDiscounts = () => {
                         size="sm"
                         onClick={(e) => {
                             if (
-                                hasPermission(userGroupPermissions, SYSTEM_MODULES.PROCESSING.GOODS_DISCOUNT.code, [
+                                hasPermission(userGroupPermissions, SYSTEM_MODULES.PROCESSING.SUPPLIER_DEALS.code, [
                                     SYSTEM_PERMISSIONS.DELETE,
                                 ])
                             ) {
@@ -179,7 +173,7 @@ const GoodsDiscounts = () => {
     ];
 
     const [open, setOpen] = useState(false);
-    const [editData, setEditData] = useState<GoodsDiscountDetails | null>(null);
+    const [editData, setEditData] = useState<SupplierDealDetails | null>(null);
 
     const onAddData = () => {
         setEditData(null);
@@ -187,7 +181,7 @@ const GoodsDiscounts = () => {
         setOpen(true);
     };
 
-    const onEditData = (data: GoodsDiscountDetails) => {
+    const onEditData = (data: SupplierDealDetails) => {
         setEditData(data);
         setSelectedItem(null);
         setOpen(true);
@@ -211,14 +205,14 @@ const GoodsDiscounts = () => {
         handleFilters(filters);
     };
 
-    const { mutate: removeCompany } = useRemoveGoodsDiscount();
+    const { mutate: removeCompany } = useRemoveSupplierDeal();
 
     const handleDelete = () => {
         if (selectedItem?.id)
             removeCompany(selectedItem?.id, {
                 onSuccess: () => {
                     setSelectedItem(null);
-                    toast.success('Goods discount deleted successfully');
+                    toast.success('Deal Price deleted successfully');
                 },
                 onError: (error) => {
                     // @ts-ignore
@@ -234,19 +228,19 @@ const GoodsDiscounts = () => {
     // Export
 
     async function downloadCSV() {
-        getGoodsDiscounts({
+        getSupplierDeals({
             isCsv: true,
-            csvLabel: 'Goods_Discount',
+            csvLabel: 'Supplier_Deals',
             ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
         });
     }
 
     return (
         <PageLoader isLoading={isLoading}>
-            <div className="space-y-2 p-4">
+            <div className="space-y-2 p-3">
                 <DataTable
                     query={query}
-                    data={goodsDiscounts?.data?.rows || []}
+                    data={supplierDeals?.data?.rows || []}
                     columns={columns}
                     pagination={pagination}
                     setPagination={setPagination}
@@ -255,7 +249,7 @@ const GoodsDiscounts = () => {
                     <div className="flex items-center justify-between">
                         <div className="flex w-full items-center gap-2">
                             <Input
-                                placeholder="Search by creditor or stock item..."
+                                placeholder="Search by supplier name..."
                                 value={filters.search || ''}
                                 onChange={(e) => setFilters({ ...filters, search: e.target.value })}
                                 onKeyDown={handleKeyDown}
@@ -272,22 +266,21 @@ const GoodsDiscounts = () => {
                             <ExportSheets downloadCSV={downloadCSV} />
 
                             <ImportModule
-                                module="Goods_Discount"
-                                route="goodsDiscount"
+                                module="Supplier_Deals"
+                                route="supplierDeal"
                                 noLabel
                                 hasPermission={hasPermission(
                                     userGroupPermissions,
-                                    SYSTEM_MODULES.UTILITIES.SETUP.COMPANY_DETAILS.TAX_RATES.code,
+                                    SYSTEM_MODULES.PROCESSING.SUPPLIER_DEALS.code,
                                     [SYSTEM_PERMISSIONS.CREATE],
                                 )}
                             />
-
                             <Button
                                 onClick={() => {
                                     if (
                                         hasPermission(
                                             userGroupPermissions,
-                                            SYSTEM_MODULES.PROCESSING.GOODS_DISCOUNT.code,
+                                            SYSTEM_MODULES.PROCESSING.SUPPLIER_DEALS.code,
                                             [SYSTEM_PERMISSIONS.CREATE],
                                         )
                                     ) {
@@ -300,20 +293,18 @@ const GoodsDiscounts = () => {
                                 className="flex items-center gap-2"
                             >
                                 <Plus className="h-4 w-4" />
-                                Add Goods Discount
+                                Add Supplier Deal Price
                             </Button>
                         </div>
                     </div>
                 </DataTable>
 
-                {open && (
-                    <GoodsDiscountForm open={open} onClose={onClose} editData={editData} key={editData?.id || null} />
-                )}
+                <SupplierDealForm open={open} onClose={onClose} editData={editData} key={editData?.id || null} />
 
                 <DeleteConfirmation
                     open={isDeleteOpen}
                     onClose={() => setIsDeleteOpen(false)}
-                    title={`Are you sure you want to delete the selected item`}
+                    title={`Are you sure you want to delete ${selectedItem?.description}`}
                     onConfirm={handleDelete}
                 />
             </div>
@@ -321,10 +312,10 @@ const GoodsDiscounts = () => {
             <ViewAccessDeniedDialog
                 open={isPermissionDeniedOpen}
                 onClose={onClosePermissionDenied}
-                options={{ description: "You don't have access to add/update the goods discounts." }}
+                options={{ description: "You don't have access to add/update the supplier's deal price." }}
             />
         </PageLoader>
     );
 };
 
-export default GoodsDiscounts;
+export default SupplierDeals;

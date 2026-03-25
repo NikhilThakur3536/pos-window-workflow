@@ -22,11 +22,11 @@ export function PageLoader({
         <div
             className={cn(
                 'bg-background/80 z-[9999] flex items-center justify-center backdrop-blur-sm',
-                isFullScreen ? 'fixed inset-0 z-50' : 'absolute inset-0',
+                isFullScreen ? '!fixed inset-0 z-50' : '!absolute inset-0',
             )}
             style={{
-                height: height ?? (isFullScreen ? '100vh' : '100%'),
-                width: width ?? (isFullScreen ? '100vw' : '100%'),
+                height: height ?? (isFullScreen ? '!100vh' : '!100%'),
+                width: width ?? (isFullScreen ? '!100vw' : '!100%'),
             }}
         >
             <div className="flex items-center space-x-2">

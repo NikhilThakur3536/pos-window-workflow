@@ -38,7 +38,7 @@ const PricingTypeForm = ({ open, editData, onClose }: PricingTypeFormProps) => {
         resolver: zodResolver(isEditing ? updateCompanyPricingTypeSchema : createCompanyPricingTypeSchema),
         defaultValues: {
             name: editData?.name || '',
-            ...(editData ? { id: editData.id } : { timezone: moment.tz.guess() }),
+            ...(editData ? { pricingTypeId: editData.id } : { timezone: moment.tz.guess() }),
         },
     });
 

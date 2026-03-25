@@ -63,7 +63,7 @@ export default function SelectPopover({
                 </PopoverTrigger>
 
                 {!disabled && (
-                    <PopoverContent className="p-0">
+                    <PopoverContent className="p-0" onWheel={(e) => e.stopPropagation()}>
                         <Command>
                             <CommandInput
                                 placeholder={`Search ${title || ''}`}

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { ReactNode } from 'react';
 import ImportModule from '@/components/import-sheets/import-module';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
@@ -8,8 +8,26 @@ import { Box, FileSpreadsheet, History, ShoppingCart, Store, Tag } from 'lucide-
 import { hasPermission } from '@/components/permission-guards';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
-
 import { useRouter } from 'next/router';
+
+export interface ImportGroup {
+    name: string;
+    icon: ReactNode;
+    items: ImportGroupItem[];
+}
+
+export interface ImportGroupItem {
+    module: string;
+    route: string;
+    hasImportPermission: boolean;
+    url: string;
+
+    detailsRoute?: string;
+    isDirect?: boolean;
+    customRoute?: string;
+    fileFieldName?: string;
+    showHistory?: boolean;
+}
 
 const DataImportCenter = () => {
     const userGroupPermissions = useUsersPermissions();
@@ -19,7 +37,7 @@ const DataImportCenter = () => {
         return hasPermission(userGroupPermissions, code, [SYSTEM_PERMISSIONS.CREATE]);
     }
 
-    const importGroups = [
+    const importGroups: ImportGroup[] = [
         {
             name: 'Stock',
             icon: <ShoppingCart className="h-5 w-5 text-blue-500" />,
@@ -51,6 +69,7 @@ const DataImportCenter = () => {
                     isDirect: true,
                     customRoute: '/supplier-markup/import',
                     fileFieldName: 'file',
+                    showHistory: true,
                 },
             ],
         },
@@ -63,12 +82,16 @@ const DataImportCenter = () => {
                     route: 'companyDebtor',
                     hasImportPermission: hasImportPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.code),
                     url: '/debtors/maintenance',
+                    isDirect: true,
+                    showHistory: true,
                 },
                 {
                     module: 'Creditors ( Suppliers )',
                     route: 'companyCreditor',
                     hasImportPermission: hasImportPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.code),
                     url: '/creditors/maintenance',
+                    isDirect: true,
+                    showHistory: true,
                 },
             ],
         },
@@ -95,12 +118,26 @@ const DataImportCenter = () => {
                     route: 'goodsDiscount',
                     hasImportPermission: hasImportPermission(SYSTEM_MODULES.PROCESSING.GOODS_DISCOUNT.code),
                     url: '/processing/goods-discount',
+                    isDirect: true,
+                    customRoute: '/companyStockQtyDiscounts/import',
+                    fileFieldName: 'file',
+                    showHistory: true,
                 },
                 {
-                    module: 'Promotion_Wholesale',
+                    module: 'Promotional_Price_Wholesale',
                     route: 'promotionWholesale',
                     hasImportPermission: hasImportPermission(SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.code),
                     url: '/promotions',
+                    isDirect: true,
+                    customRoute: '/promotionalPriceWholesale/import',
+                    fileFieldName: 'file',
+                    showHistory: true,
+                },
+                {
+                    module: 'Supplier_Deals',
+                    route: 'supplierDeal',
+                    hasImportPermission: hasImportPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_DEALS.code),
+                    url: '/processing/supplier-deals',
                 },
             ],
         },
@@ -142,16 +179,20 @@ const DataImportCenter = () => {
                                             Import and manage {sheet.module.replace(/_/g, ' ').toLowerCase()} data
                                         </CardDescription>
 
-                                        <Button
-                                            variant="outline"
-                                            onClick={() => {
-                                                if (sheet.url) {
-                                                    router.push(`${sheet.detailsRoute || sheet.url}/import-history`);
-                                                }
-                                            }}
-                                        >
-                                            <History /> View History
-                                        </Button>
+                                        {sheet.showHistory ? (
+                                            <Button
+                                                variant="outline"
+                                                onClick={() => {
+                                                    if (sheet.url) {
+                                                        router.push(
+                                                            `${sheet.detailsRoute || sheet.url}/import-history`,
+                                                        );
+                                                    }
+                                                }}
+                                            >
+                                                <History /> View History
+                                            </Button>
+                                        ) : null}
                                     </CardHeader>
 
                                     <CardContent className="bg-white p-0 py-2">

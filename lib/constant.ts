@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.0.7';
+export const APP_VERSION = '0.0.8';
 
 const API_BASE_URL = 'https://desktopretail.infoware.xyz';
 
@@ -45,6 +45,7 @@ export const SYSTEM_MODULES = {
         RECEIPTS: { code: '50504' },
         GOODS_DISCOUNT: { code: '50505' },
         DEBIT_NOTE: { code: '50506' },
+        SUPPLIER_DEALS: { code: '50507' },
     },
     POINT_OF_SALE: {
         code: '80000',
@@ -65,6 +66,7 @@ export const SYSTEM_MODULES = {
             DEBTOR_WISE_SALES: { code: '60030' },
         },
         PROMOTIONS: { code: '80400' },
+        SALES_DISCOUNT: { code: '80500' },
         LOYALTY_SETUP: {
             code: '70000',
         },

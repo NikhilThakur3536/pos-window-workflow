@@ -235,8 +235,8 @@ export const apiUrls = {
                 method: 'post',
             },
             update: {
-                url: (id: string) => `/api/company/companyStockPricingTypes/update/${id}`,
-                method: 'put',
+                url: `/api/company/companyStockPricingTypes/edit`,
+                method: 'post',
             },
             delete: {
                 url: (id: string) => `/api/company/companyStockPricingTypes/delete/${id}`,
@@ -546,6 +546,12 @@ export const apiUrls = {
         delete: {
             url: (id: string) => `/api/company/companyStockInventory/${id}`,
             method: 'delete',
+        },
+    },
+    markup: {
+        list: {
+            url: '/api/company/export/markup',
+            method: 'get',
         },
     },
     stockInventoryLogs: {
@@ -970,7 +976,7 @@ export const apiUrls = {
             method: 'post',
         },
     },
-    goodsDiscounts: {
+    quantityWiseDiscounts: {
         list: {
             url: '/api/company/companyStockQtyDiscounts/all',
             method: 'post',
@@ -1011,6 +1017,28 @@ export const apiUrls = {
         },
         get: {
             url: '/api/company/creditNote/get',
+            method: 'post',
+        },
+    },
+    supplierDeals: {
+        list: {
+            url: '/api/company/supplierDeal/list',
+            method: 'post',
+        },
+        get: {
+            url: `/api/company/supplierDeal/get`,
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/supplierDeal/add',
+            method: 'post',
+        },
+        update: {
+            url: `/api/company/supplierDeal/edit`,
+            method: 'post',
+        },
+        delete: {
+            url: `/api/company/supplierDeal/remove`,
             method: 'post',
         },
     },

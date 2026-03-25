@@ -61,6 +61,14 @@ const PricingTypesList = () => {
             },
         },
         {
+            accessorKey: 'code',
+            header: (data) => <TableHeaderToggle {...data}>Pricing Type Code</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const value = row.getValue('code') as string;
+                return <div>{value || 'N/A'}</div>;
+            },
+        },
+        {
             id: 'actions',
             header: ({ column }) => <div className="text-center">Actions</div>,
             cell: ({ row }) => (
@@ -148,22 +156,6 @@ const PricingTypesList = () => {
     const handleApplyFilters = () => {
         handleFilters(filters);
     };
-
-    // const { mutate: removePricingType } = useRemoveCompanyStockPricingType();
-
-    // const handleDelete = () => {
-    //     if (selectedItem?.id)
-    //         removePricingType(selectedItem?.id, {
-    //             onSuccess: () => {
-    //                 setSelectedItem(null);
-    //                 toast.success('Pricing type deleted successfully');
-    //             },
-    //             onError: (error) => {
-    //                 // @ts-ignore
-    //                 toast.error(error?.response.data.message || 'Internal Server Error!');
-    //             },
-    //         });
-    // };
 
     const onClosePermissionDenied = () => {
         setIsPermissionDeniedOpen(false);

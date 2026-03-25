@@ -38,7 +38,7 @@ import {
     calculatePriceFromMarkup,
 } from '@/utils/helpers';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
-import { getApplicableDiscount } from '@/api-queries/goods-discount';
+import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 
@@ -512,9 +512,9 @@ function TotalsForm() {
                                     readOnly
                                     className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
                                     {...field}
-                                    value={
+                                    value={(
                                         form.control._formValues.goodsTotal + form.control._formValues.discountAmount
-                                    }
+                                    )?.toFixed(2)}
                                 />
                             </FormControl>
                             <FormMessage className="!-mt-2 !text-xs" />
@@ -675,7 +675,7 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
             return;
         }
 
-        const latestCost = product?.costTypes?.latestCost || 0;
+        const latestCost = product?.companySupplierDeal?.dealUnit || product?.costTypes?.latestCost || 0;
         // if (!latestCost) {
         //     toast.error('Invalid pricing! Please choose another product.');
         //     return;
@@ -700,7 +700,7 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
 
         if (discountAmount) {
             toast.success(
-                `A discount of ${currencySymbol} ${discountAmount} has been applied to ${product.description}.`,
+                `A discount of ${currencySymbol} ${discountAmount?.toFixed(2)} has been applied to ${product.description}.`,
             );
         }
 
@@ -794,7 +794,7 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
 
             if ('quantity' in updates && discountAmount) {
                 toast.success(
-                    `A discount of ${currencySymbol} ${discountAmount} has been applied to ${item.description}.`,
+                    `A discount of ${currencySymbol} ${discountAmount?.toFixed(2)} has been applied to ${item.description}.`,
                 );
             }
 

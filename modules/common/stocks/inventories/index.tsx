@@ -21,14 +21,15 @@ import {
     useGetStockInventories,
     getStockInventories,
     getStockInventoryByStockId,
+    exportMarkup,
 } from '@/api-queries/company/stock-inventories';
 import { useRouter } from 'next/router';
 import SelectPopover from '@/components/select-popover';
-import { useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
 import ImportModule from '@/components/import-sheets/import-module';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import ExportSheets from '@/components/export-sheets';
 import { useAuthUser } from '@/stores/auth-user.store';
+import { useDebtorList } from '@/api-queries/debtor';
 
 interface StockInventoriesProps {
     stockId?: string;
@@ -38,6 +39,8 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
     const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
     const router = useRouter();
+
+    const isCompanyDebtor = useAuthUser((state) => state.user?.userType) === 'COMPANY-DEBTOR-USER';
 
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
@@ -65,20 +68,19 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
               limit: pagination.pageSize,
               offset: pagination.pageIndex * pagination.pageSize,
               ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+              ...(appliedFilters?.companyDebtorId ? { companyDebtorId: appliedFilters?.companyDebtorId } : {}),
           })
         : useGetStockInventories({
               limit: pagination.pageSize,
               offset: pagination.pageIndex * pagination.pageSize,
               ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
-              ...(appliedFilters?.companyStockDetailId
-                  ? { companyStockDetailId: appliedFilters?.companyStockDetailId }
-                  : {}),
+              ...(appliedFilters?.companyDebtorId ? { companyDebtorId: appliedFilters?.companyDebtorId } : {}),
           });
     const { data: stockInventories, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
     const tableData = useMemo(() => stockInventories?.data?.rows || [], [stockInventories?.data?.rows]);
 
-    const stockDetails = stockId ? [] : useCompanyStockDetailsList({})?.data?.data?.rows;
+    const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data?.rows;
 
     const columns: ColumnDef<StockInventoryDetails>[] = [
         ...(stockId
@@ -104,25 +106,29 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                       },
                   },
               ]),
-        {
-            accessorKey: 'warehouse',
-            header: 'Warehouse Details',
-            cell: ({ row }) => {
-                const name = row?.original?.warehouse?.name || 'N/A';
-                const groupCode = row?.original?.warehouse?.groupCode || 'N/A';
-                return (
-                    <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                            <User className="!h-4 !w-4" />
-                            {name || 'N/A'}
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <Code className="!h-4 !w-4" /> {groupCode || 'N/A'}
-                        </div>
-                    </div>
-                );
-            },
-        },
+        ...(isCompanyDebtor
+            ? []
+            : [
+                  {
+                      accessorKey: 'warehouse',
+                      header: 'Warehouse Details',
+                      cell: ({ row }: { row: { original: StockInventoryDetails } }) => {
+                          const name = row?.original?.warehouse?.name || 'N/A';
+                          const groupCode = row?.original?.warehouse?.groupCode || 'N/A';
+                          return (
+                              <div className="space-y-1">
+                                  <div className="flex items-center gap-2">
+                                      <User className="!h-4 !w-4" />
+                                      {name || 'N/A'}
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                      <Code className="!h-4 !w-4" /> {groupCode || 'N/A'}
+                                  </div>
+                              </div>
+                          );
+                      },
+                  },
+              ]),
         {
             accessorKey: 'location',
             header: 'Location',
@@ -246,60 +252,64 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                 );
             },
         },
-        {
-            id: 'actions',
-            header: ({}) => <div className="text-center">Actions</div>,
-            cell: ({ row }) => (
-                <div className="flex items-center justify-center gap-1">
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={(e) => {
-                            if (
-                                hasPermission(
-                                    userGroupPermissions,
-                                    SYSTEM_MODULES?.STOCK.MAINTENANCE.STOCK_INVENTORY.code,
-                                    [SYSTEM_PERMISSIONS.UPDATE],
-                                )
-                            ) {
-                                e.stopPropagation();
-                                onEditData(row.original);
-                            } else {
-                                setIsPermissionDeniedOpen(true);
-                                return;
-                            }
-                        }}
-                        className="h-8 w-8 p-0"
-                    >
-                        <Edit className="h-4 w-4" />
-                    </Button>
+        ...(isCompanyDebtor
+            ? []
+            : [
+                  {
+                      id: 'actions',
+                      header: ({}) => <div className="text-center">Actions</div>,
+                      cell: ({ row }: { row: { original: StockInventoryDetails } }) => (
+                          <div className="flex items-center justify-center gap-1">
+                              <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={(e) => {
+                                      if (
+                                          hasPermission(
+                                              userGroupPermissions,
+                                              SYSTEM_MODULES?.STOCK.MAINTENANCE.STOCK_INVENTORY.code,
+                                              [SYSTEM_PERMISSIONS.UPDATE],
+                                          )
+                                      ) {
+                                          e.stopPropagation();
+                                          onEditData(row.original);
+                                      } else {
+                                          setIsPermissionDeniedOpen(true);
+                                          return;
+                                      }
+                                  }}
+                                  className="h-8 w-8 p-0"
+                              >
+                                  <Edit className="h-4 w-4" />
+                              </Button>
 
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={(e) => {
-                            if (
-                                hasPermission(
-                                    userGroupPermissions,
-                                    SYSTEM_MODULES?.STOCK.MAINTENANCE.STOCK_INVENTORY.code,
-                                    [SYSTEM_PERMISSIONS.DELETE],
-                                )
-                            ) {
-                                e.preventDefault();
-                                setSelectedItem(row.original);
-                                setIsDeleteOpen(true);
-                            } else {
-                                setIsPermissionDeniedOpen(true);
-                                return;
-                            }
-                        }}
-                        className="h-8 w-8 p-0 text-red-600 hover:bg-red-50 hover:text-red-700"
-                    >
-                        <Trash2 className="h-4 w-4" />
-                    </Button>
-                </div>
-            ),
-        },
+                              <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={(e) => {
+                                      if (
+                                          hasPermission(
+                                              userGroupPermissions,
+                                              SYSTEM_MODULES?.STOCK.MAINTENANCE.STOCK_INVENTORY.code,
+                                              [SYSTEM_PERMISSIONS.DELETE],
+                                          )
+                                      ) {
+                                          e.preventDefault();
+                                          setSelectedItem(row.original);
+                                          setIsDeleteOpen(true);
+                                      } else {
+                                          setIsPermissionDeniedOpen(true);
+                                          return;
+                                      }
+                                  }}
+                                  className="h-8 w-8 p-0 text-red-600 hover:bg-red-50 hover:text-red-700"
+                              >
+                                  <Trash2 className="h-4 w-4" />
+                              </Button>
+                          </div>
+                      ),
+                  },
+              ]),
     ];
 
     const [open, setOpen] = useState(false);
@@ -370,10 +380,21 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
             : getStockInventories({
                   ...csvObject,
                   ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
-                  ...(appliedFilters?.companyStockDetailId
-                      ? { companyStockDetailId: appliedFilters?.companyStockDetailId }
-                      : {}),
+                  ...(appliedFilters?.companyDebtorId ? { companyDebtorId: appliedFilters?.companyDebtorId } : {}),
               });
+    }
+
+    const selectedDebtor = debtors?.find((data) => data?.id === appliedFilters?.companyDebtorId);
+
+    async function exportMarkupCSV() {
+        const csvObject = {
+            csvLabel: 'Markup',
+        };
+
+        exportMarkup({
+            ...csvObject,
+            ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        });
     }
 
     return (
@@ -388,30 +409,33 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                         setPagination={setPagination}
                         totalRowCount={totalRowCount}
                     >
-                        <div className="text-lg font-bold">Stock Inventory</div>
+                        <div className="text-lg font-bold">
+                            Stock Inventory{' '}
+                            {selectedDebtor ? `for ${selectedDebtor?.name} (${selectedDebtor?.accountNumber})` : ''}
+                        </div>
 
                         <div className="flex items-center justify-between">
                             <div className="flex w-full items-center gap-2">
                                 <Input
-                                    placeholder="Search stock inventory..."
+                                    placeholder="Search inventory by stock name..."
                                     value={filters.search || ''}
                                     onChange={(e) => setFilters({ ...filters, search: e.target.value })}
                                     onKeyDown={handleKeyDown}
                                     className="!max-w-sm"
                                 />
-                                {stockId ? null : (
+                                {stockId || isCompanyDebtor ? null : (
                                     <SelectPopover
-                                        title="product"
-                                        selectedValue={filters.companyStockDetailId}
+                                        title="debtor (store)"
+                                        selectedValue={filters.companyDebtorId}
                                         options={
-                                            stockDetails
-                                                ? stockDetails?.map((stock) => ({
-                                                      value: stock?.id,
-                                                      label: `${stock?.description} (${stock?.itemCode})`,
+                                            debtors
+                                                ? debtors?.map((debtor) => ({
+                                                      value: debtor?.id,
+                                                      label: `${debtor?.name} (${debtor?.accountNumber})`,
                                                   }))
                                                 : []
                                         }
-                                        onSelect={(val) => setFilters({ ...filters, companyStockDetailId: val })}
+                                        onSelect={(val) => setFilters({ ...filters, companyDebtorId: val })}
                                     />
                                 )}
 
@@ -435,50 +459,66 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
 
                                 <ExportSheets downloadCSV={downloadCSV} />
 
-                                <ImportModule
-                                    module="Company_Stock_Inventory"
-                                    route="companyStockInventory"
-                                    noLabel
-                                    hasPermission={hasPermission(
-                                        userGroupPermissions,
-                                        SYSTEM_MODULES?.STOCK.MAINTENANCE.STOCK_INVENTORY.code,
-                                        [SYSTEM_PERMISSIONS.CREATE],
-                                    )}
-                                />
+                                {isCompanyDebtor ? null : (
+                                    <>
+                                        <ExportSheets downloadCSV={exportMarkupCSV} title="Markup" />
 
-                                <ImportModule
-                                    module="Markup"
-                                    route="markup"
-                                    hasPermission={hasPermission(
-                                        userGroupPermissions,
-                                        SYSTEM_MODULES?.STOCK.MAINTENANCE.STOCK_INVENTORY.code,
-                                        [SYSTEM_PERMISSIONS.CREATE],
-                                    )}
-                                    isDirect
-                                    customRoute="/supplier-markup/import"
-                                    fileFieldName="file"
-                                />
-
-                                <Button
-                                    onClick={() => {
-                                        if (
-                                            hasPermission(
+                                        <ImportModule
+                                            module="Company_Stock_Inventory"
+                                            route="companyStockInventory"
+                                            noLabel
+                                            hasPermission={hasPermission(
                                                 userGroupPermissions,
                                                 SYSTEM_MODULES?.STOCK.MAINTENANCE.STOCK_INVENTORY.code,
                                                 [SYSTEM_PERMISSIONS.CREATE],
-                                            )
-                                        ) {
-                                            onAddData();
-                                        } else {
-                                            setIsPermissionDeniedOpen(true);
-                                            return;
-                                        }
-                                    }}
-                                    className="flex items-center gap-2"
-                                >
-                                    <Plus className="h-4 w-4" />
-                                    Add Inventory
-                                </Button>
+                                            )}
+                                        />
+
+                                        <ImportModule
+                                            module="Markup"
+                                            route="markup"
+                                            hasPermission={hasPermission(
+                                                userGroupPermissions,
+                                                SYSTEM_MODULES?.STOCK.MAINTENANCE.STOCK_INVENTORY.code,
+                                                [SYSTEM_PERMISSIONS.CREATE],
+                                            )}
+                                            isDirect
+                                            customRoute="/simple-pricing/import"
+                                            fileFieldName="file"
+                                        />
+
+                                        <ImportModule
+                                            module="Stores_Stock_Quantity"
+                                            route="companyStoreStockQuantity"
+                                            hasPermission={hasPermission(
+                                                userGroupPermissions,
+                                                SYSTEM_MODULES?.STOCK.MAINTENANCE.STOCK_INVENTORY.code,
+                                                [SYSTEM_PERMISSIONS.CREATE],
+                                            )}
+                                        />
+
+                                        <Button
+                                            onClick={() => {
+                                                if (
+                                                    hasPermission(
+                                                        userGroupPermissions,
+                                                        SYSTEM_MODULES?.STOCK.MAINTENANCE.STOCK_INVENTORY.code,
+                                                        [SYSTEM_PERMISSIONS.CREATE],
+                                                    )
+                                                ) {
+                                                    onAddData();
+                                                } else {
+                                                    setIsPermissionDeniedOpen(true);
+                                                    return;
+                                                }
+                                            }}
+                                            className="flex items-center gap-2"
+                                        >
+                                            <Plus className="h-4 w-4" />
+                                            Add Inventory
+                                        </Button>
+                                    </>
+                                )}
                             </div>
                         </div>
                     </DataTable>

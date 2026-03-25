@@ -15,7 +15,7 @@ export interface CompanyCreditorSetting extends BaseCompanySettings {
 export const COMPANY_DEBTOR_TYPES = [
     { value: 'COMPANY_OWNED', label: 'Company Owned' },
     { value: 'EXTERNAL', label: 'External' },
-];
+] as const;
 
 export type CompanyDebtorType = (typeof COMPANY_DEBTOR_TYPES)[number]['value'];
 
@@ -48,6 +48,7 @@ export interface CompanyCreditor {
     deliveryAddress?: string | null;
     deliveryAddressPostalCode?: string | null;
     createdAt: string;
+    isPromotionExist: boolean;
     updatedAt: string;
     CompanyCreditorSetting: CompanyCreditorSetting;
     CompanyCreditorBankingInfo: BaseBankingInfo;

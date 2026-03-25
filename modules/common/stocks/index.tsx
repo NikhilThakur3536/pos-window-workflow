@@ -7,7 +7,7 @@ import {
 } from '@/api-queries/company/stock-details';
 import { Button } from '@/components/ui/button';
 import StockDialog from '@/modules/common/stocks/stock-dialog';
-import { Calendar, Check, ClipboardList, Clock, Edit, PackagePlus, PlusIcon, Trash2, User, X } from 'lucide-react';
+import { Calendar, Check, ClipboardList, Clock, Edit, PackagePlus, PlusIcon, User, X } from 'lucide-react';
 import { parseAsBoolean, useQueryState } from 'nuqs';
 import { useState } from 'react';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
@@ -23,13 +23,15 @@ import ImportModule from '@/components/import-sheets/import-module';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import ExportSheets from '@/components/export-sheets';
 import moment from 'moment';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Switch } from '@/components/ui/switch';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { UpdateStockDetailsSchema } from '@/schema/company/stock-details';
 import { Badge } from '@/components/ui/badge';
+import { useAuthUser } from '@/stores/auth-user.store';
 
 export default function StocksList() {
+    const authUserType = useAuthUser((state) => state.user?.userType);
+
     const router = useRouter();
 
     const userGroupPermissions = useUsersPermissions();
@@ -172,7 +174,7 @@ export default function StocksList() {
                 </Badge>
             ),
         },
-        ...(hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS.MAINTENANCE.code, [SYSTEM_PERMISSIONS.UPDATE])
+        ...(hasPermission(userGroupPermissions, SYSTEM_MODULES.STOCK.MAINTENANCE.code, [SYSTEM_PERMISSIONS.UPDATE])
             ? [
                   {
                       id: 'toggleStatus',
@@ -238,7 +240,7 @@ export default function StocksList() {
                         size="sm"
                         onClick={(e) => {
                             if (
-                                hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS.MAINTENANCE.code, [
+                                hasPermission(userGroupPermissions, SYSTEM_MODULES.STOCK.MAINTENANCE.code, [
                                     SYSTEM_PERMISSIONS.UPDATE,
                                 ])
                             ) {
@@ -260,7 +262,7 @@ export default function StocksList() {
                         size="sm"
                         onClick={(e) => {
                             if (
-                                hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS.MAINTENANCE.code, [
+                                hasPermission(userGroupPermissions, SYSTEM_MODULES.STOCK.MAINTENANCE.code, [
                                     SYSTEM_PERMISSIONS.DELETE,
                                 ])
                             ) {
@@ -341,38 +343,42 @@ export default function StocksList() {
                                 <div className="flex items-center gap-2">
                                     <ExportSheets downloadCSV={downloadCSV} />
 
-                                    <ImportModule
-                                        module="Company_Stock_Details"
-                                        route="companyStockDetail"
-                                        noLabel
-                                        hasPermission={hasPermission(
-                                            userGroupPermissions,
-                                            SYSTEM_MODULES.STOCK.MAINTENANCE.code,
-                                            [SYSTEM_PERMISSIONS.CREATE],
-                                        )}
-                                    />
-
-                                    <Button
-                                        onClick={() => {
-                                            if (
-                                                hasPermission(
+                                    {authUserType === 'COMPANY-DEBTOR-USER' ? null : (
+                                        <>
+                                            <ImportModule
+                                                module="Company_Stock_Details"
+                                                route="companyStockDetail"
+                                                noLabel
+                                                hasPermission={hasPermission(
                                                     userGroupPermissions,
                                                     SYSTEM_MODULES.STOCK.MAINTENANCE.code,
                                                     [SYSTEM_PERMISSIONS.CREATE],
-                                                )
-                                            ) {
-                                                setAction(true);
-                                            } else {
-                                                setIsPermissionDeniedOpen(true);
-                                                return;
-                                            }
-                                        }}
-                                        variant="outline"
-                                        className="h-auto px-6"
-                                    >
-                                        <PlusIcon className="h-5 w-5" />
-                                        Add
-                                    </Button>
+                                                )}
+                                            />
+
+                                            <Button
+                                                onClick={() => {
+                                                    if (
+                                                        hasPermission(
+                                                            userGroupPermissions,
+                                                            SYSTEM_MODULES.STOCK.MAINTENANCE.code,
+                                                            [SYSTEM_PERMISSIONS.CREATE],
+                                                        )
+                                                    ) {
+                                                        setAction(true);
+                                                    } else {
+                                                        setIsPermissionDeniedOpen(true);
+                                                        return;
+                                                    }
+                                                }}
+                                                variant="outline"
+                                                className="h-auto px-6"
+                                            >
+                                                <PlusIcon className="h-5 w-5" />
+                                                Add
+                                            </Button>
+                                        </>
+                                    )}
                                 </div>
                             </div>
                         </DataTable>

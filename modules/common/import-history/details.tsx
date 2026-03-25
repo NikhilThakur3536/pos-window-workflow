@@ -9,7 +9,7 @@ import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { useRouter } from 'next/router';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { IMPORT_RESULTS_STATUSES } from '@/api-queries/global-types';
+import { IMPORT_RESULTS_STATUSES, ImportResultsStatus } from '@/api-queries/global-types';
 import {
     useGetImportHistoryDetails,
     FilterProps,
@@ -47,7 +47,7 @@ export default function ImportDetails({ importBatchId, importType, children }: I
         importBatchId,
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
-        ...(appliedFilters?.importStatus ? { importStatus: appliedFilters?.importStatus } : {}),
+        ...(appliedFilters?.validationStatus ? { validationStatus: appliedFilters?.validationStatus } : {}),
     });
 
     const { data: historyDetails, isLoading } = query;
@@ -132,8 +132,10 @@ export default function ImportDetails({ importBatchId, importType, children }: I
                     <div className="flex items-center justify-between">
                         <div className="flex w-full items-center gap-2">
                             <Select
-                                value={filters.importStatus}
-                                onValueChange={(val) => setFilters({ ...filters, importStatus: val })}
+                                value={filters.validationStatus}
+                                onValueChange={(val: ImportResultsStatus) =>
+                                    setFilters({ ...filters, validationStatus: val })
+                                }
                             >
                                 <SelectTrigger className="!w-40 capitalize">
                                     <SelectValue placeholder="Select Result Status" />
@@ -186,9 +188,11 @@ export default function ImportDetails({ importBatchId, importType, children }: I
                     setPagination={setPagination}
                     totalRowCount={totalRowCount}
                     rowClassName={(data) =>
-                        data.isFlushed
-                            ? 'bg-emerald-50 hover:bg-emerald-100 text-green-700'
-                            : 'bg-red-50 hover:bg-red-100 text-red-700'
+                        data.validationStatus === 'VALID'
+                            ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700'
+                            : data.validationStatus === 'INVALID'
+                              ? 'bg-red-50 hover:bg-red-100 text-red-700'
+                              : 'bg-yellow-50 hover:bg-yellow-100 text-yellow-700'
                     }
                 />
             </div>

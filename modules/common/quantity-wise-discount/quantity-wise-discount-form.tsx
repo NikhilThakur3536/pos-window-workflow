@@ -9,14 +9,14 @@ import { Form, FormItem, FormField, FormControl, FormMessage } from '@/component
 // APIs & Types
 
 import {
-    GoodsDiscountDetails,
-    GoodsDiscountCreateSchema,
-    GoodsDiscountUpdateSchema,
-    goodsDiscountCreateSchema,
-    goodsDiscountUpdateSchema,
-    useCreateGoodsDiscount,
-    useUpdateGoodsDiscount,
-} from '@/api-queries/goods-discount';
+    QuantityWiseDiscountDetails,
+    QuantityWiseDiscountCreateSchema,
+    QuantityWiseDiscountUpdateSchema,
+    quantityWiseDiscountCreateSchema,
+    quantityWiseDiscountUpdateSchema,
+    useCreateQuantityWiseDiscount,
+    useUpdateQuantityWiseDiscount,
+} from '@/api-queries/quantity-wise-discount';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
@@ -26,27 +26,45 @@ import { StockDetails, useCompanyStockDetailsList } from '@/api-queries/company/
 import SelectPopover from '@/components/select-popover';
 import { CompanyCreditor } from '@/types';
 import { Plus, Trash2 } from 'lucide-react';
+import { useDebtorList } from '@/api-queries/debtor';
+import { Checkbox } from '@/components/ui/checkbox';
+import { useEffect } from 'react';
 
-interface GoodsDiscountFormProps {
+interface QuantityWiseDiscountFormProps {
     open: boolean;
     onClose: () => void;
-    editData: GoodsDiscountDetails | null;
+    editData: QuantityWiseDiscountDetails | null;
+    isGoodsDiscount?: boolean;
 }
 
-const GoodsDiscountForm = ({ open, editData, onClose }: GoodsDiscountFormProps) => {
-    const creditors = useCreditorList({})?.data?.data?.rows;
+const QuantityWiseDiscountForm = ({
+    open,
+    editData,
+    onClose,
+    isGoodsDiscount = false,
+}: QuantityWiseDiscountFormProps) => {
+    const usersList = isGoodsDiscount ? useCreditorList({})?.data?.data?.rows : useDebtorList({})?.data?.data?.rows;
     const stockDetails = useCompanyStockDetailsList({})?.data?.data?.rows;
 
-    const createItemData = useCreateGoodsDiscount();
-    const updateItemData = useUpdateGoodsDiscount();
+    const discountLabel = isGoodsDiscount ? 'Goods' : 'Sales';
+    const userLabel = isGoodsDiscount ? 'Creditor' : 'Debtor';
+
+    const createItemData = useCreateQuantityWiseDiscount();
+    const updateItemData = useUpdateQuantityWiseDiscount();
 
     const isEditing = !!editData;
 
-    const form = useForm<GoodsDiscountCreateSchema | GoodsDiscountUpdateSchema>({
-        resolver: zodResolver(isEditing ? goodsDiscountUpdateSchema : goodsDiscountCreateSchema),
+    const form = useForm<QuantityWiseDiscountCreateSchema | QuantityWiseDiscountUpdateSchema>({
+        resolver: zodResolver(
+            isEditing
+                ? quantityWiseDiscountUpdateSchema(isGoodsDiscount)
+                : quantityWiseDiscountCreateSchema(isGoodsDiscount),
+        ),
         defaultValues: {
-            companyCreditorId: editData?.CompanyCreditor.id || '',
+            companyCreditorId: editData?.CompanyCreditor?.id || '',
+            companyDebtorId: editData?.CompanyDebtor?.id || '',
             companyStockDetailId: editData?.CompanyStockDetail.id || '',
+            isApplicableForCashSale: false,
             discounts: editData?.discounts || [],
             timezone: moment.tz.guess(),
         },
@@ -59,11 +77,11 @@ const GoodsDiscountForm = ({ open, editData, onClose }: GoodsDiscountFormProps) 
         name: 'discounts',
     });
 
-    function onSubmit(values: GoodsDiscountCreateSchema | GoodsDiscountUpdateSchema) {
+    function onSubmit(values: QuantityWiseDiscountCreateSchema | QuantityWiseDiscountUpdateSchema) {
         const payload = cleanDataPayload(values);
 
         if (editData) {
-            return updateItemData.mutate(payload as GoodsDiscountUpdateSchema, {
+            return updateItemData.mutate(payload as QuantityWiseDiscountUpdateSchema, {
                 onSuccess: (data) => {
                     if (data.success) {
                         toast.success('Goods Discount updated successfully');
@@ -80,7 +98,7 @@ const GoodsDiscountForm = ({ open, editData, onClose }: GoodsDiscountFormProps) 
             });
         }
 
-        createItemData.mutate(payload as GoodsDiscountCreateSchema, {
+        createItemData.mutate(payload as QuantityWiseDiscountCreateSchema, {
             onSuccess: (data) => {
                 if (data.success) {
                     toast.success('Goods Discount created successfully');
@@ -102,48 +120,65 @@ const GoodsDiscountForm = ({ open, editData, onClose }: GoodsDiscountFormProps) 
         onClose();
     }
 
+    const isApplicableForCashSale = form.watch('isApplicableForCashSale');
+
+    useEffect(() => {
+        if (isApplicableForCashSale) {
+            form.setValue('companyCreditorId', '');
+            form.setValue('companyDebtorId', '');
+        }
+    }, [isApplicableForCashSale]);
+
+    useEffect(() => {
+        if (editData?.isApplicableForCashSale) {
+            form.setValue('isApplicableForCashSale', editData?.isApplicableForCashSale);
+        }
+    }, [editData?.isApplicableForCashSale]);
+
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-[820px]">
                 <DialogHeader>
                     <DialogTitle className="font-semibold">
-                        {isEditing ? 'Edit Goods Discount' : 'Add New Goods Discount'}
+                        {isEditing ? 'Edit' : 'Add New'} {discountLabel} Discount
                     </DialogTitle>
                 </DialogHeader>
 
                 <Form {...form}>
                     <form
-                        onSubmit={handleSubmit(onSubmit)}
+                        onSubmit={handleSubmit(onSubmit, (err) => console.log(err))}
                         className="space-y-3 rounded-md border border-blue-500 bg-gray-100 p-3 text-xs"
                     >
                         <div className="max-h-[70vh] space-y-3 overflow-auto" onWheel={(e) => e.stopPropagation()}>
                             <div className="grid grid-cols-2 items-start gap-3">
-                                <FormField
-                                    control={control}
-                                    name="companyCreditorId"
-                                    render={({ field }) => (
-                                        <FormItem className="gap-1">
-                                            <Label className="gap-1 text-xs">
-                                                Company Creditor <MandatoryField />
-                                            </Label>
+                                {isApplicableForCashSale ? null : (
+                                    <FormField
+                                        control={control}
+                                        name={isGoodsDiscount ? 'companyCreditorId' : 'companyDebtorId'}
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">
+                                                    Company {userLabel} <MandatoryField />
+                                                </Label>
 
-                                            <FormControl>
-                                                {creditors && (
-                                                    <SelectPopover
-                                                        options={creditors.map((data: CompanyCreditor) => ({
-                                                            label: `${data.name} (${data.accountNumber})`,
-                                                            value: data.id,
-                                                        }))}
-                                                        title="company creditor"
-                                                        selectedValue={field.value}
-                                                        onSelect={field.onChange}
-                                                    />
-                                                )}
-                                            </FormControl>
-                                            <FormMessage className="text-[10px]" />
-                                        </FormItem>
-                                    )}
-                                />
+                                                <FormControl>
+                                                    {usersList && (
+                                                        <SelectPopover
+                                                            options={usersList.map((data: CompanyCreditor) => ({
+                                                                label: `${data.name} (${data.accountNumber})`,
+                                                                value: data.id,
+                                                            }))}
+                                                            title={userLabel}
+                                                            selectedValue={field.value}
+                                                            onSelect={field.onChange}
+                                                        />
+                                                    )}
+                                                </FormControl>
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
+                                )}
 
                                 <FormField
                                     control={control}
@@ -219,6 +254,12 @@ const GoodsDiscountForm = ({ open, editData, onClose }: GoodsDiscountFormProps) 
                                                                                 step={1}
                                                                                 className="h-6 text-[11px]"
                                                                                 {...field}
+                                                                                value={field.value || ''}
+                                                                                onChange={(e) =>
+                                                                                    field.onChange(
+                                                                                        e.target.valueAsNumber || '',
+                                                                                    )
+                                                                                }
                                                                             />
                                                                         </FormControl>
                                                                         <FormMessage className="text-[10px]" />
@@ -239,6 +280,12 @@ const GoodsDiscountForm = ({ open, editData, onClose }: GoodsDiscountFormProps) 
                                                                                 step={0.01}
                                                                                 className="h-6 text-[11px]"
                                                                                 {...field}
+                                                                                value={field.value || ''}
+                                                                                onChange={(e) =>
+                                                                                    field.onChange(
+                                                                                        e.target.valueAsNumber || '',
+                                                                                    )
+                                                                                }
                                                                             />
                                                                         </FormControl>
                                                                         <FormMessage className="text-[10px]" />
@@ -273,13 +320,34 @@ const GoodsDiscountForm = ({ open, editData, onClose }: GoodsDiscountFormProps) 
                             </div>
                         </div>
 
-                        <div className="flex justify-end gap-2 pt-2">
-                            <Button type="button" variant="outline" className="px-2 py-1 text-xs" onClick={onClose}>
-                                Cancel
-                            </Button>
-                            <Button type="submit" className="bg-blue-600 px-3 py-1 text-xs hover:bg-blue-700">
-                                {isEditing ? 'Update Goods Discount' : 'Create Goods Discount'}
-                            </Button>
+                        <div className="flex justify-between gap-2 pt-2">
+                            <div>
+                                {isGoodsDiscount ? null : (
+                                    <FormField
+                                        control={control}
+                                        name="isApplicableForCashSale"
+                                        render={({ field }) => (
+                                            <FormItem className="flex items-center gap-2">
+                                                <FormControl>
+                                                    <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                                                </FormControl>
+                                                <Label className="text-sm" htmlFor="isApplicableForCashSale">
+                                                    Applicable for cash sale as well?
+                                                </Label>
+                                            </FormItem>
+                                        )}
+                                    />
+                                )}
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                                <Button type="button" variant="outline" className="px-2 py-1 text-xs" onClick={onClose}>
+                                    Cancel
+                                </Button>
+                                <Button type="submit" className="bg-blue-600 px-3 py-1 text-xs hover:bg-blue-700">
+                                    {isEditing ? 'Update' : 'Create'}
+                                </Button>
+                            </div>
                         </div>
                     </form>
                 </Form>
@@ -288,4 +356,4 @@ const GoodsDiscountForm = ({ open, editData, onClose }: GoodsDiscountFormProps) 
     );
 };
 
-export default GoodsDiscountForm;
+export default QuantityWiseDiscountForm;

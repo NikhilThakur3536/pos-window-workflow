@@ -109,7 +109,7 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
                     <tbody>
                         {cartItems.map((item, idx) => (
                             <tr key={idx} className="border-b">
-                                <td className="p-2">{item.CompanyStockDetail.itemCode || 'N/A'}</td>
+                                <td className="p-2">{item.CompanyStockDetail?.itemCode || 'N/A'}</td>
                                 <td className="p-2">
                                     {item.CompanyStockDetail.description || 'N/A'} {item?.isFree ? '(Free)' : ''}
                                 </td>

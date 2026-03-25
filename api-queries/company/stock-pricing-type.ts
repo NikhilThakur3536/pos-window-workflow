@@ -17,6 +17,8 @@ export interface CompanyStockPricingType {
     id: string;
     name: string;
     status: string;
+    code: string;
+    sequenceNumber: string;
     createdAt?: string;
     updatedAt?: string;
     companyId: string;
@@ -84,12 +86,11 @@ export const useCreateCompanyStockPricingType = () => {
 export async function updateCompanyStockPricingType(
     data: UpdateCompanyPricingTypeSchema,
 ): Promise<CreateCompanyPricingResponse> {
-    const { id, ...payload } = data;
     return (
         await axiosInstance({
-            url: apiUrls.masters.pricingTypes.update.url(id),
+            url: apiUrls.masters.pricingTypes.update.url,
             method: apiUrls.masters.pricingTypes.update.method,
-            data: payload,
+            data,
         })
     ).data;
 }

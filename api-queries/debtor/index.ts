@@ -12,6 +12,7 @@ export type FilterProps = {
     isCsv?: boolean;
     companyDebtorType?: CompanyDebtorType;
     csvLabel?: string;
+    promotionBatchCode?: string;
 };
 
 export interface CreditorListResponse {

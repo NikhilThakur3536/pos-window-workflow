@@ -9,7 +9,7 @@ import { type CartItemPricingType, useGetStockPrices } from '@/api-queries/point
 import ConfirmDialog from '@/components/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Check, Loader2 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -71,6 +71,7 @@ export function ProductSearchSelection({
 
     const fallbackPriceType: CartItemPricingType = {
         id: '',
+        companyStockPricingTypeId: '',
         priceExclusive: 0,
         priceInclusive: 0,
         type: { name: 'Default' },
@@ -181,6 +182,11 @@ export function ProductSearchSelection({
         return () => document.removeEventListener('mousedown', handleClickOutside);
     }, [popoverOpen]);
 
+    // Debouncing
+
+    const [searchInput, setSearchInput] = useState(filters.search);
+    const timerRef = useRef<NodeJS.Timeout | null>(null);
+
     return (
         <>
             <div className="relative w-full">
@@ -188,15 +194,26 @@ export function ProductSearchSelection({
                     placeholder="Search by code, description or barcode"
                     value={
                         isFocused
-                            ? filters.search
+                            ? searchInput
                             : externalSelectedProduct
                               ? `${externalSelectedProduct.description} (${externalSelectedProduct.itemCode})`
                               : ''
                     }
                     onChange={(e) => {
                         const value = e.target.value;
-                        setFilters({ ...filters, search: value });
-                        if (value) setInternalOpen(true);
+                        setSearchInput(value);
+
+                        if (timerRef.current) clearTimeout(timerRef.current);
+
+                        if (value.length === 1) {
+                            setFilters({ ...filters, search: value });
+                            if (value) setInternalOpen(true);
+                        } else {
+                            timerRef.current = setTimeout(() => {
+                                setFilters({ ...filters, search: value });
+                                if (value) setInternalOpen(true);
+                            }, 700);
+                        }
                     }}
                     onKeyDown={handleKeyDown}
                     onFocus={() => {

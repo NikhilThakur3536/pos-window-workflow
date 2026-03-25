@@ -52,6 +52,7 @@ import SupervisorLogin from '../../hoc/supervisor-login';
 import BarcodeScanner from '../../hoc/bar-code-scanner';
 import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
 import { AppliedPromotionDetails } from '@/api-queries/promotions';
+import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
 
 export interface PaymentSuccessType {
     netAmountToPay: number;
@@ -68,10 +69,13 @@ export interface PaymentSuccessType {
 
 export default function POSScreen() {
     const queryClient = useQueryClient();
+    const [isLoading, setIsLoading] = useState(false);
 
     const isOnline = useNetworkStore((state) => state?.online);
 
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
+    const isCompanyDebtor = useAuthUser((state) => state.user?.userType) === 'COMPANY-DEBTOR-USER';
+
     const isElectronApp = process.env.NEXT_PUBLIC_IS_ELECTRON_APP === 'true';
     const screenHeight = isElectronApp ? 'h-[75vh]' : 'h-[81vh]';
     const [cartItems, setCartItems] = useState<CashSaleCartItem[]>([]);
@@ -157,7 +161,7 @@ export default function POSScreen() {
         [],
     );
 
-    const handleAddProductToCart = useCallback(() => {
+    const handleAddProductToCart = useCallback(async () => {
         if (!formProduct || !formPrice) {
             toast.error('Please select a product first by clicking the Stock Code input.');
             return;
@@ -165,55 +169,96 @@ export default function POSScreen() {
 
         const quantityToAdd = Math.max(1, formQuantity);
 
+        const existingItem = cartItems.find((item) => item.id === formProduct.id && !item.selectedSerialNumber);
+
+        const totalQuantity = existingItem ? existingItem.quantity + quantityToAdd : quantityToAdd;
+
         // if (formProduct.hasSerialNumber) {
         //     setIsSerialNumberModalOpen(true);
         // } else {
+
+        let discountAmount = 0;
+
+        if (!isCompanyDebtor) {
+            try {
+                setIsLoading(true);
+
+                const result = await getApplicableDiscount({
+                    isApplicableForCashSale: true,
+                    companyStockDetailId: formProduct.id,
+                    quantity: totalQuantity,
+                });
+
+                const discountPercent = result?.data?.discountPercent || 0;
+                const baseAmount = formPrice.priceInclusive * totalQuantity;
+                discountAmount = baseAmount * (discountPercent / 100);
+
+                if (discountAmount) {
+                    toast.success(
+                        `A discount of ${currencySymbol} ${discountAmount.toFixed(2)} has been applied to ${formProduct.description}.`,
+                    );
+                }
+            } finally {
+                setIsLoading(false);
+            }
+        }
 
         setCartItems((prevItems) => {
             const existingItemIndex = prevItems.findIndex(
                 (item) => item.id === formProduct.id && !item.selectedSerialNumber,
             );
+
             if (existingItemIndex > -1) {
                 const updatedItems = [...prevItems];
                 const existingItem = updatedItems[existingItemIndex];
+
                 if (existingItem.quantity === formProduct.stockOnHand && !supervisorDetails) {
                     toast.error('Max limit reached');
                     return prevItems;
                 }
 
+                const newQuantity = existingItem.quantity + quantityToAdd;
+                const baseAmount = existingItem.unitPrice * newQuantity;
+                const finalDiscount = discountAmount || existingItem.discount + formDiscount;
+                const newLineTotal = baseAmount - finalDiscount;
+
                 updatedItems[existingItemIndex] = {
                     ...existingItem,
-                    unitPrice: existingItem.unitPrice,
-                    quantity: existingItem.quantity + quantityToAdd,
+                    quantity: newQuantity,
+                    discount: finalDiscount,
+                    lineTotal: newLineTotal,
                     comment: formComment,
-                    discount: existingItem.discount + formDiscount,
-                    lineTotal: existingItem.lineTotal + lineTotal,
                     lineComment: formLineComment,
                     companyStockPricingId: existingItem?.selectedPricing?.id || '',
                     selectedPricing: existingItem?.selectedPricing,
                 };
+
                 return updatedItems;
-            } else {
-                return [
-                    ...prevItems,
-                    {
-                        ...formProduct,
-                        quantity: quantityToAdd,
-                        discount: formDiscount,
-                        unitPrice: formPrice.priceInclusive,
-                        lineTotal: lineTotal,
-                        comment: formComment,
-                        lineComment: formLineComment,
-                        companyStockPricingId: formPrice?.id,
-                        selectedPricing: formPrice,
-                    },
-                ];
             }
+
+            const baseAmount = formPrice.priceInclusive * quantityToAdd;
+            const finalDiscount = discountAmount || formDiscount;
+
+            return [
+                ...prevItems,
+                {
+                    ...formProduct,
+                    quantity: quantityToAdd,
+                    discount: finalDiscount,
+                    unitPrice: formPrice.priceInclusive,
+                    lineTotal: baseAmount - finalDiscount,
+                    comment: formComment,
+                    lineComment: formLineComment,
+                    companyStockPricingId: formPrice?.id,
+                    selectedPricing: formPrice,
+                },
+            ];
         });
 
         setFormProduct(null);
+
         // }
-    }, [formProduct, formQuantity, formDiscount, lineTotal, formLineComment]);
+    }, [formProduct, formPrice, formQuantity, formDiscount, formComment, formLineComment]);
 
     // const handleSelectSerialNumber = useCallback(
     //     (serialNumber: SerialNumber, selectedProductForSerialNumber: Product) => {
@@ -250,24 +295,75 @@ export default function POSScreen() {
         setScannedBarcode('');
     }
 
-    const handleCartQuantityChange = useCallback((itemId: string, change: number, serialNumber?: string) => {
-        setCartItems((prevItems) => {
-            return prevItems
-                .map((item) => {
-                    const isMatch =
-                        item.id === itemId &&
-                        (serialNumber ? item.selectedSerialNumber === serialNumber : !item.selectedSerialNumber);
-                    if (isMatch) {
-                        const newQuantity = item.quantity + change;
-                        if (newQuantity <= 0) return null;
-                        const newLineTotal = (item?.unitPrice || 0) * newQuantity - item.discount;
-                        return { ...item, quantity: newQuantity, lineTotal: newLineTotal };
+    const handleCartQuantityChange = useCallback(
+        async (itemId: string, change: number, serialNumber?: string) => {
+            const targetItem = cartItems.find(
+                (item) =>
+                    item.id === itemId &&
+                    (serialNumber ? item.selectedSerialNumber === serialNumber : !item.selectedSerialNumber),
+            );
+
+            if (!targetItem) return;
+
+            const newQuantity = targetItem.quantity + change;
+            if (newQuantity <= 0) return;
+
+            let discountAmount = 0;
+
+            if (!isCompanyDebtor) {
+                try {
+                    setIsLoading(true);
+
+                    const result = await getApplicableDiscount({
+                        isApplicableForCashSale: true,
+                        companyStockDetailId: targetItem.id,
+                        quantity: newQuantity,
+                    });
+
+                    const discountPercent = result?.data?.discountPercent || 0;
+
+                    const baseAmount = (targetItem.unitPrice || 0) * newQuantity;
+
+                    discountAmount = baseAmount * (discountPercent / 100);
+
+                    if (discountAmount) {
+                        toast.success(
+                            `A discount of ${currencySymbol} ${discountAmount.toFixed(2)} has been applied to ${targetItem.description}.`,
+                        );
                     }
-                    return item;
-                })
-                .filter(Boolean) as CashSaleCartItem[];
-        });
-    }, []);
+                } finally {
+                    setIsLoading(false);
+                }
+            }
+
+            setCartItems(
+                (prevItems) =>
+                    prevItems
+                        .map((item) => {
+                            const isMatch =
+                                item.id === itemId &&
+                                (serialNumber
+                                    ? item.selectedSerialNumber === serialNumber
+                                    : !item.selectedSerialNumber);
+
+                            if (!isMatch) return item;
+
+                            const finalDiscount = discountAmount || item.discount + formDiscount;
+
+                            const newLineTotal = (item?.unitPrice || 0) * newQuantity - finalDiscount;
+
+                            return {
+                                ...item,
+                                quantity: newQuantity,
+                                discount: finalDiscount,
+                                lineTotal: newLineTotal,
+                            };
+                        })
+                        .filter(Boolean) as CashSaleCartItem[],
+            );
+        },
+        [cartItems, formDiscount],
+    );
 
     const handleRemoveFromCart = useCallback((itemId: string, serialNumber?: string) => {
         setCartItems((prevItems) => {
@@ -984,7 +1080,7 @@ export default function POSScreen() {
     }, [appliedPromotion]);
 
     return (
-        <PageLoader isLoading={isPending}>
+        <PageLoader isLoading={isPending || isLoading}>
             <div className="flex w-full gap-4 p-2">
                 <div className={`flex ${screenHeight} w-1/2 flex-col rounded-lg bg-white p-4`}>
                     <h2 className="mb-4 flex items-center justify-between text-xl font-semibold">

@@ -22,6 +22,7 @@ export type FilterProps = {
     isPlaced?: boolean;
     isCsv?: boolean;
     csvLabel?: string;
+    companyDebtorId?: string;
 };
 
 export interface SuspendedSalesDetails extends SuspendedSaleCreateSchema {

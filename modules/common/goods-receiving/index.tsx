@@ -119,7 +119,7 @@ const GoodsReceiving = () => {
                         <div className="flex w-full items-center justify-between gap-2">
                             <div>Sub Total:</div>
                             <div>
-                                {currencySymbol} {+goodsTotal + discount}
+                                {currencySymbol} {(+goodsTotal + discount)?.toFixed(2)}
                             </div>
                         </div>
                         <div className="flex w-full items-center justify-between gap-2">
