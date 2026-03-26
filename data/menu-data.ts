@@ -53,6 +53,8 @@ import {
     UsersRound,
     Notebook,
     Percent,
+    Vault,
+    TruckElectric,
 } from 'lucide-react';
 
 export interface TopMenuItem {
@@ -360,6 +362,27 @@ export const getMenuData = (
                                         label: 'Tills Report',
                                         href: '/utilities/set-up/users-till-report',
                                         icon: Notebook,
+                                    },
+                                    {
+                                        label: 'Company Safes',
+                                        icon: Vault,
+                                        subMenuItems: [
+                                            {
+                                                label: 'Safes',
+                                                href: '/utilities/safes/company-safes',
+                                                icon: Vault,
+                                            },
+                                            {
+                                                label: 'Cashout',
+                                                href: '/utilities/safes/cashout',
+                                                icon: TruckElectric,
+                                            },
+                                            {
+                                                label: 'Transactions',
+                                                href: '/utilities/safes/transactions',
+                                                icon: ArrowLeftRight,
+                                            },
+                                        ],
                                     },
                                 ]
                               : []),

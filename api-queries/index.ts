@@ -271,6 +271,29 @@ export const apiUrls = {
         },
     },
 
+    safes: {
+        list: {
+            url: '/api/company/safes/all',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/safes/get',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/safes/add',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/safes/edit',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/safes/delete',
+            method: 'post',
+        },
+    },
+
     // Companies & Users
     debtors: {
         list: {
