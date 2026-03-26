@@ -4,6 +4,7 @@ import CreditNoteInvoice from './invoice';
 import { useRef } from 'react';
 import { useReactToPrint } from 'react-to-print';
 import { CreditNoteInvoiceType } from '@/api-queries/credit-note';
+import { Download, Mail, Printer } from 'lucide-react';
 
 export interface CreditNoteInvoiceDialogProps {
     onClose: () => void;
@@ -23,10 +24,13 @@ const CreditNoteInvoiceDialog = ({ onClose, printData }: CreditNoteInvoiceDialog
                 <DialogHeader className="flex items-center justify-between border-b px-4 py-2">
                     <div className="flex items-center gap-2">
                         <Button size="sm" onClick={handleDownload}>
-                            Download PDF
+                            <Download /> Download PDF
                         </Button>
                         <Button size="sm" onClick={handlePrint}>
-                            Print
+                            <Printer /> Print
+                        </Button>
+                        <Button size="sm" onClick={handlePrint}>
+                            <Mail /> Email
                         </Button>
                     </div>
                 </DialogHeader>
