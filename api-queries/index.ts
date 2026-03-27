@@ -292,6 +292,38 @@ export const apiUrls = {
             url: '/api/company/safes/delete',
             method: 'post',
         },
+        cashout: {
+            url: '/api/company/safes/safe-cashout',
+            method: 'post',
+        },
+    },
+    safeTransactions: {
+        list: {
+            url: '/api/company/safe-transactions',
+            method: 'post',
+        },
+    },
+    vendors: {
+        list: {
+            url: '/api/company/cashout-vendors/all',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/cashout-vendors/get',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/cashout-vendors/add',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/cashout-vendors/edit',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/cashout-vendors/delete',
+            method: 'post',
+        },
     },
 
     // Companies & Users
@@ -914,6 +946,10 @@ export const apiUrls = {
         },
         report: {
             url: '/api/company/reports/till-cashier',
+            method: 'post',
+        },
+        cashToSafe: {
+            url: '/api/company/till-to-safe-transfer',
             method: 'post',
         },
     },

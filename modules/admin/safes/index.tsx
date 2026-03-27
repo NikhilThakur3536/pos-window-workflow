@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Edit, Trash2, Plus } from 'lucide-react';
+import { Edit, Trash2, Plus, Truck } from 'lucide-react';
 import SafeForm from './safe-form';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef } from '@tanstack/react-table';
@@ -15,10 +15,13 @@ import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { Input } from '@/components/ui/input';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
+import { useAuthUser } from '@/stores/auth-user.store';
+import SafeCashoutForm from './safe-cashout-form';
 
 const SafesList = () => {
     const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
+    const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
     const [selectedItem, setSelectedItem] = useState<SafeDetails | null>(null);
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
@@ -66,6 +69,22 @@ const SafesList = () => {
             },
         },
         {
+            accessorKey: 'amount',
+            header: 'Cash Amount',
+            cell: ({ row }) => {
+                const amount = row.original.amount;
+
+                return (
+                    <div className="space-y-1">
+                        <div className="flex items-center gap-2">
+                            <span>Amount: </span>
+                            {currencySymbol} {amount}
+                        </div>
+                    </div>
+                );
+            },
+        },
+        {
             id: 'actions',
             header: ({}) => <div className="text-center">Actions</div>,
             cell: ({ row }) => (
@@ -75,9 +94,37 @@ const SafesList = () => {
                         size="sm"
                         onClick={(e) => {
                             if (
-                                hasPermission(userGroupPermissions, SYSTEM_MODULES.POINT_OF_SALE.LOYALTY_SETUP.code, [
-                                    SYSTEM_PERMISSIONS.UPDATE,
-                                ])
+                                hasPermission(
+                                    userGroupPermissions,
+                                    SYSTEM_MODULES.UTILITIES.SETUP.MODULE_PARAMETERS.USER_GROUP_AND_MAINTENANCE.USERS
+                                        .code,
+                                    [SYSTEM_PERMISSIONS.UPDATE],
+                                )
+                            ) {
+                                e.stopPropagation();
+                                onSafeCashout(row.original);
+                            } else {
+                                setIsPermissionDeniedOpen(true);
+                                return;
+                            }
+                        }}
+                        className="h-8 w-8 p-0"
+                        title="Cashout"
+                    >
+                        <Truck className="!h-5 !w-5 text-green-800" />
+                    </Button>
+
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={(e) => {
+                            if (
+                                hasPermission(
+                                    userGroupPermissions,
+                                    SYSTEM_MODULES.UTILITIES.SETUP.MODULE_PARAMETERS.USER_GROUP_AND_MAINTENANCE.USERS
+                                        .code,
+                                    [SYSTEM_PERMISSIONS.UPDATE],
+                                )
                             ) {
                                 e.stopPropagation();
                                 onEditData(row.original);
@@ -96,9 +143,12 @@ const SafesList = () => {
                         size="sm"
                         onClick={(e) => {
                             if (
-                                hasPermission(userGroupPermissions, SYSTEM_MODULES.POINT_OF_SALE.LOYALTY_SETUP.code, [
-                                    SYSTEM_PERMISSIONS.DELETE,
-                                ])
+                                hasPermission(
+                                    userGroupPermissions,
+                                    SYSTEM_MODULES.UTILITIES.SETUP.MODULE_PARAMETERS.USER_GROUP_AND_MAINTENANCE.USERS
+                                        .code,
+                                    [SYSTEM_PERMISSIONS.DELETE],
+                                )
                             ) {
                                 e.preventDefault();
                                 setSelectedItem(row.original);
@@ -136,6 +186,17 @@ const SafesList = () => {
         setEditData(null);
         setSelectedItem(null);
         setOpen(false);
+    };
+
+    // Safe Cashout
+    const [openCashout, setOpenCashout] = useState<SafeDetails | null>(null);
+
+    const onSafeCashout = (data: SafeDetails) => {
+        setOpenCashout(data);
+    };
+
+    const onCloseCashout = () => {
+        setOpenCashout(null);
     };
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -201,7 +262,8 @@ const SafesList = () => {
                                 if (
                                     hasPermission(
                                         userGroupPermissions,
-                                        SYSTEM_MODULES.POINT_OF_SALE.LOYALTY_SETUP.code,
+                                        SYSTEM_MODULES.UTILITIES.SETUP.MODULE_PARAMETERS.USER_GROUP_AND_MAINTENANCE
+                                            .USERS.code,
                                         [SYSTEM_PERMISSIONS.CREATE],
                                     )
                                 ) {
@@ -220,6 +282,10 @@ const SafesList = () => {
                 </DataTable>
 
                 <SafeForm open={open} onClose={onClose} editData={editData} key={editData?.id || null} />
+
+                {!!openCashout ? (
+                    <SafeCashoutForm open={!!openCashout} onClose={onCloseCashout} safeData={openCashout} />
+                ) : null}
 
                 <DeleteConfirmation
                     open={isDeleteOpen}

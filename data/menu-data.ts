@@ -373,9 +373,9 @@ export const getMenuData = (
                                                 icon: Vault,
                                             },
                                             {
-                                                label: 'Cashout',
-                                                href: '/utilities/safes/cashout',
-                                                icon: TruckElectric,
+                                                label: 'Vendors',
+                                                href: '/utilities/safes/vendors',
+                                                icon: User,
                                             },
                                             {
                                                 label: 'Transactions',

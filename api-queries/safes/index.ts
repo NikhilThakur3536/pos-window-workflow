@@ -28,6 +28,7 @@ export interface SafeDetails {
     name: string;
     code: string;
     description: string;
+    amount: number;
 }
 
 export interface GetSafeResponse {
@@ -164,6 +165,47 @@ export const useRemoveSafe = () => {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: removeSafe,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.safes)] });
+        },
+    });
+};
+
+// Safe Cashout
+
+export const safeCashoutSchema = z
+    .object({
+        vendorName: z.string().min(1, 'Vendor Info is required'),
+        referenceNumber: z.string().min(1, 'Reference Number is required'),
+        safeId: z.string().min(1, 'Safe is required'),
+        amount: z.number().min(1, 'Amount is required'),
+        timezone: z.string(),
+    })
+    .refine((data) => validTimezones.includes(data.timezone), {
+        path: ['timezone'],
+        message: 'Invalid timezone',
+    });
+
+export type SafeCashoutSchema = z.infer<typeof safeCashoutSchema>;
+
+export type MutateSafeCashoutResponse = {
+    success: boolean;
+};
+
+export async function safeCashout(data: SafeCashoutSchema): Promise<MutateSafeCashoutResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.safes.cashout.url,
+            method: apiUrls.safes.cashout.method,
+            data,
+        })
+    ).data;
+}
+
+export const useSafeCashout = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: safeCashout,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.safes)] });
         },
