@@ -13,6 +13,7 @@ import { useGetSafes } from '@/api-queries/safes';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
+import { useGetVendors } from '@/api-queries/safes/vendors';
 
 interface SafeCashoutFormProps {
     open: boolean;
@@ -22,6 +23,7 @@ interface SafeCashoutFormProps {
 
 const SafeCashoutForm = ({ open, safeData, onClose }: SafeCashoutFormProps) => {
     const safesList = useGetSafes({})?.data?.data?.rows;
+    const vendorsList = useGetVendors({})?.data?.data?.rows;
 
     const safeCashout = useSafeCashout();
 
@@ -30,7 +32,7 @@ const SafeCashoutForm = ({ open, safeData, onClose }: SafeCashoutFormProps) => {
         defaultValues: {
             referenceNumber: '',
             safeId: safeData?.id,
-            vendorName: '',
+            vendorId: '',
             amount: 0,
             timezone: moment.tz.guess(),
         },
@@ -129,23 +131,34 @@ const SafeCashoutForm = ({ open, safeData, onClose }: SafeCashoutFormProps) => {
                             </div>
 
                             <div className="flex items-start gap-4">
-                                <Label htmlFor="code" className="min-w-[120px] text-sm font-medium">
-                                    Vendor Name <MandatoryField />
+                                <Label htmlFor="safeId" className="min-w-[120px] text-sm font-medium">
+                                    Select Vendor <MandatoryField />
                                 </Label>
                                 <div className="flex-1">
                                     <FormField
                                         control={control}
-                                        name="vendorName"
+                                        name="vendorId"
                                         render={({ field }) => (
-                                            <FormItem>
+                                            <FormItem className="flex-grow">
                                                 <FormControl>
-                                                    <Input placeholder="Enter vendor name" {...field} />
+                                                    <Select onValueChange={field.onChange} value={field.value}>
+                                                        <SelectTrigger>
+                                                            <SelectValue placeholder="Select a vendor" />
+                                                        </SelectTrigger>
+                                                        <SelectContent>
+                                                            {vendorsList &&
+                                                                vendorsList.map((data) => (
+                                                                    <SelectItem key={data.id} value={data.id}>
+                                                                        {data.name} ({data.companyName})
+                                                                    </SelectItem>
+                                                                ))}
+                                                        </SelectContent>
+                                                    </Select>
                                                 </FormControl>
-                                                <FormMessage className="!-mt-1 !text-xs" />
+                                                <FormMessage className="!-mt-2 !text-xs" />
                                             </FormItem>
                                         )}
                                     />
-                                    <FormMessage />
                                 </div>
                             </div>
 

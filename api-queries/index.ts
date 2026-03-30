@@ -293,7 +293,7 @@ export const apiUrls = {
             method: 'post',
         },
         cashout: {
-            url: '/api/company/safes/safe-cashout',
+            url: '/api/company/safe-cashout',
             method: 'post',
         },
     },

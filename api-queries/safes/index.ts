@@ -175,7 +175,7 @@ export const useRemoveSafe = () => {
 
 export const safeCashoutSchema = z
     .object({
-        vendorName: z.string().min(1, 'Vendor Info is required'),
+        vendorId: z.string().min(1, 'Vendor Info is required'),
         referenceNumber: z.string().min(1, 'Reference Number is required'),
         safeId: z.string().min(1, 'Safe is required'),
         amount: z.number().min(1, 'Amount is required'),
