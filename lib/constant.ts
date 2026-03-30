@@ -118,6 +118,7 @@ export const SYSTEM_MODULES = {
             STOCK_INVENTORY: { code: '30150' },
         },
         PRICE_MAINTENANCE: { code: '30200' },
+        ENQUIRIES: { code: '30300' },
     },
     CREDITORS: {
         code: '20000',

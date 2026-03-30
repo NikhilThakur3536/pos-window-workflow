@@ -9,6 +9,7 @@ import { CreditNotesDetails } from '../credit-note';
 import { GoodsReceivingDetails } from '../goods-receiving';
 import { SaleOrdersDetails } from '../point-of-sale/account-sales/sale-order';
 import { QuotationsDetails } from '../point-of-sale/account-sales/quotations';
+import { StockDetails } from '../company/stock-details';
 
 // --------------------------------------- USER ENQUIRIES ---------------------------------------
 
@@ -22,6 +23,7 @@ export type FilterProps = {
     companyCreditorId?: string;
     isCsv?: boolean;
     csvLabel?: string;
+    companyStockDetailId?: string;
     userType?: 'DEBTOR' | 'CREDITOR';
 };
 
@@ -41,6 +43,7 @@ export interface UserEnquiryDetails {
     companyDebtorId: string;
     companyCreditorId: string;
     CompanyCreditor: CompanyCreditor;
+    CompanyStockDetail: StockDetails;
     CompanyDebtor: CompanyCreditor;
     transactionType: EnquiryTypesType;
 }
@@ -78,7 +81,7 @@ export const useGetUserEnquiries = (props: FilterProps) => {
 // --------------------------------------- USER ENQUIRIES INVOICE ---------------------------------------
 
 export type EnquiriesInvoiceFilterProps = {
-    userType: FilterProps['userType'];
+    userType?: FilterProps['userType'];
     documentId: string;
     transactionType: EnquiryTypesType;
 };

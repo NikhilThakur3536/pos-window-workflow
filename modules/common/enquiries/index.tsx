@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import { Eye } from 'lucide-react';
 import { useState } from 'react';
 import EnquiriesInvoice from './enquiries-invoice';
+import { useCreditorList } from '@/api-queries/creditor';
 
 export type UserEnquiriesProps = {
     userType: FilterProps['userType'];
@@ -48,12 +49,14 @@ const UserEnquiries = ({ userType }: UserEnquiriesProps) => {
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
         ...(appliedFilters?.companyDebtorId ? { companyDebtorId: appliedFilters?.companyDebtorId } : {}),
+        ...(appliedFilters?.companyCreditorId ? { companyCreditorId: appliedFilters?.companyCreditorId } : {}),
     });
     const { data: userEnquiries, isLoading } = query;
 
     const totalRowCount = query?.data?.data?.count || 0;
 
     const debtors = useDebtorList({})?.data?.data?.rows;
+    const creditors = useCreditorList({})?.data?.data?.rows;
 
     const columns: ColumnDef<UserEnquiryDetails>[] = [
         {
@@ -75,7 +78,7 @@ const UserEnquiries = ({ userType }: UserEnquiriesProps) => {
             },
         },
         {
-            accessorKey: 'debtor',
+            accessorKey: 'userDetails',
             header: 'User Details',
             cell: ({ row }) => {
                 const user = row?.original?.companyDebtorId
@@ -154,8 +157,9 @@ const UserEnquiries = ({ userType }: UserEnquiriesProps) => {
         getUserEnquiries({
             userType,
             isCsv: true,
-            csvLabel: 'Debtor_Transactions',
+            csvLabel: userType === 'DEBTOR' ? 'Debtor_Enquiries' : 'Creditor_Enquiries',
             ...(appliedFilters?.companyDebtorId ? { companyDebtorId: appliedFilters?.companyDebtorId } : {}),
+            ...(appliedFilters?.companyCreditorId ? { companyCreditorId: appliedFilters?.companyCreditorId } : {}),
         });
     }
 
@@ -184,17 +188,29 @@ const UserEnquiries = ({ userType }: UserEnquiriesProps) => {
                 >
                     <div className="flex items-center justify-between">
                         <div className="flex w-full items-center gap-2">
-                            {debtors && (
-                                <SelectPopover
-                                    options={debtors?.map((debtor) => ({
-                                        value: debtor?.id,
-                                        label: `${debtor?.name} (${debtor?.accountNumber})`,
-                                    }))}
-                                    selectedValue={filters.companyDebtorId}
-                                    onSelect={(value) => setFilters({ ...filters, companyDebtorId: value })}
-                                    title="Debtor"
-                                />
-                            )}
+                            {userType === 'DEBTOR'
+                                ? debtors && (
+                                      <SelectPopover
+                                          options={debtors?.map((debtor) => ({
+                                              value: debtor?.id,
+                                              label: `${debtor?.name} (${debtor?.accountNumber})`,
+                                          }))}
+                                          selectedValue={filters.companyDebtorId}
+                                          onSelect={(value) => setFilters({ ...filters, companyDebtorId: value })}
+                                          title="Debtor"
+                                      />
+                                  )
+                                : creditors && (
+                                      <SelectPopover
+                                          options={creditors?.map((creditor) => ({
+                                              value: creditor?.id,
+                                              label: `${creditor?.name} (${creditor?.accountNumber})`,
+                                          }))}
+                                          selectedValue={filters.companyCreditorId}
+                                          onSelect={(value) => setFilters({ ...filters, companyCreditorId: value })}
+                                          title="Creditor"
+                                      />
+                                  )}
 
                             <FilterActionButtons
                                 onApplyFilters={handleApplyFilters}

@@ -321,6 +321,9 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.CONTRACT_PRICE_MAINTENANCE.code)
                               ? [{ label: 'Contract Price Maintenance', href: '/stocks/contract-prices', icon: File }]
                               : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.ENQUIRIES.code)
+                              ? [{ label: 'Enquiries', href: '/stocks/enquiries', icon: HelpCircle }]
+                              : []),
                       ],
                       //   'ledger': [
                       //       // { label: 'View Ledger', href: '/', icon: Book },

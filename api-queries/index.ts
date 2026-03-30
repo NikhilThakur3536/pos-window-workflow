@@ -483,8 +483,16 @@ export const apiUrls = {
             url: '/api/company/transactions/all',
             method: 'post',
         },
+
         get: {
             url: '/api/company/transactions/detail',
+            method: 'post',
+        },
+    },
+
+    stockEnquiries: {
+        list: {
+            url: '/api/company/transactions/stock',
             method: 'post',
         },
     },

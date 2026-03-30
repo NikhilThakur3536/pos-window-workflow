@@ -5,6 +5,7 @@ import { EnquiryDataByType } from '@/api-queries/enquiries/type';
 import GRVInvoiceDialog from '../goods-receiving/invoice/invoice-dialog';
 import DebitNoteInvoiceDialog from '../debit-note/invoice/invoice-dialog';
 import CreditNoteInvoiceDialog from '../credit-note/invoice/invoice-dialog';
+import { PageLoader } from '@/components/custom-components/PageLoader';
 
 export interface EnquiriesInvoiceProps {
     onClose: () => void;
@@ -12,7 +13,9 @@ export interface EnquiriesInvoiceProps {
 }
 
 const EnquiriesInvoice = ({ data, onClose }: EnquiriesInvoiceProps) => {
-    const { data: response } = useGetUserEnquiryInvoice(data);
+    const { data: response, isLoading } = useGetUserEnquiryInvoice(data);
+
+    if (isLoading) return <PageLoader isLoading={isLoading} />;
 
     if (!response?.data) return null;
 
