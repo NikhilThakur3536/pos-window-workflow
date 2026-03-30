@@ -82,8 +82,8 @@ const UserEnquiries = ({ userType }: UserEnquiriesProps) => {
             header: 'User Details',
             cell: ({ row }) => {
                 const user = row?.original?.companyDebtorId
-                    ? row?.original?.CompanyDebtor
-                    : row?.original?.CompanyCreditor;
+                    ? row?.original?.companyDebtor
+                    : row?.original?.companyCreditor;
                 return (
                     <div>
                         <div>

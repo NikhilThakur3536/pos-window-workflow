@@ -49,7 +49,7 @@ const StockEnquiries = () => {
             accessorKey: 'CompanyStockDetail',
             header: `Stock Details`,
             cell: ({ row }) => {
-                const stock = row.original?.CompanyStockDetail;
+                const stock = row.original?.companyStockDetail;
                 return (
                     <div>
                         <div>
@@ -89,8 +89,8 @@ const StockEnquiries = () => {
             header: 'User Details',
             cell: ({ row }) => {
                 const user = row?.original?.companyDebtorId
-                    ? row?.original?.CompanyDebtor
-                    : row?.original?.CompanyCreditor;
+                    ? row?.original?.companyDebtor
+                    : row?.original?.companyCreditor;
                 return (
                     <div>
                         <div>

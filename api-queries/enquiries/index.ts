@@ -3,8 +3,8 @@ import { apiUrls, axiosDownloadCSV, axiosInstance } from '..';
 import { getApiKey } from '@/utils/helpers';
 import { CompanyCreditor } from '@/types';
 import { EnquiryTypesType } from './type';
-import { DebitNoteInvoiceType, DebitNotesDetails } from '../debit-note';
-import { AccountSaleInvoiceType, AccountSalesDetails } from '../point-of-sale/account-sales/account-sales';
+import { DebitNotesDetails } from '../debit-note';
+import { AccountSalesDetails } from '../point-of-sale/account-sales/account-sales';
 import { CreditNotesDetails } from '../credit-note';
 import { GoodsReceivingDetails } from '../goods-receiving';
 import { SaleOrdersDetails } from '../point-of-sale/account-sales/sale-order';
@@ -42,9 +42,9 @@ export interface UserEnquiryDetails {
     documentNumber: string;
     companyDebtorId: string;
     companyCreditorId: string;
-    CompanyCreditor: CompanyCreditor;
-    CompanyStockDetail: StockDetails;
-    CompanyDebtor: CompanyCreditor;
+    companyCreditor: CompanyCreditor;
+    companyStockDetail: StockDetails;
+    companyDebtor: CompanyCreditor;
     transactionType: EnquiryTypesType;
 }
 
