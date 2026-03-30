@@ -29,16 +29,17 @@ export interface SafeTransactionDetails {
     status: 'ACTIVE' | 'INACTIVE';
 
     tillId: string;
-    tillDetails: TillDetails;
+    Till: TillDetails;
+
     vendorId: string;
-    vendorDetails: VendorDetails;
+    CashoutVendor: VendorDetails;
 
     safeId: string;
-    safeDetails: SafeDetails;
+    Safe: SafeDetails;
 
     amount: number;
     referenceNumber: string;
-    type: 'CASH-IN' | 'CASH-OUT';
+    cashFlow: 'CASH-IN' | 'CASH-OUT';
 }
 
 export interface GetSafeTransactionResponse {

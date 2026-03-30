@@ -61,10 +61,10 @@ const SafeTransactions = () => {
             },
         },
         {
-            accessorKey: 'type',
+            accessorKey: 'cashFlow',
             header: 'Type',
             cell: ({ row }) => {
-                const type = row.original.type;
+                const type = row.original.cashFlow;
                 return (
                     <div className={`font-bold ${type === 'CASH-IN' ? 'text-green-700' : 'text-red-700'}`}>
                         {type?.replaceAll('-', ' ')}
@@ -76,7 +76,7 @@ const SafeTransactions = () => {
             accessorKey: 'safeDetails',
             header: 'Safe Details',
             cell: ({ row }) => {
-                const safeDetails = row.original.safeDetails;
+                const safeDetails = row.original.Safe;
                 return (
                     <div className="mx-auto w-max text-center">
                         {safeDetails?.name} ({safeDetails?.code})
@@ -88,9 +88,9 @@ const SafeTransactions = () => {
             accessorKey: 'transactionDetails',
             header: 'Till/Vendor Details',
             cell: ({ row }) => {
-                const type = row.original.type;
-                const tillDetails = row.original.tillDetails;
-                const vendorDetails = row.original.vendorDetails;
+                const type = row.original.cashFlow;
+                const tillDetails = row.original.Till;
+                const vendorDetails = row.original.CashoutVendor;
                 return (
                     <div className="mx-auto w-max text-center">
                         {type === 'CASH-IN'
