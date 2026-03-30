@@ -124,6 +124,7 @@ export const SYSTEM_MODULES = {
         MAINTENANCE: { code: '20100' },
         ALLOCATIONS: { code: '20500' },
         TRANSACTIONS: { code: '20600' },
+        ENQUIRIES: { code: '20700' },
         PAYMENTS: { code: '20200' },
         PAYMENT_RUN_AND_RECONCILIATION: { code: '21200' },
     },
@@ -133,5 +134,6 @@ export const SYSTEM_MODULES = {
         RECEIPTS: { code: '10200' },
         ALLOCATIONS: { code: '10300' },
         TRANSACTIONS: { code: '10400' },
+        ENQUIRIES: { code: '10500' },
     },
 } as const;

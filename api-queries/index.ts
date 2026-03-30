@@ -478,6 +478,17 @@ export const apiUrls = {
         },
     },
 
+    userEnquiries: {
+        list: {
+            url: '/api/company/transactions/all',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/transactions/detail',
+            method: 'post',
+        },
+    },
+
     customerRelations: {
         list: {
             url: '/api/company/reports/years-since-first-transaction',
