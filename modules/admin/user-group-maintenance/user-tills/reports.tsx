@@ -108,22 +108,11 @@ const UsersTillReport = () => {
         },
         {
             accessorKey: 'transactionCount',
-            header: 'Transaction',
+            header: 'Transaction Count',
             cell: ({ row }) => {
-                const amount = row.original.totalPayouts;
                 const count = row.original.transactionCount;
 
-                return (
-                    <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                            <span>Amount: </span>
-                            {currencySymbol} {amount}
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <span>Count: </span> {count}
-                        </div>
-                    </div>
-                );
+                return <div className="space-y-1">{count}</div>;
             },
         },
         {

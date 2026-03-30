@@ -126,7 +126,7 @@ const SafeTransactions = () => {
 
     return (
         <PageLoader isLoading={isLoading}>
-            <div className="space-y-2">
+            <div className="space-y-2 p-4">
                 <DataTable
                     query={query}
                     data={safeTransactions?.data?.rows || []}
