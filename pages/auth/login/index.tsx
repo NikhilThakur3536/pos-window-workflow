@@ -10,7 +10,7 @@ import { LoginSchema, loginSchema } from '@/schema/auth';
 import { useAuthUser } from '@/stores/auth-user.store';
 import type { NextPageWithLayout } from '@/types/next-page.types';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Loader2, User } from 'lucide-react';
+import { Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -26,6 +26,7 @@ const LoginPage: NextPageWithLayout = () => {
         defaultValues: {
             email: 'jon@yopmail.com',
             password: '123456',
+            deviceType: process.env.NEXT_PUBLIC_APP_TYPE as string,
         },
     });
 
