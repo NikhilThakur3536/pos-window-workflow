@@ -1021,6 +1021,7 @@ export default function POSScreen() {
             }
 
             // 2) B1G1
+
             if (promotionalItem && promotionType === 'B1G1') {
                 updatedItem.freeQuantity = freeQuantity;
             }

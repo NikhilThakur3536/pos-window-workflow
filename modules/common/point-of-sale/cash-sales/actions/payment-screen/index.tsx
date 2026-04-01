@@ -19,8 +19,7 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import { AppliedDiscountType, CashSaleCartItem } from '@/api-queries/point-of-sale/cash-sales';
 import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
 import LoyaltyPointsRedemption from '@/modules/common/hoc/loyalty-points-redemption';
-import { AppliedPromotionDetails } from '@/api-queries/promotions';
-import { Badge } from '@/components/ui/badge';
+import { AppliedPromotionDetails, useAutoApplyPromotion } from '@/api-queries/promotions';
 import { EligiblePromotionsList } from '@/modules/common/hoc/eligible-promotions';
 import { Separator } from '@/components/ui/separator';
 
@@ -148,9 +147,36 @@ export default function PaymentScreen({
         [cartTotal],
     );
 
+    const { mutate: autoApplyPromotions, isPending } = useAutoApplyPromotion();
+
     useEffect(() => {
         setAppliedDiscounts([]);
         setManualDiscount(0);
+
+        autoApplyPromotions(
+            {
+                items: cartItems?.map((item) => ({
+                    companyStockDetailId: item?.id,
+                    quantity: item.quantity,
+                })),
+            },
+            {
+                onSuccess: (data) => {
+                    const promotion = data?.data?.rows?.[0];
+
+                    if (promotion && promotion?.isAutoApplied) {
+                        onApplyPromotion({
+                            promotion,
+                        });
+                        toast.success(`"${promotion?.promotionDescription}" applied successfully`);
+                    }
+                },
+                onError: (error) => {
+                    // @ts-ignore
+                    toast.error(error?.response.data.message || 'Internal Server Error!');
+                },
+            },
+        );
     }, [cartTotal]);
 
     const handleRemoveApplied = useCallback((idToRemove: string) => {
@@ -396,6 +422,7 @@ export default function PaymentScreen({
                                 basketTotal={cartTotal}
                                 appliedPromotionId={appliedPromotion?.promotion?.id || ''}
                                 removePromotion={() => setAppliedPromotion(null)}
+                                isParentLoading={isPending}
                             />
                         )}
                     </div>

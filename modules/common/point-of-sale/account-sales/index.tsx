@@ -51,7 +51,7 @@ import {
 } from '@/api-queries/point-of-sale/account-sales/types';
 import { UserDetails } from '@/api-queries/user';
 import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
-import { AppliedPromotionDetails } from '@/api-queries/promotions';
+import { AppliedPromotionDetails, useAutoApplyPromotion } from '@/api-queries/promotions';
 import { PromotionDialog } from '../../hoc/promotion-dialog';
 import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
 
@@ -196,6 +196,8 @@ const AccountSales = () => {
               ? watch('quotationInclusive') === 'Yes'
               : watch('invoiceInclusive') === 'Yes';
 
+    const { mutate: autoApplyPromotions, isPending: isPromotionAutoApplyPending } = useAutoApplyPromotion();
+
     const handleSelectProduct = async (product: StockDetails, companyStockPrice: CartItemPricingType | null) => {
         // if (product.hasSerialNumber) {
         //     setIsSerialNumberModalOpen(true);
@@ -250,11 +252,37 @@ const AccountSales = () => {
             selectedPricing: companyStockPrice,
         };
 
-        setCartItems((prevItems) => {
-            setIsProductSelectionOpen(false);
-            setScannedBarcode('');
-            return [...prevItems, newCartItem];
-        });
+        const updatedCartItems = [...cartItems, newCartItem];
+
+        setCartItems(updatedCartItems);
+        setIsProductSelectionOpen(false);
+        setScannedBarcode('');
+
+        if (!discountAmount) {
+            autoApplyPromotions(
+                {
+                    items: updatedCartItems.map((item) => ({
+                        companyStockDetailId: item?.id,
+                        quantity: item.quantity,
+                    })),
+                },
+                {
+                    onSuccess: (data) => {
+                        const promotion = data?.data?.rows?.[0];
+
+                        if (promotion && promotion?.isAutoApplied) {
+                            handleApplyPromotion({ promotion }, updatedCartItems);
+                            toast.success(`"${promotion?.promotionDescription}" applied successfully`);
+                        }
+                    },
+                    onError: (error) => {
+                        // @ts-ignore
+                        toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                    },
+                },
+            );
+        }
+
         // }
     };
 
@@ -333,7 +361,6 @@ const AccountSales = () => {
         selectedSerialNumber?: string,
     ) => {
         setLoadingRowId(companyStockDetailId);
-
         nullifyPromotionDiscount();
 
         const companyDebtorId = form.getValues('companyDebtorId') || '';
@@ -345,8 +372,24 @@ const AccountSales = () => {
         if (!item) return;
 
         const newQuantity = Math.max(1, item.quantity + delta);
-
         let discountAmount = item.discount || 0;
+
+        const updatedCartItems = cartItems.map((cartItem) => {
+            if (cartItem.id === companyStockDetailId && cartItem.selectedSerialNumber === selectedSerialNumber) {
+                return {
+                    ...cartItem,
+                    quantity: newQuantity,
+                    discount: discountAmount,
+                    lineTotal: calculateLineTotal({
+                        ...cartItem,
+                        quantity: newQuantity,
+                        unitPrice: cartItem.unitPrice || 0,
+                        discount: discountAmount,
+                    }),
+                };
+            }
+            return cartItem;
+        });
 
         if (companyDebtorId) {
             try {
@@ -367,32 +410,62 @@ const AccountSales = () => {
                         `A discount of ${currencySymbol} ${discountAmount.toFixed(2)} has been applied to ${item.description}.`,
                         { position: 'top-right' },
                     );
+
+                    // Re-build with the now-known discountAmount
+                    const updatedCartItemsWithDiscount = cartItems.map((cartItem) => {
+                        if (
+                            cartItem.id === companyStockDetailId &&
+                            cartItem.selectedSerialNumber === selectedSerialNumber
+                        ) {
+                            return {
+                                ...cartItem,
+                                quantity: newQuantity,
+                                discount: discountAmount,
+                                lineTotal: calculateLineTotal({
+                                    ...cartItem,
+                                    quantity: newQuantity,
+                                    unitPrice: cartItem.unitPrice || 0,
+                                    discount: discountAmount,
+                                }),
+                            };
+                        }
+                        return cartItem;
+                    });
+
+                    setCartItems(updatedCartItemsWithDiscount);
+                } else {
+                    setCartItems(updatedCartItems);
+
+                    autoApplyPromotions(
+                        {
+                            items: updatedCartItems.map((cartItem) => ({
+                                companyStockDetailId: cartItem.id,
+                                quantity: cartItem.quantity,
+                            })),
+                        },
+                        {
+                            onSuccess: (data) => {
+                                const promotion = data?.data?.rows?.[0];
+
+                                if (promotion && promotion?.isAutoApplied) {
+                                    handleApplyPromotion({ promotion }, updatedCartItems);
+                                    toast.success(`"${promotion?.promotionDescription}" applied successfully`);
+                                }
+                            },
+                            onError: (error) => {
+                                // @ts-ignore
+                                toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                            },
+                        },
+                    );
                 }
             } finally {
                 setIsLoading(false);
                 setLoadingRowId(null);
             }
+        } else {
+            setCartItems(updatedCartItems);
         }
-
-        setCartItems((prevItems) =>
-            prevItems.map((cartItem) => {
-                if (cartItem.id === companyStockDetailId && cartItem.selectedSerialNumber === selectedSerialNumber) {
-                    return {
-                        ...cartItem,
-                        quantity: newQuantity,
-                        discount: discountAmount,
-                        lineTotal: calculateLineTotal({
-                            ...cartItem,
-                            quantity: newQuantity,
-                            unitPrice: cartItem.unitPrice || 0,
-                            discount: discountAmount,
-                        }),
-                    };
-                }
-
-                return cartItem;
-            }),
-        );
     };
 
     const handleUpdateLineDiscount = (
@@ -1101,8 +1174,10 @@ const AccountSales = () => {
 
     // Promotions
 
-    function handleApplyPromotion(appliedPromo: AppliedPromotionDetails) {
+    function handleApplyPromotion(appliedPromo: AppliedPromotionDetails, currentCartItems?: AccountSaleCartItem[]) {
         setAppliedPromotion(appliedPromo);
+
+        const itemsToUse = currentCartItems ?? cartItems;
 
         const selectedPromotion = appliedPromo?.promotion;
         const promotionType = selectedPromotion?.CompanyStockPromotionType?.code;
@@ -1111,7 +1186,7 @@ const AccountSales = () => {
         let appliedDiscountAmount = 0;
         const freeQuantity = selectedPromotion?.freeQuantity;
 
-        const updatedItems = cartItems.map((item) => {
+        const updatedItems = itemsToUse.map((item) => {
             let updatedItem = { ...item };
 
             if (promotionType !== 'SP' && promotionType !== 'BMF') {
@@ -1191,7 +1266,9 @@ const AccountSales = () => {
     }, [appliedPromotion]);
 
     return (
-        <PageLoader isLoading={isAccountSalePending || isQuotationPending || isSaleOrderPending}>
+        <PageLoader
+            isLoading={isAccountSalePending || isQuotationPending || isSaleOrderPending || isPromotionAutoApplyPending}
+        >
             <div className="flex flex-col bg-gray-100">
                 <Form {...form}>
                     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col">

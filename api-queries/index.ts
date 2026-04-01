@@ -1434,6 +1434,10 @@ export const apiUrls = {
             url: '/api/company/promotions/getForItems',
             method: 'post',
         },
+        autoApply: {
+            url: '/api/company/promotions/eligible/all',
+            method: 'post',
+        },
     },
     promotionTypes: {
         list: {
