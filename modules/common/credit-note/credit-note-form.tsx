@@ -40,6 +40,7 @@ import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives'
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { useQueryClient } from '@tanstack/react-query';
 import { AccountSalesDetails } from '@/api-queries/point-of-sale/account-sales/account-sales';
+import { COLOR_CODES_FOR_INVOICE_FORMS } from '@/lib/constant';
 
 const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
     const queryClient = useQueryClient();
@@ -700,7 +701,8 @@ const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
 
     return (
         <PageLoader isLoading={isPending}>
-            <div className="flex flex-col bg-gray-100">
+            <div className={`flex flex-col ${COLOR_CODES_FOR_INVOICE_FORMS?.CREDIT_NOTE}`}>
+                <h1 className="px-4 py-2 text-2xl font-bold">Credit Note</h1>
                 <Form {...form}>
                     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col">
                         <CreditNoteDetailsForm

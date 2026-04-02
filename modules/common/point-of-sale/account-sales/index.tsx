@@ -54,6 +54,7 @@ import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
 import { AppliedPromotionDetails, useAutoApplyPromotion, useValidatePromotion } from '@/api-queries/promotions';
 import { PromotionDialog } from '../../hoc/promotion-dialog';
 import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
+import { COLOR_CODES_FOR_INVOICE_FORMS } from '@/lib/constant';
 
 const AccountSales = () => {
     const [asType, setASType] = useState<AccountSalesType>('INVOICE');
@@ -1314,7 +1315,18 @@ const AccountSales = () => {
                 isValidatePromotionPending
             }
         >
-            <div className="flex flex-col bg-gray-100">
+            <div
+                className={`flex flex-col ${
+                    asType === 'SALES_ORDER'
+                        ? COLOR_CODES_FOR_INVOICE_FORMS?.SALE_ORDER
+                        : asType === 'QUOTATION'
+                          ? COLOR_CODES_FOR_INVOICE_FORMS?.QUOTATION
+                          : COLOR_CODES_FOR_INVOICE_FORMS?.INVOICE
+                }`}
+            >
+                <h1 className="px-4 py-2 text-2xl font-bold capitalize">
+                    {asType?.toLowerCase()?.replaceAll('_', ' ')}
+                </h1>
                 <Form {...form}>
                     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col">
                         <InvoiceDetailsForm

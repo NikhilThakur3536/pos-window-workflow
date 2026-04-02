@@ -138,3 +138,13 @@ export const SYSTEM_MODULES = {
         ENQUIRIES: { code: '10500' },
     },
 } as const;
+
+export const COLOR_CODES_FOR_INVOICE_FORMS = {
+    INVOICE: 'bg-blue-50',
+    SALE_ORDER: 'bg-green-50',
+    QUOTATION: 'bg-orange-50',
+    GRV: 'bg-amber-50',
+    DEBIT_NOTE: 'bg-pink-50',
+    CREDIT_NOTE: 'bg-red-50',
+    DEBTOR_RECEIPTS: 'bg-gray-50',
+};

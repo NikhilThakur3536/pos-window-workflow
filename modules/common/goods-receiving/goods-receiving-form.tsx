@@ -41,6 +41,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { PageLoader } from '@/components/custom-components/PageLoader';
+import { COLOR_CODES_FOR_INVOICE_FORMS } from '@/lib/constant';
 
 const columns = [
     {
@@ -158,7 +159,9 @@ export default function GoodsReceivingForm({ onClose }: { onClose: () => void })
     };
 
     return (
-        <>
+        <div className={COLOR_CODES_FOR_INVOICE_FORMS?.GRV}>
+            <h1 className="px-4 py-2 text-2xl font-bold">Goods Received Voucher</h1>
+
             <Form {...form}>
                 <form onSubmit={form.handleSubmit(onSubmit)}>
                     <div className="grid grid-cols-2 gap-4 overflow-y-auto px-4 py-2 md:grid-cols-2 lg:grid-cols-4">
@@ -189,7 +192,7 @@ export default function GoodsReceivingForm({ onClose }: { onClose: () => void })
                     }}
                 />
             )}
-        </>
+        </div>
     );
 }
 

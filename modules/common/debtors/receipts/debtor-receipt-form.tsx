@@ -32,7 +32,7 @@ import AcceptHintActions from '@/components/custom-components/accept-hints-actio
 import { AppliedDiscountType } from '@/api-queries/point-of-sale/cash-sales';
 import { TenderDetails } from '@/api-queries/point-of-sale/tenders';
 import PaymentScreen from '../../point-of-sale/cash-sales/actions/payment-screen';
-import { TENDER_TYPES } from '@/lib/constant';
+import { COLOR_CODES_FOR_INVOICE_FORMS, TENDER_TYPES } from '@/lib/constant';
 import { toast } from 'sonner';
 import { DebtorAllocationSummaryDetails, useGetDebtorAllocationSummary } from '@/api-queries/debtor/allocations';
 
@@ -255,7 +255,10 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
 
     return (
         <PageLoader isLoading={isPending}>
-            <div className={`flex ${showPaymentScreen ? '' : 'flex-col'} bg-gray-100`}>
+            <div
+                className={`flex ${showPaymentScreen ? '' : 'flex-col'} ${COLOR_CODES_FOR_INVOICE_FORMS?.DEBTOR_RECEIPTS} `}
+            >
+                <h1 className="px-4 py-2 text-2xl font-bold">Debtor Receipt</h1>
                 <Form {...form}>
                     <form onSubmit={handleSubmit(onSubmit, (err) => console.log(err))} className="flex flex-col">
                         <div
@@ -705,6 +708,11 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
                         onPaymentSuccess={handlePaymentSuccess}
                         screenHeight={screenHeight}
                         isOnline={isOnline}
+                        onApplyPromotion={() => null}
+                        cartItems={[]}
+                        appliedPromotion={null}
+                        setAppliedPromotion={() => null}
+                        appliedPromotionDiscount={0}
                     />
                 )}
             </div>
