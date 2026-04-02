@@ -19,7 +19,12 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import { AppliedDiscountType, CashSaleCartItem } from '@/api-queries/point-of-sale/cash-sales';
 import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
 import LoyaltyPointsRedemption from '@/modules/common/hoc/loyalty-points-redemption';
-import { AppliedPromotionDetails, useAutoApplyPromotion } from '@/api-queries/promotions';
+import {
+    AppliedPromotionDetails,
+    useAutoApplyPromotion,
+    useGetElgiblePromotions,
+    useValidatePromotion,
+} from '@/api-queries/promotions';
 import { EligiblePromotionsList } from '@/modules/common/hoc/eligible-promotions';
 import { Separator } from '@/components/ui/separator';
 
@@ -147,7 +152,8 @@ export default function PaymentScreen({
         [cartTotal],
     );
 
-    const { mutate: autoApplyPromotions, isPending } = useAutoApplyPromotion();
+    const { mutate: autoApplyPromotions, isPending: isApplyPromotionPending } = useAutoApplyPromotion();
+    const { mutate: validatePromotion, isPending: isValidatePromotionPending } = useValidatePromotion();
 
     useEffect(() => {
         setAppliedDiscounts([]);
@@ -159,16 +165,32 @@ export default function PaymentScreen({
                     companyStockDetailId: item?.id,
                     quantity: item.quantity,
                 })),
+                basketTotal: cartTotal,
             },
             {
                 onSuccess: (data) => {
-                    const promotion = data?.data?.rows?.[0];
+                    const promotion = data?.data?.rows?.filter((promo) => promo.isAutoApplied)?.[0];
 
-                    if (promotion && promotion?.isAutoApplied) {
-                        onApplyPromotion({
-                            promotion,
-                        });
-                        toast.success(`"${promotion?.promotionDescription}" applied successfully`);
+                    if (promotion) {
+                        validatePromotion(
+                            {
+                                items: cartItems?.map((item) => ({
+                                    companyStockDetailId: item?.id,
+                                    quantity: item.quantity,
+                                })),
+                                promotionId: promotion?.id,
+                            },
+                            {
+                                onSuccess: (data) => {
+                                    onApplyPromotion(data.data);
+                                    toast.success(`"${promotion?.promotionDescription}" applied successfully`);
+                                },
+                                onError: (error) => {
+                                    // @ts-ignore
+                                    toast.error(error?.response.data.message || 'Internal Server Error!');
+                                },
+                            },
+                        );
                     }
                 },
                 onError: (error) => {
@@ -422,7 +444,7 @@ export default function PaymentScreen({
                                 basketTotal={cartTotal}
                                 appliedPromotionId={appliedPromotion?.promotion?.id || ''}
                                 removePromotion={() => setAppliedPromotion(null)}
-                                isParentLoading={isPending}
+                                isParentLoading={isValidatePromotionPending || isApplyPromotionPending}
                             />
                         )}
                     </div>

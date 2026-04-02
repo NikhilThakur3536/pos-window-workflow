@@ -351,8 +351,9 @@ export const useValidatePromotion = () =>
 
 // Auto Apply Promotion
 
-const autoApplyPromotionSchema = promotionValidationSchema.omit({
-    promotionId: true,
+const autoApplyPromotionSchema = z.object({
+    basketTotal: z.number().min(0, 'Invalid basket total'),
+    items: z.array(cartItemSchema).min(1, 'At least one product must be selected'),
 });
 
 type AutoApplyPromotionSchema = z.infer<typeof autoApplyPromotionSchema>;

@@ -51,7 +51,7 @@ import {
 } from '@/api-queries/point-of-sale/account-sales/types';
 import { UserDetails } from '@/api-queries/user';
 import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
-import { AppliedPromotionDetails, useAutoApplyPromotion } from '@/api-queries/promotions';
+import { AppliedPromotionDetails, useAutoApplyPromotion, useValidatePromotion } from '@/api-queries/promotions';
 import { PromotionDialog } from '../../hoc/promotion-dialog';
 import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
 
@@ -196,7 +196,8 @@ const AccountSales = () => {
               ? watch('quotationInclusive') === 'Yes'
               : watch('invoiceInclusive') === 'Yes';
 
-    const { mutate: autoApplyPromotions, isPending: isPromotionAutoApplyPending } = useAutoApplyPromotion();
+    const { mutate: autoApplyPromotions, isPending: isApplyPromotionPending } = useAutoApplyPromotion();
+    const { mutate: validatePromotion, isPending: isValidatePromotionPending } = useValidatePromotion();
 
     const handleSelectProduct = async (product: StockDetails, companyStockPrice: CartItemPricingType | null) => {
         // if (product.hasSerialNumber) {
@@ -265,14 +266,32 @@ const AccountSales = () => {
                         companyStockDetailId: item?.id,
                         quantity: item.quantity,
                     })),
+                    basketTotal: goodsTotal,
                 },
                 {
                     onSuccess: (data) => {
-                        const promotion = data?.data?.rows?.[0];
+                        const promotion = data?.data?.rows?.filter((promo) => promo.isAutoApplied)?.[0];
 
-                        if (promotion && promotion?.isAutoApplied) {
-                            handleApplyPromotion({ promotion }, updatedCartItems);
-                            toast.success(`"${promotion?.promotionDescription}" applied successfully`);
+                        if (promotion) {
+                            validatePromotion(
+                                {
+                                    items: updatedCartItems.map((item) => ({
+                                        companyStockDetailId: item?.id,
+                                        quantity: item.quantity,
+                                    })),
+                                    promotionId: promotion?.id,
+                                },
+                                {
+                                    onSuccess: (data) => {
+                                        handleApplyPromotion(data.data, updatedCartItems);
+                                        toast.success(`"${promotion?.promotionDescription}" applied successfully`);
+                                    },
+                                    onError: (error) => {
+                                        // @ts-ignore
+                                        toast.error(error?.response.data.message || 'Internal Server Error!');
+                                    },
+                                },
+                            );
                         }
                     },
                     onError: (error) => {
@@ -442,14 +461,34 @@ const AccountSales = () => {
                                 companyStockDetailId: cartItem.id,
                                 quantity: cartItem.quantity,
                             })),
+                            basketTotal: goodsTotal,
                         },
                         {
                             onSuccess: (data) => {
-                                const promotion = data?.data?.rows?.[0];
+                                const promotion = data?.data?.rows?.filter((promo) => promo.isAutoApplied)?.[0];
 
-                                if (promotion && promotion?.isAutoApplied) {
-                                    handleApplyPromotion({ promotion }, updatedCartItems);
-                                    toast.success(`"${promotion?.promotionDescription}" applied successfully`);
+                                if (promotion) {
+                                    validatePromotion(
+                                        {
+                                            items: updatedCartItems.map((item) => ({
+                                                companyStockDetailId: item?.id,
+                                                quantity: item.quantity,
+                                            })),
+                                            promotionId: promotion?.id,
+                                        },
+                                        {
+                                            onSuccess: (data) => {
+                                                handleApplyPromotion(data.data, updatedCartItems);
+                                                toast.success(
+                                                    `"${promotion?.promotionDescription}" applied successfully`,
+                                                );
+                                            },
+                                            onError: (error) => {
+                                                // @ts-ignore
+                                                toast.error(error?.response.data.message || 'Internal Server Error!');
+                                            },
+                                        },
+                                    );
                                 }
                             },
                             onError: (error) => {
@@ -1267,7 +1306,13 @@ const AccountSales = () => {
 
     return (
         <PageLoader
-            isLoading={isAccountSalePending || isQuotationPending || isSaleOrderPending || isPromotionAutoApplyPending}
+            isLoading={
+                isAccountSalePending ||
+                isQuotationPending ||
+                isSaleOrderPending ||
+                isApplyPromotionPending ||
+                isValidatePromotionPending
+            }
         >
             <div className="flex flex-col bg-gray-100">
                 <Form {...form}>
