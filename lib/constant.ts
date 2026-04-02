@@ -147,4 +147,4 @@ export const COLOR_CODES_FOR_INVOICE_FORMS = {
     DEBIT_NOTE: 'bg-pink-50',
     CREDIT_NOTE: 'bg-red-50',
     DEBTOR_RECEIPTS: 'bg-gray-50',
-};
+} as const;
