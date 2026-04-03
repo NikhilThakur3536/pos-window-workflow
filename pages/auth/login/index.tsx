@@ -26,7 +26,7 @@ const LoginPage: NextPageWithLayout = () => {
         defaultValues: {
             email: 'jon@yopmail.com',
             password: '123456',
-            deviceType: process.env.NEXT_PUBLIC_APP_TYPE as string,
+            ...(process.env.NEXT_PUBLIC_APP_TYPE ? { deviceType: process.env.NEXT_PUBLIC_APP_TYPE } : {}),
         },
     });
 
