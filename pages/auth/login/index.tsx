@@ -95,7 +95,7 @@ const LoginPage: NextPageWithLayout = () => {
             <div className="p-8">
                 <div className="mb-4 border-b border-gray-200 pb-4">
                     <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full">
-                        <img src={`/assets/images/logo.jpg`} className="h-full w-full rounded-full" />
+                        <img src={`/assets/images/onetouch-logo.jpg`} className="h-full w-full rounded-full" />
                     </div>
                 </div>
 
