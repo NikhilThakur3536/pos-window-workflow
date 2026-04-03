@@ -37,7 +37,7 @@ export const useInvoiceCountState = create<InvoiceCount>()(
             setDebtorReceiptCount: (state) => set({ debtorReceiptCount: state }),
         }),
         {
-            name: 'retail-pos-invoice-count-store',
+            name: 'pos-invoice-count-store',
         },
     ),
 );

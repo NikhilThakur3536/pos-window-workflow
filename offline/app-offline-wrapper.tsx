@@ -90,7 +90,7 @@ const AppOfflineWrapper = ({ children }: { children: React.ReactNode }) => {
 
     useEffect(() => {
         if (typeof window !== 'undefined') {
-            const terminalStateString = localStorage.getItem('retail-pos-invoice-count-store');
+            const terminalStateString = localStorage.getItem('pos-invoice-count-store');
             let terminalId = terminalStateString ? JSON.parse(terminalStateString)?.state?.terminalId : '';
 
             if (!terminalId) {

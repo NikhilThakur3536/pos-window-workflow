@@ -90,7 +90,7 @@ const Dashboard: NextPageWithLayout = () => {
             <div className="absolute right-0 bottom-0 left-0 bg-slate-800/90 text-white backdrop-blur-sm">
                 <div className="flex items-center justify-between px-6 py-3">
                     <div className="space-y-1 text-xs">
-                        <div>Application: Infooware Retail POS</div>
+                        <div>Application: Infooware POS</div>
                         <div>Version: {APP_VERSION}</div>
                     </div>
                     <div className="flex items-center gap-3">

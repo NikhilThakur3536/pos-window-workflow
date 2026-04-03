@@ -30,7 +30,7 @@ export default function MyApp({ Component, pageProps }: AppPropsWithLayout) {
             <ThemeProvider>
                 <Providers>
                     <AppOfflineWrapper>
-                        <title>Retail POS</title>
+                        <title>POS</title>
                         <div className={cn('antialiased')}>
                             {Layout ? (
                                 <Layout>

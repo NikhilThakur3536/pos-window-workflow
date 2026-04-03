@@ -1,7 +1,7 @@
 {
-    "name": "infooware-retail-pos",
+    "name": "infooware-pos",
     "version": "0.0.9",
-    "description": "Infooware Retail POS",
+    "description": "Infooware POS",
     "main": "main/main.js",
     "private": true,
     "author": "Infooware",
@@ -106,8 +106,8 @@
         "typescript": "^5"
     },
     "build": {
-        "appId": "com.infooware-retail-pos.123",
-        "productName": "Infooware Retail POS",
+        "appId": "com.infooware-pos.123",
+        "productName": "Infooware POS",
         "directories": {
             "output": "dist",
             "buildResources": "build"
@@ -125,7 +125,7 @@
             "deleteAppDataOnUninstall": true,
             "createDesktopShortcut": true,
             "createStartMenuShortcut": true,
-            "shortcutName": "Infooware Retail POS"
+            "shortcutName": "Infooware POS"
         },
         "mac": {
             "target": "dmg"

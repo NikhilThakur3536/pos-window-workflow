@@ -13,7 +13,7 @@ export const useNetworkStore = create<NetworkState>()(
             setOnline: (state) => set({ online: state }),
         }),
         {
-            name: 'retail-pos-network-store',
+            name: 'pos-network-store',
         },
     ),
 );
