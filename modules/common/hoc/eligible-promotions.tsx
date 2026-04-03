@@ -17,7 +17,6 @@ import moment from 'moment';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
 import { Calendar, Clock, Tag, X } from 'lucide-react';
-import { Separator } from '@/components/ui/separator';
 
 interface EligiblePromotionsListProps {
     onApplyPromotion: (appliedPromotion: AppliedPromotionDetails) => void;
@@ -25,6 +24,7 @@ interface EligiblePromotionsListProps {
     basketTotal: number;
     appliedPromotionId: string;
     removePromotion: () => void;
+    isParentLoading?: boolean;
 }
 
 export function EligiblePromotionsList({
@@ -33,6 +33,7 @@ export function EligiblePromotionsList({
     basketTotal,
     appliedPromotionId,
     removePromotion,
+    isParentLoading = false,
 }: EligiblePromotionsListProps) {
     const { mutate: validatePromotion, isPending } = useValidatePromotion();
 
@@ -83,7 +84,7 @@ export function EligiblePromotionsList({
 
     return (
         <div className="flex w-full flex-col overflow-auto">
-            <PageLoader isLoading={isLoading || isPending}>
+            <PageLoader isLoading={isLoading || isPending || isParentLoading}>
                 <div className="flex items-center justify-between gap-2 pb-0">
                     <h3 className="text-lg font-semibold">Promotions</h3>
 
@@ -166,7 +167,7 @@ export function EligiblePromotionsList({
                                                     onClick={removePromotion}
                                                     className="!w-max text-red-500 hover:text-red-700"
                                                 >
-                                                    <X size="sm" />
+                                                    <X />
                                                 </Button>
                                             </div>
                                         ) : (

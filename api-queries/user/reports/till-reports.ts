@@ -1,6 +1,10 @@
 import { getApiKey } from '@/utils/helpers';
+import { z } from 'zod';
 import { apiUrls, axiosInstance } from '@/api-queries';
-import { useQuery } from '@tanstack/react-query';
+import moment from 'moment-timezone';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+
+const validTimezones = moment.tz.names();
 
 export type UserTillReportDetails = {
     cashierName: string;
@@ -24,6 +28,7 @@ export type FilterProps = {
     search?: string;
     fromDate?: string;
     toDate?: string;
+    companyDebtorId?: string;
 };
 
 export interface GetReportsResponse {
@@ -77,5 +82,46 @@ export const useGetReports = (props: FilterProps) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.userTills.report.url), props],
         queryFn: async () => await getUserTillReports(props),
+    });
+};
+
+// User Till To Safe
+
+export const tillToSafeSchema = z
+    .object({
+        tillId: z.string().min(1, 'Till is required'),
+        referenceNumber: z.string().min(1, 'Reference Number is required'),
+        safeId: z.string().min(1, 'Safe is required'),
+        amount: z.number().min(1, 'Amount is required'),
+        timezone: z.string(),
+    })
+    .refine((data) => validTimezones.includes(data.timezone), {
+        path: ['timezone'],
+        message: 'Invalid timezone',
+    });
+
+export type TillToSafeSchema = z.infer<typeof tillToSafeSchema>;
+
+export type MutateTillToSafeResponse = {
+    success: boolean;
+};
+
+export async function transferTillCashToSafe(data: TillToSafeSchema): Promise<MutateTillToSafeResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.userTills.cashToSafe.url,
+            method: apiUrls.userTills.cashToSafe.method,
+            data,
+        })
+    ).data;
+}
+
+export const useTransferTillCashToSafe = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: transferTillCashToSafe,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.userTills.report.url)] });
+        },
     });
 };

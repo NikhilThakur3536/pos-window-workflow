@@ -38,6 +38,7 @@ import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives'
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { useQueryClient } from '@tanstack/react-query';
 import { GoodsReceivingDetails } from '@/api-queries/goods-receiving';
+import { COLOR_CODES_FOR_INVOICE_FORMS } from '@/lib/constant';
 
 const GoodsReturnForm = ({ onClose }: { onClose: () => void }) => {
     const queryClient = useQueryClient();
@@ -662,7 +663,9 @@ const GoodsReturnForm = ({ onClose }: { onClose: () => void }) => {
 
     return (
         <PageLoader isLoading={isPending}>
-            <div className="flex flex-col bg-gray-100">
+            <div className={`flex flex-col ${COLOR_CODES_FOR_INVOICE_FORMS?.DEBIT_NOTE}`}>
+                <h1 className="px-4 py-2 text-2xl font-bold">Goods Return</h1>
+
                 <Form {...form}>
                     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col">
                         <GoodsReturnDetailsForm

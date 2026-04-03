@@ -97,7 +97,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                 <img src="/assets/images/onetouch-logo.jpg" className="!h-6 rounded-full" />
 
                                 <span className="font-medium">
-                                    Retail SAAS - <b className="text-[#ED8D68]">{APP_VERSION}</b>
+                                    SAAS - <b className="text-[#ED8D68]">{APP_VERSION}</b>
                                 </span>
                             </div>
                         </div>

@@ -71,6 +71,7 @@ export interface PromotionDetails {
     CompanyStockPromotionType: PromotionTypesDetails;
     openEnded: boolean;
     isEligible: boolean;
+    isAutoApplied: boolean;
 
     // Optional Fields
     quantityToBuy: number;
@@ -311,7 +312,7 @@ export type PromotionValidationDetails = {
 
 export interface AppliedPromotionDetails {
     promotion: PromotionDetails;
-    validation: PromotionValidationDetails;
+    validation?: PromotionValidationDetails;
 }
 
 export const cartItemSchema = z.object({
@@ -346,4 +347,37 @@ export async function validatePromotion(data: PromotionValidationSchema): Promis
 export const useValidatePromotion = () =>
     useMutation({
         mutationFn: validatePromotion,
+    });
+
+// Auto Apply Promotion
+
+const autoApplyPromotionSchema = z.object({
+    basketTotal: z.number().min(0, 'Invalid basket total'),
+    items: z.array(cartItemSchema).min(1, 'At least one product must be selected'),
+});
+
+type AutoApplyPromotionSchema = z.infer<typeof autoApplyPromotionSchema>;
+
+export type AutoApplyPromotionResponse = {
+    success: boolean;
+    message: string;
+    data: {
+        count: number;
+        rows: PromotionDetails[];
+    };
+};
+
+export async function autoApplyPromotion(data: AutoApplyPromotionSchema): Promise<AutoApplyPromotionResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.promotions.autoApply.url,
+            method: apiUrls.promotions.autoApply.method,
+            data,
+        })
+    ).data;
+}
+
+export const useAutoApplyPromotion = () =>
+    useMutation({
+        mutationFn: autoApplyPromotion,
     });

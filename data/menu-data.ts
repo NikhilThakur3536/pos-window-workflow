@@ -53,6 +53,9 @@ import {
     UsersRound,
     Notebook,
     Percent,
+    Vault,
+    TruckElectric,
+    HelpCircle,
 } from 'lucide-react';
 
 export interface TopMenuItem {
@@ -267,6 +270,9 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.TRANSACTIONS.code)
                               ? [{ label: 'Transactions', href: '/debtors/transactions', icon: CreditCard }]
                               : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.ENQUIRIES.code)
+                              ? [{ label: 'Enquiries', href: '/debtors/enquiries', icon: HelpCircle }]
+                              : []),
                           ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.TRANSACTIONS.code)
                               ? [{ label: 'Customer Relations', href: '/debtors/customer-relations', icon: Users }]
                               : []),
@@ -287,7 +293,10 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.CREDITORS.TRANSACTIONS.code)
                               ? [{ label: 'Transactions', href: '/creditors/transactions', icon: CreditCard }]
                               : []),
-                          ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.TRANSACTIONS.code)
+                          ...(isMenuPermission(SYSTEM_MODULES.CREDITORS.ENQUIRIES.code)
+                              ? [{ label: 'Enquiries', href: '/creditors/enquiries', icon: HelpCircle }]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.CREDITORS.TRANSACTIONS.code)
                               ? [{ label: 'Customer Relations', href: '/creditors/customer-relations', icon: Users }]
                               : []),
                           // { label: 'Payments', href: '/', icon: Banknote },
@@ -311,6 +320,9 @@ export const getMenuData = (
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.CONTRACT_PRICE_MAINTENANCE.code)
                               ? [{ label: 'Contract Price Maintenance', href: '/stocks/contract-prices', icon: File }]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.ENQUIRIES.code)
+                              ? [{ label: 'Enquiries', href: '/stocks/enquiries', icon: HelpCircle }]
                               : []),
                       ],
                       //   'ledger': [
@@ -360,6 +372,27 @@ export const getMenuData = (
                                         label: 'Tills Report',
                                         href: '/utilities/set-up/users-till-report',
                                         icon: Notebook,
+                                    },
+                                    {
+                                        label: 'Company Safes',
+                                        icon: Vault,
+                                        subMenuItems: [
+                                            {
+                                                label: 'Safes',
+                                                href: '/utilities/safes/company-safes',
+                                                icon: Vault,
+                                            },
+                                            {
+                                                label: 'Vendors',
+                                                href: '/utilities/safes/vendors',
+                                                icon: User,
+                                            },
+                                            {
+                                                label: 'Transactions',
+                                                href: '/utilities/safes/transactions',
+                                                icon: ArrowLeftRight,
+                                            },
+                                        ],
                                     },
                                 ]
                               : []),

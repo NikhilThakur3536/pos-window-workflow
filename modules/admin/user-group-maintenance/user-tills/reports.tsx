@@ -1,6 +1,6 @@
 import { DataTable } from '@/components/dynamic-table/data-table';
 import { Button } from '@/components/ui/button';
-import { Download, User, CreditCard, DollarSign, Lock, RotateCcw, Vault } from 'lucide-react';
+import { Download, User, CreditCard, DollarSign, Lock, RotateCcw, Vault, Send } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -17,9 +17,15 @@ import { type ColumnDef } from '@tanstack/react-table';
 import TableDateFilter from '@/components/table/table-date-filter';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { Separator } from '@/components/ui/separator';
+import { useState } from 'react';
+import TillToSafeTransferForm from './safe-transfer-form';
+import { useDebtorList } from '@/api-queries/debtor';
+import SelectPopover from '@/components/select-popover';
 
 const UsersTillReport = () => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
+    const isCompanyDebtor = useAuthUser((state) => state.user?.userType) === 'COMPANY-DEBTOR-USER';
+    const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data?.rows;
 
     const initialFilters = {
         fromDate: '',
@@ -43,13 +49,12 @@ const UsersTillReport = () => {
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
         ...(appliedFilters?.fromDate ? { fromDate: appliedFilters?.fromDate } : {}),
         ...(appliedFilters?.toDate ? { toDate: appliedFilters?.toDate } : {}),
+        ...(appliedFilters?.companyDebtorId ? { companyDebtorId: appliedFilters?.companyDebtorId } : {}),
     });
 
     const { data: reports, isLoading } = query;
     // const totalRowCount = query?.data?.data?.count || 0;
     const totalRowCount = query?.data?.count || 0;
-
-    console.log('reports', reports);
 
     const columns: ColumnDef<UserTillReportDetails>[] = [
         {
@@ -103,25 +108,40 @@ const UsersTillReport = () => {
         },
         {
             accessorKey: 'transactionCount',
-            header: 'Transaction',
+            header: 'Transaction Count',
             cell: ({ row }) => {
-                const amount = row.original.totalPayouts;
                 const count = row.original.transactionCount;
 
-                return (
-                    <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                            <span>Amount: </span>
-                            {currencySymbol} {amount}
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <span>Count: </span> {count}
-                        </div>
-                    </div>
-                );
+                return <div className="space-y-1">{count}</div>;
             },
         },
+        {
+            id: 'actions',
+            header: () => <div className="text-center">Actions</div>,
+            cell: ({ row }) => (
+                <div className="flex items-center justify-center gap-1">
+                    <Button
+                        variant="default"
+                        size="sm"
+                        onClick={(e) => onCashTransfer(row.original)}
+                        disabled={!row.original.totalCashSales}
+                    >
+                        <Send /> Transfer to Safe
+                    </Button>
+                </div>
+            ),
+        },
     ];
+
+    const [tillData, setTillData] = useState<UserTillReportDetails | null>(null);
+
+    const onClose = () => {
+        setTillData(null);
+    };
+
+    const onCashTransfer = (data: UserTillReportDetails) => {
+        setTillData(data);
+    };
 
     async function downloadCSV() {
         getUserTillReports({
@@ -144,6 +164,10 @@ const UsersTillReport = () => {
         handleFilters(filters);
     };
 
+    // Store Filters
+
+    const selectedDebtor = debtors?.find((data) => data?.id === appliedFilters?.companyDebtorId);
+
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-2 p-3">
@@ -163,6 +187,11 @@ const UsersTillReport = () => {
                             <Separator className="my-4" />
                         </>
                     ) : null}
+                    <div className="text-lg font-bold">
+                        User Till Report{' '}
+                        {selectedDebtor ? `for ${selectedDebtor?.name} (${selectedDebtor?.accountNumber})` : ''}
+                    </div>
+
                     <div className="flex items-center justify-between">
                         <div className="flex w-full items-center gap-2">
                             <Input
@@ -172,6 +201,22 @@ const UsersTillReport = () => {
                                 onKeyDown={handleKeyDown}
                                 className="!max-w-sm"
                             />
+
+                            {isCompanyDebtor ? null : (
+                                <SelectPopover
+                                    title="debtor (store)"
+                                    selectedValue={filters.companyDebtorId}
+                                    options={
+                                        debtors
+                                            ? debtors?.map((debtor) => ({
+                                                  value: debtor?.id,
+                                                  label: `${debtor?.name} (${debtor?.accountNumber})`,
+                                              }))
+                                            : []
+                                    }
+                                    onSelect={(val) => setFilters({ ...filters, companyDebtorId: val })}
+                                />
+                            )}
 
                             <TableDateFilter filters={filters} setFilters={setFilters} />
 
@@ -188,6 +233,8 @@ const UsersTillReport = () => {
                     </div>
                 </DataTable>
             </div>
+
+            {!!tillData && <TillToSafeTransferForm open={!!tillData} onClose={onClose} tillData={tillData} />}
         </PageLoader>
     );
 };

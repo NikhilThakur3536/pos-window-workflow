@@ -6,6 +6,7 @@ import { useReactToPrint } from 'react-to-print';
 import { AccountSaleInvoiceType } from '@/api-queries/point-of-sale/account-sales/account-sales';
 import { QuotationInvoiceType } from '@/api-queries/point-of-sale/account-sales/quotations';
 import { SaleOrderInvoiceType } from '@/api-queries/point-of-sale/account-sales/sale-order';
+import { Download, Mail, Printer } from 'lucide-react';
 
 export interface AccountSalesInvoiceDialogProps {
     onClose: () => void;
@@ -25,10 +26,13 @@ const AccountSalesInvoiceDialog = ({ onClose, printData }: AccountSalesInvoiceDi
                 <DialogHeader className="flex items-center justify-between border-b px-4 py-2">
                     <div className="flex items-center gap-2">
                         <Button size="sm" onClick={handleDownload}>
-                            Download PDF
+                            <Download /> Download PDF
                         </Button>
                         <Button size="sm" onClick={handlePrint}>
-                            Print
+                            <Printer /> Print
+                        </Button>
+                        <Button size="sm" onClick={handlePrint}>
+                            <Mail /> Email
                         </Button>
                     </div>
                 </DialogHeader>

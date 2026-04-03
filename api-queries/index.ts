@@ -107,6 +107,12 @@ export const apiUrls = {
                 },
             },
         },
+        domains: {
+            list: {
+                url: '/api/domain/all',
+                method: 'post',
+            },
+        },
     },
 
     // Locations
@@ -271,6 +277,61 @@ export const apiUrls = {
         },
     },
 
+    safes: {
+        list: {
+            url: '/api/company/safes/all',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/safes/get',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/safes/add',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/safes/edit',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/safes/delete',
+            method: 'post',
+        },
+        cashout: {
+            url: '/api/company/safe-cashout',
+            method: 'post',
+        },
+    },
+    safeTransactions: {
+        list: {
+            url: '/api/company/safe-transactions',
+            method: 'post',
+        },
+    },
+    vendors: {
+        list: {
+            url: '/api/company/cashout-vendors/all',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/cashout-vendors/get',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/cashout-vendors/add',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/cashout-vendors/edit',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/cashout-vendors/delete',
+            method: 'post',
+        },
+    },
+
     // Companies & Users
     debtors: {
         list: {
@@ -419,6 +480,25 @@ export const apiUrls = {
     creditorTransactions: {
         list: {
             url: '/api/company/reports/creditor-transactions',
+            method: 'post',
+        },
+    },
+
+    userEnquiries: {
+        list: {
+            url: '/api/company/transactions/all',
+            method: 'post',
+        },
+
+        get: {
+            url: '/api/company/transactions/detail',
+            method: 'post',
+        },
+    },
+
+    stockEnquiries: {
+        list: {
+            url: '/api/company/transactions/stock',
             method: 'post',
         },
     },
@@ -893,6 +973,10 @@ export const apiUrls = {
             url: '/api/company/reports/till-cashier',
             method: 'post',
         },
+        cashToSafe: {
+            url: '/api/company/till-to-safe-transfer',
+            method: 'post',
+        },
     },
     userGroupPermissions: {
         list: {
@@ -1354,6 +1438,10 @@ export const apiUrls = {
         },
         validate: {
             url: '/api/company/promotions/getForItems',
+            method: 'post',
+        },
+        autoApply: {
+            url: '/api/company/promotions/eligible/all',
             method: 'post',
         },
     },

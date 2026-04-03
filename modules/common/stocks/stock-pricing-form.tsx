@@ -273,13 +273,13 @@ function StockPricingWrapper({
                                                                             //         : futureCost;
 
                                                                             if (col.key === 'priceInclusive') {
+                                                                                const priceExclusive =
+                                                                                    value / (1 + taxRate);
+
                                                                                 const gpPercent = calculateGpPercent(
                                                                                     value,
                                                                                     latestCost,
                                                                                 );
-
-                                                                                const priceExclusive =
-                                                                                    value / (1 + taxRate);
 
                                                                                 const markupPercent =
                                                                                     calculateMarkupPercent(
@@ -294,11 +294,11 @@ function StockPricingWrapper({
 
                                                                                 form.setValue(
                                                                                     `pricingTypes.${idx}.gpPercent`,
-                                                                                    gpPercent.toFixed(2),
+                                                                                    +gpPercent.toFixed(2),
                                                                                 );
                                                                                 form.setValue(
                                                                                     `pricingTypes.${idx}.markupPercent`,
-                                                                                    markupPercent.toFixed(2),
+                                                                                    +markupPercent.toFixed(2),
                                                                                 );
                                                                                 // form.setValue(
                                                                                 //     `pricingTypes.${idx}.gpPercentLatestCost`,

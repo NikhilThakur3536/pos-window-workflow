@@ -1,4 +1,4 @@
-export const APP_VERSION = '0.0.8';
+export const APP_VERSION = '0.0.9';
 
 const API_BASE_URL = 'https://desktopretail.infoware.xyz';
 const AUTH_TOKEN_KEY = 'pos_auth_token';
@@ -118,12 +118,14 @@ export const SYSTEM_MODULES = {
             STOCK_INVENTORY: { code: '30150' },
         },
         PRICE_MAINTENANCE: { code: '30200' },
+        ENQUIRIES: { code: '30300' },
     },
     CREDITORS: {
         code: '20000',
         MAINTENANCE: { code: '20100' },
         ALLOCATIONS: { code: '20500' },
         TRANSACTIONS: { code: '20600' },
+        ENQUIRIES: { code: '20700' },
         PAYMENTS: { code: '20200' },
         PAYMENT_RUN_AND_RECONCILIATION: { code: '21200' },
     },
@@ -133,5 +135,16 @@ export const SYSTEM_MODULES = {
         RECEIPTS: { code: '10200' },
         ALLOCATIONS: { code: '10300' },
         TRANSACTIONS: { code: '10400' },
+        ENQUIRIES: { code: '10500' },
     },
+} as const;
+
+export const COLOR_CODES_FOR_INVOICE_FORMS = {
+    INVOICE: 'bg-blue-50',
+    SALE_ORDER: 'bg-green-50',
+    QUOTATION: 'bg-orange-50',
+    GRV: 'bg-amber-50',
+    DEBIT_NOTE: 'bg-pink-50',
+    CREDIT_NOTE: 'bg-red-50',
+    DEBTOR_RECEIPTS: 'bg-gray-50',
 } as const;
