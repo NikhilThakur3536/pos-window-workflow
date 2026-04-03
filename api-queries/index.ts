@@ -107,6 +107,12 @@ export const apiUrls = {
                 },
             },
         },
+        domains: {
+            list: {
+                url: '/api/domain/all',
+                method: 'post',
+            },
+        },
     },
 
     // Locations

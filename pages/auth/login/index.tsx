@@ -1,4 +1,5 @@
 import { UserLoginResponse, useUserLogin } from '@/api-queries/auth';
+import { useGetDomains } from '@/api-queries/auth/domains';
 import { Company } from '@/api-queries/company-details';
 import { CompanySelection } from '@/components/custom-components/layouts/company-selection';
 import { GetTerminalId } from '@/components/system-settings/terminal-id';
@@ -11,13 +12,17 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import type { NextPageWithLayout } from '@/types/next-page.types';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Loader2 } from 'lucide-react';
-import Link from 'next/link';
+// import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 const LoginPage: NextPageWithLayout = () => {
+    const domainId = process.env.NEXT_PUBLIC_DOMAIN_ID;
+    const domains = useGetDomains({}, !domainId)?.data?.data?.rows;
+
     const authStore = useAuthUser();
     const loginFn = useUserLogin();
     const router = useRouter();
@@ -26,6 +31,7 @@ const LoginPage: NextPageWithLayout = () => {
         defaultValues: {
             email: 'jon@yopmail.com',
             password: '123456',
+            domainId: domainId || '',
             ...(process.env.NEXT_PUBLIC_APP_TYPE ? { deviceType: process.env.NEXT_PUBLIC_APP_TYPE } : {}),
         },
     });
@@ -87,16 +93,14 @@ const LoginPage: NextPageWithLayout = () => {
     return (
         <>
             <div className="p-8">
-                <div className="mb-8 text-center">
-                    <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full">
+                <div className="mb-4 border-b border-gray-200 pb-4">
+                    <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full">
                         <img src={`/assets/images/logo.jpg`} className="h-full w-full rounded-full" />
                     </div>
-                    <h1 className="mb-2 text-xl font-semibold text-gray-800">Sign In</h1>
-                    <p className="text-sm text-gray-600">Enter your credentials to access your account</p>
                 </div>
 
                 <Form {...form}>
-                    <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+                    <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
                         <FormField
                             control={form.control}
                             name="email"
@@ -106,10 +110,11 @@ const LoginPage: NextPageWithLayout = () => {
                                     <FormControl>
                                         <Input placeholder="Enter your email" {...field} />
                                     </FormControl>
-                                    <FormMessage />
+                                    <FormMessage className="-mt-1 text-xs" />
                                 </FormItem>
                             )}
                         />
+
                         <FormField
                             control={form.control}
                             name="password"
@@ -119,12 +124,39 @@ const LoginPage: NextPageWithLayout = () => {
                                     <FormControl>
                                         <PasswordInput placeholder="Enter your password" {...field} />
                                     </FormControl>
-                                    <FormMessage />
+                                    <FormMessage className="-mt-1 text-xs" />
                                 </FormItem>
                             )}
                         />
 
-                        <div className="flex items-center justify-between">
+                        {domainId ? null : (
+                            <FormField
+                                control={form.control}
+                                name="domainId"
+                                render={({ field }) => (
+                                    <FormItem>
+                                        <FormLabel>Domain</FormLabel>
+                                        <Select onValueChange={field.onChange} defaultValue={field.value}>
+                                            <FormControl>
+                                                <SelectTrigger>
+                                                    <SelectValue placeholder="Select Domain" />
+                                                </SelectTrigger>
+                                            </FormControl>
+                                            <SelectContent>
+                                                {domains?.map((option) => (
+                                                    <SelectItem key={option.id} value={option.id}>
+                                                        {option.domainName} ({option.email})
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                        <FormMessage className="-mt-1 text-xs" />
+                                    </FormItem>
+                                )}
+                            />
+                        )}
+
+                        {/* <div className="flex items-center justify-between">
                             <div className="flex items-center space-x-2"></div>
                             <Button
                                 asChild
@@ -134,7 +166,7 @@ const LoginPage: NextPageWithLayout = () => {
                             >
                                 <Link href="/forget-password">Forgot password?</Link>
                             </Button>
-                        </div>
+                        </div> */}
 
                         <div className="space-y-3">
                             <Button
@@ -156,7 +188,7 @@ const LoginPage: NextPageWithLayout = () => {
                     </form>
                 </Form>
 
-                <div className="mt-6 border-t border-gray-200 pt-6 text-center">
+                <div className="mt-4 border-t border-gray-200 pt-4 text-center">
                     <p className="text-xs text-gray-500">
                         {'Register your terminal? '}
                         <Button
