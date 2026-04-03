@@ -42,6 +42,7 @@ const modules = [
 
 const Dashboard: NextPageWithLayout = () => {
     const [activeModule, setActiveModule] = useState<string | null>(null);
+    const deviceType = process.env.NEXT_PUBLIC_APP_TYPE;
 
     return (
         <div
@@ -90,7 +91,7 @@ const Dashboard: NextPageWithLayout = () => {
             <div className="absolute right-0 bottom-0 left-0 bg-slate-800/90 text-white backdrop-blur-sm">
                 <div className="flex items-center justify-between px-6 py-3">
                     <div className="space-y-1 text-xs">
-                        <div>Application: OneTouch Retail POS</div>
+                        <div>Application: OneTouch {deviceType === 'WAREHOUSE-USER' ? 'DC' : 'Retail'} POS</div>
                         <div>Version: {APP_VERSION}</div>
                     </div>
                     <div className="flex items-center gap-3">
@@ -103,7 +104,9 @@ const Dashboard: NextPageWithLayout = () => {
                             <div className="text-xs text-gray-300">Commercial Systems Company</div>
                         </div>
                         <div className="h-8 w-8 rotate-45 transform bg-[#ED8D68]"></div>
-                        <div className="rounded px-2 py-1 text-xs font-bold text-white">SaaS</div>
+                        <div className="rounded px-2 py-1 text-xs font-bold text-white">
+                            {deviceType === 'WAREHOUSE-USER' ? 'DC' : 'Retail'} SaaS
+                        </div>
                     </div>
                 </div>
             </div>

@@ -13,7 +13,7 @@ export const useTerminalConfigsState = create<TerminalConfigs>()(
             setUniqueDeviceId: (state) => set({ uniqueDeviceId: state }),
         }),
         {
-            name: 'retail-pos-terminal-config',
+            name: 'pos-terminal-config',
         },
     ),
 );

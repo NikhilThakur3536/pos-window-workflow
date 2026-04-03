@@ -7,6 +7,7 @@ import type { AppProps } from 'next/app';
 import { NuqsAdapter } from 'nuqs/adapters/next/app';
 import { ComponentType } from 'react';
 import { Toaster } from 'sonner';
+import Head from 'next/head';
 
 // Layouts
 import AuthLayout from '@/components/custom-components/layouts/auth-layout';
@@ -25,12 +26,16 @@ export default function MyApp({ Component, pageProps }: AppPropsWithLayout) {
     if (layoutType === 'dashboard') Layout = DashboardLayout;
     else if (layoutType === 'auth') Layout = AuthLayout;
 
+    const deviceType = process.env.NEXT_PUBLIC_APP_TYPE;
+
     return (
         <NuqsAdapter>
             <ThemeProvider>
                 <Providers>
                     <AppOfflineWrapper>
-                        <title>Retail POS</title>
+                        <Head>
+                            <title>{deviceType === 'WAREHOUSE-USER' ? 'DC' : 'Retail'} POS</title>
+                        </Head>
                         <div className={cn('antialiased')}>
                             {Layout ? (
                                 <Layout>

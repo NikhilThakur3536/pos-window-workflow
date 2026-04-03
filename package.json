@@ -1,7 +1,7 @@
 {
-    "name": "onetouch-retail-pos",
+    "name": "onetouch-pos",
     "version": "0.0.9",
-    "description": "OneTouch Retail POS",
+    "description": "OneTouch POS",
     "main": "main/main.js",
     "private": true,
     "author": "OneTouch",
@@ -106,8 +106,8 @@
         "typescript": "^5"
     },
     "build": {
-        "appId": "com.onetouch-retail-pos.123",
-        "productName": "OneTouch Retail POS",
+        "appId": "com.onetouch-pos.123",
+        "productName": "OneTouch POS",
         "directories": {
             "output": "dist",
             "buildResources": "build"
@@ -125,7 +125,7 @@
             "deleteAppDataOnUninstall": true,
             "createDesktopShortcut": true,
             "createStartMenuShortcut": true,
-            "shortcutName": "OneTouch Retail POS"
+            "shortcutName": "OneTouch POS"
         },
         "mac": {
             "target": "dmg"

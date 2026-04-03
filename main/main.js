@@ -10,7 +10,7 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 
-const APP_NAME = 'OneTouch Retail POS';
+const APP_NAME = 'OneTouch POS';
 
 // Offline & Online
 let isOffline = false;

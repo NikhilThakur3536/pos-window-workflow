@@ -31,7 +31,7 @@ export const useAuthUser = create<AuthUser>()(
             logout: () => set({ user: null, isLoggedIn: false, currency: null, company: null }),
         }),
         {
-            name: 'retail-pos-auth-store',
+            name: 'pos-auth-store',
         },
     ),
 );

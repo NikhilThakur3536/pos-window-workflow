@@ -87,6 +87,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
     if (!hasMounted) return null;
 
+    const deviceType = process.env.NEXT_PUBLIC_APP_TYPE;
+
     return (
         <PageLoader isLoading={!hasMounted || !MENU_DATA}>
             <div className="min-h-screen bg-gray-100">
@@ -97,7 +99,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                 <img src="/assets/images/onetouch-logo.jpg" className="!h-6 rounded-full" />
 
                                 <span className="font-medium">
-                                    SAAS - <b className="text-[#ED8D68]">{APP_VERSION}</b>
+                                    {deviceType === 'WAREHOUSE-USER' ? 'DC' : 'RETAIL'} SAAS -{' '}
+                                    <b className="text-[#ED8D68]">{APP_VERSION}</b>
                                 </span>
                             </div>
                         </div>
