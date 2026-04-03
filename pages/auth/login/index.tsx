@@ -29,7 +29,7 @@ const LoginPage: NextPageWithLayout = () => {
     const form = useForm({
         resolver: zodResolver(loginSchema),
         defaultValues: {
-            email: 'jon@yopmail.com',
+            email: domainId ? 'onetouchuser1@gmail.com' : 'jon@yopmail.com',
             password: '123456',
             domainId: domainId || '',
             ...(process.env.NEXT_PUBLIC_APP_TYPE ? { deviceType: process.env.NEXT_PUBLIC_APP_TYPE } : {}),
