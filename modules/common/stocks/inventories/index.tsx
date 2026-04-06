@@ -1,12 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Edit, Trash2, Plus, User, Code, ArrowLeft, Box, QrCode } from 'lucide-react';
+import { Edit, Plus, User, Code, ArrowLeft, Box, QrCode } from 'lucide-react';
 import StockInventoryForm from './stock-inventory-form';
 import { type ColumnDef } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { DataTable } from '@/components/dynamic-table/data-table';
-import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
-import { toast } from 'sonner';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
@@ -43,9 +41,6 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
     const isCompanyDebtor = useAuthUser((state) => state.user?.userType) === 'COMPANY-DEBTOR-USER';
 
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
-
-    const [selectedItem, setSelectedItem] = useState<StockInventoryDetails | null>(null);
-    const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 
     const initialFilters = {
         search: '',
@@ -283,7 +278,7 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                                   <Edit className="h-4 w-4" />
                               </Button>
 
-                              <Button
+                              {/* <Button
                                   variant="ghost"
                                   size="sm"
                                   onClick={(e) => {
@@ -305,7 +300,7 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                                   className="h-8 w-8 p-0 text-red-600 hover:bg-red-50 hover:text-red-700"
                               >
                                   <Trash2 className="h-4 w-4" />
-                              </Button>
+                              </Button> */}
                           </div>
                       ),
                   },
@@ -317,19 +312,16 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
 
     const onAddData = () => {
         setEditData(null);
-        setSelectedItem(null);
         setOpen(true);
     };
 
     const onEditData = (data: StockInventoryDetails) => {
         setEditData(data);
-        setSelectedItem(null);
         setOpen(true);
     };
 
     const onClose = () => {
         setEditData(null);
-        setSelectedItem(null);
         setOpen(false);
     };
 
@@ -346,19 +338,19 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
     };
     const { mutate: removeStockInventorys } = useRemoveStockInventory();
 
-    const handleDelete = () => {
-        if (selectedItem?.id)
-            removeStockInventorys(selectedItem?.id, {
-                onSuccess: () => {
-                    setSelectedItem(null);
-                    toast.success('Stock inventory deleted successfully');
-                },
-                onError: (error) => {
-                    // @ts-ignore
-                    toast.error(error?.response.data.message || 'Internal Server Error!');
-                },
-            });
-    };
+    // const handleDelete = () => {
+    //     if (selectedItem?.id)
+    //         removeStockInventorys(selectedItem?.id, {
+    //             onSuccess: () => {
+    //                 setSelectedItem(null);
+    //                 toast.success('Stock inventory deleted successfully');
+    //             },
+    //             onError: (error) => {
+    //                 // @ts-ignore
+    //                 toast.error(error?.response.data.message || 'Internal Server Error!');
+    //             },
+    //         });
+    // };
 
     const onClosePermissionDenied = () => {
         setIsPermissionDeniedOpen(false);
@@ -535,14 +527,14 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                 />
             )}
 
-            {isDeleteOpen && (
+            {/* {isDeleteOpen && (
                 <DeleteConfirmation
                     open={isDeleteOpen}
                     onClose={() => setIsDeleteOpen(false)}
                     title={`Are you sure you want to delete this stock inventory`}
                     onConfirm={handleDelete}
                 />
-            )}
+            )} */}
 
             <ViewAccessDeniedDialog
                 open={isPermissionDeniedOpen}
