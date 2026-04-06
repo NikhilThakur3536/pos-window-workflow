@@ -186,7 +186,8 @@ const CashSaleInvoice = ({ printData, type = 'CASH' }: InvoiceProps) => {
                                     </TableCell>
 
                                     <TableCell className="p-1 align-top text-[10px] break-words whitespace-normal">
-                                        {item.CompanyStockDetail.description}
+                                        {item.CompanyStockDetail.description}{' '}
+                                        {(item as CashSaleInvoiceType['cartItems'][number])?.isFree ? '(Free)' : ''}
                                     </TableCell>
 
                                     <TableCell className="p-1 text-right align-top text-[9px] break-words whitespace-normal">
@@ -194,15 +195,16 @@ const CashSaleInvoice = ({ printData, type = 'CASH' }: InvoiceProps) => {
                                     </TableCell>
 
                                     <TableCell className="p-1 text-center align-top text-[9px] break-words whitespace-normal">
-                                        {item.CompanyStockDetail?.subCategory?.taxRate.description || 'N/A'}{' '}
-                                        {(item as CashSaleInvoiceType['cartItems'][number])?.isFree ? '(Free)' : ''}
-                                        <br />
+                                        {item.CompanyStockDetail?.subCategory?.taxRate.description || 'N/A'} <br />
                                         {item.CompanyStockDetail?.subCategory?.taxRate.taxRatePercent || '0.00'}
                                     </TableCell>
 
                                     <TableCell className="p-1 text-right align-top text-[9px] break-words whitespace-normal">
                                         {item.unitPrice.toFixed(2) || '0.00'}
-                                        <br />x{item.quantity}
+                                        <br />x
+                                        {(item as CashSaleInvoiceType['cartItems'][number])?.isFree
+                                            ? (item as CashSaleInvoiceType['cartItems'][number])?.freeQuantity
+                                            : item.quantity}
                                     </TableCell>
                                 </TableRow>
 
