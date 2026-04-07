@@ -459,50 +459,50 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CREDIT_NOTES.code)
                               ? [{ label: 'Credit Note', href: '/processing/credit-note', icon: FileUp }]
                               : []),
-                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.POS_SETUP.code)
-                              ? [
-                                    {
-                                        label: 'POS Set Up',
-                                        icon: Wrench,
-                                        subMenuItems: [
-                                            ...(isMenuPermission(
-                                                SYSTEM_MODULES.POINT_OF_SALE.POS_SETUP.DEFAULT_SETTINGS.code,
-                                            )
-                                                ? [
-                                                      {
-                                                          label: 'Default Settings',
-                                                          href: '/point-of-sale/pos-set-up/default-settings',
-                                                          icon: Settings,
-                                                      },
-                                                  ]
-                                                : []),
-                                            ...(isMenuPermission(
-                                                SYSTEM_MODULES.POINT_OF_SALE.POS_SETUP.SLIP_DETAILS_AND_LAYBYE_CONTRACTS
-                                                    .code,
-                                            )
-                                                ? [
-                                                      {
-                                                          label: 'Slip Details & Laybye Contracts',
-                                                          href: '/point-of-sale/pos-set-up/slip-details',
-                                                          icon: ScrollText,
-                                                      },
-                                                  ]
-                                                : []),
-                                            ...(isMenuPermission(
-                                                SYSTEM_MODULES.POINT_OF_SALE.POS_SETUP.DEFAULT_SCAN_CODES.code,
-                                            )
-                                                ? [
-                                                      {
-                                                          label: 'Define Scan Codes',
-                                                          href: '/point-of-sale/pos-set-up/define-scan-codes',
-                                                          icon: QrCode,
-                                                      },
-                                                  ]
-                                                : []),
-                                        ],
-                                    },
-                                ]
-                              : []),
+                          //   ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.POS_SETUP.code)
+                          //       ? [
+                          //             {
+                          //                 label: 'POS Set Up',
+                          //                 icon: Wrench,
+                          //                 subMenuItems: [
+                          //                     ...(isMenuPermission(
+                          //                         SYSTEM_MODULES.POINT_OF_SALE.POS_SETUP.DEFAULT_SETTINGS.code,
+                          //                     )
+                          //                         ? [
+                          //                               {
+                          //                                   label: 'Default Settings',
+                          //                                   href: '/point-of-sale/pos-set-up/default-settings',
+                          //                                   icon: Settings,
+                          //                               },
+                          //                           ]
+                          //                         : []),
+                          //                     ...(isMenuPermission(
+                          //                         SYSTEM_MODULES.POINT_OF_SALE.POS_SETUP.SLIP_DETAILS_AND_LAYBYE_CONTRACTS
+                          //                             .code,
+                          //                     )
+                          //                         ? [
+                          //                               {
+                          //                                   label: 'Slip Details & Laybye Contracts',
+                          //                                   href: '/point-of-sale/pos-set-up/slip-details',
+                          //                                   icon: ScrollText,
+                          //                               },
+                          //                           ]
+                          //                         : []),
+                          //                     ...(isMenuPermission(
+                          //                         SYSTEM_MODULES.POINT_OF_SALE.POS_SETUP.DEFAULT_SCAN_CODES.code,
+                          //                     )
+                          //                         ? [
+                          //                               {
+                          //                                   label: 'Define Scan Codes',
+                          //                                   href: '/point-of-sale/pos-set-up/define-scan-codes',
+                          //                                   icon: QrCode,
+                          //                               },
+                          //                           ]
+                          //                         : []),
+                          //                 ],
+                          //             },
+                          //         ]
+                          //       : []),
                           ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.SALES_REPORT.code)
                               ? [
                                     {

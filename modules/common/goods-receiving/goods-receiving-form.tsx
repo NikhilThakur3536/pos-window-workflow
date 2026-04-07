@@ -327,6 +327,11 @@ function AccountDetailsForm() {
                                 <Input
                                     className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
                                     {...field}
+                                    value={field.value ?? ''}
+                                    onChange={(e) => {
+                                        const val = e.target.value;
+                                        field.onChange(val === '' ? undefined : Number(val));
+                                    }}
                                 />
                             </FormControl>
                             <FormMessage className="!-mt-2 !text-xs" />
@@ -347,6 +352,8 @@ function AccountDetailsForm() {
                                     step="0.01"
                                     className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
                                     {...field}
+                                    value={field.value ?? ''}
+                                    onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
                                 />
                             </FormControl>
                             <FormMessage className="!-mt-2 !text-xs" />
