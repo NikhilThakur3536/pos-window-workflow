@@ -18,9 +18,9 @@ import {
     UpdateStockDetailsSchema,
 } from '@/schema/company/stock-details';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ChevronDown, Save, XIcon } from 'lucide-react';
+import { ChevronDown, Plus, Save, Trash2, XIcon } from 'lucide-react';
 import { ReactNode, useEffect, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useFieldArray, useForm } from 'react-hook-form';
 import moment from 'moment-timezone';
 import { toast } from 'sonner';
 import { CategoryDetails, useGetCategories } from '@/api-queries/categories';
@@ -30,6 +30,9 @@ import { ProductSelection } from '../hoc/product-selection';
 import { useNetworkStore } from '@/stores/network.store';
 import { Button } from '@/components/ui/button';
 import { useAuthUser } from '@/stores/auth-user.store';
+import { useGetTaxRates } from '@/api-queries/company-details/tax-rates';
+import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '@/components/ui/table';
+import SelectPopover from '@/components/select-popover';
 
 function StockDetailsWrapper({
     initialData,
@@ -109,10 +112,34 @@ function StockDetailsWrapper({
             scaleItem: initialData?.scaleItem ?? false,
             categoryId: initialData?.categoryId || '',
             subCategoryId: initialData?.subCategoryId || '',
+
+            taxes: initialData?.taxes || [],
         },
     });
 
     const { handleSubmit, watch, setValue } = form;
+
+    // Taxes
+    const taxRates = useGetTaxRates({})?.data?.data?.rows;
+
+    const { fields, append, remove } = useFieldArray({
+        control: form.control,
+        name: 'taxes',
+    });
+
+    const addTax = () => {
+        if (fields.length >= 5) return;
+
+        append({
+            companyTaxRateId: '',
+            priority: undefined,
+            isCompound: false,
+        });
+    };
+
+    const removeTax = (index: number) => {
+        remove(index);
+    };
 
     const categories = useGetCategories({})?.data?.data?.rows;
     const categoryId = watch('categoryId');
@@ -868,8 +895,120 @@ function StockDetailsWrapper({
 
                     <Card className="gap-4">
                         <CardHeader>
+                            <CardTitle className="text-sm font-medium text-gray-700">
+                                <div className="flex items-center justify-between">
+                                    Item Taxes{' '}
+                                    <Button onClick={addTax} size="sm" className="text-xs">
+                                        <Plus /> Add Tax
+                                    </Button>
+                                </div>
+                            </CardTitle>
+                        </CardHeader>
+
+                        <CardContent>
+                            <Table>
+                                <TableHeader>
+                                    <TableRow>
+                                        <TableHead className="w-[40%]">Tax Rate</TableHead>
+                                        <TableHead className="w-[20%]">Priority</TableHead>
+                                        <TableHead className="w-[20%]">Cmpnd?</TableHead>
+                                        <TableHead className="w-[20%] text-right">Action</TableHead>
+                                    </TableRow>
+                                </TableHeader>
+
+                                <TableBody>
+                                    {fields.length === 0 ? (
+                                        <TableRow>
+                                            <TableCell
+                                                colSpan={4}
+                                                className="text-muted-foreground text-center text-xs"
+                                            >
+                                                No taxes added
+                                            </TableCell>
+                                        </TableRow>
+                                    ) : (
+                                        fields.map((item, index) => (
+                                            <TableRow key={item.id}>
+                                                <TableCell>
+                                                    {taxRates && (
+                                                        <FormField
+                                                            control={form.control}
+                                                            name={`taxes.${index}.companyTaxRateId`}
+                                                            render={({ field }) => (
+                                                                <SelectPopover
+                                                                    options={taxRates?.map((rate) => ({
+                                                                        value: rate.id,
+                                                                        label: `${rate.description}`,
+                                                                    }))}
+                                                                    selectedValue={field.value}
+                                                                    onSelect={field.onChange}
+                                                                    wrapperClass="min-w-[180px]"
+                                                                    selectClass="text-xs"
+                                                                    title="Tax Rate"
+                                                                />
+                                                            )}
+                                                        />
+                                                    )}
+                                                </TableCell>
+
+                                                <TableCell>
+                                                    <FormField
+                                                        control={form.control}
+                                                        name={`taxes.${index}.priority`}
+                                                        render={({ field }) => (
+                                                            <Input
+                                                                type="number"
+                                                                className="h-7 text-xs"
+                                                                value={field.value ?? ''}
+                                                                onChange={(e) =>
+                                                                    field.onChange(
+                                                                        e.target.value === ''
+                                                                            ? undefined
+                                                                            : Number(e.target.value),
+                                                                    )
+                                                                }
+                                                            />
+                                                        )}
+                                                    />
+                                                </TableCell>
+
+                                                <TableCell>
+                                                    <FormField
+                                                        control={form.control}
+                                                        name={`taxes.${index}.isCompound`}
+                                                        render={({ field }) => (
+                                                            <div className="flex items-center justify-center">
+                                                                <Checkbox
+                                                                    checked={field.value ?? false}
+                                                                    onCheckedChange={field.onChange}
+                                                                />
+                                                            </div>
+                                                        )}
+                                                    />
+                                                </TableCell>
+
+                                                <TableCell className="text-right">
+                                                    <Button
+                                                        type="button"
+                                                        size="icon"
+                                                        variant="outline"
+                                                        onClick={() => removeTax(index)}
+                                                        className="h-8 w-8 text-red-600"
+                                                    >
+                                                        <Trash2 size={14} />
+                                                    </Button>
+                                                </TableCell>
+                                            </TableRow>
+                                        ))
+                                    )}
+                                </TableBody>
+                            </Table>
+                        </CardContent>
+
+                        <CardHeader>
                             <CardTitle className="text-sm font-medium text-gray-700">Item Settings</CardTitle>
                         </CardHeader>
+
                         <CardContent className="space-y-4">
                             <FormField
                                 control={form.control}
@@ -883,9 +1022,7 @@ function StockDetailsWrapper({
                                                 onCheckedChange={field.onChange}
                                             />
                                         </FormControl>
-                                        <FormLabel className="w-28 text-xs">
-                                            Under Batch Control - Tick for Yes
-                                        </FormLabel>
+                                        <FormLabel className="text-xs">Under Batch Control - Tick for Yes</FormLabel>
                                     </FormItem>
                                 )}
                             />
@@ -902,9 +1039,7 @@ function StockDetailsWrapper({
                                                 onCheckedChange={field.onChange}
                                             />
                                         </FormControl>
-                                        <FormLabel className="w-28 text-xs">
-                                            Disallow Decimals - Tick to Disallow
-                                        </FormLabel>
+                                        <FormLabel className="text-xs">Disallow Decimals - Tick to Disallow</FormLabel>
                                     </FormItem>
                                 )}
                             />
@@ -921,7 +1056,7 @@ function StockDetailsWrapper({
                                                 onCheckedChange={field.onChange}
                                             />
                                         </FormControl>
-                                        <FormLabel className="w-28 text-xs">Section 7 Exempt - Tick for Yes</FormLabel>
+                                        <FormLabel className="text-xs">Section 7 Exempt - Tick for Yes</FormLabel>
                                     </FormItem>
                                 )}
                             />
@@ -938,7 +1073,7 @@ function StockDetailsWrapper({
                                                 onCheckedChange={field.onChange}
                                             />
                                         </FormControl>
-                                        <FormLabel className="w-28 text-xs">
+                                        <FormLabel className="text-xs">
                                             Domestic Reverse Charge - Tick for Yes
                                         </FormLabel>
                                     </FormItem>
@@ -949,8 +1084,8 @@ function StockDetailsWrapper({
                                 control={form.control}
                                 name="abcClassification"
                                 render={({ field }) => (
-                                    <FormItem className="item-center flex gap-2">
-                                        <FormLabel className="w-28 text-xs">ABC Classification</FormLabel>
+                                    <FormItem>
+                                        <FormLabel className="text-xs">ABC Classification</FormLabel>
                                         <FormControl>
                                             <Select onValueChange={field.onChange} value={field.value}>
                                                 <SelectTrigger disabled={isCompanyDebtor} className="!h-fit text-xs">
@@ -981,9 +1116,7 @@ function StockDetailsWrapper({
                                                     onCheckedChange={field.onChange}
                                                 />
                                             </FormControl>
-                                            <FormLabel className="w-28 text-xs">
-                                                Override GRV Label Qty - Override
-                                            </FormLabel>
+                                            <FormLabel className="text-xs">Override GRV Label Qty - Override</FormLabel>
                                         </FormItem>
                                     )}
                                 />
@@ -1012,7 +1145,7 @@ function StockDetailsWrapper({
                                                 onCheckedChange={field.onChange}
                                             />
                                         </FormControl>
-                                        <FormLabel className="w-28 text-xs">
+                                        <FormLabel className="text-xs">
                                             Exclude from Extra Charge Cost Allocation on GRV - Tick for Yes
                                         </FormLabel>
                                     </FormItem>
@@ -1031,7 +1164,7 @@ function StockDetailsWrapper({
                                                 onCheckedChange={field.onChange}
                                             />
                                         </FormControl>
-                                        <FormLabel className="w-28 text-xs">
+                                        <FormLabel className="text-xs">
                                             Ignore {"'Quantity Change'"} Security Override - Tick for Yes
                                         </FormLabel>
                                     </FormItem>
@@ -1041,7 +1174,7 @@ function StockDetailsWrapper({
                     </Card>
                 </div>
 
-                <div className="grid grid-cols-1 gap-6 lg:grid-cols-4">
+                {/* <div className="grid grid-cols-1 gap-6 lg:grid-cols-4">
                     <Card className="gap-4">
                         <CardHeader>
                             <CardTitle className="text-sm font-medium text-gray-700">Item Categorisation</CardTitle>
@@ -1455,7 +1588,7 @@ function StockDetailsWrapper({
                             </div>
                         </CardContent>
                     </Card>
-                </div>
+                </div> */}
             </form>
 
             {isPackItemDialogOpen && (

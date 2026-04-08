@@ -3,6 +3,14 @@ import moment from 'moment-timezone';
 
 const validTimezones = moment.tz.names();
 
+export const taxItemSchema = z.object({
+    companyTaxRateId: z.string(),
+    priority: z.number().min(1, 'Priority must be at least 1').optional(),
+    isCompound: z.boolean(),
+});
+
+export type TaxItemSchema = z.infer<typeof taxItemSchema>;
+
 export const createStockBaseSchema = z.object({
     // Codes
     itemCode: z.string().min(1, { message: 'Item Code is required' }),
@@ -65,6 +73,44 @@ export const createStockBaseSchema = z.object({
     storeSerialNumbers: z.boolean().optional(),
     scaleItem: z.boolean().optional(),
     setDormantDays: z.string().optional(),
+
+    // Taxes
+
+    taxes: z
+        .array(taxItemSchema)
+        .max(5, 'Maximum 5 taxes allowed')
+        .optional()
+        .superRefine((val, ctx) => {
+            if (!val) return;
+
+            val.forEach((item, index) => {
+                const isEmpty = !item.companyTaxRateId && item.priority === undefined && item.isCompound === undefined;
+
+                if (!isEmpty) {
+                    if (!item.companyTaxRateId) {
+                        ctx.addIssue({
+                            path: [index, 'companyTaxRateId'],
+                            code: z.ZodIssueCode.custom,
+                            message: 'Required',
+                        });
+                    }
+                    if (item.priority === undefined) {
+                        ctx.addIssue({
+                            path: [index, 'priority'],
+                            code: z.ZodIssueCode.custom,
+                            message: 'Required',
+                        });
+                    }
+                    if (item.isCompound === undefined) {
+                        ctx.addIssue({
+                            path: [index, 'isCompound'],
+                            code: z.ZodIssueCode.custom,
+                            message: 'Required',
+                        });
+                    }
+                }
+            });
+        }),
 });
 
 export const createStockDetailsSchema = createStockBaseSchema

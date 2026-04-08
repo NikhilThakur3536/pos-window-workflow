@@ -1,5 +1,5 @@
 import { axiosInstance, handleError, axiosNetworkInstance, apiUrls, axiosDownloadCSV } from '@/api-queries';
-import { CreateStockDetailsSchema, UpdateStockDetailsSchema } from '@/schema/company/stock-details';
+import { CreateStockDetailsSchema, TaxItemSchema, UpdateStockDetailsSchema } from '@/schema/company/stock-details';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Company } from '../company-details';
 import { getApiKey, getIDBKey } from '@/utils/helpers';
@@ -149,6 +149,7 @@ export interface StockDetails {
         email: string;
     };
     companySupplierDeal: SupplierDealDetails;
+    taxes: TaxItemSchema[];
 }
 
 export type CompanyStockDetailsListResponse = {
