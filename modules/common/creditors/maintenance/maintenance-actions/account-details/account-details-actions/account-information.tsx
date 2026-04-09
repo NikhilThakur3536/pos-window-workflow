@@ -435,7 +435,7 @@ const AccountInformation = ({
                         </CardContent>
                     </Card>
 
-                    <Card className="flex-1 gap-0 overflow-hidden py-0 pb-2">
+                    {/* <Card className="flex-1 gap-0 overflow-hidden py-0 pb-2">
                         <CardHeader className="mb-2 gap-0 bg-white px-4 py-1">
                             <CardTitle className="text-sm">Picture</CardTitle>
                         </CardHeader>
@@ -463,7 +463,7 @@ const AccountInformation = ({
                                 </div>
                             )}
                         </CardContent>
-                    </Card>
+                    </Card> */}
                 </div>
             </div>
 

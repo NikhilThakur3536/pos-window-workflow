@@ -16,10 +16,10 @@ interface MaintenanceModalProps {
 
 const DebtorMaintenanceMenu = [
     { value: 'account', label: 'Account Details' },
-    { value: 'contacts', label: 'Multiple Contacts/Delivery Addresses' },
-    { value: 'recurring', label: 'Recurring Charges' },
-    { value: 'b2b', label: 'B2B / EDI' },
-    { value: 'departments', label: 'Store Departments' },
+    // { value: 'contacts', label: 'Multiple Contacts/Delivery Addresses' },
+    // { value: 'recurring', label: 'Recurring Charges' },
+    // { value: 'b2b', label: 'B2B / EDI' },
+    // { value: 'departments', label: 'Store Departments' },
 ];
 
 export default function MaintenanceModal({ isOpen, onClose, debtor, isLoading }: MaintenanceModalProps) {
