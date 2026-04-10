@@ -208,17 +208,16 @@ export const useCreateStockInventory = () => {
 
 // Stock Inventory Update
 
-export const stockInventoryUpdateSchema = stockInventoryBaseSchema.extend({ id: z.string() });
+export const stockInventoryUpdateSchema = stockInventoryBaseSchema.extend({ companyStockInventoryId: z.string() });
 
 export type StockInventoryUpdateSchema = z.infer<typeof stockInventoryUpdateSchema>;
 
 export async function updateStockInventory(data: StockInventoryUpdateSchema): Promise<MutateStockInventoryResponse> {
-    const { id, ...payload } = data;
     return (
         await axiosInstance({
-            url: apiUrls.stockInventories.update.url(id),
+            url: apiUrls.stockInventories.update.url,
             method: apiUrls.stockInventories.update.method,
-            data: payload,
+            data,
         })
     ).data;
 }

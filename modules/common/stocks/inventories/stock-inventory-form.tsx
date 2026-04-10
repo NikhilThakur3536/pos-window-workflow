@@ -28,6 +28,7 @@ import { StockDetails, useCompanyStockDetailsList } from '@/api-queries/company/
 import SelectPopover from '@/components/select-popover';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
+import { PageLoader } from '@/components/custom-components/PageLoader';
 
 interface StockInventoryFormProps {
     open: boolean;
@@ -52,7 +53,7 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
     const form = useForm<StockInventoryCreateSchema | StockInventoryUpdateSchema>({
         resolver: zodResolver(isEditing ? stockInventoryUpdateSchema : stockInventoryCreateSchema),
         defaultValues: {
-            companyStockDetailId,
+            companyStockDetailId: editData ? editData.companyStockDetailId : companyStockDetailId,
             warehouseId: editData?.warehouseId || undefined,
             location: editData?.location || undefined,
             batchNumber: editData?.batchNumber || undefined,
@@ -77,7 +78,9 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
             lastVariance: editData?.lastVariance || 0,
             remarks: editData?.remarks || '',
 
-            ...(editData ? { id: editData.id } : { timezone: moment.tz.guess(), companyId, domainId }),
+            ...(editData
+                ? { companyStockInventoryId: editData.id }
+                : { timezone: moment.tz.guess(), companyId, domainId }),
         },
     });
 
@@ -128,414 +131,416 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
     }
 
     return (
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-[820px]" onWheel={(e) => e.stopPropagation()}>
-                <DialogHeader>
-                    <DialogTitle className="font-semibold">
-                        {isEditing ? 'Edit Inventory' : 'Add New Inventory'}
-                    </DialogTitle>
-                </DialogHeader>
+        <PageLoader isLoading={createItemData.isPending || updateItemData.isPending}>
+            <Dialog open={open} onOpenChange={onOpenChange}>
+                <DialogContent className="sm:max-w-[820px]" onWheel={(e) => e.stopPropagation()}>
+                    <DialogHeader>
+                        <DialogTitle className="font-semibold">
+                            {isEditing ? 'Edit Inventory' : 'Add New Inventory'}
+                        </DialogTitle>
+                    </DialogHeader>
 
-                <Form {...form}>
-                    <form
-                        onSubmit={handleSubmit(onSubmit)}
-                        className="space-y-3 rounded-md border border-blue-500 bg-gray-100 p-3 text-xs"
-                    >
-                        <div className="max-h-[70vh] space-y-2 overflow-auto">
-                            <div className="grid grid-cols-3 items-start gap-3">
-                                {!companyStockDetailId && stockDetails ? (
+                    <Form {...form}>
+                        <form
+                            onSubmit={handleSubmit(onSubmit)}
+                            className="space-y-3 rounded-md border border-blue-500 bg-gray-100 p-3 text-xs"
+                        >
+                            <div className="max-h-[70vh] space-y-2 overflow-auto">
+                                <div className="grid grid-cols-3 items-start gap-3">
+                                    {!companyStockDetailId && stockDetails ? (
+                                        <FormField
+                                            control={control}
+                                            name="companyStockDetailId"
+                                            render={({ field }) => (
+                                                <FormItem className="gap-1">
+                                                    <Label className="gap-1 text-xs">
+                                                        Products <MandatoryField parentFontSize />
+                                                    </Label>
+
+                                                    <FormControl>
+                                                        <SelectPopover
+                                                            options={stockDetails.map((data: StockDetails) => ({
+                                                                label: `${data.description} (${data.itemCode})`,
+                                                                value: data.id,
+                                                            }))}
+                                                            title="product"
+                                                            selectedValue={field.value}
+                                                            onSelect={field.onChange}
+                                                            selectClass="h-7 text-xs"
+                                                        />
+                                                    </FormControl>
+                                                    <FormMessage className="text-[10px]" />
+                                                </FormItem>
+                                            )}
+                                        />
+                                    ) : null}
+
                                     <FormField
                                         control={control}
-                                        name="companyStockDetailId"
+                                        name="warehouseId"
                                         render={({ field }) => (
                                             <FormItem className="gap-1">
-                                                <Label className="gap-1 text-xs">
-                                                    Products <MandatoryField parentFontSize />
-                                                </Label>
+                                                <Label className="gap-1 text-xs">Warehouse</Label>
 
                                                 <FormControl>
-                                                    <SelectPopover
-                                                        options={stockDetails.map((data: StockDetails) => ({
-                                                            label: `${data.description} (${data.itemCode})`,
-                                                            value: data.id,
-                                                        }))}
-                                                        title="product"
-                                                        selectedValue={field.value}
-                                                        onSelect={field.onChange}
-                                                        selectClass="h-7 text-xs"
+                                                    <Select onValueChange={field.onChange} value={field.value}>
+                                                        <SelectTrigger className="!h-7 text-xs">
+                                                            <SelectValue placeholder="Select warehouse" />
+                                                        </SelectTrigger>
+                                                        <SelectContent>
+                                                            {warehouses &&
+                                                                warehouses.map((data: WarehouseDetails) => (
+                                                                    <SelectItem key={data.id} value={data.id}>
+                                                                        {data.warehouse} ({data.groupCode})
+                                                                    </SelectItem>
+                                                                ))}
+                                                        </SelectContent>
+                                                    </Select>
+                                                </FormControl>
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
+
+                                    <FormField
+                                        control={control}
+                                        name="batchNumber"
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">Batch Number</Label>
+
+                                                <FormControl>
+                                                    <Input
+                                                        {...field}
+                                                        className="h-7 text-xs"
+                                                        placeholder="Enter Batch Number"
                                                     />
                                                 </FormControl>
                                                 <FormMessage className="text-[10px]" />
                                             </FormItem>
                                         )}
                                     />
-                                ) : null}
 
-                                <FormField
-                                    control={control}
-                                    name="warehouseId"
-                                    render={({ field }) => (
-                                        <FormItem className="gap-1">
-                                            <Label className="gap-1 text-xs">Warehouse</Label>
-
-                                            <FormControl>
-                                                <Select onValueChange={field.onChange} value={field.value}>
-                                                    <SelectTrigger className="!h-7 text-xs">
-                                                        <SelectValue placeholder="Select warehouse" />
-                                                    </SelectTrigger>
-                                                    <SelectContent>
-                                                        {warehouses &&
-                                                            warehouses.map((data: WarehouseDetails) => (
-                                                                <SelectItem key={data.id} value={data.id}>
-                                                                    {data.warehouse} ({data.groupCode})
-                                                                </SelectItem>
-                                                            ))}
-                                                    </SelectContent>
-                                                </Select>
-                                            </FormControl>
-                                            <FormMessage className="text-[10px]" />
-                                        </FormItem>
-                                    )}
-                                />
-
-                                <FormField
-                                    control={control}
-                                    name="batchNumber"
-                                    render={({ field }) => (
-                                        <FormItem className="gap-1">
-                                            <Label className="gap-1 text-xs">Batch Number</Label>
-
-                                            <FormControl>
-                                                <Input
-                                                    {...field}
-                                                    className="h-7 text-xs"
-                                                    placeholder="Enter Batch Number"
-                                                />
-                                            </FormControl>
-                                            <FormMessage className="text-[10px]" />
-                                        </FormItem>
-                                    )}
-                                />
-
-                                <FormField
-                                    control={control}
-                                    name="unitCost"
-                                    render={({ field }) => (
-                                        <FormItem className="gap-1">
-                                            <Label className="gap-1 text-xs">Unit Cost (in {currencySymbol})</Label>
-                                            <FormControl>
-                                                <Input
-                                                    type="number"
-                                                    step="0.01"
-                                                    {...field}
-                                                    value={field.value ?? ''}
-                                                    onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
-                                                    className="h-7 text-xs"
-                                                />
-                                            </FormControl>
-                                            <FormMessage className="text-[10px]" />
-                                        </FormItem>
-                                    )}
-                                />
-
-                                <FormField
-                                    control={control}
-                                    name="totalValue"
-                                    render={({ field }) => (
-                                        <FormItem className="gap-1">
-                                            <Label className="gap-1 text-xs">
-                                                Total Value <MandatoryField parentFontSize />
-                                            </Label>
-                                            <FormControl>
-                                                <Input
-                                                    type="number"
-                                                    {...field}
-                                                    value={field.value ?? ''}
-                                                    onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
-                                                    className="h-7 text-xs"
-                                                />
-                                            </FormControl>
-                                            <FormMessage className="text-[10px]" />
-                                        </FormItem>
-                                    )}
-                                />
-
-                                <FormField
-                                    control={control}
-                                    name="location"
-                                    render={({ field }) => (
-                                        <FormItem className="gap-1">
-                                            <Label className="gap-1 text-xs">Location</Label>
-
-                                            <FormControl>
-                                                <Input
-                                                    {...field}
-                                                    className="h-7 text-xs"
-                                                    placeholder="Enter city, state..."
-                                                />
-                                            </FormControl>
-                                            <FormMessage className="text-[10px]" />
-                                        </FormItem>
-                                    )}
-                                />
-                            </div>
-
-                            <div className="grid grid-cols-3 items-start gap-3">
-                                <FormField
-                                    control={control}
-                                    name="stockOnHand"
-                                    render={({ field }) => (
-                                        <FormItem className="gap-1">
-                                            <Label className="gap-1 text-xs">
-                                                Stock on hand <MandatoryField parentFontSize />
-                                            </Label>
-                                            <FormControl>
-                                                <Input
-                                                    type="number"
-                                                    {...field}
-                                                    value={field.value ?? ''}
-                                                    onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
-                                                    className="h-7 text-xs"
-                                                />
-                                            </FormControl>
-                                            <FormMessage className="text-[10px]" />
-                                        </FormItem>
-                                    )}
-                                />
-
-                                <FormField
-                                    control={control}
-                                    name="reservedStock"
-                                    render={({ field }) => (
-                                        <FormItem className="gap-1">
-                                            <Label className="gap-1 text-xs">
-                                                Reserved Stock <MandatoryField parentFontSize />
-                                            </Label>
-                                            <FormControl>
-                                                <Input
-                                                    type="number"
-                                                    {...field}
-                                                    value={field.value ?? ''}
-                                                    onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
-                                                    className="h-7 text-xs"
-                                                />
-                                            </FormControl>
-                                            <FormMessage className="text-[10px]" />
-                                        </FormItem>
-                                    )}
-                                />
-
-                                <FormField
-                                    control={control}
-                                    name="availableStock"
-                                    render={({ field }) => (
-                                        <FormItem className="gap-1">
-                                            <Label className="gap-1 text-xs">
-                                                Available Stock <MandatoryField parentFontSize />
-                                            </Label>
-                                            <FormControl>
-                                                <Input
-                                                    type="number"
-                                                    {...field}
-                                                    value={field.value ?? ''}
-                                                    onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
-                                                    className="h-7 text-xs"
-                                                />
-                                            </FormControl>
-                                            <FormMessage className="text-[10px]" />
-                                        </FormItem>
-                                    )}
-                                />
-
-                                <FormField
-                                    control={control}
-                                    name="minimumStockLevel"
-                                    render={({ field }) => (
-                                        <FormItem className="gap-1">
-                                            <Label className="gap-1 text-xs">
-                                                Minimum Stock Level <MandatoryField parentFontSize />
-                                            </Label>
-                                            <FormControl>
-                                                <Input
-                                                    type="number"
-                                                    {...field}
-                                                    value={field.value ?? ''}
-                                                    onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
-                                                    className="h-7 text-xs"
-                                                />
-                                            </FormControl>
-                                            <FormMessage className="text-[10px]" />
-                                        </FormItem>
-                                    )}
-                                />
-
-                                <FormField
-                                    control={control}
-                                    name="maximumStockLevel"
-                                    render={({ field }) => (
-                                        <FormItem className="gap-1">
-                                            <Label className="gap-1 text-xs">
-                                                Maximum Stock Level <MandatoryField parentFontSize />
-                                            </Label>
-                                            <FormControl>
-                                                <Input
-                                                    type="number"
-                                                    {...field}
-                                                    value={field.value ?? ''}
-                                                    onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
-                                                    className="h-7 text-xs"
-                                                />
-                                            </FormControl>
-                                            <FormMessage className="text-[10px]" />
-                                        </FormItem>
-                                    )}
-                                />
-                            </div>
-
-                            <div className="grid grid-cols-3 items-start gap-3">
-                                <div className="col-span-3">
-                                    <Separator className="my-2" />
-                                    <div className="font-semibold underline">Dates</div>
-                                </div>
-
-                                <FormField
-                                    control={control}
-                                    name="expiryDate"
-                                    render={({ field }) => (
-                                        <FormItem className="gap-1">
-                                            <Label className="gap-1 text-xs">Expiry</Label>
-                                            <FormControl>
-                                                <Input type="date" {...field} className="h-7 text-xs" />
-                                            </FormControl>
-                                            <FormMessage className="text-[10px]" />
-                                        </FormItem>
-                                    )}
-                                />
-
-                                <FormField
-                                    control={control}
-                                    name="lastRestockDate"
-                                    render={({ field }) => (
-                                        <FormItem className="gap-1">
-                                            <Label className="gap-1 text-xs">Last Restock</Label>
-                                            <FormControl>
-                                                <Input type="date" {...field} className="h-7 text-xs" />
-                                            </FormControl>
-                                            <FormMessage className="text-[10px]" />
-                                        </FormItem>
-                                    )}
-                                />
-
-                                <FormField
-                                    control={control}
-                                    name="lastSaleDate"
-                                    render={({ field }) => (
-                                        <FormItem className="gap-1">
-                                            <Label className="gap-1 text-xs">Last Sale</Label>
-                                            <FormControl>
-                                                <Input type="date" {...field} className="h-7 text-xs" />
-                                            </FormControl>
-                                            <FormMessage className="text-[10px]" />
-                                        </FormItem>
-                                    )}
-                                />
-                            </div>
-
-                            <div className="grid grid-cols-3 items-start gap-3">
-                                <div className="col-span-3">
-                                    <Separator className="my-2" />
-                                    <div className="font-semibold underline">Physical Stock</div>
-                                </div>
-
-                                <FormField
-                                    control={control}
-                                    name="lastPhysicalCount"
-                                    render={({ field }) => (
-                                        <FormItem className="gap-1">
-                                            <Label className="gap-1 text-xs">Physical Count</Label>
-                                            <FormControl>
-                                                <Input
-                                                    type="number"
-                                                    {...field}
-                                                    value={field.value ?? ''}
-                                                    onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
-                                                    className="h-7 text-xs"
-                                                />
-                                            </FormControl>
-                                            <FormMessage className="text-[10px]" />
-                                        </FormItem>
-                                    )}
-                                />
-
-                                <FormField
-                                    control={control}
-                                    name="lastVariance"
-                                    render={({ field }) => (
-                                        <FormItem className="gap-1">
-                                            <Label className="gap-1 text-xs">Variance</Label>
-                                            <FormControl>
-                                                <Input
-                                                    type="number"
-                                                    {...field}
-                                                    value={field.value ?? ''}
-                                                    onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
-                                                    className="h-7 text-xs"
-                                                />
-                                            </FormControl>
-                                            <FormMessage className="text-[10px]" />
-                                        </FormItem>
-                                    )}
-                                />
-
-                                <FormField
-                                    control={control}
-                                    name="lastPhysicalCountDate"
-                                    render={({ field }) => (
-                                        <FormItem className="gap-1">
-                                            <Label className="gap-1 text-xs">Physical Count Date</Label>
-                                            <FormControl>
-                                                <Input type="date" {...field} className="h-7 text-xs" />
-                                            </FormControl>
-                                            <FormMessage className="text-[10px]" />
-                                        </FormItem>
-                                    )}
-                                />
-
-                                <div className="col-span-3">
                                     <FormField
                                         control={control}
-                                        name="remarks"
+                                        name="unitCost"
                                         render={({ field }) => (
                                             <FormItem className="gap-1">
-                                                <Label htmlFor="remarks" className="text-xs">
-                                                    Remarks
-                                                </Label>
+                                                <Label className="gap-1 text-xs">Unit Cost (in {currencySymbol})</Label>
                                                 <FormControl>
-                                                    <Textarea
+                                                    <Input
+                                                        type="number"
+                                                        step="0.01"
                                                         {...field}
-                                                        className="border-input h-12 rounded-md border bg-white text-xs"
+                                                        value={field.value ?? ''}
+                                                        onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
+                                                        className="h-7 text-xs"
                                                     />
                                                 </FormControl>
-                                                <FormMessage className="!-mt-2 !text-xs" />
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
+
+                                    <FormField
+                                        control={control}
+                                        name="totalValue"
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">
+                                                    Total Value <MandatoryField parentFontSize />
+                                                </Label>
+                                                <FormControl>
+                                                    <Input
+                                                        type="number"
+                                                        {...field}
+                                                        value={field.value ?? ''}
+                                                        onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
+                                                        className="h-7 text-xs"
+                                                    />
+                                                </FormControl>
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
+
+                                    <FormField
+                                        control={control}
+                                        name="location"
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">Location</Label>
+
+                                                <FormControl>
+                                                    <Input
+                                                        {...field}
+                                                        className="h-7 text-xs"
+                                                        placeholder="Enter city, state..."
+                                                    />
+                                                </FormControl>
+                                                <FormMessage className="text-[10px]" />
                                             </FormItem>
                                         )}
                                     />
                                 </div>
-                            </div>
-                        </div>
 
-                        <div className="flex justify-end gap-2 pt-2">
-                            <Button type="button" variant="outline" className="px-2 py-1 text-xs" onClick={onClose}>
-                                Cancel
-                            </Button>
-                            <Button type="submit" className="bg-blue-600 px-3 py-1 text-xs hover:bg-blue-700">
-                                {isEditing ? 'Update Inventory' : 'Add Inventory'}
-                            </Button>
-                        </div>
-                    </form>
-                </Form>
-            </DialogContent>
-        </Dialog>
+                                <div className="grid grid-cols-3 items-start gap-3">
+                                    <FormField
+                                        control={control}
+                                        name="stockOnHand"
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">
+                                                    Stock on hand <MandatoryField parentFontSize />
+                                                </Label>
+                                                <FormControl>
+                                                    <Input
+                                                        type="number"
+                                                        {...field}
+                                                        value={field.value ?? ''}
+                                                        onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
+                                                        className="h-7 text-xs"
+                                                    />
+                                                </FormControl>
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
+
+                                    <FormField
+                                        control={control}
+                                        name="reservedStock"
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">
+                                                    Reserved Stock <MandatoryField parentFontSize />
+                                                </Label>
+                                                <FormControl>
+                                                    <Input
+                                                        type="number"
+                                                        {...field}
+                                                        value={field.value ?? ''}
+                                                        onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
+                                                        className="h-7 text-xs"
+                                                    />
+                                                </FormControl>
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
+
+                                    <FormField
+                                        control={control}
+                                        name="availableStock"
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">
+                                                    Available Stock <MandatoryField parentFontSize />
+                                                </Label>
+                                                <FormControl>
+                                                    <Input
+                                                        type="number"
+                                                        {...field}
+                                                        value={field.value ?? ''}
+                                                        onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
+                                                        className="h-7 text-xs"
+                                                    />
+                                                </FormControl>
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
+
+                                    <FormField
+                                        control={control}
+                                        name="minimumStockLevel"
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">
+                                                    Minimum Stock Level <MandatoryField parentFontSize />
+                                                </Label>
+                                                <FormControl>
+                                                    <Input
+                                                        type="number"
+                                                        {...field}
+                                                        value={field.value ?? ''}
+                                                        onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
+                                                        className="h-7 text-xs"
+                                                    />
+                                                </FormControl>
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
+
+                                    <FormField
+                                        control={control}
+                                        name="maximumStockLevel"
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">
+                                                    Maximum Stock Level <MandatoryField parentFontSize />
+                                                </Label>
+                                                <FormControl>
+                                                    <Input
+                                                        type="number"
+                                                        {...field}
+                                                        value={field.value ?? ''}
+                                                        onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
+                                                        className="h-7 text-xs"
+                                                    />
+                                                </FormControl>
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
+                                </div>
+
+                                <div className="grid grid-cols-3 items-start gap-3">
+                                    <div className="col-span-3">
+                                        <Separator className="my-2" />
+                                        <div className="font-semibold underline">Dates</div>
+                                    </div>
+
+                                    <FormField
+                                        control={control}
+                                        name="expiryDate"
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">Expiry</Label>
+                                                <FormControl>
+                                                    <Input type="date" {...field} className="h-7 text-xs" />
+                                                </FormControl>
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
+
+                                    <FormField
+                                        control={control}
+                                        name="lastRestockDate"
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">Last Restock</Label>
+                                                <FormControl>
+                                                    <Input type="date" {...field} className="h-7 text-xs" />
+                                                </FormControl>
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
+
+                                    <FormField
+                                        control={control}
+                                        name="lastSaleDate"
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">Last Sale</Label>
+                                                <FormControl>
+                                                    <Input type="date" {...field} className="h-7 text-xs" />
+                                                </FormControl>
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
+                                </div>
+
+                                <div className="grid grid-cols-3 items-start gap-3">
+                                    <div className="col-span-3">
+                                        <Separator className="my-2" />
+                                        <div className="font-semibold underline">Physical Stock</div>
+                                    </div>
+
+                                    <FormField
+                                        control={control}
+                                        name="lastPhysicalCount"
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">Physical Count</Label>
+                                                <FormControl>
+                                                    <Input
+                                                        type="number"
+                                                        {...field}
+                                                        value={field.value ?? ''}
+                                                        onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
+                                                        className="h-7 text-xs"
+                                                    />
+                                                </FormControl>
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
+
+                                    <FormField
+                                        control={control}
+                                        name="lastVariance"
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">Variance</Label>
+                                                <FormControl>
+                                                    <Input
+                                                        type="number"
+                                                        {...field}
+                                                        value={field.value ?? ''}
+                                                        onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
+                                                        className="h-7 text-xs"
+                                                    />
+                                                </FormControl>
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
+
+                                    <FormField
+                                        control={control}
+                                        name="lastPhysicalCountDate"
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">Physical Count Date</Label>
+                                                <FormControl>
+                                                    <Input type="date" {...field} className="h-7 text-xs" />
+                                                </FormControl>
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
+
+                                    <div className="col-span-3">
+                                        <FormField
+                                            control={control}
+                                            name="remarks"
+                                            render={({ field }) => (
+                                                <FormItem className="gap-1">
+                                                    <Label htmlFor="remarks" className="text-xs">
+                                                        Remarks
+                                                    </Label>
+                                                    <FormControl>
+                                                        <Textarea
+                                                            {...field}
+                                                            className="border-input h-12 rounded-md border bg-white text-xs"
+                                                        />
+                                                    </FormControl>
+                                                    <FormMessage className="!-mt-2 !text-xs" />
+                                                </FormItem>
+                                            )}
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="flex justify-end gap-2 pt-2">
+                                <Button type="button" variant="outline" className="px-2 py-1 text-xs" onClick={onClose}>
+                                    Cancel
+                                </Button>
+                                <Button type="submit" className="bg-blue-600 px-3 py-1 text-xs hover:bg-blue-700">
+                                    {isEditing ? 'Update Inventory' : 'Add Inventory'}
+                                </Button>
+                            </div>
+                        </form>
+                    </Form>
+                </DialogContent>
+            </Dialog>
+        </PageLoader>
     );
 };
 

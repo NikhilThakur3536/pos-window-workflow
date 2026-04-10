@@ -620,8 +620,8 @@ export const apiUrls = {
             method: 'post',
         },
         update: {
-            url: (id: string) => `/api/company/companyStockInventory/${id}`,
-            method: 'put',
+            url: '/api/company/companyStockInventory/update',
+            method: 'post',
         },
         delete: {
             url: (id: string) => `/api/company/companyStockInventory/${id}`,
