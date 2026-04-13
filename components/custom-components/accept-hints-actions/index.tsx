@@ -24,14 +24,14 @@ const AcceptHintActions: React.FC<AcceptHintActionsProps> = ({
         <div className={`flex justify-end gap-2 border-t border-gray-200 p-4 ${containerClassName}`}>
             {children && children}
 
-            <Button
+            {/* <Button
                 type="button"
                 onClick={onShowHints}
                 className="cursor-pointer bg-blue-500 text-white hover:bg-blue-600"
             >
                 <CircleQuestionMark className="!h-5 !w-5" />
                 Show Hints
-            </Button>
+            </Button> */}
             <Button
                 type="submit"
                 onClick={onAccept}

@@ -31,6 +31,7 @@ const UserActions = () => {
         clearDB();
         localStorage.removeItem(AUTH_TOKEN_KEY);
         authStore.logout();
+        window.location.reload();
     }
 
     const firstLetter = userDetails?.firstName?.charAt(0)?.toUpperCase() || 'A';

@@ -179,7 +179,7 @@ export default function POSScreen() {
 
         let discountAmount = 0;
 
-        if (!isCompanyDebtor) {
+        if (!isCompanyDebtor && isOnline) {
             try {
                 setIsLoading(true);
 
@@ -310,7 +310,7 @@ export default function POSScreen() {
 
             let discountAmount = 0;
 
-            if (!isCompanyDebtor) {
+            if (!isCompanyDebtor && isOnline) {
                 try {
                     setIsLoading(true);
 

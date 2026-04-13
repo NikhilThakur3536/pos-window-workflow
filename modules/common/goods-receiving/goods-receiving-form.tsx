@@ -166,7 +166,7 @@ export default function GoodsReceivingForm({ onClose }: { onClose: () => void })
                 <form onSubmit={form.handleSubmit(onSubmit)}>
                     <div className="grid grid-cols-2 gap-4 overflow-y-auto px-4 py-2 md:grid-cols-2 lg:grid-cols-4">
                         <AccountDetailsForm />
-                        <GRVDetialsForm />
+                        <GRVDetailsForm />
                         <div className="space-y-1"></div>
                         <TotalsForm />
                     </div>
@@ -199,10 +199,29 @@ export default function GoodsReceivingForm({ onClose }: { onClose: () => void })
 function AccountDetailsForm() {
     const form = useFormContext<GoodsReceivingSchema>();
     const [isCreditorDialogOpen, setIsCreditorDialogOpen] = useState(false);
+    const isCompanyDebtor = useAuthUser((state) => state.user?.userType) === 'COMPANY-DEBTOR-USER';
+    const company = useAuthUser((state) => state.user?.company);
+
+    useEffect(() => {
+        if (isCompanyDebtor) {
+            form.setValue('name', company?.companyName || '');
+            form.setValue(
+                'address',
+                `${company?.addressLineOne} ${company?.addressLineTwo ? `, ${company?.addressLineTwo}` : null} ${
+                    company?.addressLineThree ? `, ${company?.addressLineThree}` : null
+                } ${company?.addressLineFour ? `, ${company?.addressLineFour}` : null}  ${
+                    company?.postalCode ? `, ${company?.postalCode}` : null
+                }`,
+            );
+            form.setValue('email', company?.emailAddress || '');
+            form.setValue('telephone', company?.telephone || '');
+        }
+    }, [isCompanyDebtor]);
 
     return (
         <div className="space-y-1">
             <h3 className="text-sm font-semibold text-gray-700">Account Details</h3>
+
             <div className="flex items-center gap-2">
                 <FormLabel className="w-28 shrink-0 text-xs">Name</FormLabel>
                 <TooltipProvider>
@@ -221,14 +240,16 @@ function AccountDetailsForm() {
                                                         className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
                                                         readOnly
                                                         onClick={() => {
-                                                            if (form.watch('items').length === 0) {
+                                                            if (form.watch('items').length === 0 && !isCompanyDebtor) {
                                                                 setIsCreditorDialogOpen(true);
                                                             }
                                                         }}
                                                         {...field}
                                                     />
                                                 </FormControl>
-                                                <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 text-gray-500" />
+                                                {isCompanyDebtor ? null : (
+                                                    <ChevronDownIcon className="pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 text-gray-500" />
+                                                )}
                                             </div>
                                             <FormMessage className="!-mt-2 !text-xs" />
                                         </FormItem>
@@ -326,6 +347,8 @@ function AccountDetailsForm() {
                                     step="0.01"
                                     className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
                                     {...field}
+                                    value={field.value ?? ''}
+                                    onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
                                 />
                             </FormControl>
                             <FormMessage className="!-mt-2 !text-xs" />
@@ -351,7 +374,7 @@ function AccountDetailsForm() {
     );
 }
 
-function GRVDetialsForm() {
+function GRVDetailsForm() {
     const form = useFormContext<GoodsReceivingSchema>();
     const today = new Date().toISOString().split('T')[0];
 
@@ -815,6 +838,8 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
         form.setValue('items', updatedItems);
     };
 
+    const isCompanyDebtor = useAuthUser((state) => state.user?.userType) === 'COMPANY-DEBTOR-USER';
+
     return (
         <PageLoader isLoading={isLoading}>
             <div className="mt-4 p-2">
@@ -825,7 +850,7 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
                                 <TooltipTrigger asChild>
                                     <span>
                                         <Button
-                                            disabled={!form.watch('companyCreditorId')}
+                                            disabled={!form.watch('companyCreditorId') && !isCompanyDebtor}
                                             onClick={() => setIsItemDialogOpen(true)}
                                             variant="outline"
                                             type="button"
@@ -835,7 +860,7 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
                                         </Button>
                                     </span>
                                 </TooltipTrigger>
-                                {!form.watch('companyCreditorId') && (
+                                {!form.watch('companyCreditorId') && !isCompanyDebtor && (
                                     <TooltipContent>Please select a creditor first</TooltipContent>
                                 )}
                             </Tooltip>

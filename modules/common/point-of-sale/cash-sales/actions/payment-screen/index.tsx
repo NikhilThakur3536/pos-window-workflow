@@ -19,12 +19,7 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import { AppliedDiscountType, CashSaleCartItem } from '@/api-queries/point-of-sale/cash-sales';
 import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
 import LoyaltyPointsRedemption from '@/modules/common/hoc/loyalty-points-redemption';
-import {
-    AppliedPromotionDetails,
-    useAutoApplyPromotion,
-    useGetElgiblePromotions,
-    useValidatePromotion,
-} from '@/api-queries/promotions';
+import { AppliedPromotionDetails, useAutoApplyPromotion, useValidatePromotion } from '@/api-queries/promotions';
 import { EligiblePromotionsList } from '@/modules/common/hoc/eligible-promotions';
 import { Separator } from '@/components/ui/separator';
 
@@ -159,47 +154,49 @@ export default function PaymentScreen({
         setAppliedDiscounts([]);
         setManualDiscount(0);
 
-        autoApplyPromotions(
-            {
-                items: cartItems?.map((item) => ({
-                    companyStockDetailId: item?.id,
-                    quantity: item.quantity,
-                })),
-                basketTotal: cartTotal,
-            },
-            {
-                onSuccess: (data) => {
-                    const promotion = data?.data?.rows?.filter((promo) => promo.isAutoApplied)?.[0];
+        if (isOnline) {
+            autoApplyPromotions(
+                {
+                    items: cartItems?.map((item) => ({
+                        companyStockDetailId: item?.id,
+                        quantity: item.quantity,
+                    })),
+                    basketTotal: cartTotal,
+                },
+                {
+                    onSuccess: (data) => {
+                        const promotion = data?.data?.rows?.filter((promo) => promo.isAutoApplied)?.[0];
 
-                    if (promotion) {
-                        validatePromotion(
-                            {
-                                items: cartItems?.map((item) => ({
-                                    companyStockDetailId: item?.id,
-                                    quantity: item.quantity,
-                                })),
-                                promotionId: promotion?.id,
-                            },
-                            {
-                                onSuccess: (data) => {
-                                    onApplyPromotion(data.data);
-                                    toast.success(`"${promotion?.promotionDescription}" applied successfully`);
+                        if (promotion) {
+                            validatePromotion(
+                                {
+                                    items: cartItems?.map((item) => ({
+                                        companyStockDetailId: item?.id,
+                                        quantity: item.quantity,
+                                    })),
+                                    promotionId: promotion?.id,
                                 },
-                                onError: (error) => {
-                                    // @ts-ignore
-                                    toast.error(error?.response.data.message || 'Internal Server Error!');
+                                {
+                                    onSuccess: (data) => {
+                                        onApplyPromotion(data.data);
+                                        toast.success(`"${promotion?.promotionDescription}" applied successfully`);
+                                    },
+                                    onError: (error) => {
+                                        // @ts-ignore
+                                        toast.error(error?.response.data.message || 'Internal Server Error!');
+                                    },
                                 },
-                            },
-                        );
-                    }
+                            );
+                        }
+                    },
+                    onError: (error) => {
+                        // @ts-ignore
+                        toast.error(error?.response.data.message || 'Internal Server Error!');
+                    },
                 },
-                onError: (error) => {
-                    // @ts-ignore
-                    toast.error(error?.response.data.message || 'Internal Server Error!');
-                },
-            },
-        );
-    }, [cartTotal]);
+            );
+        }
+    }, [cartTotal, isOnline]);
 
     const handleRemoveApplied = useCallback((idToRemove: string) => {
         setAppliedDiscounts((prev) => prev.filter((discount) => discount.id !== idToRemove));
@@ -431,23 +428,27 @@ export default function PaymentScreen({
                         )}
                     </div>
 
-                    <Separator className="my-2" />
+                    {isOnline ? (
+                        <>
+                            <Separator className="my-2" />
 
-                    <div className="flex h-full flex-1 overflow-hidden">
-                        {netAmountToPay !== 0 && cartItems?.length !== 0 && (
-                            <EligiblePromotionsList
-                                onApplyPromotion={handleApplyPromotion}
-                                cartItems={cartItems?.map((item) => ({
-                                    companyStockDetailId: item.id,
-                                    quantity: item.quantity,
-                                }))}
-                                basketTotal={cartTotal}
-                                appliedPromotionId={appliedPromotion?.promotion?.id || ''}
-                                removePromotion={() => setAppliedPromotion(null)}
-                                isParentLoading={isValidatePromotionPending || isApplyPromotionPending}
-                            />
-                        )}
-                    </div>
+                            <div className="flex h-full flex-1 overflow-hidden">
+                                {netAmountToPay !== 0 && cartItems?.length !== 0 && (
+                                    <EligiblePromotionsList
+                                        onApplyPromotion={handleApplyPromotion}
+                                        cartItems={cartItems?.map((item) => ({
+                                            companyStockDetailId: item.id,
+                                            quantity: item.quantity,
+                                        }))}
+                                        basketTotal={cartTotal}
+                                        appliedPromotionId={appliedPromotion?.promotion?.id || ''}
+                                        removePromotion={() => setAppliedPromotion(null)}
+                                        isParentLoading={isValidatePromotionPending || isApplyPromotionPending}
+                                    />
+                                )}
+                            </div>
+                        </>
+                    ) : null}
                 </div>
 
                 <div className="flex w-1/2 flex-col overflow-y-auto p-4">

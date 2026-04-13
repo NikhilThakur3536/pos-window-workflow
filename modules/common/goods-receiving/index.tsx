@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Eye, Mail, Phone, Plus, User } from 'lucide-react';
+import { Eye, Mail, Phone, Pin, Plus, User } from 'lucide-react';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -80,6 +80,7 @@ const GoodsReceiving = () => {
                 const name = `${row?.original?.name}`;
                 const email = `${row?.original?.email}`;
                 const address = `${row?.original?.address}`;
+                const contact = `${row?.original?.telephone}`;
                 return (
                     <div className="space-y-1">
                         <div className="flex items-center gap-2">
@@ -90,7 +91,10 @@ const GoodsReceiving = () => {
                             <Mail className="!h-4 !w-4" /> {email || 'N/A'}
                         </div>
                         <div className="flex items-center gap-2">
-                            <Phone className="!h-4 !w-4" /> {address || 'N/A'}
+                            <Pin className="!h-4 !w-4" /> {address || 'N/A'}
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <Phone className="!h-4 !w-4" /> {contact || 'N/A'}
                         </div>
                     </div>
                 );

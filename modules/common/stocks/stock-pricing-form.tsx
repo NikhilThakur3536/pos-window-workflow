@@ -188,7 +188,7 @@ function StockPricingWrapper({
         handleSubmit(onSubmit)();
     };
 
-    // automatic calculators
+    const formValues = form.getValues();
 
     return (
         <PageLoader isLoading={update.isPending || create.isPending} width="100vw" height="100vh">
@@ -224,7 +224,7 @@ function StockPricingWrapper({
                                         <td className="border p-2 text-center font-semibold">
                                             {pricingTypesList && (
                                                 <PricingTypeCombobox
-                                                    id={form.watch(`pricingTypes.${idx}.companyStockPricingTypeId`)}
+                                                    id={formValues.pricingTypes?.[idx]?.companyStockPricingTypeId}
                                                     pricingTypesList={pricingTypesList || []}
                                                 />
                                             )}
@@ -533,7 +533,7 @@ function StockPricingWrapper({
                                     </div>
                                 </div>
                             </div>
-                            {/* Pricing  */}
+
                             <div className="bg-muted flex-1 rounded border p-4">
                                 <div className="mb-2 text-sm font-semibold">Pricing</div>
                                 <div className="flex flex-col gap-2 text-xs">

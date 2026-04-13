@@ -2,7 +2,7 @@ import { useCompanyStockDetailById } from '@/api-queries/company/stock-details';
 import { useCompanyStockPricingList } from '@/api-queries/company/stock-pricing';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import StockDetailsForm from '@/modules/common/stocks/stock-detail-form';
-import StockItemSupplier from '@/modules/common/stocks/stock-item-supplier';
+// import StockItemSupplier from '@/modules/common/stocks/stock-item-supplier';
 import StockPricingForm from '@/modules/common/stocks/stock-pricing-form';
 import { parseAsBoolean, useQueryState } from 'nuqs';
 import { useMemo } from 'react';
@@ -30,12 +30,12 @@ const items = [
         isInitialDataRequired: true,
         Comp: StockPricingForm,
     },
-    {
-        label: 'Items Suppliers',
-        value: 'stock-item-supplier',
-        isInitialDataRequired: true,
-        Comp: StockItemSupplier,
-    },
+    // {
+    //     label: 'Items Suppliers',
+    //     value: 'stock-item-supplier',
+    //     isInitialDataRequired: true,
+    //     Comp: StockItemSupplier,
+    // },
 ];
 
 export default function StockDialog({ open, onClose, stockId, setStockId }: StockDialogProps) {

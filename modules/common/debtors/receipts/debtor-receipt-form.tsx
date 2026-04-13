@@ -211,7 +211,7 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
                 },
             });
         },
-        [],
+        [selectedDebtor, receiptDetails],
     );
 
     // Balance Details and Last Payment

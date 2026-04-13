@@ -212,7 +212,7 @@ const CreditNoteDetailsForm = ({
 
                     <div className="flex items-center gap-2">
                         <Label htmlFor="taxNumber" className="w-28 shrink-0 text-xs">
-                            Tax
+                            Tax Number
                         </Label>
                         <FormField
                             control={control}
@@ -223,6 +223,12 @@ const CreditNoteDetailsForm = ({
                                         <Input
                                             {...field}
                                             className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                            type="number"
+                                            value={field.value ?? ''}
+                                            onChange={(e) => {
+                                                const val = e.target.value;
+                                                field.onChange(val === '' ? undefined : Number(val));
+                                            }}
                                         />
                                     </FormControl>
                                     <FormMessage className="!-mt-2 !text-xs" />

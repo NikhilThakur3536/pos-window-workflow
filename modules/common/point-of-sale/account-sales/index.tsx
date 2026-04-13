@@ -222,7 +222,7 @@ const AccountSales = () => {
 
         let discountPercentage = 0;
 
-        if (companyDebtorId) {
+        if (companyDebtorId && isOnline) {
             const result = await getApplicableDiscount({
                 companyDebtorId,
                 companyStockDetailId: product.id,
@@ -260,7 +260,7 @@ const AccountSales = () => {
         setIsProductSelectionOpen(false);
         setScannedBarcode('');
 
-        if (!discountAmount) {
+        if (!discountAmount && isOnline) {
             autoApplyPromotions(
                 {
                     items: updatedCartItems.map((item) => ({
@@ -411,7 +411,7 @@ const AccountSales = () => {
             return cartItem;
         });
 
-        if (companyDebtorId) {
+        if (companyDebtorId && isOnline) {
             try {
                 setIsLoading(true);
 
@@ -453,7 +453,7 @@ const AccountSales = () => {
                     });
 
                     setCartItems(updatedCartItemsWithDiscount);
-                } else {
+                } else if (isOnline) {
                     setCartItems(updatedCartItems);
 
                     autoApplyPromotions(
