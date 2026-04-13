@@ -73,9 +73,9 @@ export async function getCompanies(props: FilterProps, token?: string): Promise<
 
 export const useGetCompanies = (props: FilterProps, token?: string, enabled?: boolean) => {
     return useQuery({
-        queryKey: [getApiKey(apiUrls.companies), props, enabled],
+        queryKey: [getApiKey(apiUrls.companies), props, token],
         queryFn: async () => await getCompanies(props, token),
-        ...(enabled ? { enabled } : {}),
+        enabled: !!token && enabled,
     });
 };
 

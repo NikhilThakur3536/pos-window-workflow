@@ -170,7 +170,6 @@ const LoginPage: NextPageWithLayout = () => {
 
                         <div className="space-y-3">
                             <Button
-                                disabled={loginFn.isPending}
                                 type="submit"
                                 className="w-full bg-blue-600 py-2.5 font-medium text-white hover:bg-blue-700"
                             >

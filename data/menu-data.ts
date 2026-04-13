@@ -88,9 +88,7 @@ export const getMenuData = (
                       ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.code)
                           ? [{ id: 'processing', label: 'Processing' }]
                           : []),
-                      ...(isMenuPermission(SYSTEM_MODULES.STOCK.code)
-                          ? [{ id: 'stock', label: 'Stock', href: '/stocks' }]
-                          : []),
+                      ...(isMenuPermission(SYSTEM_MODULES.STOCK.code) ? [{ id: 'stock', label: 'Stock' }] : []),
                       ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.code)
                           ? [{ id: 'point-of-sale', label: 'Point of Sale' }]
                           : []),
@@ -103,9 +101,7 @@ export const getMenuData = (
                       ...(isMenuPermission(SYSTEM_MODULES.CREDITORS.code)
                           ? [{ id: 'creditors', label: 'Creditors' }]
                           : []),
-                      ...(isMenuPermission(SYSTEM_MODULES.STOCK.code)
-                          ? [{ id: 'stock', label: 'Stock', href: '/stocks' }]
-                          : []),
+                      ...(isMenuPermission(SYSTEM_MODULES.STOCK.code) ? [{ id: 'stock', label: 'Stock' }] : []),
                       //   { id: 'ledger', label: 'Ledger' },
                       ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.code)
                           ? [{ id: 'utilities', label: 'Utilities' }]
