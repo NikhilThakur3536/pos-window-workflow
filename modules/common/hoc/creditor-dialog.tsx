@@ -42,9 +42,14 @@ export function CreditorDialog({ isOpen, onClose, onSelectCreditor }: CreditorDi
     const creditorColumns = useMemo(
         () => [
             { key: 'accountNumber', label: 'Account', className: 'w-[100px]' },
-            { key: 'name', label: 'Name', className: 'flex-1' },
-            { key: 'telephoneNumberOne', label: 'Telephone', className: 'w-[120px] hidden md:table-cell' },
-            { key: 'cellphoneNumber', label: 'Cellphone', className: 'w-[120px] hidden md:table-cell' },
+            {
+                key: 'contact',
+                label: 'Contact Details',
+                className: 'w-[150px] border-l',
+                render: (row: CompanyCreditor) =>
+                    row.contact || row.cellphoneNumber || row.telephoneNumberOne || row.telephoneNumberTwo || 'N/A',
+            },
+            { key: 'name', label: 'Name', className: 'flex-1 border-l' },
         ],
         [],
     );

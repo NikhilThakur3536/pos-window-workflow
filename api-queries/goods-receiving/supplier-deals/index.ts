@@ -112,8 +112,8 @@ export const supplierDealBaseSchema = z.object({
     packSize: z.number().optional(),
     dealUnit: z.number().min(1, 'Deal Price is required'),
     dealShrink: z.number().optional(),
-    startDate: z.string().optional(),
-    endDate: z.string().optional(),
+    startDate: z.string().min(1, 'Start Date is required'),
+    endDate: z.string().min(1, 'End Date is required'),
 });
 
 export const supplierDealCreateSchema = supplierDealBaseSchema

@@ -65,8 +65,15 @@ const GoodsReturnDetailsForm = ({
         setSelectedCreditor(creditor || null);
 
         setValue('name', creditor.name || '');
-        setValue('address', creditor.deliveryAddress || '');
-        setValue('telephone', creditor.cellphoneNumber || '');
+        setValue('address', creditor.postalAddress || creditor.deliveryAddress || '');
+        setValue(
+            'telephone',
+            creditor?.contact ||
+                creditor?.cellphoneNumber ||
+                creditor?.telephoneNumberOne ||
+                creditor?.telephoneNumberTwo ||
+                '',
+        );
         setValue('email', creditor?.emailAddress || '');
         setValue('taxNumber', creditor?.preferredTaxRate || 0);
 

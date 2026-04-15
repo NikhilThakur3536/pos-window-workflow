@@ -112,14 +112,14 @@ const DebitNote = () => {
                         <div className="flex w-full items-center justify-between gap-2">
                             <div>Discount:</div>
                             <div>
-                                {currencySymbol} {discount}
+                                {currencySymbol} {(+discount)?.toFixed(2)}
                             </div>
                         </div>
                         <Separator />
                         <div className="flex w-full items-center justify-between text-[13px] font-bold">
                             <div>Total:</div>{' '}
                             <div>
-                                {currencySymbol} {goodsTotal}
+                                {currencySymbol} {(+goodsTotal)?.toFixed(2)}
                             </div>
                         </div>
                     </div>

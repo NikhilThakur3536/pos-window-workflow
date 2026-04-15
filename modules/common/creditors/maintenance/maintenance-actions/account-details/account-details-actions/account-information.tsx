@@ -17,8 +17,8 @@ interface AccountInformationFormData {
     name: string;
     alternativeName?: string;
     tradingAs?: string;
-    companyRegisterNo?: string;
-    taxNo?: string;
+    companyRegistrationNumber?: string;
+    taxNumber?: string;
     taxStatus: TaxStatus;
     preferredTaxRate: string;
     title?: string;
@@ -36,7 +36,7 @@ interface AccountInformationFormData {
     postalAddress?: string;
     postalCode?: string;
     deliveryAddress?: string;
-    deliveryPostalCode?: string;
+    deliveryAddressPostalCode?: string;
     deliveryRoute?: string;
     picture?: FileList | null;
 }
@@ -54,8 +54,8 @@ const AccountInformation = ({
             name: creditor?.name || '',
             // alternativeName: creditor?.alternativeName || '',
             tradingAs: creditor?.tradingAs || '',
-            companyRegisterNo: creditor?.companyRegistrationNumber || '',
-            taxNo: creditor?.taxNumber || '',
+            companyRegistrationNumber: creditor?.companyRegistrationNumber || '',
+            taxNumber: creditor?.taxNumber || '',
             taxStatus: creditor?.taxStatus || TaxStatus.NON_VAT,
             preferredTaxRate: creditor?.preferredTaxRate || '0',
             title: creditor?.title || '',
@@ -73,7 +73,7 @@ const AccountInformation = ({
             postalAddress: creditor?.postalAddress || '',
             postalCode: creditor?.postalCode || '',
             deliveryAddress: creditor?.deliveryAddress || '',
-            deliveryPostalCode: creditor?.deliveryAddressPostalCode || '',
+            deliveryAddressPostalCode: creditor?.deliveryAddressPostalCode || '',
             deliveryRoute: creditor?.deliveryAddress || '',
         },
     });
@@ -175,24 +175,24 @@ const AccountInformation = ({
                                 <Input id="alterNativeName" {...register('alterNativeName')} className="col-span-2 h-8" />
                             </div> */}
                             <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="companyRegisterNo" className="text-sm">
+                                <Label htmlFor="tradingAs" className="text-sm">
                                     Trading As
                                 </Label>
+                                <Input id="tradingAs" {...register('tradingAs')} className="col-span-2 h-8" />
+                            </div>
+                            <div className="grid grid-cols-3 items-center gap-2">
+                                <Label htmlFor="taxNumber" className="text-sm">
+                                    Company Registry No
+                                </Label>
                                 <Input
-                                    id="companyRegisterNo"
-                                    {...register('companyRegisterNo')}
+                                    id="companyRegistrationNumber"
+                                    {...register('companyRegistrationNumber')}
                                     className="col-span-2 h-8"
                                 />
                             </div>
                             <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="taxNo" className="text-sm">
-                                    Company Registry No
-                                </Label>
-                                <Input id="taxNo" {...register('taxNo')} className="col-span-2 h-8" />
-                            </div>
-                            <div className="grid grid-cols-3 items-center gap-2">
                                 <Label className="text-sm">Tax No</Label>
-                                <Input {...register('taxNo')} className="col-span-2 h-8" />
+                                <Input {...register('taxNumber')} className="col-span-2 h-8" />
                             </div>
                             <div className="grid grid-cols-3 items-center gap-2">
                                 <Label htmlFor="taxStatus" className="text-sm">
@@ -408,12 +408,12 @@ const AccountInformation = ({
                                 />
                             </div>
                             <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="deliveryPostalCode" className="text-sm">
+                                <Label htmlFor="deliveryAddressPostalCode" className="text-sm">
                                     Delivery Postal Code
                                 </Label>
                                 <Input
-                                    id="deliveryPostalCode"
-                                    {...register('deliveryPostalCode')}
+                                    id="deliveryAddressPostalCode"
+                                    {...register('deliveryAddressPostalCode')}
                                     className="h-8 w-24"
                                 />
                             </div>

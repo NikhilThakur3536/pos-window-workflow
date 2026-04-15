@@ -97,7 +97,7 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
         setValue('companyDebtorId', debtor.id);
         setSelectedDebtor(debtor || null);
         setValue('name', debtor.name || '');
-        setValue('address', debtor.deliveryAddress || '');
+        setValue('address', debtor.postalAddress || debtor.deliveryAddress || '');
 
         setIsDebtorDialogOpen(false);
     };

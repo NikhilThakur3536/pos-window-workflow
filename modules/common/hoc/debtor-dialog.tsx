@@ -113,7 +113,7 @@ export function DebtorDialog({ isOpen, onClose, onSelectDebtor, isOnline }: Debt
                         </div>
 
                         {postalAddress && (
-                            <div className="text-muted-foreground hidden items-center gap-1 pt-1 text-xs group-hover:flex">
+                            <div className="text-muted-foreground flex items-center gap-1 pt-1 text-xs">
                                 <MapPin className="h-3 w-3" />
                                 {postalAddress}
                             </div>
