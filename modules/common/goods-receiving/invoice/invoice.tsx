@@ -89,7 +89,7 @@ const GRVInvoice = ({ printData }: GRVInvoiceProps) => {
                                 ? item.unitPrice
                                 : (item.unitPrice * totalItems) / item.quantity;
 
-                            const priceExclusive = (priceInclusive * 100) / (taxRatePercent + 100);
+                            const priceExclusive = (priceInclusive * 100) / ((taxRatePercent || 0) + 100);
 
                             return (
                                 <tr key={idx} className="border-b">
