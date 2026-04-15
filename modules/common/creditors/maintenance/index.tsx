@@ -93,9 +93,16 @@ const Maintenance = () => {
             accessorKey: 'contact',
             header: (data) => <TableHeaderToggle {...data}>Contact & Addresses</TableHeaderToggle>,
             cell: ({ row }) => {
-                const { contact, telephoneNumberOne, cellphoneNumber, postalAddress, emailAddress } = row.original;
+                const { contact, telephoneNumberOne, cellphoneNumber, postalAddress, emailAddress, deliveryAddress } =
+                    row.original;
 
-                const hasAny = contact || telephoneNumberOne || cellphoneNumber || postalAddress || emailAddress;
+                const hasAny =
+                    contact ||
+                    telephoneNumberOne ||
+                    cellphoneNumber ||
+                    postalAddress ||
+                    deliveryAddress ||
+                    emailAddress;
 
                 if (!hasAny) {
                     return <span className="text-muted-foreground text-xs italic">No contact details available</span>;
@@ -148,7 +155,7 @@ const Maintenance = () => {
                         </div>
 
                         {postalAddress && (
-                            <div className="text-muted-foreground hidden items-center gap-1 pt-1 text-xs group-hover:flex">
+                            <div className="text-muted-foreground flex items-center gap-1 pt-1 text-xs">
                                 <MapPin className="h-3 w-3" />
                                 {postalAddress}
                             </div>

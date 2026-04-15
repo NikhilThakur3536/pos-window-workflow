@@ -19,7 +19,6 @@ import {
 } from '@/api-queries/goods-receiving/supplier-deals';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
-import { useAuthUser } from '@/stores/auth-user.store';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { Separator } from '@/components/ui/separator';
 import { cleanDataPayload } from '@/utils/helpers';
@@ -183,7 +182,9 @@ const SupplierDealForm = ({ open, editData, onClose }: SupplierDealFormProps) =>
                                     name="startDate"
                                     render={({ field }) => (
                                         <FormItem className="gap-1">
-                                            <Label className="gap-1 text-xs">Start Date</Label>
+                                            <Label className="gap-1 text-xs">
+                                                Start Date <MandatoryField />
+                                            </Label>
                                             <FormControl>
                                                 <Input type="date" {...field} className="h-7 text-xs" />
                                             </FormControl>
@@ -197,7 +198,9 @@ const SupplierDealForm = ({ open, editData, onClose }: SupplierDealFormProps) =>
                                     name="endDate"
                                     render={({ field }) => (
                                         <FormItem className="gap-1">
-                                            <Label className="gap-1 text-xs">End Date</Label>
+                                            <Label className="gap-1 text-xs">
+                                                End Date <MandatoryField />
+                                            </Label>
                                             <FormControl>
                                                 <Input type="date" {...field} className="h-7 text-xs" />
                                             </FormControl>

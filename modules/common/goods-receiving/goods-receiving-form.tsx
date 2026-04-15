@@ -231,7 +231,6 @@ function AccountDetailsForm() {
                                 <FormField
                                     control={form.control}
                                     name="name"
-                                    disabled={form.watch('items').length !== 0}
                                     render={({ field }) => (
                                         <FormItem>
                                             <div className="relative">
@@ -360,12 +359,19 @@ function AccountDetailsForm() {
                 <CreditorDialog
                     isOpen={isCreditorDialogOpen}
                     onClose={() => setIsCreditorDialogOpen(false)}
-                    onSelectCreditor={(debtor) => {
-                        form.setValue('companyCreditorId', debtor.id);
-                        form.setValue('name', debtor.name);
-                        form.setValue('address', debtor.deliveryAddress || '');
-                        form.setValue('telephone', debtor?.telephoneNumberOne || '');
-                        form.setValue('email', debtor?.emailAddress || '');
+                    onSelectCreditor={(creditor) => {
+                        form.setValue('companyCreditorId', creditor.id);
+                        form.setValue('name', creditor.name);
+                        form.setValue('address', creditor.postalAddress || creditor.deliveryAddress || '');
+                        form.setValue(
+                            'telephone',
+                            creditor?.contact ||
+                                creditor?.cellphoneNumber ||
+                                creditor?.telephoneNumberOne ||
+                                creditor?.telephoneNumberTwo ||
+                                '',
+                        );
+                        form.setValue('email', creditor?.emailAddress || '');
                         setIsCreditorDialogOpen(false);
                     }}
                 />

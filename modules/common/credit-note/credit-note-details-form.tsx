@@ -65,7 +65,7 @@ const CreditNoteDetailsForm = ({
         setSelectedDebtor(debtor || null);
 
         setValue('name', debtor.name || '');
-        setValue('address', debtor.deliveryAddress || '');
+        setValue('address', debtor.postalAddress || debtor.deliveryAddress || '');
         setValue('telephone', debtor.cellphoneNumber || '');
         setValue('email', debtor?.emailAddress || '');
         setValue('taxNumber', debtor?.preferredTaxRate || 0);

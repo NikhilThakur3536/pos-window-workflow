@@ -323,8 +323,6 @@ function StockPricingWrapper({
                                                                                 //     ),
                                                                                 // );
                                                                             } else if (col.key === 'priceExclusive') {
-                                                                                const taxRate = 0.15;
-
                                                                                 const priceInclusive =
                                                                                     value * (1 + taxRate);
 

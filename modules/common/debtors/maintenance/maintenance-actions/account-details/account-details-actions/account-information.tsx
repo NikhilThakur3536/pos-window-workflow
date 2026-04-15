@@ -17,8 +17,8 @@ interface AccountInformationFormData {
     name: string;
     alternativeName?: string;
     tradingAs?: string;
-    companyRegisterNo?: string;
-    taxNo?: string;
+    companyRegistrationNumber?: string;
+    taxNumber?: string;
     taxStatus: TaxStatus;
     preferredTaxRate: string;
     title?: string;
@@ -36,7 +36,7 @@ interface AccountInformationFormData {
     postalAddress?: string;
     postalCode?: string;
     deliveryAddress?: string;
-    deliveryPostalCode?: string;
+    deliveryAddressPostalCode?: string;
     deliveryRoute?: string;
     picture?: FileList | null;
     companyDebtorType: CompanyDebtorType;
@@ -49,8 +49,8 @@ const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCredito
             name: debtor?.name || '',
             // alternativeName: debtor?.alternativeName || '',
             tradingAs: debtor?.tradingAs || '',
-            companyRegisterNo: debtor?.companyRegistrationNumber || '',
-            taxNo: debtor?.taxNumber || '',
+            companyRegistrationNumber: debtor?.companyRegistrationNumber || '',
+            taxNumber: debtor?.taxNumber || '',
             taxStatus: debtor?.taxStatus || TaxStatus.NON_VAT,
             preferredTaxRate: debtor?.preferredTaxRate || '0',
             title: debtor?.title || '',
@@ -68,7 +68,7 @@ const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCredito
             postalAddress: debtor?.postalAddress || '',
             postalCode: debtor?.postalCode || '',
             deliveryAddress: debtor?.deliveryAddress || '',
-            deliveryPostalCode: debtor?.deliveryAddressPostalCode || '',
+            deliveryAddressPostalCode: debtor?.deliveryAddressPostalCode || '',
             deliveryRoute: debtor?.deliveryAddress || '',
             companyDebtorType: debtor?.companyDebtorType || 'EXTERNAL',
         },
@@ -172,14 +172,10 @@ const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCredito
                             </div> */}
 
                             <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="companyRegisterNo" className="text-sm">
+                                <Label htmlFor="tradingAs" className="text-sm">
                                     Trading As
                                 </Label>
-                                <Input
-                                    id="companyRegisterNo"
-                                    {...register('companyRegisterNo')}
-                                    className="col-span-2 h-8"
-                                />
+                                <Input id="tradingAs" {...register('tradingAs')} className="col-span-2 h-8" />
                             </div>
 
                             <div className="grid grid-cols-3 items-center gap-2">
@@ -207,14 +203,18 @@ const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCredito
                             </div>
 
                             <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="taxNo" className="text-sm">
+                                <Label htmlFor="companyRegistrationNumber" className="text-sm">
                                     Company Registry No
                                 </Label>
-                                <Input id="taxNo" {...register('taxNo')} className="col-span-2 h-8" />
+                                <Input
+                                    id="companyRegistrationNumber"
+                                    {...register('companyRegistrationNumber')}
+                                    className="col-span-2 h-8"
+                                />
                             </div>
                             <div className="grid grid-cols-3 items-center gap-2">
                                 <Label className="text-sm">Tax No</Label>
-                                <Input {...register('taxNo')} className="col-span-2 h-8" />
+                                <Input {...register('taxNumber')} className="col-span-2 h-8" />
                             </div>
                             <div className="grid grid-cols-3 items-center gap-2">
                                 <Label htmlFor="taxStatus" className="text-sm">
@@ -430,12 +430,12 @@ const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCredito
                                 />
                             </div>
                             <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="deliveryPostalCode" className="text-sm">
+                                <Label htmlFor="deliveryAddressPostalCode" className="text-sm">
                                     Delivery Postal Code
                                 </Label>
                                 <Input
-                                    id="deliveryPostalCode"
-                                    {...register('deliveryPostalCode')}
+                                    id="deliveryAddressPostalCode"
+                                    {...register('deliveryAddressPostalCode')}
                                     className="h-8 w-24"
                                 />
                             </div>

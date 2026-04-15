@@ -8,12 +8,12 @@ import { UpdatedCompanyCreditor } from '@/types';
 const AccountDetails = ({ debtor, onClose }: { debtor: UpdatedCompanyCreditor | null; onClose: () => void }) => {
     const accountDetailsMenu = [
         { value: 'information', label: 'Account Information' },
-        ...(debtor
-            ? [
-                  { value: 'payment', label: 'Payment Settings' },
-                  { value: 'additional', label: 'Additional Information' },
-              ]
-            : []),
+        // ...(debtor
+        //     ? [
+        //           { value: 'payment', label: 'Payment Settings' },
+        //           { value: 'additional', label: 'Additional Information' },
+        //       ]
+        //     : []),
     ];
 
     return (
