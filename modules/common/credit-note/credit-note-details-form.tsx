@@ -268,9 +268,11 @@ const CreditNoteDetailsForm = ({
                         <Label htmlFor="originalDocumentId" className="w-28 shrink-0 text-xs">
                             Orig. Doc No
                         </Label>
+
                         <FormField
                             control={control}
                             name="originalDocumentId"
+                            disabled={!selectedDebtor}
                             render={({ field }) => (
                                 <div className="relative w-full">
                                     <FormItem className="flex-grow">
@@ -679,6 +681,7 @@ const CreditNoteDetailsForm = ({
                     isOpen={isAccountDialogOpen}
                     onClose={() => setIsAccountSaleDialogOpen(false)}
                     onSelectAccountSale={handleSelectAccountSale}
+                    companyDebtorId={selectedDebtor?.id || ''}
                 />
             )}
 

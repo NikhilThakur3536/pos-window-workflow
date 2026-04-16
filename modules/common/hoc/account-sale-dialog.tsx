@@ -20,9 +20,10 @@ interface AccountSaleDialogProps {
     isOpen: boolean;
     onClose: () => void;
     onSelectAccountSale: (accountSale: AccountSalesDetails) => void;
+    companyDebtorId: string;
 }
 
-export function AccountSaleDialog({ isOpen, onClose, onSelectAccountSale }: AccountSaleDialogProps) {
+export function AccountSaleDialog({ isOpen, onClose, onSelectAccountSale, companyDebtorId }: AccountSaleDialogProps) {
     const initialFilters = {
         search: '',
     };
@@ -44,6 +45,8 @@ export function AccountSaleDialog({ isOpen, onClose, onSelectAccountSale }: Acco
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        ...(companyDebtorId ? { companyDebtorId } : {}),
+        isCreditNoteGenerated: false,
     });
 
     const debtorColumns = [

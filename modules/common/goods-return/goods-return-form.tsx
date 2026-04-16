@@ -108,6 +108,14 @@ const GoodsReturnForm = ({ onClose }: { onClose: () => void }) => {
     }, [companyCreditorId]);
 
     useEffect(() => {
+        if (selectedGRV) {
+            form.setValue('originalDocumentId', selectedGRV.id);
+        } else {
+            form.setValue('originalDocumentId', undefined);
+        }
+    }, [selectedGRV]);
+
+    useEffect(() => {
         const formattedCartItems: CartItemReponse[] = cartItems.map((item) => ({
             companyStockDetailId: item.id,
             quantity: item.quantity,

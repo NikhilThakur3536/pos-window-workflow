@@ -278,6 +278,7 @@ const GoodsReturnDetailsForm = ({
                         <FormField
                             control={control}
                             name="originalDocumentId"
+                            disabled={!selectedCreditor}
                             render={({ field }) => (
                                 <div className="relative w-full">
                                     <FormItem className="flex-grow">
@@ -685,6 +686,7 @@ const GoodsReturnDetailsForm = ({
                     isOpen={isGRVDialogOpen}
                     onClose={() => setIsGRVDialogOpen(false)}
                     onSelectGRV={handleSelectGRV}
+                    companyCreditorId={selectedCreditor?.id || ''}
                 />
             )}
 

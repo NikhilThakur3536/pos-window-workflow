@@ -107,6 +107,14 @@ const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
         setIsDebtorSelected(!!companyDebtorId);
     }, [companyDebtorId]);
 
+    useEffect(() => {
+        if (selectedAccountSale) {
+            form.setValue('originalDocumentId', selectedAccountSale.id);
+        } else {
+            form.setValue('originalDocumentId', undefined);
+        }
+    }, [selectedAccountSale]);
+
     const [editingPriceLevelItem, setEditingPriceLevelItem] = useState<string>('');
 
     useEffect(() => {
