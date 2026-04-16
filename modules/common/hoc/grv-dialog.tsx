@@ -16,9 +16,10 @@ interface GRVDialogProps {
     isOpen: boolean;
     onClose: () => void;
     onSelectGRV: (grv: GoodsReceivingDetails) => void;
+    companyCreditorId: string;
 }
 
-export function GRVDialog({ isOpen, onClose, onSelectGRV }: GRVDialogProps) {
+export function GRVDialog({ isOpen, onClose, onSelectGRV, companyCreditorId }: GRVDialogProps) {
     const isCompanyDebtor = useAuthUser((state) => state.user?.userType) === 'COMPANY-DEBTOR-USER';
 
     const initialFilters = {
@@ -42,6 +43,8 @@ export function GRVDialog({ isOpen, onClose, onSelectGRV }: GRVDialogProps) {
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        ...(companyCreditorId ? { companyCreditorId } : {}),
+        isReturned: false,
     });
 
     const debtorColumns = [

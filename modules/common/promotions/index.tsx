@@ -275,7 +275,7 @@ const Promotions = () => {
     async function downloadCSV() {
         getPromotions({
             isCsv: true,
-            csvLabel: 'Tax_Rates',
+            csvLabel: 'Promotions',
             ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
         });
     }

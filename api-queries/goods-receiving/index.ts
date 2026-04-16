@@ -98,6 +98,8 @@ export interface GoodsReceivingFilter {
     status?: string;
     isCsv?: boolean;
     csvLabel?: string;
+    isReturned?: boolean;
+    companyCreditorId?: string;
 }
 
 export interface GoodsReceivingCartItem {
@@ -158,6 +160,7 @@ export interface GoodsReceivingDetails {
     totalQuantity: number;
     CreditorGoodsReceivingOrderItems: GoodsReceivingItem[];
     DebtorGoodsReceivingOrderItems: GoodsReceivingItem[];
+    isReturned: boolean;
 }
 
 export interface GetGoodsReceivingListResponse {
