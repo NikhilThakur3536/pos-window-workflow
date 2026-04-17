@@ -90,13 +90,6 @@ export const queryKeys = {
     DEBTOR: 'debtor',
 } as const;
 
-const getGoodsReceivingBase = () => {
-    const userType = useAuthUser.getState().user?.userType;
-    return userType === 'COMPANY-DEBTOR-USER' ? 'debtorGoodsReceivingOrder' : 'creditorGoodsReceivingOrder';
-};
-
-const buildApiUrl = (basePath: string, endpoint: string) => `/api/company/${basePath}${endpoint}`;
-
 export const apiUrls = {
     auth: {
         company: {
@@ -1006,21 +999,39 @@ export const apiUrls = {
             method: 'get',
         },
     },
-    goodsReceiving: {
+    creditorGoodsReceiving: {
         list: {
-            url: buildApiUrl(getGoodsReceivingBase(), '/all'),
+            url: '/api/company/creditorGoodsReceivingOrder/all',
             method: 'post',
         },
         create: {
-            url: buildApiUrl(getGoodsReceivingBase(), '/create'),
+            url: '/api/company/creditorGoodsReceivingOrder/create',
             method: 'post',
         },
         get: {
-            url: buildApiUrl(getGoodsReceivingBase(), '/get'),
+            url: '/api/company/creditorGoodsReceivingOrder/get',
             method: 'post',
         },
         delete: {
-            url: buildApiUrl(getGoodsReceivingBase(), '/delete/'),
+            url: '/api/company/creditorGoodsReceivingOrder/delete/',
+            method: 'post',
+        },
+    },
+    debtorGoodsReceiving: {
+        list: {
+            url: '/api/company/debtorGoodsReceivingOrder/all',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/debtorGoodsReceivingOrder/create',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/debtorGoodsReceivingOrder/get',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/debtorGoodsReceivingOrder/delete/',
             method: 'post',
         },
     },
