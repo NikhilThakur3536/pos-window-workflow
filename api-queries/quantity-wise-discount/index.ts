@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { apiUrls, axiosInstance } from '..';
+import { apiUrls, axiosDownloadCSV, axiosInstance } from '..';
 import moment from 'moment-timezone';
 import { getApiKey } from '@/utils/helpers';
 import { StockDetails } from '../company/stock-details';
@@ -52,13 +52,17 @@ export interface GetQuantityWiseDiscountResponse {
 }
 
 export async function getQuantityWiseDiscounts(props: FilterProps): Promise<GetQuantityWiseDiscountResponse | void> {
-    return (
-        await axiosInstance({
-            url: apiUrls.quantityWiseDiscounts.list.url,
-            method: apiUrls.quantityWiseDiscounts.list.method,
-            data: props,
-        })
-    ).data;
+    if (props?.isCsv) {
+        axiosDownloadCSV({ filters: props, key: 'quantityWiseDiscounts', label: props?.csvLabel });
+    } else {
+        return (
+            await axiosInstance({
+                url: apiUrls.quantityWiseDiscounts.list.url,
+                method: apiUrls.quantityWiseDiscounts.list.method,
+                data: props,
+            })
+        ).data;
+    }
 }
 
 export const useGetQuantityWiseDiscounts = (props: FilterProps) => {
