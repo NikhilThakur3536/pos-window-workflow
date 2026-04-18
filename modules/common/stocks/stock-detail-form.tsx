@@ -176,8 +176,6 @@ function StockDetailsWrapper({
                         toast.success('Stock updated successfully');
                         form.reset();
                         onClose();
-                    } else {
-                        toast.error('Stock updation failed');
                     }
                 },
                 onError: (error) => {
@@ -192,8 +190,6 @@ function StockDetailsWrapper({
                         toast.success('Stock created successfully');
                         form.reset();
                         onClose();
-                    } else {
-                        toast.error('Stock creation failed');
                     }
                 },
                 onError: (error) => {
