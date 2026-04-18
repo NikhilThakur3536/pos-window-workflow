@@ -153,17 +153,10 @@ const QuantityWiseDiscounts = ({ isGoodsDiscount = false }: QuantityWiseDiscount
                 );
             },
         },
-        {
-            accessorKey: 'createdAt',
-            header: 'Created At',
-            cell: ({ row }) => {
-                const startDate = row.original.createdAt;
-                return <div>{startDate ? moment(startDate).format('DD MMM, YY') : 'N/A'}</div>;
-            },
-        },
+
         {
             id: 'actions',
-            header: ({ column }) => <div className="text-center">Actions</div>,
+            header: () => <div className="text-center">Actions</div>,
             cell: ({ row }) => (
                 <div className="flex items-center justify-center gap-1">
                     <Button
@@ -242,11 +235,11 @@ const QuantityWiseDiscounts = ({ isGoodsDiscount = false }: QuantityWiseDiscount
         handleFilters(filters);
     };
 
-    const { mutate: removeCompany } = useRemoveQuantityWiseDiscount();
+    const { mutate: removeDiscount } = useRemoveQuantityWiseDiscount();
 
     const handleDelete = () => {
         if (selectedItem?.id)
-            removeCompany(selectedItem?.id, {
+            removeDiscount(selectedItem?.id, {
                 onSuccess: () => {
                     setSelectedItem(null);
                     toast.success('Discount deleted successfully');

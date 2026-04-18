@@ -186,13 +186,21 @@ export interface MutateGoodsReceivingResponse {
 export async function getGoodsReceivingList(
     props: GoodsReceivingFilter,
 ): Promise<GetGoodsReceivingListResponse | void> {
+    const userType = useAuthUser.getState().user?.userType;
     if (props?.isCsv) {
-        axiosDownloadCSV({ filters: props, key: 'goodsReceiving', label: props?.csvLabel });
+        axiosDownloadCSV({
+            filters: props,
+            key: userType === 'COMPANY-DEBTOR-USER' ? 'debtorGoodsReceiving' : 'creditorGoodsReceiving',
+            label: props?.csvLabel,
+        });
     } else {
         return (
             await axiosInstance({
-                url: apiUrls.goodsReceiving.list.url,
-                method: apiUrls.goodsReceiving.list.method,
+                url: apiUrls?.[userType === 'COMPANY-DEBTOR-USER' ? 'debtorGoodsReceiving' : 'creditorGoodsReceiving']
+                    .list.url,
+                method: apiUrls?.[
+                    userType === 'COMPANY-DEBTOR-USER' ? 'debtorGoodsReceiving' : 'creditorGoodsReceiving'
+                ].list.method,
                 data: props,
             })
         ).data;
@@ -200,67 +208,106 @@ export async function getGoodsReceivingList(
 }
 
 export const useGetGoodsReceivingList = (props: GoodsReceivingFilter) => {
+    const userType = useAuthUser.getState().user?.userType;
     return useQuery({
-        queryKey: [getApiKey(apiUrls.goodsReceiving), props],
+        queryKey: [
+            getApiKey(
+                apiUrls?.[userType === 'COMPANY-DEBTOR-USER' ? 'debtorGoodsReceiving' : 'creditorGoodsReceiving'],
+            ),
+            props,
+        ],
         queryFn: async () => await getGoodsReceivingList(props),
     });
 };
 
 export async function getGoodsReceivingById(orderId: string): Promise<GetGoodsReceivingByIdResponse> {
+    const userType = useAuthUser.getState().user?.userType;
     return (
         await axiosInstance({
-            url: apiUrls.goodsReceiving.get.url,
-            method: apiUrls.goodsReceiving.get.method,
+            url: apiUrls?.[userType === 'COMPANY-DEBTOR-USER' ? 'debtorGoodsReceiving' : 'creditorGoodsReceiving'].get
+                .url,
+            method: apiUrls?.[userType === 'COMPANY-DEBTOR-USER' ? 'debtorGoodsReceiving' : 'creditorGoodsReceiving']
+                .get.method,
             data: { orderId },
         })
     ).data;
 }
 
 export const useGetGoodsReceivingById = (id: string) => {
+    const userType = useAuthUser.getState().user?.userType;
     return useQuery({
-        queryKey: [getApiKey(apiUrls.goodsReceiving), id],
+        queryKey: [
+            getApiKey(
+                apiUrls?.[userType === 'COMPANY-DEBTOR-USER' ? 'debtorGoodsReceiving' : 'creditorGoodsReceiving'],
+            ),
+            id,
+        ],
         queryFn: async () => await getGoodsReceivingById(id),
         enabled: !!id,
     });
 };
 
 export async function createGoodsReceiving(data: GoodsReceivingSchema): Promise<MutateGoodsReceivingResponse> {
+    const userType = useAuthUser.getState().user?.userType;
     return (
         await axiosInstance({
-            url: apiUrls.goodsReceiving.create.url,
-            method: apiUrls.goodsReceiving.create.method,
+            url: apiUrls?.[userType === 'COMPANY-DEBTOR-USER' ? 'debtorGoodsReceiving' : 'creditorGoodsReceiving']
+                .create.url,
+            method: apiUrls?.[userType === 'COMPANY-DEBTOR-USER' ? 'debtorGoodsReceiving' : 'creditorGoodsReceiving']
+                .create.method,
             data,
         })
     ).data;
 }
 
 export const useCreateGoodsReceiving = () => {
+    const userType = useAuthUser.getState().user?.userType;
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: createGoodsReceiving,
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.goodsReceiving)] });
+            queryClient.invalidateQueries({
+                queryKey: [
+                    getApiKey(
+                        apiUrls?.[
+                            userType === 'COMPANY-DEBTOR-USER' ? 'debtorGoodsReceiving' : 'creditorGoodsReceiving'
+                        ],
+                    ),
+                ],
+            });
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.stocks)] });
         },
     });
 };
 
 export async function removeGoodsReceiving(orderId: string): Promise<MutateGoodsReceivingResponse> {
+    const userType = useAuthUser.getState().user?.userType;
     return (
         await axiosInstance({
-            url: apiUrls.goodsReceiving.delete.url,
-            method: apiUrls.goodsReceiving.delete.method,
+            url: apiUrls?.[userType === 'COMPANY-DEBTOR-USER' ? 'debtorGoodsReceiving' : 'creditorGoodsReceiving']
+                .delete.url,
+            method: apiUrls?.[userType === 'COMPANY-DEBTOR-USER' ? 'debtorGoodsReceiving' : 'creditorGoodsReceiving']
+                .delete.method,
             data: { orderId },
         })
     ).data;
 }
 
 export const useRemoveGoodsReceiving = () => {
+    const userType = useAuthUser.getState().user?.userType;
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: removeGoodsReceiving,
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.goodsReceiving)] });
+            queryClient.invalidateQueries({
+                queryKey: [
+                    getApiKey(
+                        apiUrls?.[
+                            userType === 'COMPANY-DEBTOR-USER' ? 'debtorGoodsReceiving' : 'creditorGoodsReceiving'
+                        ],
+                    ),
+                ],
+            });
         },
     });
 };

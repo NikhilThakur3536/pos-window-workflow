@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { apiUrls, axiosInstance } from '..';
+import { apiUrls, axiosDownloadCSV, axiosInstance } from '..';
 import moment from 'moment-timezone';
 import { getApiKey } from '@/utils/helpers';
 import { PromotionTypesDetails } from './types';
@@ -108,14 +108,18 @@ export interface GetPromotionResponse {
     };
 }
 
-export async function getPromotions(props: FilterProps): Promise<GetPromotionResponse> {
-    return (
-        await axiosInstance({
-            url: apiUrls.promotions.list.url,
-            method: apiUrls.promotions.list.method,
-            data: props,
-        })
-    ).data;
+export async function getPromotions(props: FilterProps): Promise<GetPromotionResponse | void> {
+    if (props?.isCsv) {
+        axiosDownloadCSV({ filters: props, key: 'promotions', label: props?.csvLabel });
+    } else {
+        return (
+            await axiosInstance({
+                url: apiUrls.promotions.list.url,
+                method: apiUrls.promotions.list.method,
+                data: props,
+            })
+        ).data;
+    }
 }
 
 export const useGetPromotions = (props: FilterProps) => {

@@ -1,6 +1,6 @@
 {
     "name": "onetouch-pos",
-    "version": "0.0.9",
+    "version": "1.0.0",
     "description": "OneTouch POS",
     "main": "main/main.js",
     "private": true,
