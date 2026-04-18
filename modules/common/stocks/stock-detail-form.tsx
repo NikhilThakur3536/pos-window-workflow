@@ -244,7 +244,7 @@ function StockDetailsWrapper({
             )}
 
             <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-                <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
                     <Card className="gap-4">
                         <CardHeader>
                             <CardTitle className="text-sm font-medium text-gray-700">Item Information</CardTitle>
@@ -591,7 +591,7 @@ function StockDetailsWrapper({
                         </CardContent>
                     </Card>
 
-                    <Card className="gap-4">
+                    {/* <Card className="gap-4">
                         <CardHeader>
                             <CardTitle className="text-sm font-medium text-gray-700">Item Specifications</CardTitle>
                         </CardHeader>
@@ -891,16 +891,18 @@ function StockDetailsWrapper({
                                 )}
                             />
                         </CardContent>
-                    </Card>
+                    </Card> */}
 
                     <Card className="gap-4">
-                        <CardHeader>
+                        {/* <CardHeader>
                             <CardTitle className="text-sm font-medium text-gray-700">
                                 <div className="flex items-center justify-between">
                                     Item Taxes{' '}
-                                    <Button onClick={addTax} size="sm" className="text-xs">
-                                        <Plus /> Add Tax
-                                    </Button>
+                                    {isCompanyDebtor ? null : (
+                                        <Button onClick={addTax} size="sm" className="text-xs">
+                                            <Plus /> Add Tax
+                                        </Button>
+                                    )}
                                 </div>
                             </CardTitle>
                         </CardHeader>
@@ -1003,7 +1005,7 @@ function StockDetailsWrapper({
                                     )}
                                 </TableBody>
                             </Table>
-                        </CardContent>
+                        </CardContent> */}
 
                         <CardHeader>
                             <CardTitle className="text-sm font-medium text-gray-700">Item Settings</CardTitle>
