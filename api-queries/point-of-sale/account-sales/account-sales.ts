@@ -26,7 +26,6 @@ export type FilterProps = {
     isCsv?: boolean;
     csvLabel?: string;
     isCreditNoteGenerated?: boolean;
-    companyDebtorId?: string;
 };
 
 export interface CartItemReponse {
