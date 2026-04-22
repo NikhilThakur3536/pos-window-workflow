@@ -63,7 +63,7 @@ export async function getCompanies(props: FilterProps, token?: string): Promise<
         await axiosInstance({
             url: apiUrls.companies.list.url,
             method: apiUrls.companies.list.method,
-            data: props,
+            params: props,
             headers: {
                 ...(token ? { Authorization: `Bearer ${token}` } : {}),
             },
