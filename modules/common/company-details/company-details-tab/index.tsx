@@ -69,23 +69,25 @@ const CompaniesList = () => {
                 const contact = row?.original;
 
                 return (
-                    <div className="space-y-1">
+                    <div className="max-w-[300px] space-y-1">
                         <div className="flex items-center gap-2">
-                            <MapPin className="!h-4 !w-4" />{' '}
-                            {contact?.addressLineOne
-                                ? `${contact?.addressLineOne} ${
-                                      contact?.addressLineTwo ? `, ${contact?.addressLineTwo}` : ''
-                                  } ${contact?.addressLineThree ? `, ${contact?.addressLineThree}` : ''}  ${
-                                      contact?.addressLineFour ? `, ${contact?.addressLineFour}` : ''
-                                  }`
-                                : 'N/A'}{' '}
-                            {contact?.postalCode ? `, ${contact?.postalCode}` : ''}
+                            <MapPin className="!h-4 !w-4 shrink-0" />{' '}
+                            <div className="text-wrap">
+                                {contact?.addressLineOne
+                                    ? `${contact?.addressLineOne} ${
+                                          contact?.addressLineTwo ? `, ${contact?.addressLineTwo}` : ''
+                                      } ${contact?.addressLineThree ? `, ${contact?.addressLineThree}` : ''}  ${
+                                          contact?.addressLineFour ? `, ${contact?.addressLineFour}` : ''
+                                      }`
+                                    : 'N/A'}{' '}
+                                {contact?.postalCode ? `, ${contact?.postalCode}` : ''}
+                            </div>
                         </div>
                         <div className="flex items-center gap-2">
-                            <Mail className="!h-4 !w-4" /> {contact?.emailAddress || 'N/A'}
+                            <Mail className="!h-4 !w-4 shrink-0" /> {contact?.emailAddress || 'N/A'}
                         </div>
                         <div className="flex items-center gap-2">
-                            <Phone className="!h-4 !w-4" /> {contact?.telephone || 'N/A'}
+                            <Phone className="!h-4 !w-4 shrink-0" /> {contact?.telephone || 'N/A'}
                         </div>
                     </div>
                 );
