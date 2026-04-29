@@ -73,6 +73,7 @@ function StockPricingWrapper({
     onClose: () => void;
     taxRate: number;
 }) {
+    console.log(taxRate);
     const isAdmin = useAuthUser((state) => state.user?.companyUserGroups?.[0]?.group?.name)?.toLowerCase() === 'admin';
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
