@@ -157,15 +157,17 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                         >
                             On Hand : {onHandStock}
                         </div>
-                        <div
-                            className={`flex items-center gap-2 font-semibold ${availableStock <= 5 ? 'text-red-600' : 'text-green-700'}`}
-                        >
-                            Available : {availableStock}
-                        </div>
+
                         <div
                             className={`flex items-center gap-2 font-semibold ${reservedStock <= 5 ? 'text-red-600' : 'text-green-700'}`}
                         >
                             Reserved : {reservedStock}
+                        </div>
+
+                        <div
+                            className={`flex items-center gap-2 font-semibold ${availableStock <= 5 ? 'text-red-600' : 'text-green-700'}`}
+                        >
+                            Available : {availableStock}
                         </div>
                     </div>
                 );
