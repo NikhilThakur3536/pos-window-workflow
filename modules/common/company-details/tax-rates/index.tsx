@@ -150,7 +150,7 @@ const TaxRates = () => {
             accessorKey: 'taxAgencyId',
             header: 'Tax Agency',
             cell: ({ row }) => {
-                const value = row.original.taxAgency.description;
+                const value = row.original?.taxAgency?.description;
                 return <div>{value || 'N/A'}</div>;
             },
         },
@@ -321,7 +321,7 @@ const TaxRates = () => {
 
                             <ImportModule
                                 module="Tax_Rates"
-                                route="taxRates"
+                                route="companyTaxRate"
                                 noLabel
                                 hasPermission={hasPermission(
                                     userGroupPermissions,
