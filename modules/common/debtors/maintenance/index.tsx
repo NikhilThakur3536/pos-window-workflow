@@ -247,14 +247,7 @@ const Maintenance = () => {
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-4 bg-white px-2 pt-4">
-                <DataTable
-                    query={query}
-                    data={data || []}
-                    columns={columns}
-                    pagination={pagination}
-                    setPagination={setPagination}
-                    totalRowCount={totalRowCount}
-                >
+                <DataTable query={query} data={data || []} columns={columns} totalRowCount={totalRowCount}>
                     <div className="mt-2 flex items-center justify-between">
                         <div className="flex w-full items-center gap-2">
                             <Input

@@ -395,14 +395,7 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
         <PageLoader isLoading={isLoading}>
             <div className="space-y-2 p-3">
                 {stockInventories ? (
-                    <DataTable
-                        query={query}
-                        data={tableData || []}
-                        columns={columns}
-                        pagination={pagination}
-                        setPagination={setPagination}
-                        totalRowCount={totalRowCount}
-                    >
+                    <DataTable query={query} data={tableData || []} columns={columns} totalRowCount={totalRowCount}>
                         <div className="text-lg font-bold">
                             Stock Inventory{' '}
                             {selectedDebtor ? `for ${selectedDebtor?.name} (${selectedDebtor?.accountNumber})` : ''}

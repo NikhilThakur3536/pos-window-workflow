@@ -557,7 +557,7 @@ function StockPricingWrapper({
                                                     <option value="">Select</option>
                                                     {sellingPriceVariantGroups
                                                         ? sellingPriceVariantGroups?.map((group) => (
-                                                              <option key={group.id}>
+                                                              <option key={group.id} value={group.id}>
                                                                   {group.name} ({group.code})
                                                               </option>
                                                           ))

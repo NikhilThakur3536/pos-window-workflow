@@ -21,7 +21,7 @@ import MultiSelectFormElement from '@/components/multi-select-form-element';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import ImportModule from '@/components/import-sheets/import-module';
+// import ImportModule from '@/components/import-sheets/import-module';
 
 interface RetailPromotionFormProps {
     open: boolean;
@@ -222,7 +222,7 @@ const RetailPromotionForm = ({ open, onClose }: RetailPromotionFormProps) => {
                                 Cancel
                             </Button>
 
-                            <ImportModule module="Promotion_Retail" route="simplePromotionRetail" noLabel />
+                            {/* <ImportModule module="Promotion_Retail" route="simplePromotionRetail" noLabel /> */}
 
                             <Button type="submit" className="bg-blue-600 px-3 py-1 text-xs hover:bg-blue-700">
                                 Create Promotion
