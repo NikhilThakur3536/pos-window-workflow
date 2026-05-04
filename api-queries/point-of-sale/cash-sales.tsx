@@ -282,10 +282,13 @@ export const useCreateCashSales = (isOnline: boolean) => {
                 };
             }
         },
-        onSuccess: () => {
+        onSuccess: (_, variables) => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashSales)] });
             queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.cashSales)] });
             queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.stocks)] });
+            if (variables.suspendedSaleId) {
+                queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.suspendedSales)] });
+            }
         },
         networkMode: 'always',
     });
