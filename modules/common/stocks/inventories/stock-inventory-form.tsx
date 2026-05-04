@@ -29,6 +29,7 @@ import SelectPopover from '@/components/select-popover';
 import { Separator } from '@/components/ui/separator';
 import { Textarea } from '@/components/ui/textarea';
 import { PageLoader } from '@/components/custom-components/PageLoader';
+import { useEffect } from 'react';
 
 interface StockInventoryFormProps {
     open: boolean;
@@ -84,7 +85,7 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
         },
     });
 
-    const { handleSubmit, control } = form;
+    const { handleSubmit, control, watch, setValue, getValues } = form;
 
     function onSubmit(values: StockInventoryCreateSchema | StockInventoryUpdateSchema) {
         const payload = cleanDataPayload(values);
@@ -129,6 +130,11 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
         form.reset();
         onClose();
     }
+
+    // On hand, Reserved and Available Day
+    const stockOnHand = watch('stockOnHand') || 0;
+    const reservedStock = watch('reservedStock') || 0;
+    const availableStock = watch('availableStock') || 0;
 
     return (
         <PageLoader isLoading={createItemData.isPending || updateItemData.isPending}>
@@ -298,7 +304,16 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
                                                         type="number"
                                                         {...field}
                                                         value={field.value ?? ''}
-                                                        onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
+                                                        onChange={(e) => {
+                                                            const value = isNaN(e.target.valueAsNumber)
+                                                                ? 0
+                                                                : e.target.valueAsNumber;
+
+                                                            field.onChange(value);
+
+                                                            const reserved = getValues('reservedStock') || 0;
+                                                            setValue('availableStock', value - reserved);
+                                                        }}
                                                         className="h-7 text-xs"
                                                     />
                                                 </FormControl>
@@ -320,7 +335,16 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
                                                         type="number"
                                                         {...field}
                                                         value={field.value ?? ''}
-                                                        onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
+                                                        onChange={(e) => {
+                                                            const value = isNaN(e.target.valueAsNumber)
+                                                                ? 0
+                                                                : e.target.valueAsNumber;
+
+                                                            field.onChange(value);
+
+                                                            const stock = getValues('stockOnHand') || 0;
+                                                            setValue('availableStock', stock - value);
+                                                        }}
                                                         className="h-7 text-xs"
                                                     />
                                                 </FormControl>
@@ -342,7 +366,16 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
                                                         type="number"
                                                         {...field}
                                                         value={field.value ?? ''}
-                                                        onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
+                                                        onChange={(e) => {
+                                                            const value = isNaN(e.target.valueAsNumber)
+                                                                ? 0
+                                                                : e.target.valueAsNumber;
+
+                                                            field.onChange(value);
+
+                                                            const reserved = getValues('reservedStock') || 0;
+                                                            setValue('stockOnHand', value + reserved);
+                                                        }}
                                                         className="h-7 text-xs"
                                                     />
                                                 </FormControl>

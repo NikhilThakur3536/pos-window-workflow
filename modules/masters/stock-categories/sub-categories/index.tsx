@@ -78,7 +78,7 @@ const StockSubCategories = () => {
             header: 'Tax Rate (%)',
             cell: ({ row }) => {
                 const taxRate = row.original.CompanyTaxRate;
-                return <div>{taxRate ? `${taxRate?.description} (${taxRate?.taxRatePercent}%})` : 'N/A'}</div>;
+                return <div>{taxRate ? `${taxRate?.description} (${taxRate?.taxRatePercent}%)` : 'N/A'}</div>;
             },
         },
         {

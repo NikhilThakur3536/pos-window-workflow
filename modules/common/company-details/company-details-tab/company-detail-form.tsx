@@ -442,7 +442,9 @@ const CompanyDetailForm = ({ open, editData, onClose }: CompanyDetailFormProps) 
                                             name="stateId"
                                             render={({ field }) => (
                                                 <FormItem className="gap-1">
-                                                    <Label className="gap-1 text-xs">State</Label>
+                                                    <Label className="gap-1 text-xs">
+                                                        State <MandatoryField parentFontSize={true} />
+                                                    </Label>
 
                                                     <FormControl>
                                                         <Select onValueChange={field.onChange} value={field.value}>
@@ -500,7 +502,9 @@ const CompanyDetailForm = ({ open, editData, onClose }: CompanyDetailFormProps) 
                                         name="emailAddress"
                                         render={({ field }) => (
                                             <FormItem className="gap-1">
-                                                <Label className="gap-1 text-xs">Email Address</Label>
+                                                <Label className="gap-1 text-xs">
+                                                    Email Address <MandatoryField parentFontSize={true} />
+                                                </Label>
                                                 <FormControl>
                                                     <Input type="email" {...field} className="!h-7 text-xs" />
                                                 </FormControl>

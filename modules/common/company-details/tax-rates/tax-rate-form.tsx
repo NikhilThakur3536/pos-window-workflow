@@ -235,7 +235,7 @@ const TaxRateForm = ({ open, editData, onClose }: TaxRateFormProps) => {
                                     render={({ field }) => (
                                         <FormItem className="gap-1">
                                             <Label className="gap-1 text-xs">
-                                                Tax Agency <MandatoryField />
+                                                Tax Agency <MandatoryField visibilityHidden />
                                             </Label>
 
                                             <FormControl>

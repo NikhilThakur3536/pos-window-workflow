@@ -19,11 +19,11 @@ interface DataTableProps<TData, TQuery> {
     columns: ColumnDef<TData, any>[];
     onRowClick?: (row: Row<TData>) => void;
     totalRowCount: number;
-    pagination: {
+    pagination?: {
         pageIndex: number;
         pageSize: number;
     };
-    setPagination: React.Dispatch<
+    setPagination?: React.Dispatch<
         React.SetStateAction<{
             pageIndex: number;
             pageSize: number;

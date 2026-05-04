@@ -117,7 +117,7 @@ export const taxRateBaseSchema = z.object({
     default: z.boolean(),
     userSelectable: z.boolean(),
     taxRatePercent: z.number().min(0, 'Percentage is required'),
-    taxAgencyId: z.string().min(1, 'Tax agency is required'),
+    taxAgencyId: z.string().optional(),
 });
 
 export const taxRateCreateSchema = taxRateBaseSchema

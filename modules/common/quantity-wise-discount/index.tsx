@@ -298,11 +298,17 @@ const QuantityWiseDiscounts = ({ isGoodsDiscount = false }: QuantityWiseDiscount
 
                             <ImportModule
                                 module={isGoodsDiscount ? 'Goods_Discount' : 'Sales_Discount'}
-                                route={isGoodsDiscount ? 'goodsDiscount' : 'salesDiscount'}
+                                route="file"
+                                customRoute={
+                                    isGoodsDiscount
+                                        ? '/goods-stock-qty-discounts/import'
+                                        : '/sales-stock-qty-discounts/import'
+                                }
                                 noLabel
                                 hasPermission={hasPermission(userGroupPermissions, permissionModuleType, [
                                     SYSTEM_PERMISSIONS.CREATE,
                                 ])}
+                                isDirect={true}
                             />
 
                             <Button
