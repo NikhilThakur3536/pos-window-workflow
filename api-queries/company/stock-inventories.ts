@@ -61,10 +61,7 @@ export interface StockInventoryDetails {
 export interface GetStockInventoryResponse {
     success: boolean;
     message: string;
-    data: {
-        count: number;
-        rows: StockInventoryDetails[];
-    };
+    data: StockInventoryDetails[];
 }
 
 export async function getStockInventories(props: FilterProps): Promise<GetStockInventoryResponse | void> {
@@ -115,10 +112,7 @@ export const useGetStockInventoryById = (id: string) => {
 export interface GetStockInventoryByStockIdResponse {
     success: boolean;
     message: string;
-    data: {
-        count: number;
-        rows: StockInventoryDetails[];
-    };
+    data: StockInventoryDetails[];
 }
 
 export async function getStockInventoryByStockId(

@@ -40,19 +40,19 @@ const Maintenance = () => {
         clearFilters,
         appliedFilters,
         showClearButton,
-        pagination,
-        setPagination,
+        // pagination,
+        // setPagination,
     } = useTableFilters<FilterProps>(initialFilters);
 
     const [isModalOpen, setIsModalOpen] = useState(false);
 
     const query = useDebtorList({
-        limit: pagination.pageSize,
-        offset: pagination.pageIndex * pagination.pageSize,
+        // limit: pagination.pageSize,
+        // offset: pagination.pageIndex * pagination.pageSize,
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
     });
-    const data = query?.data?.data?.rows || [];
-    const totalRowCount = query?.data?.data?.count || 0;
+    const data = query?.data?.data || [];
+    const totalRowCount = 1;
 
     const [selectedDebtor, setSelectedDebtor] = useState<string | null>(null);
     const { data: debtor, isLoading } = useDebtor(selectedDebtor || '', !!selectedDebtor && isModalOpen);

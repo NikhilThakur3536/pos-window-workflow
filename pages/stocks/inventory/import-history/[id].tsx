@@ -25,11 +25,11 @@ const Page: NextPageWithLayout = () => {
             permission={[SYSTEM_PERMISSIONS?.CREATE, SYSTEM_PERMISSIONS?.READ]}
         >
             {isLogs ? (
-                <ImportLogs importBatchId={importBatchId} importType={IMPORT_HISTORY_TYPES?.SUPPLIER_MARKUP}>
+                <ImportLogs importBatchId={importBatchId} importType={IMPORT_HISTORY_TYPES?.COMPANY_STOCK_INVENTORY}>
                     {btnChildHandler(false)}
                 </ImportLogs>
             ) : (
-                <ImportDetails importBatchId={importBatchId} importType={IMPORT_HISTORY_TYPES?.SUPPLIER_MARKUP}>
+                <ImportDetails importBatchId={importBatchId} importType={IMPORT_HISTORY_TYPES?.COMPANY_STOCK_INVENTORY}>
                     {btnChildHandler(true)}
                 </ImportDetails>
             )}

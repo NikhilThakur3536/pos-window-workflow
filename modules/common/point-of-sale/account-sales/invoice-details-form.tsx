@@ -25,6 +25,7 @@ import { AccountSalesType, accountSaleFieldMap } from '@/api-queries/point-of-sa
 import { SaleOrderCreateSchema } from '@/api-queries/point-of-sale/account-sales/sale-order';
 import { QuotationCreateSchema } from '@/api-queries/point-of-sale/account-sales/quotations';
 import moment from 'moment';
+import { useDebtorList, useGetDebtorsOffline } from '@/api-queries/debtor';
 
 interface InvoiceDetailsFormProps {
     control: Control<AccountSaleCreateSchema | SaleOrderCreateSchema | QuotationCreateSchema>;
@@ -74,6 +75,8 @@ const InvoiceDetailsForm = ({
     const storeDepartments = isOnline
         ? useGetStoreDepartments({ limit: 1000, offset: 0 })?.data?.data
         : useGetStoreDepartmentsOffline(false)?.data?.data;
+
+    const { data: _ } = isOnline ? useDebtorList({}) : useGetDebtorsOffline(false);
 
     const [isDebtorDialogOpen, setIsDebtorDialogOpen] = useState(false);
     const [isRepDialogOpen, setIsRepDialogOpen] = useState(false);

@@ -81,8 +81,6 @@ export const getMenuData = (
     const isMenuPermission = (key: string) =>
         hasPermission(userGroupPermissions, key, [SYSTEM_PERMISSIONS.SHOW_IN_MENU]);
 
-    console.log(authUserType);
-
     return {
         topMenuItems:
             authUserType === 'COMPANY-DEBTOR-USER'

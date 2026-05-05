@@ -23,7 +23,6 @@ export interface ImportGroupItem {
     url: string;
 
     detailsRoute?: string;
-    isDirect?: boolean;
     customRoute?: string;
     fileFieldName?: string;
     showHistory?: boolean;
@@ -46,69 +45,95 @@ const DataImportCenter = () => {
                     module: 'Company_Stock_Details',
                     route: 'companyStockDetail',
                     hasImportPermission: hasImportPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.code),
+
                     url: '/stocks',
+                    showHistory: true,
                 },
+
                 {
                     module: 'Company_Stock_Inventory',
                     route: 'companyStockInventory',
                     hasImportPermission: hasImportPermission(SYSTEM_MODULES?.STOCK.MAINTENANCE.STOCK_INVENTORY.code),
+
                     url: '/stocks/inventory',
+                    showHistory: true,
                 },
+
                 {
                     module: 'GRV',
                     route: 'grv',
                     hasImportPermission: hasImportPermission(SYSTEM_MODULES.PROCESSING.GOODS_RECEIVING.code),
+
                     url: '/processing/goods-receiving',
+                    showHistory: true,
                 },
+
                 {
                     module: 'Markup',
                     route: 'markup',
                     hasImportPermission: hasImportPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code),
+                    customRoute: '/simple-pricing/import',
+                    fileFieldName: 'file',
+
                     url: '/stocks',
                     detailsRoute: '/stocks/markup',
-                    isDirect: true,
-                    customRoute: '/supplier-markup/import',
+                    showHistory: true,
+                },
+
+                {
+                    module: 'Stores_Stock_Quantity',
+                    route: 'companyStoreStockQuantity',
+                    hasImportPermission: hasImportPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code),
                     fileFieldName: 'file',
+
+                    url: '/stocks',
+                    detailsRoute: '/stocks/stores-stock-quantity',
                     showHistory: true,
                 },
             ],
         },
+
         {
             name: 'Outlets & Users',
             icon: <Store className="h-5 w-5 text-orange-500" />,
             items: [
                 {
-                    module: 'Debtors ( Stores )',
+                    module: 'Debtors',
                     route: 'companyDebtor',
-                    hasImportPermission: hasImportPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.code),
+                    hasImportPermission: hasImportPermission(SYSTEM_MODULES.DEBTORS.MAINTENANCE.code),
+
                     url: '/debtors/maintenance',
-                    isDirect: true,
                     showHistory: true,
                 },
+
                 {
-                    module: 'Creditors ( Suppliers )',
+                    module: 'Creditors',
                     route: 'companyCreditor',
-                    hasImportPermission: hasImportPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.code),
+                    hasImportPermission: hasImportPermission(SYSTEM_MODULES.CREDITORS.MAINTENANCE.code),
+
                     url: '/creditors/maintenance',
-                    isDirect: true,
                     showHistory: true,
                 },
             ],
         },
+
         {
             name: 'Products & Categories',
             icon: <Box className="h-5 w-5 text-green-500" />,
             items: [
                 {
                     module: 'Tax_Rates',
-                    route: 'taxRates',
+                    route: 'companyTaxRate',
                     hasImportPermission: hasImportPermission(
                         SYSTEM_MODULES.UTILITIES.SETUP.COMPANY_DETAILS.TAX_RATES.code,
                     ),
+
                     url: '/utilities/set-up/company-details',
+                    showHistory: true,
                 },
             ],
         },
+
         {
             name: 'Promotions & Discounts',
             icon: <Tag className="h-5 w-5 text-red-500" />,
@@ -117,27 +142,40 @@ const DataImportCenter = () => {
                     module: 'Goods_Discount',
                     route: 'goodsDiscount',
                     hasImportPermission: hasImportPermission(SYSTEM_MODULES.PROCESSING.GOODS_DISCOUNT.code),
+                    customRoute: '/goods-stock-qty-discounts/import',
+                    fileFieldName: 'file',
+
                     url: '/processing/goods-discount',
-                    isDirect: true,
-                    customRoute: '/companyStockQtyDiscounts/import',
-                    fileFieldName: 'file',
                     showHistory: true,
                 },
+
                 {
-                    module: 'Promotional_Price_Wholesale',
-                    route: 'promotionWholesale',
-                    hasImportPermission: hasImportPermission(SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.code),
-                    url: '/promotions',
-                    isDirect: true,
-                    customRoute: '/promotionalPriceWholesale/import',
+                    module: 'Sales_Discount',
+                    route: 'salesDiscount',
+                    hasImportPermission: hasImportPermission(SYSTEM_MODULES.POINT_OF_SALE.SALES_DISCOUNT.code),
+                    customRoute: '/sales-stock-qty-discounts/import',
                     fileFieldName: 'file',
+
+                    url: '/point-of-sale/sales-discount',
                     showHistory: true,
                 },
+
+                {
+                    module: 'Promotion_Wholesale',
+                    route: 'simplePromotionWholesale',
+                    hasImportPermission: hasImportPermission(SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.code),
+
+                    url: '/promotions',
+                    showHistory: true,
+                },
+
                 {
                     module: 'Supplier_Deals',
                     route: 'supplierDeal',
                     hasImportPermission: hasImportPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_DEALS.code),
+
                     url: '/processing/supplier-deals',
+                    showHistory: true,
                 },
             ],
         },
@@ -218,7 +256,6 @@ const DataImportCenter = () => {
                                             route={sheet.route}
                                             hasPermission={sheet.hasImportPermission}
                                             noLabel
-                                            {...(sheet.isDirect && { isDirect: sheet.isDirect })}
                                             {...(sheet.customRoute && { customRoute: sheet.customRoute })}
                                             {...(sheet.fileFieldName && { fileFieldName: sheet.fileFieldName })}
                                         />

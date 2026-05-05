@@ -53,29 +53,29 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
         clearFilters,
         appliedFilters,
         showClearButton,
-        pagination,
-        setPagination,
+        // pagination,
+        // setPagination,
     } = useTableFilters<FilterProps>(initialFilters);
 
     const query = stockId
         ? useGetStockInventoryByStockId({
               ...(stockId ? { companyStockDetailId: stockId } : {}),
-              limit: pagination.pageSize,
-              offset: pagination.pageIndex * pagination.pageSize,
+              //   limit: pagination.pageSize,
+              //   offset: pagination.pageIndex * pagination.pageSize,
               ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
               ...(appliedFilters?.companyDebtorId ? { companyDebtorId: appliedFilters?.companyDebtorId } : {}),
           })
         : useGetStockInventories({
-              limit: pagination.pageSize,
-              offset: pagination.pageIndex * pagination.pageSize,
+              //   limit: pagination.pageSize,
+              //   offset: pagination.pageIndex * pagination.pageSize,
               ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
               ...(appliedFilters?.companyDebtorId ? { companyDebtorId: appliedFilters?.companyDebtorId } : {}),
           });
     const { data: stockInventories, isLoading } = query;
-    const totalRowCount = query?.data?.data?.count || 0;
-    const tableData = useMemo(() => stockInventories?.data?.rows || [], [stockInventories?.data?.rows]);
+    const totalRowCount = 1;
+    const tableData = useMemo(() => stockInventories?.data || [], [stockInventories?.data]);
 
-    const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data?.rows;
+    const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data;
 
     const columns: ColumnDef<StockInventoryDetails>[] = [
         ...(stockId
@@ -469,7 +469,6 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                                                 SYSTEM_MODULES?.STOCK.MAINTENANCE.STOCK_INVENTORY.code,
                                                 [SYSTEM_PERMISSIONS.CREATE],
                                             )}
-                                            isDirect
                                             customRoute="/simple-pricing/import"
                                             fileFieldName="file"
                                         />
@@ -482,6 +481,7 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                                                 SYSTEM_MODULES?.STOCK.MAINTENANCE.STOCK_INVENTORY.code,
                                                 [SYSTEM_PERMISSIONS.CREATE],
                                             )}
+                                            fileFieldName="file"
                                         />
 
                                         <Button

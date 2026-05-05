@@ -95,7 +95,7 @@ const PricingTypeForm = ({ open, editData, onClose }: PricingTypeFormProps) => {
                 </DialogHeader>
 
                 <Form {...form}>
-                    <form onSubmit={handleSubmit(onSubmit, (err) => console.log(err))} className="space-y-6">
+                    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
                         <div className="mb-0 grid gap-6 py-4">
                             <div className="flex items-start gap-4">
                                 <Label htmlFor="name" className="min-w-[120px] text-sm font-medium">

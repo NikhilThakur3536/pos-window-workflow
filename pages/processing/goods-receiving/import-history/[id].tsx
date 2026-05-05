@@ -21,15 +21,15 @@ const Page: NextPageWithLayout = () => {
 
     return (
         <PermissionGuard
-            module={SYSTEM_MODULES?.STOCK.MAINTENANCE.code}
+            module={SYSTEM_MODULES?.PROCESSING?.GOODS_RECEIVING.code}
             permission={[SYSTEM_PERMISSIONS?.CREATE, SYSTEM_PERMISSIONS?.READ]}
         >
             {isLogs ? (
-                <ImportLogs importBatchId={importBatchId} importType={IMPORT_HISTORY_TYPES?.ALL_SHOPS}>
+                <ImportLogs importBatchId={importBatchId} importType={IMPORT_HISTORY_TYPES?.GOODS_RECEIVED_VALUE}>
                     {btnChildHandler(false)}
                 </ImportLogs>
             ) : (
-                <ImportDetails importBatchId={importBatchId} importType={IMPORT_HISTORY_TYPES?.ALL_SHOPS}>
+                <ImportDetails importBatchId={importBatchId} importType={IMPORT_HISTORY_TYPES?.GOODS_RECEIVED_VALUE}>
                     {btnChildHandler(true)}
                 </ImportDetails>
             )}

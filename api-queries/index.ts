@@ -328,7 +328,7 @@ export const apiUrls = {
     // Companies & Users
     debtors: {
         list: {
-            url: '/api/company/debtor/all',
+            url: '/api/company/debtor/v1/all',
             method: 'post',
         },
         get: {
@@ -597,7 +597,7 @@ export const apiUrls = {
     },
     stockInventories: {
         list: {
-            url: '/api/company/companyStockInventory',
+            url: '/api/company/companyStockInventory/v1',
             method: 'get',
         },
         get: {
@@ -605,7 +605,7 @@ export const apiUrls = {
             method: 'get',
         },
         getByStock: {
-            url: '/api/company/companyStockInventory/getByStock',
+            url: '/api/company/companyStockInventory/getByStock/v1',
             method: 'post',
         },
         create: {

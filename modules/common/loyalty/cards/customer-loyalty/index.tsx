@@ -52,8 +52,6 @@ const CustomerLoyaltyCards = () => {
     const { data: customerLoyaltyCards, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
 
-    console.log(customerLoyaltyCards);
-
     const columns: ColumnDef<CustomerLoyaltyCardDetails>[] = [
         {
             accessorKey: 'customer',

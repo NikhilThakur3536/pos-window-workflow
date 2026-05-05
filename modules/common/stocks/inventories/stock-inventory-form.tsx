@@ -131,11 +131,6 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
         onClose();
     }
 
-    // On hand, Reserved and Available Day
-    const stockOnHand = watch('stockOnHand') || 0;
-    const reservedStock = watch('reservedStock') || 0;
-    const availableStock = watch('availableStock') || 0;
-
     return (
         <PageLoader isLoading={createItemData.isPending || updateItemData.isPending}>
             <Dialog open={open} onOpenChange={onOpenChange}>
@@ -312,7 +307,7 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
                                                             field.onChange(value);
 
                                                             const reserved = getValues('reservedStock') || 0;
-                                                            setValue('availableStock', value - reserved);
+                                                            setValue('availableStock', value + reserved);
                                                         }}
                                                         className="h-7 text-xs"
                                                     />
@@ -374,7 +369,7 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
                                                             field.onChange(value);
 
                                                             const reserved = getValues('reservedStock') || 0;
-                                                            setValue('stockOnHand', value + reserved);
+                                                            setValue('stockOnHand', value - reserved);
                                                         }}
                                                         className="h-7 text-xs"
                                                     />

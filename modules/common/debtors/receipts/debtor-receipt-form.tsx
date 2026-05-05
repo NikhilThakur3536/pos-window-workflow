@@ -251,8 +251,6 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
         }
     }, [debtorAllocationSummaryDetails]);
 
-    console.log(debtorAllocationSummaryDetails);
-
     return (
         <PageLoader isLoading={isPending}>
             <div
@@ -260,7 +258,7 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
             >
                 <h1 className="px-4 py-2 text-2xl font-bold">Debtor Receipt</h1>
                 <Form {...form}>
-                    <form onSubmit={handleSubmit(onSubmit, (err) => console.log(err))} className="flex flex-col">
+                    <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col">
                         <div
                             className={`relative ${showPaymentScreen ? 'w-100' : 'grid-cols-2 gap-4 md:grid-cols-2 lg:grid-cols-4'} grid overflow-y-auto px-4 py-2`}
                         >

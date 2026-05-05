@@ -21,17 +21,20 @@ const Page: NextPageWithLayout = () => {
 
     return (
         <PermissionGuard
-            module={SYSTEM_MODULES?.STOCK.MAINTENANCE.code}
+            module={SYSTEM_MODULES?.POINT_OF_SALE?.SALES_DISCOUNT.code}
             permission={[SYSTEM_PERMISSIONS?.CREATE, SYSTEM_PERMISSIONS?.READ]}
         >
             {isLogs ? (
-                <ImportLogs importBatchId={importBatchId} importType={IMPORT_HISTORY_TYPES?.PRODUCT_WISE_QTY_DISCOUNT}>
+                <ImportLogs
+                    importBatchId={importBatchId}
+                    importType={IMPORT_HISTORY_TYPES?.PRODUCT_WISE_QTY_DISCOUNT_DEBTOR}
+                >
                     {btnChildHandler(false)}
                 </ImportLogs>
             ) : (
                 <ImportDetails
                     importBatchId={importBatchId}
-                    importType={IMPORT_HISTORY_TYPES?.PRODUCT_WISE_QTY_DISCOUNT}
+                    importType={IMPORT_HISTORY_TYPES?.PRODUCT_WISE_QTY_DISCOUNT_DEBTOR}
                 >
                     {btnChildHandler(true)}
                 </ImportDetails>

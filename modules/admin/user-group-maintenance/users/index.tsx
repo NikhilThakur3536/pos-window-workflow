@@ -231,7 +231,7 @@ const Users = () => {
     // Filters
 
     const warehouses = useGetWarehouses({})?.data?.data;
-    const companyDebtors = useDebtorList({})?.data?.data?.rows;
+    const companyDebtors = useDebtorList({})?.data?.data;
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Enter') handleApplyFilters();

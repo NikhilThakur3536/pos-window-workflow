@@ -34,7 +34,7 @@ const StockContractPriceForm = React.memo(({ open, onClose, editData }: StockCon
     const createItemData = useCreateStockContractPrice();
     const updateItemData = useUpdateStockContractPrice();
 
-    const debtors = useDebtorList({})?.data?.data?.rows;
+    const debtors = useDebtorList({})?.data?.data;
     const stocks = useCompanyStockDetailsList({})?.data?.data?.rows;
 
     const isEditing = !!editData;
@@ -139,7 +139,7 @@ const StockContractPriceForm = React.memo(({ open, onClose, editData }: StockCon
                         </DialogDescription>
                     </DialogHeader>
                     <Form {...form}>
-                        <form onSubmit={handleSubmit(onSubmit, (err) => console.log(err))}>
+                        <form onSubmit={handleSubmit(onSubmit)}>
                             <div
                                 className="max-h-[70vh] space-y-4 overflow-auto pr-4 pb-4"
                                 onWheel={(e) => e.stopPropagation()}

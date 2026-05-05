@@ -21,7 +21,7 @@ const Page: NextPageWithLayout = () => {
 
     return (
         <PermissionGuard
-            module={SYSTEM_MODULES?.STOCK.MAINTENANCE.code}
+            module={SYSTEM_MODULES?.PROCESSING.GOODS_DISCOUNT.code}
             permission={[SYSTEM_PERMISSIONS?.CREATE, SYSTEM_PERMISSIONS?.READ]}
         >
             {isLogs ? (

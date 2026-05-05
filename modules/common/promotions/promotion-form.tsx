@@ -211,7 +211,7 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                 {isCompanyDebtor && <div className="absolute inset-0 z-10 cursor-not-allowed" />}
 
                 <Form {...form}>
-                    <form onSubmit={handleSubmit(onSubmit, (err) => console.log(err))}>
+                    <form onSubmit={handleSubmit(onSubmit)}>
                         <div className="my-2 w-full">
                             {promotionTypes && (
                                 <div className="flex h-[69.5vh] bg-gray-50">

@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.0.1';
 const API_BASE_URL = 'https://desktopretail.infoware.xyz';
 const AUTH_TOKEN_KEY = 'pos_auth_token';
 

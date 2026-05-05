@@ -6,8 +6,8 @@ import { IMPORT_HISTORY_TYPES } from '@/api-queries/import-history';
 
 const Page: NextPageWithLayout = () => {
     return (
-        <PermissionGuard module={SYSTEM_MODULES?.STOCK.MAINTENANCE.code} permission={[SYSTEM_PERMISSIONS?.CREATE]}>
-            <ImportHistory importType={IMPORT_HISTORY_TYPES?.ALL_SHOPS} />
+        <PermissionGuard module={SYSTEM_MODULES?.CREDITORS.MAINTENANCE.code} permission={[SYSTEM_PERMISSIONS?.CREATE]}>
+            <ImportHistory importType={IMPORT_HISTORY_TYPES?.SUPPLIERS} />
         </PermissionGuard>
     );
 };

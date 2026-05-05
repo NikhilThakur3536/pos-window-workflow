@@ -79,7 +79,7 @@ const DebtorAllocationForm = ({ open, onClose, preDefinedValues }: DebtorAllocat
                   ? preDefinedValues?.debtorReceipt?.CompanyDebtor
                   : preDefinedValues?.creditNote?.CompanyDebtor,
           ]
-        : useDebtorList({})?.data?.data?.rows;
+        : useDebtorList({})?.data?.data;
     const companyDebtorId = watch('companyDebtorId');
 
     const invoices = useGetAccountSales(companyDebtorId ? { companyDebtorId } : {})?.data?.data?.rows;
