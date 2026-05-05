@@ -124,8 +124,6 @@ export function DebtorDialog({ isOpen, onClose, onSelectDebtor, isOnline }: Debt
         },
     ];
 
-    console.log(debtors?.data);
-
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Enter') handleApplyFilters();
     };

@@ -251,8 +251,6 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
         }
     }, [debtorAllocationSummaryDetails]);
 
-    console.log(debtorAllocationSummaryDetails);
-
     return (
         <PageLoader isLoading={isPending}>
             <div

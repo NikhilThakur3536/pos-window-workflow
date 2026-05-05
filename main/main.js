@@ -294,6 +294,5 @@ app.on('will-uninstall', async (event) => {
 });
 
 ipcMain.handle('get-device-id', async () => {
-    console.log(machineIdSync(true));
     return machineIdSync(true);
 });

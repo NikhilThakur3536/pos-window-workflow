@@ -34,8 +34,6 @@ const StockInventoryLogs = ({ stockId }: StockInventoriesProps) => {
     const totalRowCount = query?.data?.data?.count || 0;
     const tableData = useMemo(() => stockInventoryLogs?.data?.rows || [], [stockInventoryLogs?.data?.rows]);
 
-    console.log('stockInventoryLogs', stockInventoryLogs);
-
     const columns: ColumnDef<StockInventoryLogDetails>[] = [
         {
             accessorKey: 'CompanyStockDetail.description',
