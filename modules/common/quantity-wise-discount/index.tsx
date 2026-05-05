@@ -298,7 +298,7 @@ const QuantityWiseDiscounts = ({ isGoodsDiscount = false }: QuantityWiseDiscount
 
                             <ImportModule
                                 module={isGoodsDiscount ? 'Goods_Discount' : 'Sales_Discount'}
-                                route="file"
+                                route={isGoodsDiscount ? 'goodsDiscount' : 'salesDiscount'}
                                 customRoute={
                                     isGoodsDiscount
                                         ? '/goods-stock-qty-discounts/import'
@@ -308,7 +308,7 @@ const QuantityWiseDiscounts = ({ isGoodsDiscount = false }: QuantityWiseDiscount
                                 hasPermission={hasPermission(userGroupPermissions, permissionModuleType, [
                                     SYSTEM_PERMISSIONS.CREATE,
                                 ])}
-                                isDirect={true}
+                                fileFieldName="file"
                             />
 
                             <Button

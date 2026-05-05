@@ -31,16 +31,16 @@ export function DebtorDialog({ isOpen, onClose, onSelectDebtor, isOnline }: Debt
         clearFilters,
         appliedFilters,
         showClearButton,
-        pagination,
-        setPagination,
+        // pagination,
+        // setPagination,
     } = useTableFilters<FilterProps>(initialFilters);
 
     const [selectedDebtorInModal, setSelectedDebtorInModal] = useState<CompanyCreditor | null>(null);
 
     const { data: debtors, isLoading } = isOnline
         ? useDebtorList({
-              limit: pagination.pageSize,
-              offset: pagination.pageIndex * pagination.pageSize,
+              //   limit: pagination.pageSize,
+              //   offset: pagination.pageIndex * pagination.pageSize,
               ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
               ...(appliedFilters?.companyDebtorType ? { companyDebtorType: appliedFilters?.companyDebtorType } : {}),
           })
@@ -124,6 +124,8 @@ export function DebtorDialog({ isOpen, onClose, onSelectDebtor, isOnline }: Debt
         },
     ];
 
+    console.log(debtors?.data);
+
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Enter') handleApplyFilters();
     };
@@ -166,8 +168,10 @@ export function DebtorDialog({ isOpen, onClose, onSelectDebtor, isOnline }: Debt
                             />
 
                             <Select
-                                value={filters.companyDebtorType || ''}
-                                onValueChange={(value) => setFilters({ ...filters, companyDebtorType: value })}
+                                value={filters.companyDebtorType || undefined}
+                                onValueChange={(value: (typeof COMPANY_DEBTOR_TYPES)[number]['value']) =>
+                                    setFilters({ ...filters, companyDebtorType: value || '' })
+                                }
                             >
                                 <SelectTrigger className="h-8 w-[180px]">
                                     <SelectValue placeholder="Select debtor Type" />
@@ -192,13 +196,11 @@ export function DebtorDialog({ isOpen, onClose, onSelectDebtor, isOnline }: Debt
                         <div className="h-full overflow-y-auto">
                             <ListOnlyTable
                                 columns={debtorColumns}
-                                data={debtors?.data?.rows || []}
+                                data={debtors?.data || []}
                                 onRowClick={setSelectedDebtorInModal}
                                 selectedRowKey={selectedDebtorInModal?.id}
                                 rowKeyExtractor={(row) => row.id}
-                                pagination={pagination}
-                                setPagination={setPagination}
-                                totalCount={debtors?.data?.count}
+                                shouldShowPagination={false}
                             />
                         </div>
                     </div>

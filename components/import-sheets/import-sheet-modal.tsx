@@ -14,7 +14,6 @@ type ImportSheetModalProps = {
     route: string;
     module: string;
     type?: string;
-    isDirect?: boolean;
     customRoute?: string;
     fileFieldName?: string;
 };
@@ -25,7 +24,6 @@ const ImportSheetModal = ({
     route,
     module,
     type = 'company',
-    isDirect = false,
     customRoute,
     fileFieldName,
 }: ImportSheetModalProps) => {
@@ -48,10 +46,7 @@ const ImportSheetModal = ({
         const formData: any = new FormData();
         formData.append(fileFieldName || route, selectedFile);
         formData.append('timezone', moment.tz.guess());
-
-        if (isDirect) {
-            formData.append('isDirect', true);
-        }
+        formData.append('isDirect', true);
 
         setIsUploading(true);
         const resData = await axiosFormDataInstance

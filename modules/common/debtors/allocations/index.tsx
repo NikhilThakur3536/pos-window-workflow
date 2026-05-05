@@ -57,7 +57,7 @@ const DebtorReceiptAllocations = () => {
     const { data: debtorAllocations, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
 
-    const debtorList = useDebtorList({})?.data?.data?.rows;
+    const debtorList = useDebtorList({})?.data?.data;
 
     const columns: ColumnDef<DebtorAllocationDetails>[] = [
         {

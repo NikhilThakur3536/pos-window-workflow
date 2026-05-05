@@ -6,7 +6,10 @@ import { IMPORT_HISTORY_TYPES } from '@/api-queries/import-history';
 
 const Page: NextPageWithLayout = () => {
     return (
-        <PermissionGuard module={SYSTEM_MODULES?.STOCK.MAINTENANCE.code} permission={[SYSTEM_PERMISSIONS?.CREATE]}>
+        <PermissionGuard
+            module={SYSTEM_MODULES?.STOCK.MAINTENANCE.STOCK_INVENTORY.code}
+            permission={[SYSTEM_PERMISSIONS?.CREATE]}
+        >
             <ImportHistory importType={IMPORT_HISTORY_TYPES?.SUPPLIER_MARKUP} isPrintLabel />
         </PermissionGuard>
     );

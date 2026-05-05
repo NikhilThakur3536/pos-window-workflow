@@ -24,7 +24,7 @@ import { useAuthUser } from '@/stores/auth-user.store';
 
 const ViewVoidedSales = () => {
     const isCompanyDebtor = useAuthUser((state) => state.user?.userType) === 'COMPANY-DEBTOR-USER';
-    const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data?.rows;
+    const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data;
 
     const initialFilters = {
         search: '',

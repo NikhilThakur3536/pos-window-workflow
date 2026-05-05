@@ -159,7 +159,7 @@ const UserGroupSettingsForm = ({
 
     return (
         <Form {...form}>
-            <form onSubmit={handleSubmit(onSubmit, (err) => console.log(err))} className="space-y-6 pt-1 pb-2">
+            <form onSubmit={handleSubmit(onSubmit)} className="space-y-6 pt-1 pb-2">
                 <div className="grid grid-cols-2 gap-4">
                     {systemPermissions.map((perm) => (
                         <FormField

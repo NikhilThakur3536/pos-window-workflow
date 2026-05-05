@@ -26,7 +26,7 @@ import SelectPopover from '@/components/select-popover';
 
 const ViewCashRefunds = () => {
     const isCompanyDebtor = useAuthUser((state) => state.user?.userType) === 'COMPANY-DEBTOR-USER';
-    const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data?.rows;
+    const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data;
 
     const isOnline = useNetworkStore((state) => state.online);
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';

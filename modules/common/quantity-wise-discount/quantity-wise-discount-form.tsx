@@ -43,7 +43,7 @@ const QuantityWiseDiscountForm = ({
     onClose,
     isGoodsDiscount = false,
 }: QuantityWiseDiscountFormProps) => {
-    const usersList = isGoodsDiscount ? useCreditorList({})?.data?.data?.rows : useDebtorList({})?.data?.data?.rows;
+    const usersList = isGoodsDiscount ? useCreditorList({})?.data?.data?.rows : useDebtorList({})?.data?.data;
     const stockDetails = useCompanyStockDetailsList({})?.data?.data?.rows;
 
     const discountLabel = isGoodsDiscount ? 'Goods' : 'Sales';
@@ -146,7 +146,7 @@ const QuantityWiseDiscountForm = ({
 
                 <Form {...form}>
                     <form
-                        onSubmit={handleSubmit(onSubmit, (err) => console.log(err))}
+                        onSubmit={handleSubmit(onSubmit)}
                         className="space-y-3 rounded-md border border-blue-500 bg-gray-100 p-3 text-xs"
                     >
                         <div className="max-h-[70vh] space-y-3 overflow-auto" onWheel={(e) => e.stopPropagation()}>

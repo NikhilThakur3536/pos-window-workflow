@@ -10,7 +10,7 @@ const Page: NextPageWithLayout = () => {
             module={SYSTEM_MODULES?.STOCK.MAINTENANCE.STOCK_INVENTORY.code}
             permission={[SYSTEM_PERMISSIONS?.CREATE]}
         >
-            <ImportHistory importType={IMPORT_HISTORY_TYPES?.SUPPLIER_MARKUP} isPrintLabel />
+            <ImportHistory importType={IMPORT_HISTORY_TYPES?.COMPANY_STOCK_INVENTORY} isPrintLabel />
         </PermissionGuard>
     );
 };

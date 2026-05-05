@@ -151,11 +151,11 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
     // User Types
 
     const warehouses = useGetWarehouses({})?.data?.data;
-    const companyDebtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data?.rows;
+    const companyDebtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data;
 
     return (
         <Form {...form}>
-            <form onSubmit={handleSubmit(onSubmit, (err) => console.log(err))}>
+            <form onSubmit={handleSubmit(onSubmit)}>
                 <div className="my-4 grid w-full gap-6 md:grid-cols-2">
                     <div className="grid gap-6">
                         <Card className="gap-2 overflow-hidden pt-0 !pb-3">

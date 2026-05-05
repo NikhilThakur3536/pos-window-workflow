@@ -59,7 +59,7 @@ export async function getStockContractPrices(props: FilterProps): Promise<GetSto
         method: apiUrls.contractPrices.list.method,
         data: props,
     });
-    console.log('Fetched data size:', response.data.data);
+
     return response.data;
 }
 

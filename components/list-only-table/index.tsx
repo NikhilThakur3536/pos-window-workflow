@@ -37,6 +37,7 @@ interface ListOnlyTableProps {
     staticTable?: boolean;
     itemError?: any;
     disabledRows?: string;
+    shouldShowPagination?: boolean;
 }
 
 export function ListOnlyTable({
@@ -56,6 +57,7 @@ export function ListOnlyTable({
     staticTable = false,
     itemError,
     disabledRows = '',
+    shouldShowPagination = true,
 }: ListOnlyTableProps) {
     const isOnline = useNetworkStore((state) => state.online);
 
@@ -91,14 +93,19 @@ export function ListOnlyTable({
     const table = useReactTable({
         data,
         columns: columnDefs,
-        state: {
-            pagination: pagination ?? { pageIndex: 0, pageSize: 10 },
-        },
-        onPaginationChange: setPagination,
+        state: shouldShowPagination
+            ? {
+                  pagination: pagination ?? { pageIndex: 0, pageSize: 10 },
+              }
+            : {},
+
+        onPaginationChange: shouldShowPagination ? setPagination : undefined,
         getCoreRowModel: getCoreRowModel(),
-        getPaginationRowModel: getPaginationRowModel(),
-        manualPagination: !!totalCount,
-        pageCount: totalCount ? Math.ceil(totalCount / (pagination?.pageSize || 10)) : -1,
+        ...(shouldShowPagination && {
+            getPaginationRowModel: getPaginationRowModel(),
+            manualPagination: !!totalCount,
+            pageCount: totalCount ? Math.ceil(totalCount / (pagination?.pageSize || 10)) : -1,
+        }),
     });
 
     return (
@@ -211,7 +218,9 @@ export function ListOnlyTable({
                     </TableBody>
                 </Table>
             </div>
-            {totalCount != null && pagination && setPagination && <DataTablePagination table={table} />}
+            {shouldShowPagination && totalCount != null && pagination && setPagination && (
+                <DataTablePagination table={table} />
+            )}
         </div>
     );
 }

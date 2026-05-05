@@ -42,7 +42,7 @@ const DebtorTransactions = () => {
 
     const totalRowCount = query?.data?.data?.count || 0;
 
-    const debtors = useDebtorList({})?.data?.data?.rows;
+    const debtors = useDebtorList({})?.data?.data;
 
     const columns: ColumnDef<DebtorTransactionDetails>[] = [
         {
