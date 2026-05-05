@@ -84,6 +84,7 @@ const DataImportCenter = () => {
                     module: 'Stores_Stock_Quantity',
                     route: 'companyStoreStockQuantity',
                     hasImportPermission: hasImportPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code),
+                    fileFieldName: 'file',
 
                     url: '/stocks',
                     detailsRoute: '/stocks/stores-stock-quantity',
@@ -122,7 +123,7 @@ const DataImportCenter = () => {
             items: [
                 {
                     module: 'Tax_Rates',
-                    route: 'taxRates',
+                    route: 'companyTaxRate',
                     hasImportPermission: hasImportPermission(
                         SYSTEM_MODULES.UTILITIES.SETUP.COMPANY_DETAILS.TAX_RATES.code,
                     ),
@@ -163,10 +164,8 @@ const DataImportCenter = () => {
                     module: 'Promotion_Wholesale',
                     route: 'simplePromotionWholesale',
                     hasImportPermission: hasImportPermission(SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.code),
-                    fileFieldName: 'file',
 
                     url: '/promotions',
-
                     showHistory: true,
                 },
 

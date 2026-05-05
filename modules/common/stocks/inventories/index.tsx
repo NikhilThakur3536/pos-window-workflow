@@ -481,6 +481,7 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                                                 SYSTEM_MODULES?.STOCK.MAINTENANCE.STOCK_INVENTORY.code,
                                                 [SYSTEM_PERMISSIONS.CREATE],
                                             )}
+                                            fileFieldName="file"
                                         />
 
                                         <Button
