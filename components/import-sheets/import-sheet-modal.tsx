@@ -4,9 +4,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Download, Upload, X } from 'lucide-react';
 import { axiosFormDataInstance } from '@/api-queries';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import moment from 'moment-timezone';
+import { HumanVerification } from '../human-verification';
 
 type ImportSheetModalProps = {
     open: boolean;
@@ -27,6 +28,10 @@ const ImportSheetModal = ({
     customRoute,
     fileFieldName,
 }: ImportSheetModalProps) => {
+    const [showVerification, setShowVerification] = useState(false);
+    const [mathQuestion, setMathQuestion] = useState({ a: 0, b: 0 });
+    const [mathAnswer, setMathAnswer] = useState('');
+
     const [selectedFile, setSelectedFile] = useState<File | null>(null);
     const [percentage, setPercentage] = useState<number | null>(null);
     const [isUploading, setIsUploading] = useState<boolean>(false);
@@ -37,23 +42,17 @@ const ImportSheetModal = ({
         setSelectedFile(e.target.files[0]);
     };
 
-    const onSubmit = async () => {
-        if (!selectedFile) {
-            toast.warning('Please select a file to upload');
-            return false;
-        }
-
+    const uploadFile = async () => {
         const formData: any = new FormData();
         formData.append(fileFieldName || route, selectedFile);
         formData.append('timezone', moment.tz.guess());
         formData.append('isDirect', true);
 
         setIsUploading(true);
+
         const resData = await axiosFormDataInstance
             .post(`/${type}${customRoute || `/import/${route}`}`, formData, {
-                headers: {
-                    'Content-Type': 'multipart/form-data',
-                },
+                headers: { 'Content-Type': 'multipart/form-data' },
                 onUploadProgress: (progressEvent: any) => {
                     const percentCompleted = Math.round((progressEvent.loaded * 100) / progressEvent.total);
                     setPercentage(percentCompleted);
@@ -64,11 +63,42 @@ const ImportSheetModal = ({
                 return response;
             })
             .catch((error) => {
-                toast.error(error?.response.data.error);
+                toast.error(error?.response?.data?.error);
                 setIsUploading(false);
             })
             .finally(() => setIsReloadRequired(true));
+
         setResponse(resData?.data || null);
+    };
+
+    const onSubmit = async () => {
+        if (!selectedFile) {
+            toast.warning('Please select a file to upload');
+            return;
+        }
+
+        if (!showVerification) {
+            const a = Math.floor(Math.random() * 100);
+            const b = Math.floor(Math.random() * 100);
+            setMathQuestion({ a, b });
+            setShowVerification(true);
+            return;
+        }
+
+        if (Number(mathAnswer) !== mathQuestion.a + mathQuestion.b) {
+            toast.error('Wrong answer');
+
+            const a = Math.floor(Math.random() * 100);
+            const b = Math.floor(Math.random() * 100);
+            setMathQuestion({ a, b });
+            setMathAnswer('');
+            return;
+        }
+
+        await uploadFile();
+
+        setShowVerification(false);
+        setMathAnswer('');
     };
 
     const onReset = () => {
@@ -101,10 +131,6 @@ const ImportSheetModal = ({
             <DialogContent className="sm:max-w-fit-content">
                 <DialogHeader>
                     <DialogTitle className="">{module?.replace(/_/g, ' ')} Import</DialogTitle>
-                    <DialogDescription>
-                        Select an .csv or .xlsx file to upload & import {module?.toLowerCase()?.replace(/_/g, ' ')} in
-                        system.
-                    </DialogDescription>
                 </DialogHeader>
                 <div className="flex w-full flex-col gap-2">
                     <Label>Import Sheet *</Label>
@@ -129,22 +155,36 @@ const ImportSheetModal = ({
                         )}
                     </div>
                 )}
-                <div className="space-y-1">
-                    <Label className="text-muted-foreground">Response :-</Label>
-                    <div>
-                        <p className="text-muted-foreground text-sm">#. Success Records : {response?.successRecords}</p>
-                        <p className="text-muted-foreground text-sm">#. Failed Records : {response?.failedRecords}</p>
-                    </div>
-                    {response?.errors?.length > 0 && (
-                        <div className="flex max-h-[170px] flex-col gap-2 overflow-y-auto border p-1">
-                            {response?.errors?.map((error: any, index: number) => (
-                                <span key={index} className="text-muted-foreground text-xs">
-                                    <b className="font-medium">Row {error?.row}</b> : {error?.errors?.toString()}
-                                </span>
-                            ))}
+
+                {showVerification ? (
+                    <HumanVerification
+                        mathQuestion={mathQuestion}
+                        mathAnswer={mathAnswer}
+                        setMathAnswer={setMathAnswer}
+                    />
+                ) : (
+                    <div className="space-y-1">
+                        <Label className="text-muted-foreground">Response :-</Label>
+                        <div>
+                            <p className="text-muted-foreground text-sm">
+                                #. Success Records : {response?.successRecords}
+                            </p>
+                            <p className="text-muted-foreground text-sm">
+                                #. Failed Records : {response?.failedRecords}
+                            </p>
                         </div>
-                    )}
-                </div>
+                        {response?.errors?.length > 0 && (
+                            <div className="flex max-h-[170px] flex-col gap-2 overflow-y-auto border p-1">
+                                {response?.errors?.map((error: any, index: number) => (
+                                    <span key={index} className="text-muted-foreground text-xs">
+                                        <b className="font-medium">Row {error?.row}</b> : {error?.errors?.toString()}
+                                    </span>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                )}
+
                 <div className="flex justify-between gap-2">
                     <div>
                         <Button onClick={onDownloadSample} variant={'outline'} size={'sm'}>
