@@ -17,6 +17,7 @@ import UserActions from './user-actions';
 import { APP_VERSION } from '@/lib/constant';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import { PageLoader } from '../PageLoader';
+import ConfirmDialog from '@/components/confirm-dialog';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
     const router = useRouter();
@@ -51,18 +52,40 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
 
     useEffect(() => {
         const path = router.pathname;
+
         for (const tabId in MENU_DATA?.actionsByTabId) {
             const actions = MENU_DATA?.actionsByTabId[tabId];
+
             for (const action of actions) {
                 if (action.href === path) return setActiveTabId(tabId);
+
                 if (action.subMenuItems) {
                     const matchedSubItem = action?.subMenuItems?.find((subItem) => subItem.href === path);
+
                     if (matchedSubItem) return setActiveTabId(tabId);
                 }
             }
         }
+
         setIsSubmenuOpen(false);
         setActiveTabId(null);
+    }, [router.pathname]);
+
+    const [confirm, setConfirm] = useState(false);
+
+    useEffect(() => {
+        const path = router.pathname;
+        const handleEsc = (event: KeyboardEvent) => {
+            if (event.key === 'Escape' && isElectronApp) {
+                setConfirm(true);
+            }
+        };
+
+        window.addEventListener('keydown', handleEsc);
+
+        return () => {
+            window.removeEventListener('keydown', handleEsc);
+        };
     }, [router.pathname]);
 
     const menubarRef = useRef<HTMLDivElement>(null);
@@ -258,6 +281,25 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 </div>
                 {children}
             </div>
+
+            {confirm ? (
+                <ConfirmDialog
+                    open={confirm}
+                    setOpen={setConfirm}
+                    title="Are you sure you want to exit?"
+                    description="You will be redirected to home page once confirmed."
+                    onConfirm={() => {
+                        setConfirm(false);
+                        if (router.pathname !== '/') {
+                            router.push('/');
+                        } else {
+                            (window as any)?.electronAPI.exitApp();
+                        }
+                    }}
+                    confirmBtnTitle="Yes"
+                    variant="destructive"
+                />
+            ) : null}
         </PageLoader>
     );
 }
