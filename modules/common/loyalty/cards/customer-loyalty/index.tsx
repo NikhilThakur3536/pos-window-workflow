@@ -21,6 +21,7 @@ import FilterActionButtons from '@/components/custom-components/filter-action-bu
 import { Input } from '@/components/ui/input';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import moment from 'moment';
+import { Badge } from '@/components/ui/badge';
 
 const CustomerLoyaltyCards = () => {
     const userGroupPermissions = useUsersPermissions();
@@ -146,6 +147,29 @@ const CustomerLoyaltyCards = () => {
                             {expiryDate ? moment(expiryDate).format('DD/MM/YYYY') : 'N/A'}
                         </div>
                     </div>
+                );
+            },
+        },
+        {
+            accessorKey: 'isExpired',
+            header: 'Expiring Status',
+            cell: ({ row }) => {
+                const isExpired = row.original.isExpired;
+                const expiryDate = row.original.expiryDate;
+
+                let displayText = '';
+
+                if (isExpired) {
+                    displayText = 'Expired';
+                } else {
+                    const daysRemaining = moment(expiryDate).diff(moment(), 'days');
+                    displayText = `Expiring in ${daysRemaining} day${daysRemaining !== 1 ? 's' : ''}`;
+                }
+
+                return (
+                    <Badge className={isExpired ? 'bg-red-100 text-red-700' : 'bg-yellow-100 text-yellow-700'}>
+                        {displayText}
+                    </Badge>
                 );
             },
         },

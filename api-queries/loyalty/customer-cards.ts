@@ -38,6 +38,7 @@ export interface CustomerLoyaltyCardDetails {
     availablePoints: number;
     issueDate: string;
     expiryDate: string;
+    isExpired: boolean;
 }
 
 export interface GetCustomerLoyaltyCardResponse {

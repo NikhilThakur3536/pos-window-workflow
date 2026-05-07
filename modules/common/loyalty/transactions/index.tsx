@@ -1,6 +1,7 @@
 import {
     Barcode,
     Calendar,
+    Clock,
     CreditCard,
     Gift,
     HandCoins,
@@ -76,6 +77,9 @@ const LoyaltyTransactions = () => {
                         </div>
                         <div className="flex items-center gap-2">
                             <Calendar className="!h-4 !w-4" /> {date ? moment(date).format('Do MMM, YY') : 'N/A'}
+                        </div>
+                        <div className="flex items-center gap-2">
+                            <Clock className="!h-4 !w-4" /> {date ? moment(date).format('hh:mm A') : 'N/A'}
                         </div>
                     </div>
                 );
@@ -192,7 +196,9 @@ const LoyaltyTransactions = () => {
                 return (
                     <div className="space-y-1">
                         <div className="flex items-center gap-2">
-                            <div className="font-semibold">Earned :</div>
+                            <div className="font-semibold">
+                                {row.original.transactionType === 'REDEEM' ? 'Redeemed' : 'Earned'} :
+                            </div>
                             <div className="font-bold text-green-700">{availablePoints || '0.00'}</div>
                         </div>
                         <div className="flex items-center gap-2">
