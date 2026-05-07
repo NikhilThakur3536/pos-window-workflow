@@ -51,7 +51,7 @@ const CreditNote = () => {
     const { data: creditNotes, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
 
-    const debtorList = useDebtorList({})?.data?.data;
+    const debtorList = useDebtorList({})?.data?.data?.rows;
 
     const columns: ColumnDef<CreditNotesDetails>[] = [
         {

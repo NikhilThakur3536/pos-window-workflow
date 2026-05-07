@@ -53,29 +53,30 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
         clearFilters,
         appliedFilters,
         showClearButton,
-        // pagination,
-        // setPagination,
+        pagination,
+        setPagination,
     } = useTableFilters<FilterProps>(initialFilters);
 
     const query = stockId
         ? useGetStockInventoryByStockId({
               ...(stockId ? { companyStockDetailId: stockId } : {}),
-              //   limit: pagination.pageSize,
-              //   offset: pagination.pageIndex * pagination.pageSize,
+              limit: pagination.pageSize,
+              offset: pagination.pageIndex * pagination.pageSize,
               ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
               ...(appliedFilters?.companyDebtorId ? { companyDebtorId: appliedFilters?.companyDebtorId } : {}),
           })
         : useGetStockInventories({
-              //   limit: pagination.pageSize,
-              //   offset: pagination.pageIndex * pagination.pageSize,
+              limit: pagination.pageSize,
+              offset: pagination.pageIndex * pagination.pageSize,
               ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
               ...(appliedFilters?.companyDebtorId ? { companyDebtorId: appliedFilters?.companyDebtorId } : {}),
           });
-    const { data: stockInventories, isLoading } = query;
-    const totalRowCount = 1;
-    const tableData = useMemo(() => stockInventories?.data || [], [stockInventories?.data]);
 
-    const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data;
+    const { data: stockInventories, isLoading } = query;
+    const totalRowCount = query?.data?.data?.count || 0;
+    const tableData = useMemo(() => stockInventories?.data?.rows || [], [stockInventories?.data?.rows]);
+
+    const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data?.rows;
 
     const columns: ColumnDef<StockInventoryDetails>[] = [
         ...(stockId
@@ -395,7 +396,14 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
         <PageLoader isLoading={isLoading}>
             <div className="space-y-2 p-3">
                 {stockInventories ? (
-                    <DataTable query={query} data={tableData || []} columns={columns} totalRowCount={totalRowCount}>
+                    <DataTable
+                        query={query}
+                        data={tableData || []}
+                        columns={columns}
+                        totalRowCount={totalRowCount}
+                        pagination={pagination}
+                        setPagination={setPagination}
+                    >
                         <div className="text-lg font-bold">
                             Stock Inventory{' '}
                             {selectedDebtor ? `for ${selectedDebtor?.name} (${selectedDebtor?.accountNumber})` : ''}

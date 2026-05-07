@@ -34,7 +34,7 @@ const StockContractPriceForm = React.memo(({ open, onClose, editData }: StockCon
     const createItemData = useCreateStockContractPrice();
     const updateItemData = useUpdateStockContractPrice();
 
-    const debtors = useDebtorList({})?.data?.data;
+    const debtors = useDebtorList({})?.data?.data?.rows;
     const stocks = useCompanyStockDetailsList({})?.data?.data?.rows;
 
     const isEditing = !!editData;

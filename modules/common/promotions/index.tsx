@@ -32,7 +32,7 @@ import SelectPopover from '@/components/select-popover';
 
 const Promotions = () => {
     const isCompanyDebtor = useAuthUser((state) => state.user?.userType === 'COMPANY-DEBTOR-USER');
-    const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data;
+    const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data?.rows;
 
     const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);

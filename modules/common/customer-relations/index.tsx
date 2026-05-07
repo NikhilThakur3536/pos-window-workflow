@@ -47,7 +47,7 @@ const CustomerRelations = ({ type = 'debtor' }: { type?: CustomerRelationsType }
 
     const totalRowCount = query?.data?.data?.count || 0;
 
-    const users = type === 'creditor' ? useCreditorList({})?.data?.data?.rows : useDebtorList({})?.data?.data;
+    const users = type === 'creditor' ? useCreditorList({})?.data?.data?.rows : useDebtorList({})?.data?.data?.rows;
 
     const columns: ColumnDef<CustomerRelationDetails>[] = [
         {

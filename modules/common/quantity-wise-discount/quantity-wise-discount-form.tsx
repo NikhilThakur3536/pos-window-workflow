@@ -43,7 +43,7 @@ const QuantityWiseDiscountForm = ({
     onClose,
     isGoodsDiscount = false,
 }: QuantityWiseDiscountFormProps) => {
-    const usersList = isGoodsDiscount ? useCreditorList({})?.data?.data?.rows : useDebtorList({})?.data?.data;
+    const usersList = isGoodsDiscount ? useCreditorList({})?.data?.data?.rows : useDebtorList({})?.data?.data?.rows;
     const stockDetails = useCompanyStockDetailsList({})?.data?.data?.rows;
 
     const discountLabel = isGoodsDiscount ? 'Goods' : 'Sales';

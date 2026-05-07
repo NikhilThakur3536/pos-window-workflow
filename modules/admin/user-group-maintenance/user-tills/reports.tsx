@@ -25,7 +25,7 @@ import SelectPopover from '@/components/select-popover';
 const UsersTillReport = () => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
     const isCompanyDebtor = useAuthUser((state) => state.user?.userType) === 'COMPANY-DEBTOR-USER';
-    const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data;
+    const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data?.rows;
 
     const initialFilters = {
         fromDate: '',

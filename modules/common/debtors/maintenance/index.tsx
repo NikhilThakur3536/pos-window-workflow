@@ -40,19 +40,19 @@ const Maintenance = () => {
         clearFilters,
         appliedFilters,
         showClearButton,
-        // pagination,
-        // setPagination,
+        pagination,
+        setPagination,
     } = useTableFilters<FilterProps>(initialFilters);
 
     const [isModalOpen, setIsModalOpen] = useState(false);
 
     const query = useDebtorList({
-        // limit: pagination.pageSize,
-        // offset: pagination.pageIndex * pagination.pageSize,
+        limit: pagination.pageSize,
+        offset: pagination.pageIndex * pagination.pageSize,
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
     });
-    const data = query?.data?.data || [];
-    const totalRowCount = 1;
+    const data = query?.data?.data?.rows || [];
+    const totalRowCount = query?.data?.data?.count || 0;
 
     const [selectedDebtor, setSelectedDebtor] = useState<string | null>(null);
     const { data: debtor, isLoading } = useDebtor(selectedDebtor || '', !!selectedDebtor && isModalOpen);
@@ -247,7 +247,14 @@ const Maintenance = () => {
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-4 bg-white px-2 pt-4">
-                <DataTable query={query} data={data || []} columns={columns} totalRowCount={totalRowCount}>
+                <DataTable
+                    query={query}
+                    data={data || []}
+                    columns={columns}
+                    totalRowCount={totalRowCount}
+                    pagination={pagination}
+                    setPagination={setPagination}
+                >
                     <div className="mt-2 flex items-center justify-between">
                         <div className="flex w-full items-center gap-2">
                             <Input
