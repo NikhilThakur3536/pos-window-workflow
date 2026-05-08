@@ -33,7 +33,7 @@ interface DebtorLoyaltyCardFormProps {
 }
 
 const DebtorLoyaltyCardForm = ({ open, editData, onClose }: DebtorLoyaltyCardFormProps) => {
-    const debtors = useDebtorList({})?.data?.data;
+    const debtors = useDebtorList({})?.data?.data?.rows;
     const memberships = useGetMemberships({})?.data?.data?.rows;
     const loyaltyCards = useGetLoyaltyCards({})?.data?.data?.rows;
 

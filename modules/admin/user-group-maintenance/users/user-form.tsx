@@ -151,7 +151,7 @@ const UserForm = ({ editData, onClose }: UserFormProps) => {
     // User Types
 
     const warehouses = useGetWarehouses({})?.data?.data;
-    const companyDebtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data;
+    const companyDebtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data?.rows;
 
     return (
         <Form {...form}>

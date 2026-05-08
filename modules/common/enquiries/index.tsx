@@ -55,7 +55,7 @@ const UserEnquiries = ({ userType }: UserEnquiriesProps) => {
 
     const totalRowCount = query?.data?.data?.count || 0;
 
-    const debtors = useDebtorList({})?.data?.data;
+    const debtors = useDebtorList({})?.data?.data?.rows;
     const creditors = useCreditorList({})?.data?.data?.rows;
 
     const columns: ColumnDef<UserEnquiryDetails>[] = [

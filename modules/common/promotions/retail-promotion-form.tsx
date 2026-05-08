@@ -51,7 +51,7 @@ const RetailPromotionForm = ({ open, onClose }: RetailPromotionFormProps) => {
     const retailStores = useDebtorList({
         ...(promotionBatchCode ? { promotionBatchCode } : {}),
         companyDebtorType: 'COMPANY_OWNED',
-    })?.data?.data;
+    })?.data?.data?.rows;
 
     function onSubmit(values: RetailPromotionCreateSchema) {
         const payload = cleanDataPayload(values);

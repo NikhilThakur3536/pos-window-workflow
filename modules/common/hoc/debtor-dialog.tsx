@@ -31,16 +31,16 @@ export function DebtorDialog({ isOpen, onClose, onSelectDebtor, isOnline }: Debt
         clearFilters,
         appliedFilters,
         showClearButton,
-        // pagination,
-        // setPagination,
+        pagination,
+        setPagination,
     } = useTableFilters<FilterProps>(initialFilters);
 
     const [selectedDebtorInModal, setSelectedDebtorInModal] = useState<CompanyCreditor | null>(null);
 
     const { data: debtors, isLoading } = isOnline
         ? useDebtorList({
-              //   limit: pagination.pageSize,
-              //   offset: pagination.pageIndex * pagination.pageSize,
+              limit: pagination.pageSize,
+              offset: pagination.pageIndex * pagination.pageSize,
               ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
               ...(appliedFilters?.companyDebtorType ? { companyDebtorType: appliedFilters?.companyDebtorType } : {}),
           })
@@ -194,7 +194,7 @@ export function DebtorDialog({ isOpen, onClose, onSelectDebtor, isOnline }: Debt
                         <div className="h-full overflow-y-auto">
                             <ListOnlyTable
                                 columns={debtorColumns}
-                                data={debtors?.data || []}
+                                data={debtors?.data?.rows || []}
                                 onRowClick={setSelectedDebtorInModal}
                                 selectedRowKey={selectedDebtorInModal?.id}
                                 rowKeyExtractor={(row) => row.id}
