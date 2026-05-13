@@ -35,6 +35,7 @@ const UserActions = () => {
     }
 
     const firstLetter = userDetails?.firstName?.charAt(0)?.toUpperCase() || 'A';
+    console.log('User Details:', userDetails?.firstName, userDetails?.surname || '');
 
     const [showTerminalId, setShowTerminalId] = useState(false);
 
@@ -42,11 +43,14 @@ const UserActions = () => {
         <>
             <Popover>
                 <PopoverTrigger asChild>
-                    <div
-                        className="flex !h-8 !w-8 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-green-300 text-lg font-bold text-green-900 select-none"
-                        title="User"
-                    >
-                        {firstLetter}
+                    <div className="group flex h-8 w-8 cursor-pointer items-center overflow-hidden rounded-full border-2 border-white bg-green-300 text-lg transition-all duration-300 ease-in-out hover:w-max">
+                        <span className="flex h-8 w-8 items-center justify-center font-bold text-green-900 group-hover:hidden">
+                            {firstLetter}
+                        </span>
+
+                        <span className="hidden w-max px-4 font-semibold whitespace-nowrap text-green-950 group-hover:flex group-hover:items-center">
+                            {userDetails?.firstName} {userDetails?.surname || ''}
+                        </span>
                     </div>
                 </PopoverTrigger>
 
