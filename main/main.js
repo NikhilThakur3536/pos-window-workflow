@@ -107,6 +107,8 @@ async function createWindow() {
     }, CACHE_CLEAR_INTERVAL);
 
     mainWindow.once('ready-to-show', async () => {
+        mainWindow.maximize();
+
         mainWindow.show();
         mainWindow.focus();
         mainWindow.setAlwaysOnTop(true);
