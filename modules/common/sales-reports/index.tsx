@@ -1,4 +1,5 @@
-import { useGetReports, getReports, type FilterProps, type ReportsType } from '@/api-queries/reports';
+import { useState } from 'react';
+import { useGetReports, getReports, type FilterProps, type ReportsType, downloadCsvReport, getPdfReport } from '@/api-queries/reports';
 import { DataTable } from '@/components/dynamic-table/data-table';
 import { Button } from '@/components/ui/button';
 import { Download } from 'lucide-react';
@@ -15,6 +16,9 @@ const SalesReports = ({ type }: { type: ReportsType }) => {
         fromDate: '',
         toDate: '',
     };
+
+    const [showPreview, setShowPreview] = useState(false);
+    const [pdfUrl, setPdfUrl] = useState('');
 
     const {
         filters,
@@ -42,17 +46,39 @@ const SalesReports = ({ type }: { type: ReportsType }) => {
     const { data: reports, isLoading } = query;
     const totalRowCount = query?.data?.count || 0;
 
+    const commonPayload = {
+        ...(appliedFilters?.fromDate ? { fromDate: appliedFilters?.fromDate } : {}),
+        ...(appliedFilters?.toDate ? { toDate: appliedFilters?.toDate } : {}),
+        ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        ...(appliedFilters?.sortBy ? { sortBy: appliedFilters?.sortBy } : {}),
+    };
+
     async function downloadCSV() {
-        getReports({
+        await downloadCsvReport({
             label: type,
-            payload: {
-                isCsv: true,
-                ...(appliedFilters?.fromDate ? { fromDate: appliedFilters?.fromDate } : {}),
-                ...(appliedFilters?.toDate ? { toDate: appliedFilters?.toDate } : {}),
-                ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
-                ...(appliedFilters?.sortBy ? { sortBy: appliedFilters?.sortBy } : {}),
-            },
+            payload: commonPayload,
         });
+    }
+
+    async function previewPDF() {
+        try {
+            const blob = await getPdfReport({
+                label: type,
+                payload: commonPayload,
+            });
+
+            if (pdfUrl) {
+                URL.revokeObjectURL(pdfUrl);
+            }
+
+            const url = URL.createObjectURL(blob);
+
+            setPdfUrl(url);
+
+            setShowPreview(true);
+        } catch (error) {
+            console.error(error);
+        }
     }
 
     const { columns, title }: TypeHandlerReturnType = typeHandler(type);
@@ -82,19 +108,29 @@ const SalesReports = ({ type }: { type: ReportsType }) => {
                 >
                     {reports ? (
                         <SalesWiseStatsStrip data={reports}>
-                            <h2 className="!m-0 !mb-2 text-2xl font-bold tracking-tight">{title}-wise Sales</h2>
+                            <h2 className="!m-0 !mb-2 text-2xl font-bold tracking-tight">
+                                {title}-wise Sales
+                            </h2>
 
                             <div>
                                 <div className="flex w-full items-center gap-2">
                                     <Input
                                         placeholder={`Search by ${type?.replace('WiseSales', '')} name...`}
                                         value={filters.search || ''}
-                                        onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+                                        onChange={(e) =>
+                                            setFilters({
+                                                ...filters,
+                                                search: e.target.value,
+                                            })
+                                        }
                                         onKeyDown={handleKeyDown}
                                         className="!max-w-sm"
                                     />
 
-                                    <TableDateFilter filters={filters} setFilters={setFilters} />
+                                    <TableDateFilter
+                                        filters={filters}
+                                        setFilters={setFilters}
+                                    />
 
                                     <FilterActionButtons
                                         onApplyFilters={handleApplyFilters}
@@ -102,15 +138,69 @@ const SalesReports = ({ type }: { type: ReportsType }) => {
                                         showClearButton={showClearButton}
                                     />
 
-                                    <Button onClick={downloadCSV} variant="outline">
-                                        <Download /> Download
-                                    </Button>
+                                    <div className="flex gap-2">
+                                        <Button
+                                            onClick={downloadCSV}
+                                            variant="outline"
+                                        >
+                                            <Download className="mr-2 h-4 w-4" />
+                                            CSV
+                                        </Button>
+
+                                        <Button
+                                            onClick={previewPDF}
+                                            variant="outline"
+                                        >
+                                            <Download className="mr-2 h-4 w-4" />
+                                            PDF
+                                        </Button>
+                                    </div>
                                 </div>
                             </div>
                         </SalesWiseStatsStrip>
                     ) : null}
                 </DataTable>
             </div>
+
+            {showPreview && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+                    <div className="relative h-[90vh] w-[90vw] overflow-hidden rounded-xl bg-white shadow-xl">
+                        
+                        <div className="flex items-center justify-between border-b p-4">
+                            <h2 className="text-lg font-semibold">
+                                PDF Preview
+                            </h2>
+
+                            <div className="flex gap-2">
+                                {/* <Button
+                                    variant="outline"
+                                    onClick={() => window.open(pdfUrl)}
+                                >
+                                    Download
+                                </Button> */}
+
+                                <Button
+                                    variant="destructive"
+                                    onClick={() => {
+                                        setShowPreview(false);
+                                        URL.revokeObjectURL(pdfUrl);
+                                    }}
+                                >
+                                    Close
+                                </Button>
+                            </div>
+                        </div>
+
+                        <object
+                            data={pdfUrl}
+                            type="application/pdf"
+                            className="h-full w-full"
+                        >
+                            PDF preview not supported
+                        </object>
+                    </div>
+                </div>
+            )}
         </PageLoader>
     );
 };

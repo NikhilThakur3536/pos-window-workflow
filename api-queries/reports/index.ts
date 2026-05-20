@@ -41,6 +41,7 @@ export type FilterProps = {
     limit?: number;
     offset?: number;
     isCsv?: boolean;
+    isPdf?: boolean;
     search?: string;
     fromDate?: string;
     toDate?: string;
@@ -66,38 +67,114 @@ export interface GetReportsPayload {
     payload: FilterProps;
 }
 
-export async function getReports({ label, payload }: GetReportsPayload): Promise<GetReportsResponse | void> {
-    if (payload?.isCsv) {
-        const response = await axiosInstance({
+// export async function getReports({ label, payload }: GetReportsPayload): Promise<GetReportsResponse | void> {
+//     if (payload?.isCsv) {
+//         const response = await axiosInstance({
+//             url: apiUrls?.reports?.[label],
+//             method: 'post',
+//             data: payload,
+//             responseType: 'blob',
+//             headers: {
+//                 Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+//             },
+//         });
+
+//         const blob = new Blob([response?.data], {
+//             type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+//         });
+//         const url = window.URL.createObjectURL(blob);
+//         const a = document.createElement('a');
+//         a.style.display = 'none';
+//         a.href = url;
+//         a.download = `${label?.replace('WiseSales', '')?.toUpperCase()}-WISE SALES REPORT`;
+//         document.body.appendChild(a);
+//         a.click();
+//         window.URL.revokeObjectURL(url);
+//     } else {
+//         return (
+//             await axiosInstance({
+//                 url: apiUrls?.reports?.[label],
+//                 method: 'post',
+//                 data: payload,
+//             })
+//         ).data;
+//     }
+// }
+
+export async function getReports({
+    label,
+    payload,
+}: GetReportsPayload): Promise<GetReportsResponse> {
+
+    return (
+        await axiosInstance({
             url: apiUrls?.reports?.[label],
             method: 'post',
             data: payload,
-            responseType: 'blob',
-            headers: {
-                Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            },
-        });
+        })
+    ).data;
+}
 
-        const blob = new Blob([response?.data], {
-            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        });
-        const url = window.URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.style.display = 'none';
-        a.href = url;
-        a.download = `${label?.replace('WiseSales', '')?.toUpperCase()}-WISE SALES REPORT`;
-        document.body.appendChild(a);
-        a.click();
-        window.URL.revokeObjectURL(url);
-    } else {
-        return (
-            await axiosInstance({
-                url: apiUrls?.reports?.[label],
-                method: 'post',
-                data: payload,
-            })
-        ).data;
-    }
+export async function downloadCsvReport({
+    label,
+    payload,
+}: GetReportsPayload): Promise<void> {
+
+    const response = await axiosInstance({
+        url: apiUrls?.reports?.[label],
+        method: 'post',
+        data: {
+            ...payload,
+            isCsv: true,
+        },
+        responseType: 'blob',
+        headers: {
+            Accept:
+                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        },
+    });
+
+    const blob = new Blob([response.data], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+
+    const url = window.URL.createObjectURL(blob);
+
+    const a = document.createElement('a');
+
+    a.href = url;
+
+    a.download = `${label
+        ?.replace('WiseSales', '')
+        ?.toUpperCase()}-WISE SALES REPORT.xlsx`;
+
+    document.body.appendChild(a);
+
+    a.click();
+
+    window.URL.revokeObjectURL(url);
+}
+export async function getPdfReport({
+    label,
+    payload,
+}: GetReportsPayload): Promise<Blob> {
+
+    const response = await axiosInstance({
+        url: apiUrls?.reports?.[label],
+        method: 'post',
+        data: {
+            ...payload,
+            isPdf: true,
+        },
+        responseType: 'blob',
+        headers: {
+            Accept: 'application/pdf',
+        },
+    });
+
+    return new Blob([response.data], {
+        type: 'application/pdf',
+    });
 }
 
 export const useGetReports = ({ label, payload }: GetReportsPayload) => {
