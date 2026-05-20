@@ -4,7 +4,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { ChevronDown } from 'lucide-react';
-import { Dispatch, ReactNode, SetStateAction, useEffect, useState } from 'react';
+import { Dispatch, ReactNode, SetStateAction, useEffect, useState,useMemo } from 'react';
 import { Control } from 'react-hook-form';
 import { FormField, FormItem, FormControl, FormMessage } from '@/components/ui/form';
 import { AccountSaleCreateSchema } from '@/api-queries/point-of-sale/account-sales/account-sales';
@@ -80,6 +80,25 @@ const InvoiceDetailsForm = ({
 
     const [isDebtorDialogOpen, setIsDebtorDialogOpen] = useState(false);
     const [isRepDialogOpen, setIsRepDialogOpen] = useState(false);
+    const [searchTerm, setSearchTerm] = useState('');
+    const [debouncedSearch, setDebouncedSearch] = useState('');
+    const [showDropdown, setShowDropdown] = useState(false);
+
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            setDebouncedSearch(searchTerm);
+        }, 500);
+
+        return () => clearTimeout(timer);
+    }, [searchTerm]);
+
+    const { data: debtorData, isLoading: debtorLoading } = isOnline
+    ? useDebtorList({
+          limit: 10,
+          offset: 0,
+          search: debouncedSearch,
+      })
+    : useGetDebtorsOffline(false);
 
     const handleSelectDebtor = (debtor: CompanyCreditor) => {
         setValue('companyDebtorId', debtor.id);
@@ -126,7 +145,7 @@ const InvoiceDetailsForm = ({
                             Account No <MandatoryField />
                         </Label>
                         <div className="relative flex-grow">
-                            <FormField
+                            {/* <FormField
                                 control={control}
                                 name="companyDebtorId"
                                 render={({ field }) => (
@@ -143,6 +162,114 @@ const InvoiceDetailsForm = ({
                                             </FormControl>
                                             <ChevronDown className="pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 text-gray-500" />
                                         </div>
+                                        <FormMessage className="!-mt-2 !text-xs" />
+                                    </FormItem>
+                                )}
+                            /> */}
+                                <FormField
+                                control={control}
+                                name="companyDebtorId"
+                                render={({ field }) => (
+                                    <FormItem>
+                                        <div className="relative">
+                                            <FormControl>
+                                                <Input
+                                                    value={
+                                                        selectedDebtor?.accountNumber ||
+                                                        searchTerm
+                                                    }
+                                                    placeholder="Search debtor..."
+                                                    className="border-input h-7 w-full rounded-md border bg-white px-2 py-1 pr-8 text-xs"
+                                                    
+                                                    onChange={(e) => {
+                                                        setSelectedDebtor(null);
+
+                                                        setSearchTerm(e.target.value);
+
+                                                        setShowDropdown(true);
+                                                    }}
+                                                    onFocus={() => setShowDropdown(true)}
+                                                    onBlur={() => {
+                                                        setTimeout(() => {
+                                                            setShowDropdown(false);
+                                                        }, 200);
+                                                    }}
+                                                />
+                                            </FormControl>
+
+                                            {/* Chevron Button */}
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    if (!isEmptyCart) {
+                                                        setIsDebtorDialogOpen(true);
+                                                    }
+                                                }}
+                                                className="absolute top-1/2 right-2 -translate-y-1/2"
+                                            >
+                                                <ChevronDown className="h-4 w-4 text-gray-500" />
+                                            </button>
+                                        </div>
+
+                                        {/* Dropdown Results */}
+                                            {showDropdown && (
+                                                <div className="absolute top-full z-50 mt-1 max-h-72 w-full overflow-y-auto [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden rounded-md border border-gray-200 bg-white shadow-lg">
+                                                    {debtorLoading ? (
+                                                        <div className="p-3 text-xs text-gray-500">
+                                                            Searching...
+                                                        </div>
+                                                    ) : debtorData?.data?.rows?.length ? (
+                                                        debtorData.data.rows.map((debtor) => (
+                                                            <div
+                                                                key={debtor.id}
+                                                                onMouseDown={(e) => {
+                                                                    e.preventDefault();
+
+                                                                    handleSelectDebtor(debtor);
+
+                                                                    setSearchTerm('');
+
+                                                                    setShowDropdown(false);
+                                                                }}
+                                                                className="cursor-pointer border-b border-gray-100 px-3 py-2 hover:bg-gray-50"
+                                                            >
+                                                                <div className="flex items-center justify-between">
+                                                                    <p className="text-xs font-semibold text-gray-800">
+                                                                        {debtor.accountNumber}
+                                                                    </p>
+
+                                                                    {debtor.cellphoneNumber && (
+                                                                        <p className="text-[10px] text-gray-500">
+                                                                            {debtor.cellphoneNumber}
+                                                                        </p>
+                                                                    )}
+                                                                </div>
+
+                                                                <p className="text-xs text-gray-600">
+                                                                    {debtor.name}
+                                                                </p>
+
+                                                                {(debtor.postalAddress ||
+                                                                    debtor.deliveryAddress) && (
+                                                                    <p className="line-clamp-1 text-[10px] text-gray-400">
+                                                                        {debtor.postalAddress ||
+                                                                            debtor.deliveryAddress}
+                                                                    </p>
+                                                                )}
+                                                            </div>
+                                                        ))
+                                                    ) : searchTerm ? (
+                                                        <div className="p-3 text-xs text-gray-500">
+                                                            No debtor found
+                                                        </div>
+                                                    ) : (
+                                                        <div className="p-3 text-xs text-gray-500">
+                                                            Start typing to search
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            )}
+
                                         <FormMessage className="!-mt-2 !text-xs" />
                                     </FormItem>
                                 )}

@@ -30,6 +30,7 @@ export type FilterProps = {
 
 export interface CartItemReponse {
     companyStockDetailId: string;
+    companyTaxRateId?: string;
     companyStockPricingId: string;
     companyStockPricingTypeId: string;
     quantity: number;
@@ -53,6 +54,12 @@ export interface AccountSaleCartItemBase {
         name: string;
     };
     selectedPricing: CartItemPricingType;
+
+    taxRateId?: string;
+    taxName?: string;
+    taxPercent?: number;
+    taxAmount?: number;
+    taxableAmount?: number;
 }
 
 export type AccountSaleCartItem = AccountSaleCartItemBase & StockDetails;
@@ -158,6 +165,7 @@ export const useGetAccountSaleById = (id: string) => {
 
 export const cartItemSchema = z.object({
     companyStockDetailId: z.string().min(1, 'Product is required'),
+    companyTaxRateId: z.string().optional(),
     companyStockPricingId: z.string().min(1, 'Invalid or no pricing found'),
     companyStockPricingTypeId: z.string().min(1, 'Invalid or no pricing found'),
     quantity: z.number().min(1, 'Quantity must be at least 1'),
@@ -299,5 +307,42 @@ export const useSyncCreatedAccountSales = () => {
 
     return useMutation({
         mutationFn: syncCreatedAccountSales,
+    });
+};
+
+export interface DebtorListFilterProps {
+    limit?: number;
+    offset?: number;
+    search?: string;
+}
+
+export interface GetDebtorListResponse {
+    success: boolean;
+    message: string;
+    data: {
+        count: number;
+        rows: CompanyCreditor[];
+    };
+}
+
+export async function getDebtorList(
+    props: DebtorListFilterProps,
+): Promise<GetDebtorListResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.debtors.list.url,
+            method: apiUrls.debtors.list.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useSearchDebtors = (
+    props: DebtorListFilterProps,
+) => {
+    return useQuery({
+        queryKey: ['search-debtors', props],
+        queryFn: async () => await getDebtorList(props),
+        enabled: !!props.search,
     });
 };
