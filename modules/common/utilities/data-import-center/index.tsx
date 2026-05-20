@@ -60,6 +60,14 @@ const DataImportCenter = () => {
                 },
 
                 {
+                    module: 'Company_Stock_Pricing',
+                    route: 'companyStockPricing',
+                    hasImportPermission: hasImportPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code),
+
+                    url: '/import/companyStockPricing',
+                    showHistory: true,
+                },
+                {
                     module: 'GRV',
                     route: 'grv',
                     hasImportPermission: hasImportPermission(SYSTEM_MODULES.PROCESSING.GOODS_RECEIVING.code),
