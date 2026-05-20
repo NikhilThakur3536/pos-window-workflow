@@ -10,7 +10,7 @@ app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 
-const APP_NAME = 'OneTouch POS';
+const APP_NAME = 'Infooware POS';
 
 // Offline & Online
 let isOffline = false;
@@ -64,23 +64,48 @@ function checkInternetConnection() {
 async function createWindow() {
     const isDev = await import('electron-is-dev').then((module) => module.default);
 
+    // mainWindow = new BrowserWindow({
+    //     width: 800,
+    //     height: 600,
+    //     show: false,
+    //     simpleFullscreen: true,
+    //     title: APP_NAME,
+    //     icon: path.join(__dirname, '..', 'icons', 'icon.ico'),
+    //     webPreferences: {
+    //         nodeIntegration: false,
+    //         contextIsolation: true,
+    //         preload: path.join(__dirname, 'preload.js'),
+    //         webSecurity: true,
+    //     },
+    //     skipTaskbar: false,
+    //     minimizable: true,
+    //     closable: true,
+    // });
     mainWindow = new BrowserWindow({
-        width: 800,
-        height: 600,
         show: false,
-        simpleFullscreen: true,
+
+        width: 1920,
+        height: 1080,
+
+        minWidth: 1200,
+        minHeight: 700,
+
+        autoHideMenuBar: true,
+        backgroundColor: '#ffffff',
+
         title: APP_NAME,
         icon: path.join(__dirname, '..', 'icons', 'icon.ico'),
+
         webPreferences: {
             nodeIntegration: false,
             contextIsolation: true,
             preload: path.join(__dirname, 'preload.js'),
             webSecurity: true,
         },
-        skipTaskbar: false,
-        minimizable: true,
-        closable: true,
     });
+
+    mainWindow.maximize();
+
 
     if (isDev) {
         mainWindow.loadURL('http://localhost:3000');
@@ -106,11 +131,21 @@ async function createWindow() {
         }
     }, CACHE_CLEAR_INTERVAL);
 
-    mainWindow.once('ready-to-show', async () => {
-        mainWindow.maximize();
+    // mainWindow.once('ready-to-show', async () => {
+    //     mainWindow.maximize();
 
+    //     mainWindow.show();
+    //     mainWindow.focus();
+    //     mainWindow.setAlwaysOnTop(true);
+    //     mainWindow.setAlwaysOnTop(false);
+
+    //     await checkInternetConnection();
+    // });
+
+    mainWindow.once('ready-to-show', async () => {
         mainWindow.show();
         mainWindow.focus();
+
         mainWindow.setAlwaysOnTop(true);
         mainWindow.setAlwaysOnTop(false);
 
