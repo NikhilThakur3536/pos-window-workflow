@@ -45,6 +45,7 @@ export const goodsReceivingBaseSchema = z.object({
                 .object({
                     companyStockDetailId: z.string(),
                     description: z.string().min(1, 'Description is required'),
+                    companyTaxRateId: z.string().optional(),
                     originalUnitPrice: z.number().min(0),
                     unitPrice: z.number().min(0),
                     quantity: z
@@ -105,6 +106,7 @@ export interface GoodsReceivingFilter {
 export interface GoodsReceivingCartItem {
     companyStockDetailId: string;
     companyStockPricingId?: string;
+    companyTaxRateId?:string,
     description: string;
     unitPrice: number;
     originalUnitPrice: number;

@@ -107,7 +107,7 @@ export default function GoodsReceivingForm({ onClose }: { onClose: () => void })
             telephone: '',
             email: '',
             taxNumber: '',
-            invoiceDiscountPercentage: 0,
+            invoiceDiscountPercentage: 0,   
             grvDate: '',
             supplierInvoiceNumber: '',
             deliveryMethod: '',
@@ -739,6 +739,7 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
         const newItem: GoodsReceivingCartItem = {
             companyStockDetailId: product.id,
             description: product.description,
+            companyTaxRateId: product.companyTaxRateId || '',
             unitPrice: latestCost,
             originalUnitPrice: latestCost,
             quantity: 1,
