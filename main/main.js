@@ -102,6 +102,9 @@ async function createWindow() {
             preload: path.join(__dirname, 'preload.js'),
             webSecurity: true,
         },
+        skipTaskbar:false,
+        minimizable:true,
+        closable:true,
     });
 
     mainWindow.maximize();

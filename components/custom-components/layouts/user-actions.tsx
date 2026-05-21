@@ -43,14 +43,22 @@ const UserActions = () => {
         <>
             <Popover>
                 <PopoverTrigger asChild>
-                    <div className="group flex h-8 w-8 cursor-pointer items-center overflow-hidden rounded-full border-2 border-white bg-green-300 text-lg transition-all duration-300 ease-in-out hover:w-max">
-                        <span className="flex h-8 w-8 items-center justify-center font-bold text-green-900 group-hover:hidden">
+                    <div className="flex cursor-pointer items-center gap-3 rounded-full border bg-white px-3 py-1.5 shadow-sm transition-all hover:bg-gray-50">
+                        {/* Avatar */}
+                        <div className="flex h-9 w-9 items-center justify-center rounded-full bg-green-300 font-bold text-green-900">
                             {firstLetter}
-                        </span>
+                        </div>
 
-                        <span className="hidden w-max px-4 font-semibold whitespace-nowrap text-green-950 group-hover:flex group-hover:items-center">
-                            {userDetails?.firstName} {userDetails?.surname || ''}
-                        </span>
+                        {/* User + Company */}
+                        <div className="flex flex-col leading-tight">
+                            <span className="text-sm font-semibold text-gray-900 whitespace-nowrap">
+                                {userDetails?.firstName} {userDetails?.surname || ''}
+                            </span>
+
+                            <span className="max-w-[140px] truncate text-xs text-gray-500">
+                                {company?.companyName || 'No Company'}
+                            </span>
+                        </div>
                     </div>
                 </PopoverTrigger>
 
