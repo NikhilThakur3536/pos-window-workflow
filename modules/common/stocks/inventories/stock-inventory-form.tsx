@@ -338,7 +338,7 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
                                                             field.onChange(value);
 
                                                             const stock = getValues('stockOnHand') || 0;
-                                                            setValue('availableStock', stock - value);
+                                                            setValue('availableStock', stock + value);
                                                         }}
                                                         className="h-7 text-xs"
                                                     />

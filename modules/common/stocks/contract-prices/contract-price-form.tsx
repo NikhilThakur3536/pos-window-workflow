@@ -67,6 +67,44 @@ const StockContractPriceForm = React.memo(({ open, onClose, editData }: StockCon
     const { handleSubmit, control, watch, formState, reset, setValue } = form;
     const discountType = watch('discountType');
 
+    useEffect(() => {
+    if (open) {
+        reset({
+            ...(editData?.id ? { contractPriceId: editData.id } : {}),
+
+            discountType:
+                editData?.discountType || 'Discount per Product per Debtor',
+
+            sellPriceExclusive: editData?.sellPriceExclusive ?? 0,
+            sellPriceInclusive: editData?.sellPriceInclusive ?? 0,
+            latestCost: editData?.latestCost ?? 0,
+            profit: editData?.profit ?? undefined,
+            gpPercent: editData?.gpPercent ?? undefined,
+            discountPercent: editData?.discountPercent ?? 0,
+
+            startDate:
+                editData?.startDate ||
+                format(new Date(), 'yyyy-MM-dd'),
+
+            endDate: editData?.endDate ?? undefined,
+
+            companyDebtorId:
+                editData?.companyDebtorId ?? undefined,
+
+            companyStockDetailId:
+                editData?.companyStockDetailId ?? undefined,
+
+            minorDepartmentId:
+                editData?.minorDepartmentId ?? undefined,
+
+            majorDepartmentId:
+                editData?.majorDepartmentId ?? undefined,
+
+            groupId: editData?.groupId ?? undefined,
+        });
+    }
+}, [editData, open, reset]);
+
     const onSubmit = (values: CreatePriceDiscountSchema | UpdatePriceDiscountSchema) => {
         if (isEditing) {
             if (!editData.id) return toast.error('Tax Rate ID is required');
@@ -104,25 +142,54 @@ const StockContractPriceForm = React.memo(({ open, onClose, editData }: StockCon
 
     const companyStockDetailId = watch('companyStockDetailId');
 
+    // useEffect(() => {
+    //     if (companyStockDetailId) {
+    //         const selectedStock = stocks?.find((stock) => stock.id === companyStockDetailId);
+
+    //         setValue(
+    //             'sellPriceExclusive',
+    //             selectedStock?.pricingTypes?.find((type) => type?.isDefault)?.priceExclusive ||
+    //                 selectedStock?.pricingTypes?.[0]?.priceExclusive ||
+    //                 0,
+    //         );
+
+    //         setValue(
+    //             'sellPriceInclusive',
+    //             selectedStock?.pricingTypes?.find((type) => type?.isDefault)?.priceInclusive ||
+    //                 selectedStock?.pricingTypes?.[0]?.priceInclusive ||
+    //                 0,
+    //         );
+    //     }
+    // }, [companyStockDetailId]);
+
     useEffect(() => {
-        if (companyStockDetailId) {
-            const selectedStock = stocks?.find((stock) => stock.id === companyStockDetailId);
+    // skip auto-fill while editing
+    if (isEditing) return;
 
-            setValue(
-                'sellPriceExclusive',
-                selectedStock?.pricingTypes?.find((type) => type?.isDefault)?.priceExclusive ||
-                    selectedStock?.pricingTypes?.[0]?.priceExclusive ||
-                    0,
-            );
+    if (companyStockDetailId) {
+        const selectedStock = stocks?.find(
+            (stock) => stock.id === companyStockDetailId
+        );
 
-            setValue(
-                'sellPriceInclusive',
-                selectedStock?.pricingTypes?.find((type) => type?.isDefault)?.priceInclusive ||
-                    selectedStock?.pricingTypes?.[0]?.priceInclusive ||
-                    0,
-            );
-        }
-    }, [companyStockDetailId]);
+        setValue(
+            'sellPriceExclusive',
+            selectedStock?.pricingTypes?.find(
+                (type) => type?.isDefault
+            )?.priceExclusive ||
+                selectedStock?.pricingTypes?.[0]?.priceExclusive ||
+                0,
+        );
+
+        setValue(
+            'sellPriceInclusive',
+            selectedStock?.pricingTypes?.find(
+                (type) => type?.isDefault
+            )?.priceInclusive ||
+                selectedStock?.pricingTypes?.[0]?.priceInclusive ||
+                0,
+        );
+    }
+}, [companyStockDetailId, stocks, isEditing, setValue]);
 
     return (
         <>
