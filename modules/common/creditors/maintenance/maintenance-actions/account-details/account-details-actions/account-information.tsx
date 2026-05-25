@@ -29,8 +29,8 @@ interface AccountInformationFormData {
     cellphoneNumber?: string;
     emailAddress?: string;
     faxNumber?: string;
-    telephoneNumber1?: string;
-    telephoneNumber2?: string;
+    telephoneNumberOne?: string;
+    telephoneNumberTwo?: string;
     country?: string;
     area?: string;
     postalAddress?: string;
@@ -66,8 +66,8 @@ const AccountInformation = ({
             cellphoneNumber: creditor?.cellphoneNumber || '',
             emailAddress: creditor?.emailAddress || '',
             faxNumber: creditor?.faxNumber || '',
-            telephoneNumber1: creditor?.telephoneNumberOne || '',
-            telephoneNumber2: creditor?.telephoneNumberTwo || '',
+            telephoneNumberOne: creditor?.telephoneNumberOne || '',
+            telephoneNumberTwo: creditor?.telephoneNumberTwo || '',
             country: creditor?.countryId || '',
             area: creditor?.area || '',
             postalAddress: creditor?.postalAddress || '',
@@ -317,22 +317,22 @@ const AccountInformation = ({
                                 <Input id="faxNumber" {...register('faxNumber')} className="col-span-2 h-8" />
                             </div>
                             <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="telephoneNumber1" className="text-sm">
+                                <Label htmlFor="telephoneNumberOne" className="text-sm">
                                     Telephone Number 1
                                 </Label>
                                 <Input
-                                    id="telephoneNumber1"
-                                    {...register('telephoneNumber1')}
+                                    id="telephoneNumberOne"
+                                    {...register('telephoneNumberOne')}
                                     className="col-span-2 h-8"
                                 />
                             </div>
                             <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="telephoneNumber2" className="text-sm">
+                                <Label htmlFor="telephoneNumberTwo" className="text-sm">
                                     Telephone Number 2
                                 </Label>
                                 <Input
-                                    id="telephoneNumber2"
-                                    {...register('telephoneNumber2')}
+                                    id="telephoneNumberTwo"
+                                    {...register('telephoneNumberTwo')}
                                     className="col-span-2 h-8"
                                 />
                             </div>
