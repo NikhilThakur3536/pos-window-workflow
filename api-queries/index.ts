@@ -1,4 +1,4 @@
-import { API_BASE_URL } from '@/lib/constant';
+import { getApiBaseUrl } from '@/lib/constant';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { useNetworkStore } from '@/stores/network.store';
 import { useTerminalConfigsState } from '@/stores/terminal.store';
@@ -7,15 +7,15 @@ import { toast } from 'sonner';
 
 // Only Online
 
-export const axiosInstance = axios.create({
-    baseURL: API_BASE_URL,
-});
+export const axiosInstance = axios.create();
 
 axiosInstance.interceptors.request.use((config) => {
     const { online } = useNetworkStore.getState();
     if (!online) {
         return Promise.reject(new Error('Offline mode — API call skipped'));
     }
+
+    config.baseURL = getApiBaseUrl();
 
     // When Online
     const token = useAuthUser.getState().user?.token;
@@ -31,7 +31,7 @@ axiosInstance.interceptors.request.use((config) => {
 // Online Offline
 
 export const axiosNetworkInstance = axios.create({
-    baseURL: API_BASE_URL,
+    baseURL: getApiBaseUrl(),
 });
 
 axiosNetworkInstance.interceptors.request.use((config) => {
@@ -46,7 +46,7 @@ axiosNetworkInstance.interceptors.request.use((config) => {
 // Form Data
 
 export const axiosFormDataInstance = axios.create({
-    baseURL: `${API_BASE_URL}/api`,
+    baseURL: `${getApiBaseUrl()}/api`,
     headers: {
         'Content-Type': 'multipart/form-data',
     },

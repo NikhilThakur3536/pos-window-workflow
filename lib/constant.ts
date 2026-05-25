@@ -1,9 +1,26 @@
 export const APP_VERSION = '1.0.1';
-const API_BASE_URL = 'https://desktopretail.infoware.xyz';
-// const API_BASE_URL = 'http://localhost:3000';
+// const getApiBaseUrl() = 'https://desktopretail.infoware.xyz';
+// // const getApiBaseUrl() = 'http://localhost:3000';
+
+export const getApiBaseUrl = () => {
+    if (typeof window === 'undefined') {
+        return 'https://desktopretail.infoware.xyz';
+    }
+
+    const systemMode = localStorage.getItem('systemMode');
+
+    if (systemMode === 'offline') {
+        return 'http://localhost:3000';
+    }
+
+    return 'https://desktopretail.infoware.xyz';
+};
+
+// export const getApiBaseUrl() = getApiBaseUrl();
+
 const AUTH_TOKEN_KEY = 'pos_auth_token';
 
-export { API_BASE_URL, AUTH_TOKEN_KEY };
+export {  AUTH_TOKEN_KEY };
 
 // Tenders Type
 

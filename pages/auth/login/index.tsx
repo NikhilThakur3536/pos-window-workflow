@@ -4,6 +4,13 @@ import { Company } from '@/api-queries/company-details';
 import { CompanySelection } from '@/components/custom-components/layouts/company-selection';
 import { GetTerminalId } from '@/components/system-settings/terminal-id';
 import { Button } from '@/components/ui/button';
+import {
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+    DialogFooter,
+} from '@/components/ui/dialog';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input, PasswordInput } from '@/components/ui/input';
 import { AUTH_TOKEN_KEY } from '@/lib/constant';
@@ -14,7 +21,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Loader2 } from 'lucide-react';
 // import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -26,6 +33,26 @@ const LoginPage: NextPageWithLayout = () => {
     const authStore = useAuthUser();
     const loginFn = useUserLogin();
     const router = useRouter();
+
+    const [systemMode, setSystemMode] = useState<'online' | 'offline'>('online');
+    const [isSystemModeDialogOpen, setIsSystemModeDialogOpen] = useState(false);
+
+    useEffect(() => {
+        const savedMode = localStorage.getItem('systemMode') as 'online' | 'offline' | null;
+
+        if (savedMode === 'online' || savedMode === 'offline') {
+            setSystemMode(savedMode);
+        } else {
+            localStorage.setItem('systemMode', 'online');
+        }
+    }, []);
+
+    const handleSaveSystemMode = () => {
+        localStorage.setItem('systemMode', systemMode);
+        toast.success(`System mode changed to ${systemMode}`);
+        setIsSystemModeDialogOpen(false);
+    };
+
     const form = useForm({
         resolver: zodResolver(loginSchema),
         defaultValues: {
@@ -97,6 +124,16 @@ const LoginPage: NextPageWithLayout = () => {
                     <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full">
                         <img src={`/assets/images/onetouch-logo.jpg`} className="h-full w-full rounded-full" />
                     </div>
+                </div>
+
+                <div className="mb-4 flex justify-end">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setIsSystemModeDialogOpen(true)}
+                    >
+                        System Mode : {systemMode}
+                    </Button>
                 </div>
 
                 <Form {...form}>
@@ -211,6 +248,43 @@ const LoginPage: NextPageWithLayout = () => {
                     token={loggedInData?.data?.token}
                 />
             )}
+
+            <Dialog open={isSystemModeDialogOpen} onOpenChange={setIsSystemModeDialogOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Select System Mode</DialogTitle>
+                    </DialogHeader>
+
+                    <div className="space-y-4 py-4">
+                        <Select
+                            value={systemMode}
+                            onValueChange={(value: 'online' | 'offline') => setSystemMode(value)}
+                        >
+                            <SelectTrigger>
+                                <SelectValue placeholder="Select System Mode" />
+                            </SelectTrigger>
+
+                            <SelectContent>
+                                <SelectItem value="online">Online</SelectItem>
+                                <SelectItem value="offline">Offline</SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </div>
+
+                    <DialogFooter>
+                        <Button
+                            variant="outline"
+                            onClick={() => setIsSystemModeDialogOpen(false)}
+                        >
+                            Cancel
+                        </Button>
+
+                        <Button onClick={handleSaveSystemMode}>
+                            Save
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </>
     );
 };

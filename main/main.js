@@ -90,7 +90,7 @@ async function createWindow() {
         minWidth: 1200,
         minHeight: 700,
 
-        autoHideMenuBar: true,
+        autoHideMenuBar: false,
         backgroundColor: '#ffffff',
 
         title: APP_NAME,
