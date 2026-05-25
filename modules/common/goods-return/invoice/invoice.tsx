@@ -16,9 +16,9 @@ const DebitNoteInvoice = ({ printData }: DebitNoteInvoiceProps) => {
         <>
             <div className="print-color-adjust-exact mb-4 flex w-full items-center justify-between bg-[#ED8D68] p-2 px-8 print:!bg-[#ED8D68] print:text-white">
                 <div className="flex items-center gap-2">
-                    <img src="/assets/images/onetouch-logo.jpg" className="!h-8 rounded-full" />
+                    <img src="/assets/images/logo.jpg" className="!h-8 rounded-full" />
                     <span className="font-bold text-white" style={{ letterSpacing: '0.04rem' }}>
-                        OneTouch
+                        Infooware
                     </span>
                 </div>
                 <div className="text-sm text-white">&copy; All rights reserved</div>
@@ -85,9 +85,10 @@ const DebitNoteInvoice = ({ printData }: DebitNoteInvoiceProps) => {
                                     {item.CompanyStockDetail.pricingTypes?.[0]?.priceExclusive?.toFixed(2) || '0.00'}
                                 </td>
                                 <td className="p-2 text-center">
-                                    {item?.CompanyStockDetail?.subCategory?.taxRate?.description || 'N/A'}
-                                    <br />
-                                    {item?.CompanyStockDetail?.subCategory?.taxRate?.taxRatePercent || '0.00'}%
+                                    <div className="flex justify-between gap-1">
+                                        <div className="font-bold">{item?.taxName || 'N/A'} :</div>{' '}
+                                        <div>{item?.taxPercent || '0.00'}%</div>
+                                    </div>
                                 </td>
                                 <td className="p-2 text-right">{item.unitPrice?.toFixed(2) ?? '0.00'}</td>
                                 <td className="p-2 text-right">{item.quantity ?? '1'}</td>

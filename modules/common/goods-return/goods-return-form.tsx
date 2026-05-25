@@ -98,6 +98,8 @@ const GoodsReturnForm = ({ onClose }: { onClose: () => void }) => {
     const [isCreditorSelected, setIsCreditorSelected] = useState(false);
 
     const [printData, setPrintData] = useState<GoodsReturnInvoiceType | null>(null);
+    // console.log("print data",printData)
+    
 
     // ----------------- Modals End -----------------
 
@@ -118,6 +120,7 @@ const GoodsReturnForm = ({ onClose }: { onClose: () => void }) => {
     useEffect(() => {
         const formattedCartItems: CartItemReponse[] = cartItems.map((item) => ({
             companyStockDetailId: item.id,
+            companyTaxRateId: item.companyTaxRateId??undefined,
             quantity: item.quantity,
             discount: item.discount,
             unitPrice: item.unitPrice,
@@ -149,6 +152,7 @@ const GoodsReturnForm = ({ onClose }: { onClose: () => void }) => {
         const newCartItem: GoodsReturnCartItem = {
             ...product,
             quantity: 1,
+            companyTaxRateId: product.subCategory?.taxRate.id,
             discount: 0,
             unitPrice: latestCost || 0,
             lineTotal: latestCost || 0,
@@ -559,7 +563,6 @@ const GoodsReturnForm = ({ onClose }: { onClose: () => void }) => {
                                     discount,
                                     unitPrice,
                                     lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
-
                                     CompanyStockDetail: product,
                                 };
                             }),
@@ -658,6 +661,7 @@ const GoodsReturnForm = ({ onClose }: { onClose: () => void }) => {
                     isCompanyDebtor ? 'DebtorGoodsReceivingOrderItems' : 'CreditorGoodsReceivingOrderItems'
                 ]?.map((item) => ({
                     ...item.CompanyStockDetail,
+                    ...(item.taxRateId ? { companyTaxRateId: item.taxRateId } : {}),
                     unitPrice: item.unitPrice,
                     quantity: item.quantity + (item.freeStock || 0),
                     discount: item.discount,

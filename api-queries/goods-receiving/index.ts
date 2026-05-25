@@ -105,8 +105,8 @@ export interface GoodsReceivingFilter {
 
 export interface GoodsReceivingCartItem {
     companyStockDetailId: string;
+    companyTaxRateId?: string;
     companyStockPricingId?: string;
-    companyTaxRateId?:string,
     description: string;
     unitPrice: number;
     originalUnitPrice: number;
@@ -124,6 +124,12 @@ export interface GoodsReceivingCartItem {
     sellingPrice?: number;
     gp?: number;
     markup?: number;
+
+    taxRateId?: string;
+    taxName?: string;
+    taxPercent?: number;
+    taxAmount?: number;
+    taxableAmount?: number;
 }
 
 export interface GoodsReceivingItem extends GoodsReceivingCartItem {

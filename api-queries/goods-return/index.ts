@@ -25,6 +25,7 @@ export type FilterProps = {
 
 export interface CartItemReponse {
     companyStockDetailId: string;
+    companyTaxRateId?: string;
     quantity: number;
     freeStock?: number;
     unitPrice: number;
@@ -40,6 +41,12 @@ export interface GoodsReturnCartItemBase {
     lineTotal: number;
     unitPrice: number;
     isNewRow?: boolean;
+
+    taxRateId?: string;
+    taxName?: string;
+    taxPercent?: number;
+    taxAmount?: number;
+    taxableAmount?: number;
 }
 
 export type GoodsReturnCartItem = GoodsReturnCartItemBase & StockDetails;
@@ -140,6 +147,7 @@ export const useGetGoodsReturnById = (id: string) => {
 
 export const cartItemSchema = z.object({
     companyStockDetailId: z.string().min(1, 'Product is required'),
+    companyTaxRateId: z.string().optional(),
     quantity: z.number().min(1, 'Quantity must be at least 1'),
     unitPrice: z.number().nonnegative(),
     discount: z.number().optional(),
