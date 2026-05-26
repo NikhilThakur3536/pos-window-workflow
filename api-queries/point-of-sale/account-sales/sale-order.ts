@@ -51,6 +51,11 @@ export interface SaleOrderCartItemBase {
         name: string;
     };
     selectedPricing: CartItemPricingType;
+    taxRateId?: string;
+    taxName?: string;
+    taxPercent?: number;
+    taxAmount?: number;
+    taxableAmount?: number;
 }
 
 export type SaleOrderCartItem = SaleOrderCartItemBase & StockDetails;

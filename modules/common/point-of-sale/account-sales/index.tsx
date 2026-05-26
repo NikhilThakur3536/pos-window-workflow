@@ -177,6 +177,7 @@ const AccountSales = () => {
             companyStockDetailId: item.id,
             companyStockPricingId: item?.companyStockPricingId || '',
             companyStockPricingTypeId: item?.companyStockPricingTypeId || '',
+            companyTaxRateId: item?.companyTaxRateId || '',
             quantity: item.quantity,
             discount: item.discount,
             unitPrice: item.unitPrice,
