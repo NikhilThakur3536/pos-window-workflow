@@ -282,6 +282,7 @@ export default function CashRefundScreen() {
                 items: cartItems.map((item) => ({
                     companyStockDetailId: item.id,
                     companyStockPricingId: item.selectedPricing.id,
+                    companyTaxRateId:item.companyTaxRateId,
                     quantity: item.quantity,
                     unitPrice: item.unitPrice,
                     lineTotal: item.lineTotal,

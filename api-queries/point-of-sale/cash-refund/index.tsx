@@ -55,7 +55,7 @@ export interface CashRefundCartItemBase {
     selectedPricing: CartItemPricingType;
     taxName?: string;
     taxPercent?: number;
-    companyTaxRateId?: string;
+    companyTaxRateId?: string |null;
 }
 
 export type CashRefundCartItem = CashRefundCartItemBase & StockDetails;

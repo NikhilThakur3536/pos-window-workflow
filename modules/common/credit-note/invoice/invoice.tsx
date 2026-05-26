@@ -85,9 +85,9 @@ const CreditNoteInvoice = ({ printData }: CreditNoteInvoiceProps) => {
                                     {item.CompanyStockDetail.pricingTypes?.[0]?.priceExclusive || '0.00'}
                                 </td>
                                 <td className="p-2 text-right">
-                                    {item?.CompanyStockDetail?.subCategory?.taxRate?.description || 'N/A'}
+                                    {item?.CompanyStockDetail?.subCategory?.taxRate?.description ||  item?.taxName|| 'N/A'}
                                     <br />
-                                    {item?.CompanyStockDetail?.subCategory?.taxRate?.taxRatePercent || '0.00'}%
+                                    {item?.CompanyStockDetail?.subCategory?.taxRate?.taxRatePercent || item?.taxPercent || '0.00'}%
                                 </td>
                                 <td className="p-2 text-right">{item.unitPrice?.toFixed(2) ?? '0.00'}</td>
                                 <td className="p-2 text-right">{item.quantity ?? '1'}</td>

@@ -46,6 +46,9 @@ export interface CreditNoteCartItemBase {
     type: {
         name: string;
     };
+    taxName?: string;
+    taxPercent?: number;
+    companyTaxRateId?: string|null;
 }
 
 export type CreditNoteCartItem = CreditNoteCartItemBase & StockDetails;
