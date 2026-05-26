@@ -85,6 +85,7 @@ const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
     } = form;
 
     const [cartItems, setCartItems] = useState<CreditNoteCartItem[]>([]);
+    // console.log("cart items",cartItems)
 
     // ----------------- Modals Start -----------------
 
@@ -96,6 +97,8 @@ const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
     const [selectedRep, setSelectedRep] = useState<SalesRepresentativeDetails | null>(null);
     const [isDebtorSelected, setIsDebtorSelected] = useState(false);
     const [isPriceLevelSelectionOpen, setIsPriceLevelSelectionOpen] = useState(false);
+
+    // console.log("selecteddebtor sale invoice",selectedAccountSale)
 
     const [printData, setPrintData] = useState<CreditNoteInvoiceType | null>(null);
 
@@ -121,6 +124,7 @@ const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
         const formattedCartItems: CartItemReponse[] = cartItems.map((item) => ({
             companyStockDetailId: item.id,
             companyStockPricingId: item?.companyStockPricingId || '',
+            companyTaxRateId: item?.companyTaxRateId ?? null,
             quantity: item.quantity,
             discount: item.discount,
             unitPrice: item.unitPrice,
@@ -699,6 +703,7 @@ const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
                     discount: item.discount,
                     lineTotal: item.lineTotal,
                     companyStockPricingId: item.companyStockPricingId,
+                    companyTaxRateId:item?.taxRateId || '',
                     type: { name: item?.selectedPricing?.type?.name || 'No Price' },
                 })),
             );

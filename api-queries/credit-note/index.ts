@@ -28,6 +28,7 @@ export type FilterProps = {
 export interface CartItemReponse {
     companyStockDetailId: string;
     companyStockPricingId: string;
+    companyTaxRateId:string | null,
     quantity: number;
     unitPrice: number;
     lineTotal: number;
@@ -147,6 +148,7 @@ export const useGetCreditNoteById = (id: string) => {
 export const cartItemSchema = z.object({
     companyStockDetailId: z.string().min(1, 'Product is required'),
     companyStockPricingId: z.string().min(1, 'Pricing type is required'),
+    companyTaxRateId:z.string().nullable().optional(),
     quantity: z.number().min(1, 'Quantity must be at least 1'),
     unitPrice: z.number().nonnegative(),
     discount: z.number().optional(),

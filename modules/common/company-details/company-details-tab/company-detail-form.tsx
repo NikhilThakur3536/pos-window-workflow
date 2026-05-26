@@ -443,7 +443,7 @@ const CompanyDetailForm = ({ open, editData, onClose }: CompanyDetailFormProps) 
                                             render={({ field }) => (
                                                 <FormItem className="gap-1">
                                                     <Label className="gap-1 text-xs">
-                                                        State <MandatoryField parentFontSize={true} />
+                                                        State 
                                                     </Label>
 
                                                     <FormControl>

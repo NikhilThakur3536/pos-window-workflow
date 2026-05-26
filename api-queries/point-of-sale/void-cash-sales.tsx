@@ -46,6 +46,9 @@ export interface VoidSaleCartItemBase {
     comment?: string;
     lineComment?: string;
     selectedPricing: CartItemPricingType;
+    taxName?: string;
+    taxPercent?: number;
+    companyTaxRateId?: string | null;
 }
 
 export type VoidSaleCartItem = VoidSaleCartItemBase & StockDetails;

@@ -102,8 +102,8 @@ const CashSaleInvoice = ({ printData }: CashSaleInvoiceTypeProp) => {
                                     </TableCell>
 
                                     <TableCell className="p-1 text-center align-top text-[9px] break-words whitespace-normal">
-                                        {item?.CompanyStockDetail?.subCategory?.taxRate?.description || 'N/A'} <br />
-                                        {item?.CompanyStockDetail?.subCategory?.taxRate?.taxRatePercent || '0.00'}
+                                        {item?.CompanyStockDetail?.subCategory?.taxRate?.description || item?.taxName || 'N/A'} <br />
+                                        {item?.CompanyStockDetail?.subCategory?.taxRate?.taxRatePercent || item?.taxName || '0.00'}
                                     </TableCell>
 
                                     <TableCell className="p-1 text-right align-top text-[9px] break-words whitespace-normal">

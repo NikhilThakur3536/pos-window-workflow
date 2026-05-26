@@ -39,6 +39,7 @@ const CashSaleInvoice = ({ printData, type = 'CASH' }: InvoiceProps) => {
     }
 
     const { cartItems, debtor, invoiceDate } = printData;
+    // console.log("cart items",cartItems)
 
     let loyaltyDiscountAmount = 0;
     if ((printData as CashSaleInvoiceType).cashSales) {
@@ -195,8 +196,8 @@ const CashSaleInvoice = ({ printData, type = 'CASH' }: InvoiceProps) => {
                                     </TableCell>
 
                                     <TableCell className="p-1 text-center align-top text-[9px] break-words whitespace-normal">
-                                        {item?.CompanyStockDetail?.subCategory?.taxRate?.description || 'N/A'} <br />
-                                        {item?.CompanyStockDetail?.subCategory?.taxRate?.taxRatePercent || '0.00'}
+                                        {item?.CompanyStockDetail?.subCategory?.taxRate?.description || item?.taxName || 'N/A'} <br />
+                                        {item?.CompanyStockDetail?.subCategory?.taxRate?.taxRatePercent || item?.taxPercent || '0.00'}
                                     </TableCell>
 
                                     <TableCell className="p-1 text-right align-top text-[9px] break-words whitespace-normal">

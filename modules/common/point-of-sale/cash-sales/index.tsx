@@ -466,6 +466,7 @@ export default function POSScreen() {
                     const baseItem = {
                         companyStockDetailId: item.id,
                         companyStockPricingId: item.selectedPricing.id,
+                        companyTaxRateId: item.companyTaxRateId,
                         quantity: item.quantity,
                         unitPrice: item.unitPrice,
                         ...(isPromotionalPricePromotion && item.promotionalPrice

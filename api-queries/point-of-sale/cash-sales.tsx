@@ -62,6 +62,9 @@ export interface CashSaleCartItemBase {
     isFree?: boolean;
     lineComment?: string;
     selectedPricing: CartItemPricingType;
+    taxName?: string;
+    taxPercent?: number;
+    companyTaxRateId?: string | null;
 }
 
 export type CashSaleCartItem = CashSaleCartItemBase & StockDetails;

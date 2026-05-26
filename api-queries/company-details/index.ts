@@ -111,7 +111,7 @@ export const companyBaseSchema = z.object({
     addressLineThree: z.string().optional(),
     addressLineFour: z.string().optional(),
     postalCode: z.string().min(1, 'Postal Code is required'),
-    stateId: z.string().min(1, 'State is required'),
+    stateId: z.string(),
     telephone: z.string().min(1, 'Telephone is required'),
     faxNumber: z.string().optional(),
     emailAddress: z.email(),
