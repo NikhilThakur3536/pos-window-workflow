@@ -187,6 +187,7 @@ export const saleOrderBaseSchema = z.object({
     salesOrderMemo: z.string().optional(),
     salesOrderInclusive: z.enum(['Yes', 'No']),
     salesOrderEstimatedDate: z.string({ error: 'Estimated date is required' }),
+    companyTaxRateId: z.string().optional().nullable(),
 
     deliveryMethod: z.string().optional(),
     orderNumber: z.string().optional(),

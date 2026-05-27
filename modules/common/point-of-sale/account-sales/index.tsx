@@ -137,6 +137,7 @@ const AccountSales = () => {
     } = form;
 
     const [cartItems, setCartItems] = useState<AccountSaleCartItem[]>([]);
+    console.log("cartitems",cartItems)
 
     // Promotions Variables
 
@@ -185,6 +186,7 @@ const AccountSales = () => {
         }));
 
         setValue('items', formattedCartItems);
+        console.log("formatted items",formattedCartItems)
     }, [cartItems, setValue, editingPriceLevelItem]);
 
     const calculateLineTotal = (item: AccountSaleCartItem) => {
@@ -949,6 +951,7 @@ const AccountSales = () => {
         if (!selectedDebtor) return;
 
         const cleanedPayload: Partial<AnyAccountSale> = cleanDataPayload(values);
+        console.log("clean payload",cleanedPayload)
         const selectedPromotion = appliedPromotion?.promotion;
 
         const selectedPromotionPayload = selectedPromotion
@@ -960,6 +963,7 @@ const AccountSales = () => {
             : {};
 
         function cartItemsWithFreeQuantity() {
+            console.log("values.item",values.items)
             return values.items.flatMap((item) => {
                 const promotionType = appliedPromotion?.promotion?.CompanyStockPromotionType?.code;
                 const cartItem = cartItems.find((data) => data?.id === item.companyStockDetailId);
@@ -968,6 +972,7 @@ const AccountSales = () => {
 
                 const baseItem = {
                     ...item,
+                    companyTaxRateId: cartItem?.companyTaxRateId || '',
                     ...(isPromotionalPricePromotion && item.promotionalPrice
                         ? { promotionalPrice: item.promotionalPrice }
                         : {}),

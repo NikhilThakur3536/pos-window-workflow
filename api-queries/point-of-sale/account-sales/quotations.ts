@@ -180,6 +180,7 @@ export const quotationBaseSchema = z.object({
     email: z.email('Invalid email format').optional().or(z.literal('')),
     taxNumber: z.number().optional(),
     approvedById: z.string().optional(),
+    companyTaxRateId: z.string().optional().nullable(),
 
     // Quotation Details
     quotationDate: z.string().min(1, 'Quotation date is required'),

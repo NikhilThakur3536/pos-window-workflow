@@ -186,6 +186,7 @@ export const accountSaleBaseSchema = z.object({
     email: z.email('Invalid email format').optional().or(z.literal('')),
     taxNumber: z.number().optional(),
     approvedById: z.string().optional(),
+    companyTaxRateId: z.string().optional().nullable(),
 
     // Invoice Details
     invoiceDiscountPercentage: z.number().min(0, 'Invoice discount cannot be negative'),
