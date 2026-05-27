@@ -450,9 +450,12 @@ const InvoiceDetailsForm = ({
                                             <Input
                                                 {...field}
                                                 type="date"
-                                                className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                                className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs appearance-auto [&::-webkit-calendar-picker-indicator]:block [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-100"
                                                 min={moment().format('YYYY-MM-DD')}
-                                                onKeyDown={(e) => e.preventDefault()}
+                                                // onKeyDown={(e) => e.preventDefault()}
+                                                onClick={(e) => {
+                                                    e.currentTarget.showPicker?.();
+                                                }}
                                             />
                                         </FormControl>
                                         <FormMessage className="!-mt-2 !text-xs" />
