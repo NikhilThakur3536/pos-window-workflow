@@ -38,6 +38,8 @@ export interface DebitNoteCartItemBase {
     lineTotal: number;
     unitPrice: number;
     isNewRow?: boolean;
+    taxName?:string;
+    taxPercent?:string;
 }
 
 export type DebitNoteCartItem = DebitNoteCartItemBase & StockDetails;
