@@ -678,6 +678,7 @@ export default function POSScreen() {
             items: cartItems.map((item) => ({
                 companyStockDetailId: item.id,
                 companyStockPricingId: item.selectedPricing.id,
+                companyTaxRateId:item?.companyTaxRateId,
                 quantity: item.quantity,
                 unitPrice: item.unitPrice,
                 lineTotal: item.lineTotal,
