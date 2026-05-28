@@ -148,6 +148,7 @@ export const useGetStockInventoryByStockId = (props: FilterProps) => {
 
 export const stockInventoryBaseSchema = z.object({
     companyStockDetailId: z.string().min(1, 'Company Stock Detail ID is required'),
+    companyDebtorId: z.string().optional(),
     warehouseId: z.string().optional(),
     location: z.string().optional(),
     batchNumber: z.string().optional(),

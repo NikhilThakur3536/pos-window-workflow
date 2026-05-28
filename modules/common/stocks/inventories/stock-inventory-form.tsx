@@ -6,6 +6,7 @@ import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Form, FormItem, FormField, FormControl, FormMessage } from '@/components/ui/form';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useDebtorList } from '@/api-queries/debtor';
 
 // APIs & Types
 
@@ -46,6 +47,7 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
     const updateItemData = useUpdateStockInventory();
     const companyId = useAuthUser((state) => state?.user?.companyId);
     const domainId = useAuthUser((state) => state?.user?.domainId);
+    const debtors = useDebtorList({companyDebtorType: 'COMPANY_OWNED'})?.data?.data?.rows;
 
     const stockDetails = companyStockDetailId ? [] : useCompanyStockDetailsList({})?.data?.data?.rows;
 
@@ -55,6 +57,7 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
         resolver: zodResolver(isEditing ? stockInventoryUpdateSchema : stockInventoryCreateSchema),
         defaultValues: {
             companyStockDetailId: editData ? editData.companyStockDetailId : companyStockDetailId,
+            companyDebtorId: editData?.companyDebtorId || undefined,
             warehouseId: editData?.warehouseId || undefined,
             location: editData?.location || undefined,
             batchNumber: editData?.batchNumber || undefined,
@@ -175,6 +178,37 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
                                             )}
                                         />
                                     ) : null}
+
+                                    <FormField
+                                        control={control}
+                                        name="companyDebtorId"
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">
+                                                    Debtor / Store
+                                                </Label>
+
+                                                <FormControl>
+                                                    <SelectPopover
+                                                        title="debtor"
+                                                        selectedValue={field.value}
+                                                        options={
+                                                            debtors
+                                                                ? debtors.map((debtor) => ({
+                                                                    value: debtor?.id,
+                                                                    label: `${debtor?.name} (${debtor?.accountNumber})`,
+                                                                }))
+                                                                : []
+                                                        }
+                                                        onSelect={field.onChange}
+                                                        selectClass="h-7 text-xs"
+                                                    />
+                                                </FormControl>
+
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
 
                                     <FormField
                                         control={control}
