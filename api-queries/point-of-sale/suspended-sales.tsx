@@ -53,8 +53,9 @@ export interface SuspendedSaleCartItemBase {
     lineComment?: string;
     selectedPricing: CartItemPricingType;
     taxName?: string;
+    taxRateId?:string | null,
     taxPercent?: number;
-    companyTaxRateId?: string |null;
+    // companyTaxRateId?: string |null;
 }
 
 export type SuspendedSaleCartItem = SuspendedSaleCartItemBase & StockDetails;

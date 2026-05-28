@@ -80,6 +80,7 @@ export default function POSScreen() {
     const screenHeight = isElectronApp ? 'h-[75vh]' : 'h-[81vh]';
     const [cartItems, setCartItems] = useState<CashSaleCartItem[]>([]);
     const [showPaymentScreen, setShowPaymentScreen] = useState(false);
+    console.log("cartitems",cartItems)
 
     const { mutate: createCashSales, isPending } = useCreateCashSales(isOnline);
     const createVoidedSale = useCreateVoidedSales();
@@ -936,7 +937,7 @@ export default function POSScreen() {
                 items: cartItems.map((item) => ({
                     companyStockDetailId: item.id,
                     companyStockPricingId: item.selectedPricing.id,
-                    companyTaxRateId:item?.companyTaxRateId,
+                    companyTaxRateId:item?.companyTaxRateId??null,
                     quantity: item.quantity,
                     unitPrice: item.unitPrice,
                     lineTotal: item.lineTotal,
@@ -973,12 +974,19 @@ export default function POSScreen() {
         setSelectedRep(sale?.representative);
 
         const suspendedCart = sale?.companySuspendedSaleItems;
+        console.log("suspendedcart",suspendedCart)
 
         setCartItems(
             suspendedCart?.map((item) => {
+                console.log(`Item ${item.id} tax fields:`, {
+                companyTaxRateId: item.companyTaxRateId,
+                taxRateId: item.taxRateId,
+                CompanyStockDetail: item.CompanyStockDetail?.companyTaxRateId,
+            });
                 return {
                     ...item.CompanyStockDetail,
                     companyStockPricingId: item.selectedPricing.id,
+                    companyTaxRateId:item.taxRateId??null,
                     quantity: item?.quantity || 1,
                     discount: item?.discount,
                     unitPrice: item?.unitPrice,
