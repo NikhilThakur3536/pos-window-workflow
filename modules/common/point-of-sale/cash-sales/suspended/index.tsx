@@ -46,10 +46,10 @@ const SuspendedCashSales = ({ onResumption }: SuspendedCashSalesProps) => {
         offset: pagination.pageIndex * pagination.pageSize,
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
     });
-    // const suspendedSales = data?.data?.rows || [];
-    const suspendedSales = data?.data?.rows?.filter((item) => !item.isPlaced) || [];
+    const suspendedSales = data?.data?.rows || [];
+    // const suspendedSales = data?.data?.rows?.filter((item) => !item.isPlaced) || [];
     const totalCount = data?.data?.count;
-    console.log("suspendedSales",suspendedSales)
+    // console.log("suspendedSales",suspendedSales)
     const dataColumns = useMemo(
         () => [
             { key: 'customerName', label: 'Name' },
