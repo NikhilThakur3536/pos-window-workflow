@@ -4,7 +4,7 @@ import { useRouter } from 'next/router';
 
 const tabRoutes = [
     { label: 'Sell Price Variant Groups', value: '/utilities/set-up/masters/price-variant-groups/sell-price' },
-    { label: 'Cost Price Variant Groups', value: '/utilities/set-up/masters/price-variant-groups/cost-price' },
+    // { label: 'Cost Price Variant Groups', value: '/utilities/set-up/masters/price-variant-groups/cost-price' },
 ];
 
 export default function PriceVariantGroupsNav({ children }: { children: React.ReactNode }) {
