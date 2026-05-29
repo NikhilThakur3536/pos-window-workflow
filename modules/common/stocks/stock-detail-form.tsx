@@ -1090,10 +1090,10 @@ function StockDetailsWrapper({
                                                     <SelectValue placeholder="Not Defined" />
                                                 </SelectTrigger>
                                                 <SelectContent>
-                                                    <SelectItem value="A">A</SelectItem>
-                                                    <SelectItem value="B">B</SelectItem>
-                                                    <SelectItem value="C">C</SelectItem>
-                                                    <SelectItem value="Not Defined">Not Defined</SelectItem>
+                                                    <SelectItem value="CLASS-A-TOP-PRODUCTS">CLASS-A-TOP-PRODUCTS</SelectItem>
+                                                    <SelectItem value="CLASS-B-TOP-KVI-LINES-PER-CATEGORY">CLASS-B-TOP-KVI-LINES-PER-CATEGORY</SelectItem>
+                                                    <SelectItem value="CLASS-C-NON-SENSITIVE-LINES">CLASS-C-NON-SENSITIVE-LINES</SelectItem>
+                                                    {/* <SelectItem value="Not Defined">Not Defined</SelectItem> */}
                                                 </SelectContent>
                                             </Select>
                                         </FormControl>
