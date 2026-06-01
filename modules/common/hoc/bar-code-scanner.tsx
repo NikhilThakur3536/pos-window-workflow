@@ -36,7 +36,7 @@ export default function BarcodeScanner({ onScan, active = false }: BarcodeScanne
             window.removeEventListener('keydown', handleKeyDown, { capture: true });
             if (timeoutId) clearTimeout(timeoutId);
         };
-    }, [active]);
+    }, [active,onScan]);
 
     return null;
 }

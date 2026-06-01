@@ -32,6 +32,7 @@ interface ProductSelectionProps {
     setScannedBarcode?: Dispatch<SetStateAction<string>>;
     isGRV?: boolean;
     isReportToItem?: boolean;
+    autoSelectWithPrice?: boolean;
     companyCreditorId?: string;
 }
 
@@ -44,6 +45,7 @@ export function ProductSelection({
     // setIsSerialNumberOpen,
     // onSelectSerialNumber,
     isOnline,
+    autoSelectWithPrice,
     isEmptyStockValidation = false,
     scannedBarcode,
     setScannedBarcode,
@@ -141,6 +143,26 @@ export function ProductSelection({
         }
     }, [scannedBarcode]);
 
+     useEffect(() => {
+    if (!scannedBarcode) return;
+    if (isLoading) return;
+ console.log('Scanned Barcode:', JSON.stringify(scannedBarcode));
+    console.log('Products from API:', products?.data?.rows);
+    if (products?.data?.rows?.length === 1) {
+        const product = products.data.rows[0];
+
+        const defaultPrice =
+            product.pricingTypes?.find((p) => p.isDefault) ??
+            product.pricingTypes?.[0] ??
+            null;
+        onSelectProduct(product, defaultPrice);
+        console.log('AUTO SELECT PRODUCT:', product);
+
+        setScannedBarcode?.('');
+        onClose();
+    }
+}, [scannedBarcode, isLoading, products?.data?.rows]);
+
     const { refetch } = useGetStockPrices(
         {
             companyStockDetailId: selectedProductInModal?.id,
@@ -151,6 +173,8 @@ export function ProductSelection({
 
     const handleSelectAndClose = () => {
         if (!selectedProductInModal) return;
+
+        console.log('MANUAL SELECT PRODUCT:', selectedProductInModal);
 
         if (selectedProductInModal.itemOnHold && !isGRV) {
             setShowItemOnHoldDialog(true);

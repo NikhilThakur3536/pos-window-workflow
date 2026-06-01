@@ -1458,6 +1458,7 @@ const AccountSales = () => {
                         key={companyDebtorId || ''}
                         isOnline={isOnline}
                         isEmptyStockValidation={true}
+                        autoSelectWithPrice =  {true}
                         scannedBarcode={scannedBarcode}
                         setScannedBarcode={setScannedBarcode}
                         // onSelectSerialNumber={handleSelectSerialNumber}

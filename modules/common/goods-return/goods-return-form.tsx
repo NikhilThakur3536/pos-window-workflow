@@ -195,13 +195,23 @@ const GoodsReturnForm = ({ onClose }: { onClose: () => void }) => {
 
     const [scannedBarcode, setScannedBarcode] = useState<string>('');
 
-    const handleScannedProduct = (barcode: string) => {
+     const handleScannedProduct = (barcode: string) => {
+         console.log("INSIDE SCAN", companyCreditorId);
+        if (!companyCreditorId) {
+            toast.error('Please select Account Number first 1');
+            return;
+        }
+
         setIsProductSelectionOpen(true);
-        setScannedBarcode(String(barcode));
+        setScannedBarcode(barcode);
     };
 
     // On product Selection close
     function onProductSelectionClose() {
+        if (!companyCreditorId) {
+            toast.error('Please select Account Number first 2');
+            return;
+        }
         setIsProductSelectionOpen(false);
         setScannedBarcode('');
     }
@@ -536,6 +546,35 @@ const GoodsReturnForm = ({ onClose }: { onClose: () => void }) => {
         setDNInvoiceCount(dnInvoiceCount + 1);
     };
 
+    useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+        const target = e.target as HTMLElement;
+        const isTyping =
+            target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.getAttribute('contenteditable') === 'true';
+
+        if (isTyping) return;
+
+        if (e.key.toLowerCase() === 'p') {
+            e.preventDefault();
+
+            if (!companyCreditorId) {
+                toast.error('Please select Account Number first 3');
+                return;
+            }
+
+            setIsProductSelectionOpen(true);
+        }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+        window.removeEventListener('keydown', handleKeyDown);
+    };
+}, [companyCreditorId]);
+
     function onSubmit(values: GoodsReturnCreateSchema) {
         if (!selectedCreditor) return;
 
@@ -741,7 +780,7 @@ const GoodsReturnForm = ({ onClose }: { onClose: () => void }) => {
                     />
                 )}
 
-                {selectedCreditor && <BarcodeScanner onScan={handleScannedProduct} active={true} />}
+                <BarcodeScanner onScan={handleScannedProduct} active={true}/>
             </div>
         </PageLoader>
     );
