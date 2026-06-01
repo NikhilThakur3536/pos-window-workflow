@@ -314,8 +314,9 @@ const AccountSales = () => {
     const [scannedBarcode, setScannedBarcode] = useState<string>('');
 
     const handleScannedProduct = (barcode: string) => {
-        setIsProductSelectionOpen(true);
         setScannedBarcode(String(barcode));
+                setIsProductSelectionOpen(true);
+
     };
 
     // On product Selection close
