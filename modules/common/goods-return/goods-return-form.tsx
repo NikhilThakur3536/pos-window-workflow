@@ -198,7 +198,7 @@ const GoodsReturnForm = ({ onClose }: { onClose: () => void }) => {
      const handleScannedProduct = (barcode: string) => {
          console.log("INSIDE SCAN", companyCreditorId);
         if (!companyCreditorId) {
-            toast.error('Please select Account Number first 1');
+            toast.error('Please select Account Number first');
             return;
         }
 
@@ -209,7 +209,7 @@ const GoodsReturnForm = ({ onClose }: { onClose: () => void }) => {
     // On product Selection close
     function onProductSelectionClose() {
         if (!companyCreditorId) {
-            toast.error('Please select Account Number first 2');
+            toast.error('Please select Account Number first');
             return;
         }
         setIsProductSelectionOpen(false);
@@ -560,7 +560,7 @@ const GoodsReturnForm = ({ onClose }: { onClose: () => void }) => {
             e.preventDefault();
 
             if (!companyCreditorId) {
-                toast.error('Please select Account Number first 3');
+                toast.error('Please select Account Number first');
                 return;
             }
 
