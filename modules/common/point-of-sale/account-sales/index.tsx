@@ -314,8 +314,14 @@ const AccountSales = () => {
     const [scannedBarcode, setScannedBarcode] = useState<string>('');
 
     const handleScannedProduct = (barcode: string) => {
+        console.log("seelected debtor",selectedDebtor)
+        if ( !selectedDebtor) {
+        toast.error('Please select a debtor/customer first before scanning!', {
+        });
+        return;
+    }
         setScannedBarcode(String(barcode));
-                setIsProductSelectionOpen(true);
+        setIsProductSelectionOpen(true);
 
     };
 
@@ -1491,7 +1497,7 @@ const AccountSales = () => {
                     />
                 )}
 
-                {selectedDebtor && <BarcodeScanner onScan={handleScannedProduct} active={true} />}
+                <BarcodeScanner onScan={handleScannedProduct} active={true} />
 
                 {isLoyaltyRedemptionOpen && asType === 'INVOICE' && selectedDebtor && goodsTotal !== 0 && (
                     <LoyaltyPointsRedemption
