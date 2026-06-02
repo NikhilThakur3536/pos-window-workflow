@@ -764,8 +764,9 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
     const handleScannedProduct = (barcode: string) => {
         if(!companyCreditorId){
             toast.error('Please select account before scanning the barcode')
+            return;
         }
-        setIsItemDialogOpen(true);
+        // setIsItemDialogOpen(true);
         setScannedBarcode(String(barcode));
     };
 
@@ -949,7 +950,7 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
                     />
                 </div>
 
-                {isItemDialogOpen && (
+                {(isItemDialogOpen || scannedBarcode) && (
                     <ProductSelection
                         isOpen={isItemDialogOpen}
                         onClose={onProductSelectionClose}

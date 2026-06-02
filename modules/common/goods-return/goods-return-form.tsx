@@ -196,14 +196,17 @@ const GoodsReturnForm = ({ onClose }: { onClose: () => void }) => {
     const [scannedBarcode, setScannedBarcode] = useState<string>('');
 
      const handleScannedProduct = (barcode: string) => {
-         console.log("INSIDE SCAN", companyCreditorId);
-        if (!companyCreditorId) {
-            toast.error('Please select Account Number first');
-            return;
-        }
+        console.log("INSIDE SCAN", companyCreditorId);
+    if (!companyCreditorId) {
+        toast.error('Please select Account Number first');
+        return;
+    }
 
-        setIsProductSelectionOpen(true);
-        setScannedBarcode(barcode);
+    setScannedBarcode(barcode);
+    // setTimeout(() => {
+    //         setIsProductSelectionOpen(true);
+    //     }, 0);
+        // setIsProductSelectionOpen(true);
     };
 
     // On product Selection close
@@ -752,7 +755,7 @@ const GoodsReturnForm = ({ onClose }: { onClose: () => void }) => {
                     </form>
                 </Form>
 
-                {isProductSelectionOpen && (
+                {(isProductSelectionOpen || scannedBarcode) && (
                     <ProductSelection
                         isOpen={isProductSelectionOpen}
                         onClose={onProductSelectionClose}
