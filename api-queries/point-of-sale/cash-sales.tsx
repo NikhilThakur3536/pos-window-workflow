@@ -65,6 +65,7 @@ export interface CashSaleCartItemBase {
     taxName?: string;
     taxPercent?: number;
     companyTaxRateId?: string | null;
+    taxRateId:string
 }
 
 export type CashSaleCartItem = CashSaleCartItemBase & StockDetails;

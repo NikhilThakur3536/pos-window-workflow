@@ -77,6 +77,32 @@ export default function CashRefundScreen() {
 
     // ----------------- Modals End -----------------
 
+    useEffect(() => {
+    if (!selectedCashSale?.PosCashSaleOrderItems?.length) {
+        return;
+    }
+
+    const refundItems: CashRefundCartItem[] =
+        selectedCashSale.PosCashSaleOrderItems.map((item) => ({
+            ...item.CompanyStockDetail,
+
+            quantity: item.quantity,
+            unitPrice: item.unitPrice,
+            lineTotal: item.lineTotal,
+
+            companyStockPricingId: item.companyStockPricingId,
+            selectedPricing: item.selectedPricing,
+            companyTaxRateId: item.taxRateId,
+
+            comment: item.comment || '',
+            lineComment: item.lineComment || '',
+
+            isRestocked: true,
+        }));
+
+    setCartItems(refundItems);
+}, [selectedCashSale]);
+
     const [formProduct, setFormProduct] = useState<StockDetails | null>(null);
     const [formPrice, setFormPrice] = useState<CartItemPricingType | null>();
     const [formQuantity, setFormQuantity] = useState<number>(1);
@@ -614,7 +640,10 @@ export default function CashRefundScreen() {
 
                                 {selectedCashSale && (
                                     <XIcon
-                                        onClick={() => setSelectedCashSale(null)}
+                                        onClick={() => {
+                                            setSelectedCashSale(null);
+                                            setCartItems([]);
+                                        }}
                                         className="absolute top-1/2 right-1 h-4 w-4 -translate-y-1/2 cursor-pointer text-red-500"
                                     />
                                 )}
