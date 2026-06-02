@@ -59,9 +59,9 @@ const DebtorLoyaltyCards = () => {
             header: (data) => <TableHeaderToggle {...data}>Debtor Details</TableHeaderToggle>,
             cell: ({ row }) => {
                 const debtor = row.original.CompanyDebtor;
-                const name = debtor.name || 'N/A';
-                const accountNumber = debtor.accountNumber;
-                const contact = debtor.contact || 'N/A';
+                const name = debtor?.name || 'N/A';
+                const accountNumber = debtor?.accountNumber;
+                const contact = debtor?.contact || 'N/A';
                 return (
                     <div className="space-y-1">
                         <div className="flex items-center gap-2">
