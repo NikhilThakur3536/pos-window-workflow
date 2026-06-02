@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { CreditCard, Building, Store, Settings, TicketPercent, Grid, Tags } from 'lucide-react';
+import { CreditCard, Building, Store, Settings, TicketPercent, Grid, Tags, Warehouse } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 
 const MastersList = () => {
@@ -9,6 +9,7 @@ const MastersList = () => {
         { name: 'Pricing Types', href: '/utilities/set-up/masters/pricing-types', icon: TicketPercent },
         { name: 'Categories & Sub Categories', href: '/utilities/set-up/masters/categories', icon: Grid },
         { name: 'Price Variant Groups', href: '/utilities/set-up/masters/price-variant-groups/sell-price', icon: Tags },
+        { name: 'Warehouse', href: '/utilities/set-up/masters/warehouse', icon: Warehouse },
     ];
 
     const [search, setSearch] = useState('');

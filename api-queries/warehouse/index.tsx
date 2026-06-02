@@ -14,7 +14,7 @@ const validTimezones = moment.tz.names();
 export type FilterProps = {
     limit?: number;
     offset?: number;
-    searchKey?: string;
+    search?: string;
     status?: string;
 };
 
@@ -44,7 +44,7 @@ export async function getWarehouses(props: FilterProps): Promise<GetWarehouseRes
         await axiosInstance({
             url: apiUrls.warehouses.list.url,
             method: apiUrls.warehouses.list.method,
-            data: props,
+            params: props,
         })
     ).data;
 }
@@ -98,10 +98,14 @@ export async function getWarehouseById(id: string): Promise<GetWarehouseByIdResp
     ).data;
 }
 
-export const useGetWarehouseById = (id: string) => {
+export const useGetWarehouseById = (
+    id: string,
+    enabled = true
+) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.warehouses), id],
         queryFn: async () => await getWarehouseById(id),
+        enabled,
     });
 };
 
