@@ -1,3 +1,4 @@
+"use client"
 import { StockDetails, useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
 import {
     GoodsReceivingDetails,
@@ -760,6 +761,8 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
     // Barcode Scan
 
     const [scannedBarcode, setScannedBarcode] = useState<string>('');
+
+    console.log("scanned barcode",scannedBarcode)
 
     const handleScannedProduct = (barcode: string) => {
         if(!companyCreditorId){
