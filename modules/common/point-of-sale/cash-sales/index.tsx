@@ -100,6 +100,7 @@ export default function POSScreen() {
 
     const quantityInputRef = useRef<HTMLInputElement>(null);
     const priceInputRef = useRef<HTMLInputElement>(null);
+    const discountInputRef = useRef<HTMLInputElement>(null);
 
     const quickAddLineTotal = useMemo(() => {
         if (!quickAddPrice) return 0;
@@ -200,11 +201,12 @@ export default function POSScreen() {
         (
             product: StockDetails,
             pricing: CartItemPricingType,
-            quantity: number = 1
+            quantity: number = 1,
+            discount: number = 0
         ) => {
 
             const quantityToAdd = Math.max(1, quantity);
-            const finalDiscount = 0;
+            const finalDiscount = Math.max(0, discount);
 
             setCartItems((prevItems) => {
                 const existingItemIndex = prevItems.findIndex(
@@ -229,8 +231,8 @@ export default function POSScreen() {
                     updatedItems[existingItemIndex] = {
                         ...existingItem,
                         quantity: newQuantity,
-                        discount: finalDiscount,
-                        lineTotal: baseAmount,
+                        discount: finalDiscount ,
+                        lineTotal: baseAmount - finalDiscount,
                         unitPrice:
                             pricing.priceInclusive,
                         comment: '',
@@ -366,7 +368,8 @@ const handleConfirmQuickAdd = useCallback(() => {
     addQuickItemToCart(
         quickAddProduct,
         quickAddPrice,
-        quickAddQuantity
+        quickAddQuantity,
+        quickAddDiscount
     );
 
     if (!barcodeSessionActive) {
@@ -1724,6 +1727,12 @@ const handleConfirmQuickAdd = useCallback(() => {
                             ref={priceInputRef}
                             type="number"
                             step="0.01"
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                    e.preventDefault();
+                                    priceInputRef.current?.focus();
+                                }
+                            }}
                             value={
                                 quickAddPrice?.priceInclusive || 0
                             }
