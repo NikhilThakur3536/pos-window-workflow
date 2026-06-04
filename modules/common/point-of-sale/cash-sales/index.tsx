@@ -133,6 +133,8 @@ export default function POSScreen() {
     const [formLineComment, setFormLineComment] = useState<string>('');
     const [formComment, setFormComment] = useState<string>('');
     const [formTaxRate, setFormTaxRate] = useState<number>(0);
+    const [quickAddDiscount, setQuickAddDiscount] = useState(0);
+
 
     const calculateLineTotal = useCallback(() => {
         if (!formProduct) return 0;
@@ -143,6 +145,10 @@ export default function POSScreen() {
     }, [formProduct, formQuantity, formDiscount]);
 
     const lineTotal = useMemo(() => calculateLineTotal(), [calculateLineTotal, formPrice]);
+
+    const subtotal = quickAddQuantity * (quickAddPrice?.priceInclusive || 0);
+
+    const finalTotal = Math.max(0,subtotal - (quickAddDiscount || 0));
 
     useEffect(() => {
         if (formProduct === null) {
@@ -1441,7 +1447,12 @@ const handleConfirmQuickAdd = useCallback(() => {
                                     <ProductSearchSelection
                                         onClose={onProductSelectionClose}
                                         onSelectProduct={(product, price) => {
-                                                handleQuickAddFromScan(product, price);                                            
+                                            if(scannedBarcode) {
+                                                handleQuickAddFromScan(product, price)
+                                            }else {
+                                                handleSelectProductForForm(product,price)
+                                            }                                            
+
                                         }}
                                         selectedProduct={formProduct}
                                         companyDebtorId={selectedDebtor?.id || null}
@@ -1613,193 +1624,248 @@ const handleConfirmQuickAdd = useCallback(() => {
 
                 {printData && <CashSaleInvoiceDialog printData={printData} onClose={onCloseInvoice} />}
             </div>
-            <Dialog open={showQuickAddDialog} onOpenChange={setShowQuickAddDialog}>
-                <DialogContent
-                    className="sm:max-w-lg overflow-hidden p-0"
-                    onEscapeKeyDown={(e) => {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        setShowQuickAddDialog(false);
-                        setQuickAddProduct(null);
-                        setQuickAddPrice(null);
-                    }}
-                >
-                    {/* Header */}
-                    <div className="bg-gradient-to-r from-primary/10 to-primary/5 px-6 py-5 border-b">
-                        <DialogHeader>
-                            <DialogTitle className="text-xl font-bold text-center">
-                                {quickAddProduct?.description}
-                            </DialogTitle>
+           <Dialog open={showQuickAddDialog} onOpenChange={setShowQuickAddDialog}>
+    <DialogContent
+        className="sm:max-w-3xl overflow-hidden p-0"
+        onEscapeKeyDown={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            setShowQuickAddDialog(false);
+            setQuickAddProduct(null);
+            setQuickAddPrice(null);
+        }}
+    >
+        {/* Header */}
+        <div className="bg-gradient-to-r from-primary/10 to-primary/5 border-b px-6 py-5">
+            <DialogHeader>
+                <DialogTitle className="text-center text-2xl font-bold">
+                    {quickAddProduct?.description}
+                </DialogTitle>
 
-                            <div className="flex justify-center mt-2">
-                                <span className="inline-flex items-center rounded-full bg-background border px-3 py-1 text-sm font-medium">
-                                    Barcode : {quickAddProduct?.itemCode}
-                                </span>
-                            </div>
-                        </DialogHeader>
-                    </div>
+                <div className="mt-2 flex justify-center">
+                    <span className="rounded-full border bg-background px-4 py-1 text-sm font-medium">
+                        Barcode: {quickAddProduct?.itemCode}
+                    </span>
+                </div>
+            </DialogHeader>
+        </div>
 
-                    <div className="p-6">
-                        <div className="grid gap-5">
+        {/* Body */}
+        <div className="p-6">
+            <div className="grid gap-6">
 
-                            {/* Quantity + Price */}
-                            <div className="grid grid-cols-2 gap-4">
-                                
+                {/* Inputs */}
+                <div className="grid grid-cols-3 gap-4">
 
-                                <div className="space-y-2">
-                                    <Label
-                                        htmlFor="quick-quantity"
-                                        className="text-sm font-medium"
-                                    >
-                                        Quantity
-                                    </Label>
+                    {/* Quantity */}
+                    <div className="space-y-2">
+                        <Label htmlFor="quick-quantity">
+                            Quantity
+                        </Label>
 
-                                    <div className="flex items-center overflow-hidden rounded-xl border">
-                                        <Button
-                                            type="button"
-                                            className="h-16 w-16 rounded-none bg-red-600 hover:bg-red-700 text-white text-5xl font-black"
-                                            onClick={() =>
-                                                setQuickAddQuantity((prev) => Math.max(1, prev - 1))
-                                            }
-                                        >
-                                            −
-                                        </Button>
-
-                                        <Input
-                                            id="quick-quantity"
-                                            ref={quantityInputRef}
-                                            type="number"
-                                            value={quickAddQuantity}
-                                            onChange={(e) =>
-                                                setQuickAddQuantity(
-                                                    Math.max(1, Number(e.target.value) || 1)
-                                                )
-                                            }
-                                            onKeyDown={(e) => {
-                                                if (e.key === 'Enter') {
-                                                    e.preventDefault();
-                                                    priceInputRef.current?.focus();
-                                                }
-                                            }}
-                                            className="h-16 border-0 text-center text-4xl font-bold focus-visible:ring-0 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-                                        />
-
-                                        <Button
-                                            type="button"
-                                            className="h-16 w-16 rounded-none bg-blue-600 hover:bg-blue-700 text-white text-5xl font-black"
-                                            onClick={() =>
-                                                setQuickAddQuantity((prev) => prev + 1)
-                                            }
-                                        >
-                                            +
-                                        </Button>
-                                    </div>
-                                </div>
-
-                                <div className="space-y-2">
-                                    <Label
-                                        htmlFor="quick-price"
-                                        className="text-sm font-medium"
-                                    >
-                                        Unit Price ({currencySymbol})
-                                    </Label>
-
-                                    <Input
-                                        id="quick-price"
-                                        ref={priceInputRef}
-                                        type="number"
-                                        step="0.01"
-                                        value={quickAddPrice?.priceInclusive || 0}
-                                        onChange={(e) => {
-                                            if (!quickAddPrice) return;
-
-                                            setQuickAddPrice({
-                                                ...quickAddPrice,
-                                                priceInclusive: Math.max(
-                                                    0,
-                                                    Number(e.target.value) || 0
-                                                ),
-                                            });
-                                        }}
-                                        onKeyDown={(e) => {
-                                            if (e.key === 'Enter') {
-                                                handleConfirmQuickAdd();
-                                            }
-                                        }}
-                                        className="h-16 text-center text-3xl font-bold"
-                                    />
-                                </div>
-                            </div>
-
-                            {/* Summary Card */}
-                            <div className="rounded-xl border bg-muted/30 p-5">
-                                <div className="flex items-center justify-between text-sm text-muted-foreground">
-                                    <span>Line Total</span>
-                                    <span>
-                                        {quickAddQuantity} × {currencySymbol}
-                                        {(quickAddPrice?.priceInclusive || 0).toFixed(2)}
-                                    </span>
-                                </div>
-
-                                <div className="mt-3 text-center">
-                                    <div className="text-xs uppercase tracking-wider text-muted-foreground">
-                                        Total Amount
-                                    </div>
-
-                                    <div className="text-5xl font-extrabold text-green-600 mt-1">
-                                        {currencySymbol}
-                                        {quickAddLineTotal.toFixed(2)}
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* Footer */}
-                    <div className="border-t bg-muted/20 px-6 py-4">
-                        <div className="flex justify-end gap-3">
+                        <div className="flex overflow-hidden rounded-xl border">
                             <Button
-                                variant="outline"
-                                size="lg"
-                                onClick={() => setShowQuickAddDialog(false)}
-                            >
-                                Cancel (Esc)
-                            </Button>
-
-                            <Button
-                                size="lg"
-                                className="min-w-[160px] font-semibold"
-                                onClick={handleConfirmQuickAdd}
-                            >
-                                Add to Cart
-                            </Button>
-                        </div>
-                        <div className="px-6 pb-4">
-                        <div className="flex items-center space-x-2 rounded-lg border p-3">
-                            <Checkbox
-                                id="fast-scan-mode"
-                                checked={fastScanMode}
-                                onCheckedChange={(checked) =>
-                                    setFastScanMode(!!checked)
+                                type="button"
+                                className="h-16 w-16 rounded-none bg-red-600 text-white text-4xl font-black hover:bg-red-700"
+                                onClick={() =>
+                                    setQuickAddQuantity((prev) =>
+                                        Math.max(1, prev - 1)
+                                    )
                                 }
+                            >
+                                −
+                            </Button>
+
+                            <Input
+                                id="quick-quantity"
+                                ref={quantityInputRef}
+                                type="number"
+                                value={quickAddQuantity}
+                                autoFocus
+                                onChange={(e) =>
+                                    setQuickAddQuantity(
+                                        Math.max(
+                                            1,
+                                            Number(e.target.value) || 1
+                                        )
+                                    )
+                                }
+                                onKeyDown={(e) => {
+                                    if (e.key === 'Enter') {
+                                        e.preventDefault();
+                                        priceInputRef.current?.focus();
+                                    }
+                                }}
+                                className="h-16 border-0 text-center text-3xl font-bold focus-visible:ring-0 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                             />
 
-                            <Label
-                                htmlFor="fast-scan-mode"
-                                className="cursor-pointer"
+                            <Button
+                                type="button"
+                                className="h-16 w-16 rounded-none bg-blue-600 text-white text-4xl font-black hover:bg-blue-700"
+                                onClick={() =>
+                                    setQuickAddQuantity(
+                                        (prev) => prev + 1
+                                    )
+                                }
                             >
-                                Enable Fast Scan Mode
-                            </Label>
+                                +
+                            </Button>
+                        </div>
+                    </div>
+
+                    {/* Price */}
+                    <div className="space-y-2">
+                        <Label htmlFor="quick-price">
+                            Unit Price ({currencySymbol})
+                        </Label>
+
+                        <Input
+                            id="quick-price"
+                            ref={priceInputRef}
+                            type="number"
+                            step="0.01"
+                            value={
+                                quickAddPrice?.priceInclusive || 0
+                            }
+                            onChange={(e) => {
+                                if (!quickAddPrice) return;
+
+                                setQuickAddPrice({
+                                    ...quickAddPrice,
+                                    priceInclusive: Math.max(
+                                        0,
+                                        Number(e.target.value) || 0
+                                    ),
+                                });
+                            }}
+                            className="h-16 text-center text-3xl font-bold"
+                        />
+                    </div>
+
+                    {/* Discount */}
+                    <div className="space-y-2">
+                        <Label htmlFor="quick-discount">
+                            Discount ({currencySymbol})
+                        </Label>
+
+                        <Input
+                            id="quick-discount"
+                            type="number"
+                            step="0.01"
+                            value={quickAddDiscount}
+                            onChange={(e) =>
+                                setQuickAddDiscount(
+                                    Math.max(
+                                        0,
+                                        Number(e.target.value) || 0
+                                    )
+                                )
+                            }
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                    handleConfirmQuickAdd();
+                                }
+                            }}
+                            className="h-16 text-center text-3xl font-bold text-orange-600"
+                        />
+                    </div>
+                </div>
+
+                {/* Summary */}
+                <div className="rounded-xl border bg-muted/30 p-6">
+                    <div className="space-y-3">
+
+                        <div className="flex justify-between">
+                            <span className="text-muted-foreground">
+                                Subtotal
+                            </span>
+                            <span className="font-medium">
+                                {currencySymbol}
+                                {subtotal.toFixed(2)}
+                            </span>
                         </div>
 
-                        <p className="mt-2 text-xs text-muted-foreground">
-                            When enabled, future barcode scans will be added directly
-                            to the cart without showing this popup again until checkout.
-                        </p>
+                        <div className="flex justify-between text-orange-600">
+                            <span>Discount</span>
+                            <span>
+                                - {currencySymbol}
+                                {(quickAddDiscount || 0).toFixed(2)}
+                            </span>
+                        </div>
+
+                        <div className="border-t pt-3 flex justify-between text-lg font-semibold">
+                            <span>Total</span>
+                            <span>
+                                {currencySymbol}
+                                {finalTotal.toFixed(2)}
+                            </span>
+                        </div>
                     </div>
+
+                    <div className="mt-5 text-center">
+                        <div className="text-xs uppercase tracking-widest text-muted-foreground">
+                            Final Amount
+                        </div>
+
+                        <div className="mt-2 text-6xl font-extrabold text-green-600">
+                            {currencySymbol}
+                            {finalTotal.toFixed(2)}
+                        </div>
                     </div>
-                </DialogContent>
-            </Dialog>
+                </div>
+
+                {/* Fast Scan */}
+                <div className="rounded-xl border bg-muted/20 p-4">
+                    <div className="flex items-center gap-3">
+                        <Checkbox
+                            id="fast-scan-mode"
+                            checked={fastScanMode}
+                            onCheckedChange={(checked) =>
+                                setFastScanMode(!!checked)
+                            }
+                        />
+
+                        <Label
+                            htmlFor="fast-scan-mode"
+                            className="cursor-pointer font-medium"
+                        >
+                            Enable Fast Scan Mode
+                        </Label>
+                    </div>
+
+                    <p className="mt-2 text-sm text-muted-foreground">
+                        Future barcode scans will be added directly
+                        to the cart without showing this popup until
+                        checkout.
+                    </p>
+                </div>
+            </div>
+        </div>
+
+        {/* Footer */}
+        <div className="border-t bg-muted/20 px-6 py-4">
+            <div className="flex justify-end gap-3">
+                <Button
+                    variant="outline"
+                    size="lg"
+                    onClick={() =>
+                        setShowQuickAddDialog(false)
+                    }
+                >
+                    Cancel (Esc)
+                </Button>
+
+                <Button
+                    size="lg"
+                    className="min-w-[180px] font-semibold"
+                    onClick={handleConfirmQuickAdd}
+                >
+                    Add to Cart
+                </Button>
+            </div>
+        </div>
+    </DialogContent>
+</Dialog>
         </PageLoader>
     );
 }
