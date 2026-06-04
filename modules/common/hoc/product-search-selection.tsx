@@ -120,6 +120,11 @@ export function ProductSearchSelection({
             );
         }
 
+        console.log('Scanned Product:', product);
+        console.log('Stock On Hand:', product.stockOnHand);
+        console.log('Calculated Product On Hand:', productOnHand);
+        console.log('Barcode:', scannedBarcode);
+
         if (isEmptyStockValidation && productOnHand <= 0) {
             setSelectedDefectiveProduct(product);
             setShowEmptyStockDialog(true);
@@ -155,17 +160,66 @@ export function ProductSearchSelection({
         handleFilters(newFilters);
     }, [scannedBarcode]);
 
+    // useEffect(() => {
+    //     if (!isLoading && scannedBarcode) {
+    //         if (products?.data?.rows?.length) {
+    //             handleSelectAndClose(products.data.rows[0]);
+    //         } else {
+    //             toast.error('No product found for the matched barcode');
+    //             setSelectedProduct(null);
+    //             onClose();
+    //         }
+    //     }
+    // }, [isLoading, products, scannedBarcode]);
+
     useEffect(() => {
         if (!isLoading && scannedBarcode) {
+
+            if (processedBarcodeRef.current === scannedBarcode) {
+                return;
+            }
+
             if (products?.data?.rows?.length) {
-                handleSelectAndClose(products.data.rows[0]);
+
+                const exactMatch =
+                    products.data.rows.find(
+                        (p) => p.barcode === scannedBarcode
+                    ) || products.data.rows[0];
+
+                console.log(
+                    'Barcode Match:',
+                    scannedBarcode,
+                    exactMatch?.itemCode,
+                    exactMatch?.barcode
+                );
+
+                processedBarcodeRef.current = scannedBarcode;
+
+                handleSelectAndClose(exactMatch);
+                console.log(
+                    'Products Returned:',
+                    products.data.rows.map((p) => ({
+                        itemCode: p.itemCode,
+                        barcode: p.barcode,
+                        stock: p.stockOnHand,
+                    }))
+                );
+
             } else {
+
                 toast.error('No product found for the matched barcode');
                 setSelectedProduct(null);
                 onClose();
             }
         }
     }, [isLoading, products, scannedBarcode]);
+
+    useEffect(() => {
+        if (!scannedBarcode) {
+            processedBarcodeRef.current = null;
+        }
+    }, [scannedBarcode]);
+
 
     useEffect(() => {
         const handleClickOutside = (event: MouseEvent) => {
@@ -186,6 +240,7 @@ export function ProductSearchSelection({
 
     const [searchInput, setSearchInput] = useState(filters.search);
     const timerRef = useRef<NodeJS.Timeout | null>(null);
+    const processedBarcodeRef = useRef<string | null>(null);
 
     return (
         <>
@@ -223,7 +278,7 @@ export function ProductSearchSelection({
                         if (filters.search) setInternalOpen(true);
                     }}
                     onBlur={() => setIsFocused(false)}
-                    autoFocus
+                    // autoFocus
                 />
 
                 {popoverOpen && (

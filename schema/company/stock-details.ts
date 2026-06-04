@@ -7,6 +7,7 @@ export const taxItemSchema = z.object({
     companyTaxRateId: z.string(),
     priority: z.number().min(1, 'Priority must be at least 1').optional(),
     isCompound: z.boolean(),
+    taxRateId: z.string().optional().nullable()
 });
 
 export type TaxItemSchema = z.infer<typeof taxItemSchema>;

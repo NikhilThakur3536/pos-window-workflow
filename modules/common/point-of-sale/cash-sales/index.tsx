@@ -1,8 +1,10 @@
-import { useState, useMemo, useCallback, useEffect } from 'react';
+import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ListOnlyTable } from '@/components/list-only-table';
+import { Dialog,DialogContent,DialogHeader,DialogTitle } from '@/components/ui/dialog';
 import { MinusIcon, PackagePlus, PlusIcon, Trash2Icon } from 'lucide-react';
+import { Checkbox } from '@/components/ui/checkbox';
 import { toast } from 'sonner';
 import { Label } from '@/components/ui/label';
 import { TooltipProvider, Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
@@ -79,12 +81,30 @@ export default function POSScreen() {
     const isElectronApp = process.env.NEXT_PUBLIC_IS_ELECTRON_APP === 'true';
     const screenHeight = isElectronApp ? 'h-[75vh]' : 'h-[81vh]';
     const [cartItems, setCartItems] = useState<CashSaleCartItem[]>([]);
+    const [barcodeSessionActive, setBarcodeSessionActive] = useState(false);
+    const [showBarcodeSessionDialog, setShowBarcodeSessionDialog] = useState(false);
+    const [fastScanMode, setFastScanMode] = useState(false);
+    const [pendingBarcode, setPendingBarcode] = useState('');
     const [showPaymentScreen, setShowPaymentScreen] = useState(false);
     console.log("cartitems",cartItems)
 
     const { mutate: createCashSales, isPending } = useCreateCashSales(isOnline);
+    const debounceRef = useRef<NodeJS.Timeout | null>(null);
     const createVoidedSale = useCreateVoidedSales();
     const createSuspendedSale = useCreateSuspendedSale();
+
+    const [showQuickAddDialog, setShowQuickAddDialog] = useState(false);
+    const [quickAddProduct, setQuickAddProduct] = useState<StockDetails | null>(null);
+    const [quickAddPrice, setQuickAddPrice] = useState<CartItemPricingType | null>(null);
+    const [quickAddQuantity, setQuickAddQuantity] = useState<number>(1);
+
+    const quantityInputRef = useRef<HTMLInputElement>(null);
+    const priceInputRef = useRef<HTMLInputElement>(null);
+
+    const quickAddLineTotal = useMemo(() => {
+        if (!quickAddPrice) return 0;
+        return Math.max(0, quickAddPrice.priceInclusive * quickAddQuantity);
+    }, [quickAddPrice, quickAddQuantity]);
 
     // ----------------- Modals Start -----------------
 
@@ -135,6 +155,14 @@ export default function POSScreen() {
         }
     }, [formProduct]);
 
+    useEffect(() => {
+    if (showQuickAddDialog) {
+        setTimeout(() => {
+            quantityInputRef.current?.focus();
+        }, 100);
+    }
+}, [showQuickAddDialog]);
+
     const calculateTotals = useCallback(() => {
         const subTotal = cartItems.reduce((sum, item) => sum + item.unitPrice * item.quantity, 0);
         const totalDiscount = cartItems.reduce((sum, item) => sum + item.discount, 0);
@@ -161,6 +189,196 @@ export default function POSScreen() {
         },
         [],
     );
+
+    const addQuickItemToCart = useCallback(
+        (
+            product: StockDetails,
+            pricing: CartItemPricingType,
+            quantity: number = 1
+        ) => {
+
+            const quantityToAdd = Math.max(1, quantity);
+            const finalDiscount = 0;
+
+            setCartItems((prevItems) => {
+                const existingItemIndex = prevItems.findIndex(
+                    (item) =>
+                        item.id === product.id &&
+                        !item.selectedSerialNumber
+                );
+
+                if (existingItemIndex > -1) {
+                    const existingItem =
+                        prevItems[existingItemIndex];
+
+                    const newQuantity =
+                        existingItem.quantity + quantityToAdd;
+
+                    const baseAmount =
+                        pricing.priceInclusive *
+                        newQuantity;
+
+                    const updatedItems = [...prevItems];
+
+                    updatedItems[existingItemIndex] = {
+                        ...existingItem,
+                        quantity: newQuantity,
+                        discount: finalDiscount,
+                        lineTotal: baseAmount,
+                        unitPrice:
+                            pricing.priceInclusive,
+                        comment: '',
+                        lineComment: '',
+                        companyStockPricingId:
+                            pricing.id,
+                        selectedPricing: pricing,
+                    };
+
+                    return updatedItems;
+                }
+
+                return [
+                    ...prevItems,
+                    {
+                        ...product,
+                        quantity: quantityToAdd,
+                        discount: finalDiscount,
+                        unitPrice:
+                            pricing.priceInclusive,
+                        lineTotal:
+                            pricing.priceInclusive *
+                            quantityToAdd,
+                        comment: '',
+                        lineComment: '',
+                        companyStockPricingId:
+                            pricing.id,
+                        selectedPricing: pricing,
+                    },
+                ];
+            });
+
+            toast.success(
+                `${product.description} added to cart`
+            );
+        },
+        []
+    );
+
+    const handleQuickAddFromScan = useCallback((product: StockDetails | null, pricing: CartItemPricingType | null) => {
+    if (!product || !pricing) return;
+
+    console.log('Fast Mode:', fastScanMode);
+        console.log('Session:', barcodeSessionActive);
+
+    if (barcodeSessionActive && fastScanMode) {
+
+            addQuickItemToCart(
+                product,
+                pricing,
+                1
+            );
+
+            setScannedBarcode('');
+
+            return;
+        }
+
+    const { priceInclusive, priceExclusive } = pricing;
+    const taxRate = ((priceInclusive - priceExclusive) / priceExclusive) * 100;
+
+    setQuickAddProduct(product);
+    setQuickAddPrice(pricing);
+    setQuickAddQuantity(1);
+    setShowQuickAddDialog(true);
+
+    // Clear normal form to avoid conflict
+    setFormProduct(null);
+    setFormPrice(null);
+    setScannedBarcode('');
+}, [fastScanMode,barcodeSessionActive]);
+
+// const handleConfirmQuickAdd = useCallback(() => {
+//     if (!quickAddProduct || !quickAddPrice) return;
+
+//     const quantityToAdd = Math.max(1, quickAddQuantity);
+//     const finalDiscount = 0; // Default in quick add
+
+//     setCartItems((prevItems) => {
+//         const existingItemIndex = prevItems.findIndex(
+//             (item) => item.id === quickAddProduct.id && !item.selectedSerialNumber
+//         );
+
+//         if (existingItemIndex > -1) {
+//             const existingItem = prevItems[existingItemIndex];
+//             const newQuantity = existingItem.quantity + quantityToAdd;
+//             const baseAmount = quickAddPrice.priceInclusive * newQuantity;
+//             const newLineTotal = baseAmount - finalDiscount;
+
+//             const updatedItems = [...prevItems];
+//             updatedItems[existingItemIndex] = {
+//                 ...existingItem,
+//                 quantity: newQuantity,
+//                 discount: finalDiscount,
+//                 lineTotal: newLineTotal,
+//                 unitPrice: quickAddPrice.priceInclusive,
+//                 comment: '',
+//                 lineComment: '',
+//                 companyStockPricingId: quickAddPrice.id,
+//                 selectedPricing: quickAddPrice,
+//             };
+//             return updatedItems;
+//         }
+
+//         // New item - Exact same shape as original handleAddProductToCart
+//         const baseAmount = quickAddPrice.priceInclusive * quantityToAdd;
+
+//         return [
+//             ...prevItems,
+//             {
+//                 ...quickAddProduct,
+//                 quantity: quantityToAdd,
+//                 discount: finalDiscount,
+//                 unitPrice: quickAddPrice.priceInclusive,
+//                 lineTotal: baseAmount - finalDiscount,
+//                 comment: '',
+//                 lineComment: '',
+//                 companyStockPricingId: quickAddPrice.id,
+//                 selectedPricing: quickAddPrice,
+//             },
+//         ];
+//     });
+
+//     toast.success(`${quickAddProduct.description} added to cart`);
+//     setShowQuickAddDialog(false);
+//     setQuickAddProduct(null);
+//     setQuickAddPrice(null);
+// }, [quickAddProduct, quickAddPrice, quickAddQuantity]);     
+
+const handleConfirmQuickAdd = useCallback(() => {
+    if (!quickAddProduct || !quickAddPrice) return;
+
+    addQuickItemToCart(
+        quickAddProduct,
+        quickAddPrice,
+        quickAddQuantity
+    );
+
+    if (!barcodeSessionActive) {
+        setBarcodeSessionActive(true);
+    }
+
+     console.log('Session Started');
+    console.log('Fast Mode:', fastScanMode);
+
+    setShowQuickAddDialog(false);
+    setQuickAddProduct(null);
+    setQuickAddPrice(null);
+}, [
+    quickAddProduct,
+    quickAddPrice,
+    quickAddQuantity,
+    addQuickItemToCart,
+]);
 
     const handleAddProductToCart = useCallback(async () => {
         if (!formProduct || !formPrice) {
@@ -286,9 +504,54 @@ export default function POSScreen() {
     // Barcode Scan
 
     const [scannedBarcode, setScannedBarcode] = useState<string>('');
+    useEffect(() => {
+    const handleFastModeShortcut = (e: KeyboardEvent) => {
+        const target = e.target as HTMLElement;
+
+        const isTyping =
+            target instanceof HTMLInputElement ||
+            target instanceof HTMLTextAreaElement ||
+            target instanceof HTMLSelectElement ||
+            target.isContentEditable;
+
+        if (isTyping) return;
+
+        if (e.shiftKey && e.key.toLowerCase() === 'f') {
+            e.preventDefault();
+
+            setFastScanMode((prev) => {
+                const next = !prev;
+
+                toast.success(
+                    next
+                        ? 'Fast Scan Mode Enabled'
+                        : 'Fast Scan Mode Disabled'
+                );
+
+                return next;
+            });
+        }
+    };
+
+    window.addEventListener('keydown', handleFastModeShortcut);
+
+    return () => {
+        window.removeEventListener(
+            'keydown',
+            handleFastModeShortcut
+        );
+    };
+}, []);
 
     const handleScannedProduct = (barcode: string) => {
+         if (!barcodeSessionActive) {
+        setPendingBarcode(barcode);
+        setBarcodeSessionActive(true);
+        setShowBarcodeSessionDialog(true);
         setScannedBarcode(String(barcode));
+        return;
+    }
+    setScannedBarcode(String(barcode));
     };
 
     // On product Selection close
@@ -395,6 +658,8 @@ export default function POSScreen() {
         setSupervisorDetails(null);
         setAppliedPromotion(null);
         setAppliedPromotionDiscount(0);
+        setBarcodeSessionActive(false);
+        setFastScanMode(false);
     }, []);
 
     const getAppliedDiscountObj = (data: CashSalesDetails) => ({
@@ -1175,7 +1440,9 @@ export default function POSScreen() {
                                 <div className="relative flex-1">
                                     <ProductSearchSelection
                                         onClose={onProductSelectionClose}
-                                        onSelectProduct={handleSelectProductForForm}
+                                        onSelectProduct={(product, price) => {
+                                                handleQuickAddFromScan(product, price);                                            
+                                        }}
                                         selectedProduct={formProduct}
                                         companyDebtorId={selectedDebtor?.id || null}
                                         isOnline={isOnline}
@@ -1346,6 +1613,193 @@ export default function POSScreen() {
 
                 {printData && <CashSaleInvoiceDialog printData={printData} onClose={onCloseInvoice} />}
             </div>
+            <Dialog open={showQuickAddDialog} onOpenChange={setShowQuickAddDialog}>
+                <DialogContent
+                    className="sm:max-w-lg overflow-hidden p-0"
+                    onEscapeKeyDown={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        setShowQuickAddDialog(false);
+                        setQuickAddProduct(null);
+                        setQuickAddPrice(null);
+                    }}
+                >
+                    {/* Header */}
+                    <div className="bg-gradient-to-r from-primary/10 to-primary/5 px-6 py-5 border-b">
+                        <DialogHeader>
+                            <DialogTitle className="text-xl font-bold text-center">
+                                {quickAddProduct?.description}
+                            </DialogTitle>
+
+                            <div className="flex justify-center mt-2">
+                                <span className="inline-flex items-center rounded-full bg-background border px-3 py-1 text-sm font-medium">
+                                    Barcode : {quickAddProduct?.itemCode}
+                                </span>
+                            </div>
+                        </DialogHeader>
+                    </div>
+
+                    <div className="p-6">
+                        <div className="grid gap-5">
+
+                            {/* Quantity + Price */}
+                            <div className="grid grid-cols-2 gap-4">
+                                
+
+                                <div className="space-y-2">
+                                    <Label
+                                        htmlFor="quick-quantity"
+                                        className="text-sm font-medium"
+                                    >
+                                        Quantity
+                                    </Label>
+
+                                    <div className="flex items-center overflow-hidden rounded-xl border">
+                                        <Button
+                                            type="button"
+                                            className="h-16 w-16 rounded-none bg-red-600 hover:bg-red-700 text-white text-5xl font-black"
+                                            onClick={() =>
+                                                setQuickAddQuantity((prev) => Math.max(1, prev - 1))
+                                            }
+                                        >
+                                            −
+                                        </Button>
+
+                                        <Input
+                                            id="quick-quantity"
+                                            ref={quantityInputRef}
+                                            type="number"
+                                            value={quickAddQuantity}
+                                            onChange={(e) =>
+                                                setQuickAddQuantity(
+                                                    Math.max(1, Number(e.target.value) || 1)
+                                                )
+                                            }
+                                            onKeyDown={(e) => {
+                                                if (e.key === 'Enter') {
+                                                    e.preventDefault();
+                                                    priceInputRef.current?.focus();
+                                                }
+                                            }}
+                                            className="h-16 border-0 text-center text-4xl font-bold focus-visible:ring-0 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                        />
+
+                                        <Button
+                                            type="button"
+                                            className="h-16 w-16 rounded-none bg-blue-600 hover:bg-blue-700 text-white text-5xl font-black"
+                                            onClick={() =>
+                                                setQuickAddQuantity((prev) => prev + 1)
+                                            }
+                                        >
+                                            +
+                                        </Button>
+                                    </div>
+                                </div>
+
+                                <div className="space-y-2">
+                                    <Label
+                                        htmlFor="quick-price"
+                                        className="text-sm font-medium"
+                                    >
+                                        Unit Price ({currencySymbol})
+                                    </Label>
+
+                                    <Input
+                                        id="quick-price"
+                                        ref={priceInputRef}
+                                        type="number"
+                                        step="0.01"
+                                        value={quickAddPrice?.priceInclusive || 0}
+                                        onChange={(e) => {
+                                            if (!quickAddPrice) return;
+
+                                            setQuickAddPrice({
+                                                ...quickAddPrice,
+                                                priceInclusive: Math.max(
+                                                    0,
+                                                    Number(e.target.value) || 0
+                                                ),
+                                            });
+                                        }}
+                                        onKeyDown={(e) => {
+                                            if (e.key === 'Enter') {
+                                                handleConfirmQuickAdd();
+                                            }
+                                        }}
+                                        className="h-16 text-center text-3xl font-bold"
+                                    />
+                                </div>
+                            </div>
+
+                            {/* Summary Card */}
+                            <div className="rounded-xl border bg-muted/30 p-5">
+                                <div className="flex items-center justify-between text-sm text-muted-foreground">
+                                    <span>Line Total</span>
+                                    <span>
+                                        {quickAddQuantity} × {currencySymbol}
+                                        {(quickAddPrice?.priceInclusive || 0).toFixed(2)}
+                                    </span>
+                                </div>
+
+                                <div className="mt-3 text-center">
+                                    <div className="text-xs uppercase tracking-wider text-muted-foreground">
+                                        Total Amount
+                                    </div>
+
+                                    <div className="text-5xl font-extrabold text-green-600 mt-1">
+                                        {currencySymbol}
+                                        {quickAddLineTotal.toFixed(2)}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* Footer */}
+                    <div className="border-t bg-muted/20 px-6 py-4">
+                        <div className="flex justify-end gap-3">
+                            <Button
+                                variant="outline"
+                                size="lg"
+                                onClick={() => setShowQuickAddDialog(false)}
+                            >
+                                Cancel (Esc)
+                            </Button>
+
+                            <Button
+                                size="lg"
+                                className="min-w-[160px] font-semibold"
+                                onClick={handleConfirmQuickAdd}
+                            >
+                                Add to Cart
+                            </Button>
+                        </div>
+                        <div className="px-6 pb-4">
+                        <div className="flex items-center space-x-2 rounded-lg border p-3">
+                            <Checkbox
+                                id="fast-scan-mode"
+                                checked={fastScanMode}
+                                onCheckedChange={(checked) =>
+                                    setFastScanMode(!!checked)
+                                }
+                            />
+
+                            <Label
+                                htmlFor="fast-scan-mode"
+                                className="cursor-pointer"
+                            >
+                                Enable Fast Scan Mode
+                            </Label>
+                        </div>
+
+                        <p className="mt-2 text-xs text-muted-foreground">
+                            When enabled, future barcode scans will be added directly
+                            to the cart without showing this popup again until checkout.
+                        </p>
+                    </div>
+                    </div>
+                </DialogContent>
+            </Dialog>
         </PageLoader>
     );
 }
