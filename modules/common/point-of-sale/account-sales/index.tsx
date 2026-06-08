@@ -70,6 +70,7 @@ const AccountSales = () => {
     const { mutate: createAccountSale, isPending: isAccountSalePending } = useCreateAccountSale(isOnline);
     const { mutate: createSaleOrder, isPending: isSaleOrderPending } = useCreateSaleOrder(isOnline);
     const { mutate: createQuotation, isPending: isQuotationPending } = useCreateQuotation(isOnline);
+    const [isScanning, setIsScanning] = useState(false);
 
     function useDocumentForm(asType: keyof typeof accountSaleSchemaMap) {
         const schema = accountSaleSchemaMap[asType];
@@ -209,14 +210,30 @@ const AccountSales = () => {
         // } else {
         if (!companyStockPrice) {
             toast.error('Invalid pricing! Please choose another product.');
+            setIsScanning(false);
             return;
         }
 
         const existingItem = cartItems.find((item) => item.id === product.id && !item.selectedSerialNumber);
 
-        if (existingItem) {
-            toast.error('This item is already in the cart!!');
-            return cartItems;
+        const existingItemIndex = cartItems.findIndex(
+            (item) => item.id === product.id && !item.selectedSerialNumber
+        );
+
+        // if (existingItem) {
+        //     toast.error('This item is already in the cart!!');
+        //     return cartItems;
+        // }
+
+        if (existingItemIndex !== -1) {
+            // Increase quantity of existing item
+            const existingItem = cartItems[existingItemIndex];
+            setIsScanning(true);
+            handleCartQuantityChange(existingItem.id, 1, existingItem.selectedSerialNumber);
+            setIsProductSelectionOpen(false);
+            setScannedBarcode('');
+            setIsScanning(false);
+            return;
         }
 
         const inclusiveUnitPrice = companyStockPrice?.priceInclusive || 0;
@@ -314,21 +331,34 @@ const AccountSales = () => {
     const [scannedBarcode, setScannedBarcode] = useState<string>('');
 
     const handleScannedProduct = (barcode: string) => {
-        console.log("seelected debtor",selectedDebtor)
-        if ( !selectedDebtor) {
-        toast.error('Please select a debtor/customer first before scanning!', {
-        });
-        return;
-    }
-        setScannedBarcode(String(barcode));
-        setIsProductSelectionOpen(true);
+       if (!selectedDebtor) {
+            toast.error('Please select a debtor/customer first before scanning!');
+            return;
+        }
 
+        const trimmedBarcode = String(barcode).trim();
+
+        const existingItemIndex = cartItems.findIndex(
+            (item) => item.barcode?.toLowerCase() === trimmedBarcode.toLowerCase() && !item.selectedSerialNumber
+        );
+
+        if (existingItemIndex !== -1) {
+            const item = cartItems[existingItemIndex];
+            setIsScanning(true);
+            handleCartQuantityChange(item.id, 1, item.selectedSerialNumber);
+            setScannedBarcode('');
+            setIsScanning(false);
+            return;
+        }
+
+        setScannedBarcode(trimmedBarcode);
+        // setIsProductSelectionOpen(true);
     };
 
-    // On product Selection close
     function onProductSelectionClose() {
         setIsProductSelectionOpen(false);
         setScannedBarcode('');
+        setIsScanning(false);
     }
 
     // const handleSelectSerialNumber = useCallback(
@@ -709,10 +739,6 @@ const AccountSales = () => {
                         <span className="h-6 w-full text-sm font-semibold">{watch('totalQuantity')}</span>
                     ) : (
                         <div className="flex items-center justify-center gap-1">
-                            {isLoading && loadingRowId === item.id ? (
-                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                            ) : (
-                                <>
                                     <Button
                                         variant="outline"
                                         size="icon"
@@ -748,8 +774,7 @@ const AccountSales = () => {
                                         <PlusIcon className="h-3 w-3" />
                                         <span className="sr-only">Increase quantity</span>
                                     </Button>
-                                </>
-                            )}
+                            
                         </div>
                     ),
             },
@@ -1323,9 +1348,9 @@ const AccountSales = () => {
             isLoading={
                 isAccountSalePending ||
                 isQuotationPending ||
-                isSaleOrderPending ||
-                isApplyPromotionPending ||
-                isValidatePromotionPending
+                isSaleOrderPending
+                // isApplyPromotionPending
+                // isValidatePromotionPending
             }
         >
             <div
@@ -1456,7 +1481,7 @@ const AccountSales = () => {
                     </form>
                 </Form>
 
-                {isProductSelectionOpen && (
+                {isProductSelectionOpen || scannedBarcode && (
                     <ProductSelection
                         isOpen={isProductSelectionOpen}
                         onClose={onProductSelectionClose}

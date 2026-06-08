@@ -49,6 +49,7 @@ const LoginPage: NextPageWithLayout = () => {
 
     const handleSaveSystemMode = () => {
         localStorage.setItem('systemMode', systemMode);
+        window.location.reload();
         toast.success(`System mode changed to ${systemMode}`);
         setIsSystemModeDialogOpen(false);
     };

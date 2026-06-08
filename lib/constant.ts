@@ -62,6 +62,7 @@ export const SYSTEM_MODULES = {
         GOODS_DISCOUNT: { code: '50505' },
         DEBIT_NOTE: { code: '50506' },
         SUPPLIER_DEALS: { code: '50507' },
+        SIMPLE_PROMOTION_RETAIL: { code: '50507' },
     },
     POINT_OF_SALE: {
         code: '80000',

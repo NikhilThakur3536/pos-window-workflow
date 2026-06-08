@@ -144,24 +144,24 @@ export function ProductSelection({
     }, [scannedBarcode]);
 
      useEffect(() => {
-    if (!scannedBarcode) return;
-    if (isLoading) return;
- console.log('Scanned Barcode:', JSON.stringify(scannedBarcode));
-    console.log('Products from API:', products?.data?.rows);
-    if (products?.data?.rows?.length === 1) {
-        const product = products.data.rows[0];
+        if (!scannedBarcode) return;
+        if (isLoading) return;
+        console.log('Scanned Barcode:', JSON.stringify(scannedBarcode));
+        console.log('Products from API:', products?.data?.rows);
+        if (products?.data?.rows?.length === 1) {
+            const product = products.data.rows[0];
 
-        const defaultPrice =
-            product.pricingTypes?.find((p) => p.isDefault) ??
-            product.pricingTypes?.[0] ??
-            null;
-        onSelectProduct(product, defaultPrice);
-        console.log('AUTO SELECT PRODUCT:', product);
+            const defaultPrice =
+                product.pricingTypes?.find((p) => p.isDefault) ??
+                product.pricingTypes?.[0] ??
+                null;
+            onSelectProduct(product, defaultPrice);
+            console.log('AUTO SELECT PRODUCT:', product);
 
-        setScannedBarcode?.('');
-        onClose();
-    }
-}, [scannedBarcode, isLoading, products?.data?.rows]);
+            setScannedBarcode?.('');
+            onClose();
+        }
+    }, [scannedBarcode, isLoading, products?.data?.rows]);
 
     const { refetch } = useGetStockPrices(
         {
@@ -274,7 +274,7 @@ export function ProductSelection({
         <>
             <Dialog open={isOpen} onOpenChange={onClose}>
                 <DialogContent className="flex h-[95vh] w-[80vw] !max-w-none flex-col gap-2 overflow-hidden p-0">
-                    <PageLoader isLoading={isLoading} width="w-[80vw]" height="h-[95vh]">
+                    {/* <PageLoader isLoading={isLoading && !scannedBarcode} width="w-[80vw]" height="h-[95vh]"> */}
                         <DialogHeader className="mb-2 p-4 pb-0">
                             <DialogTitle>Select Product</DialogTitle>
 
@@ -390,7 +390,7 @@ export function ProductSelection({
                                 </Button>
                             </div>
                         </DialogFooter>
-                    </PageLoader>
+                    {/* </PageLoader> */}
                 </DialogContent>
             </Dialog>
 

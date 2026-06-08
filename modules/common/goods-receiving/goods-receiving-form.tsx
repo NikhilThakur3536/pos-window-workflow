@@ -1,4 +1,3 @@
-"use client"
 import { StockDetails, useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
 import {
     GoodsReceivingDetails,

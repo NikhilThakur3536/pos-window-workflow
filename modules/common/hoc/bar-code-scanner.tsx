@@ -249,7 +249,7 @@ export default function BarcodeScanner({
 
             timeoutId = setTimeout(() => {
                 completeScan();
-            }, 100);
+            }, 70);
         };
 
         window.addEventListener(
