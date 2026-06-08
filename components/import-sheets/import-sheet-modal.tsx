@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import moment from 'moment-timezone';
 import { HumanVerification } from '../human-verification';
+import FileUploadLoader from '@/modules/common/hoc/file-loader';
 
 type ImportSheetModalProps = {
     open: boolean;
@@ -129,6 +130,9 @@ const ImportSheetModal = ({
     return (
         <Dialog open={open} onOpenChange={onCloseDialog}>
             <DialogContent className="sm:max-w-fit-content">
+                {isUploading && (
+                    <FileUploadLoader percentage={percentage} />
+                )}
                 <DialogHeader>
                     <DialogTitle className="">{module?.replace(/_/g, ' ')} Import</DialogTitle>
                 </DialogHeader>

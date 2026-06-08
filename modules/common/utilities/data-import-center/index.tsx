@@ -185,6 +185,15 @@ const DataImportCenter = () => {
                     url: '/processing/supplier-deals',
                     showHistory: true,
                 },
+
+                {
+                    module: 'Simple_Promotion_Retail',
+                    route: 'simplePromotionRetail',
+                    hasImportPermission: hasImportPermission(SYSTEM_MODULES.PROCESSING.SIMPLE_PROMOTION_RETAIL.code),
+
+                    url: '/promotions',
+                    showHistory: true,
+                },
             ],
         },
     ];
