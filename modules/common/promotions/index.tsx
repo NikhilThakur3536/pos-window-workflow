@@ -7,6 +7,12 @@ import { type ColumnDef } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { DataTable } from '@/components/dynamic-table/data-table';
 import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
     useGetPromotions,
     FilterProps,
     useRemovePromotion,
@@ -238,6 +244,10 @@ const Promotions = () => {
 
     const [openRetailPromotion, setOpenRetailPromotion] = useState(false);
 
+    const [importType, setImportType] = useState<
+        "simplePromotionWholesale" | "simplePromotionRetail" | null
+    >(null);
+
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Enter') handleApplyFilters();
     };
@@ -336,16 +346,57 @@ const Promotions = () => {
 
                                 {isCompanyDebtor ? null : (
                                     <>
-                                        <ImportModule
-                                            module="Promotion_Wholesale"
-                                            route="simplePromotionWholesale"
-                                            noLabel
-                                            hasPermission={hasPermission(
-                                                userGroupPermissions,
-                                                SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.code,
-                                                [SYSTEM_PERMISSIONS.CREATE],
-                                            )}
-                                        />
+                                        <DropdownMenu>
+                                            <DropdownMenuTrigger asChild>
+                                                <Button variant="outline">
+                                                    Import Promotion
+                                                </Button>
+                                            </DropdownMenuTrigger>
+
+                                            <DropdownMenuContent align="end">
+                                                <DropdownMenuItem
+                                                    onSelect={(e) => {
+                                                        e.preventDefault();
+                                                    }}
+                                                    className="p-2"
+                                                >           
+                                                    <div>
+                                                        <ImportModule
+                                                            module="Promotion_Wholesale"
+                                                            route="simplePromotionWholesale"
+                                                            noLabel
+                                                            label="Wholesale Promotion"
+                                                            hasPermission={hasPermission(
+                                                                userGroupPermissions,
+                                                                SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.code,
+                                                                [SYSTEM_PERMISSIONS.CREATE],
+                                                            )}
+                                                        />
+                                                    </div>
+                                                </DropdownMenuItem>
+
+                                                <DropdownMenuItem
+                                                    onSelect={(e) => {
+                                                        e.preventDefault();
+                                                    }}
+                                                    className="p-2"
+                                                >
+                                                    <div>
+                                                        <ImportModule
+                                                            module="Promotion_Retail"
+                                                            route="simplePromotionRetail"
+                                                            noLabel
+                                                            label="Retail Promotion"
+                                                            hasPermission={hasPermission(
+                                                                userGroupPermissions,
+                                                                SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.code,
+                                                                [SYSTEM_PERMISSIONS.CREATE],
+                                                            )}
+                                                        />
+                                                    </div>
+                                                </DropdownMenuItem>
+                                            </DropdownMenuContent>
+                                        </DropdownMenu>
                                         <Button
                                             onClick={() => {
                                                 if (

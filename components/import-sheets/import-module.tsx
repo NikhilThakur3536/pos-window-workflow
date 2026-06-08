@@ -11,9 +11,10 @@ type ImportModuleProps = {
     hasPermission?: boolean;
     customRoute?: string;
     fileFieldName?: string;
+    label?: string;
 };
 
-function ImportModule({ module, route, noLabel, hasPermission = true, customRoute, fileFieldName }: ImportModuleProps) {
+function ImportModule({ module, route, noLabel, hasPermission = true, customRoute, fileFieldName, label }: ImportModuleProps) {
     const [openImport, setOpenImport] = useState(false);
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
@@ -33,7 +34,8 @@ function ImportModule({ module, route, noLabel, hasPermission = true, customRout
                 onClick={() => (hasPermission ? setOpenImport(true) : setIsPermissionDeniedOpen(true))}
             >
                 <CloudUpload className="" size={16} strokeWidth={2} aria-hidden="true" />
-                Import {noLabel ? '' : module?.replace(/_/g, ' ')}
+                {label ?? `Import ${noLabel ? '' : module?.replace(/_/g, ' ')}`}
+
             </Button>
 
             {hasPermission
