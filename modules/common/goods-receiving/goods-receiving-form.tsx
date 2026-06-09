@@ -698,6 +698,7 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
     }, [items, form]);
 
     const handleSelectProduct = async (product: StockDetails) => {
+        console.log("product",product)
         const currentItems = form.getValues('items') || [];
 
         const existingItemIndex = currentItems.findIndex((item) => item.companyStockDetailId === product.id);
@@ -738,7 +739,7 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
 
         const newItem: GoodsReceivingCartItem = {
             companyStockDetailId: product.id,
-            companyTaxRateId: product.subCategory?.taxRate.id || '',
+            companyTaxRateId: product.subCategory?.taxRate.id || product?.companyTaxRateId ||'',
             description: product.description,
             unitPrice: latestCost,
             originalUnitPrice: latestCost,
