@@ -152,7 +152,7 @@ const GoodsReturnForm = ({ onClose }: { onClose: () => void }) => {
         const newCartItem: GoodsReturnCartItem = {
             ...product,
             quantity: 1,
-            companyTaxRateId: product.subCategory?.taxRate.id,
+            companyTaxRateId: product.subCategory?.taxRate.id  || product.companyTaxRateId,
             discount: 0,
             unitPrice: latestCost || 0,
             lineTotal: latestCost || 0,
