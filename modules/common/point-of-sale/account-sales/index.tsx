@@ -149,6 +149,7 @@ const AccountSales = () => {
     // ----------------- Modals Start -----------------
 
     const [isProductSelectionOpen, setIsProductSelectionOpen] = useState(false);
+    console.log('isProductSelectionOpen',isProductSelectionOpen)
     const [isSerialNumberModalOpen, setIsSerialNumberModalOpen] = useState(false);
 
     const [selectedDebtor, setSelectedDebtor] = useState<CompanyCreditor | null>(null);
@@ -1481,7 +1482,7 @@ const AccountSales = () => {
                     </form>
                 </Form>
 
-                {isProductSelectionOpen || scannedBarcode && (
+                {(isProductSelectionOpen || scannedBarcode) && (
                     <ProductSelection
                         isOpen={isProductSelectionOpen}
                         onClose={onProductSelectionClose}
