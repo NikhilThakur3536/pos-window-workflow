@@ -141,11 +141,15 @@ const GoodsReturnForm = ({ onClose }: { onClose: () => void }) => {
         const currentItems = form.getValues('items') || [];
 
         const existingItemIndex = currentItems.findIndex((item) => item.companyStockDetailId === product.id);
-
-        if (existingItemIndex > -1) {
-            toast.error('This item is already in the cart!!');
+        if (existingItemIndex !== -1) {
+            const existingItem = cartItems[existingItemIndex];
+            handleCartQuantityChange(existingItem.id, 1, existingItem.selectedSerialNumber);
+            
+            setIsProductSelectionOpen(false);
+            setScannedBarcode('');
             return;
         }
+
 
         const latestCost = product?.costTypes?.latestCost || 0;
 

@@ -1,16 +1,45 @@
-const { app, BrowserWindow, ipcMain, powerMonitor, Tray, Menu } = require('electron');
+const { app, BrowserWindow, ipcMain, powerMonitor, Tray, Menu,shell,dialog } = require('electron');
 const path = require('path');
 const { spawn } = require('child_process');
 const dns = require('dns');
 const http = require('http');
 const handler = require('serve-handler');
 const { machineIdSync } = require('node-machine-id');
+const fs = require('fs').promises
+const os= require("os")
+
 
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 
 const APP_NAME = 'Infooware POS';
+
+const BASE_IMPORTS_PATH = path.join(os.homedir(), 'Desktop', 'desktopretail', 'imports');
+const DEFAULT_FOLDERS = [
+  'stock',
+  'inventory',
+  'markup',
+  'pricing',
+  'promotion-retail',
+  'promotion-wholesale'
+  // Add more modules here in future
+];
+async function createDefaultFolders() {
+  try {
+    await fs.mkdir(BASE_IMPORTS_PATH, { recursive: true });
+    
+    for (const folder of DEFAULT_FOLDERS) {
+      const folderPath = path.join(BASE_IMPORTS_PATH, folder);
+      await fs.mkdir(folderPath, { recursive: true });
+      console.log(`📁 Folder created/ready: imports/${folder}`);
+    }
+    
+    console.log('✅ All import folders initialized successfully');
+  } catch (err) {
+    console.error('❌ Error creating folders:', err);
+  }
+}
 
 // Offline & Online
 let isOffline = false;
@@ -38,6 +67,151 @@ ipcMain.on('app-online', async () => {
 
 ipcMain.on('exit-app', () => {
     app.quit();
+});
+
+ipcMain.handle('select-file', async () => {
+  const result = await dialog.showOpenDialog({
+    properties: ['openFile'],
+    filters: [
+      { name: 'CSV Files', extensions: ['csv'] }
+    ]
+  });
+
+  if (result.canceled) return null;
+
+  return result.filePaths[0];
+});
+
+// ipcMain.handle('import-csv', async (event, { filePath, newFileName, targetDir }) => {
+//   try {
+//     const homeDir = os.homedir();
+//     const targetPath = path.join(homeDir, targetDir);
+    
+//     if (!fs.existsSync(targetPath)) {
+//       fs.mkdirSync(targetPath, { recursive: true });
+//     }
+
+//     const finalPath = path.join(targetPath, newFileName);
+
+//     fs.copyFileSync(filePath, finalPath);
+
+//     return { success: true, path: finalPath };
+//   } catch (error) {
+//     console.error('Import error:', error);
+//     return { success: false, error: error.message };
+//   }
+// });
+// ipcMain.handle('import-csv', async (_, { filePath, newFileName }) => {
+//   try {
+//     const homeDir = os.homedir();
+
+//     const targetPath = path.join(
+//       homeDir,
+//       'Desktop',
+//       'desktopretail',
+//       'imports'
+//     );
+
+//     fs.mkdirSync(targetPath, { recursive: true });
+
+//     const finalPath = path.join(targetPath, newFileName);
+
+//     fs.copyFileSync(filePath, finalPath);
+
+//     return { success: true, path: finalPath };
+//   } catch (error) {
+//     console.error('Import error:', error);
+//     return { success: false, error: error.message };
+//   }
+// });
+// ipcMain.handle('import-csv', async (_, payload) => {
+//   console.log('✅ [MAIN] import-csv handler called with payload:', payload);
+
+//   const { filePath, newFileName, moduleType } = payload;
+
+//   try {
+//     if (!moduleType) {
+//       console.error('❌ [MAIN] moduleType is missing');
+//       throw new Error('moduleType is required');
+//     }
+
+//     const homeDir = os.homedir();
+//     const baseDir = path.join(homeDir, 'Desktop', 'desktopretail', 'imports');
+//     const moduleDir = path.join(baseDir, moduleType);
+
+//     console.log('📁 [MAIN] Creating folder:', moduleDir);
+
+//     fs.mkdirSync(moduleDir, { recursive: true });
+
+//     const finalPath = path.join(moduleDir, newFileName);
+//     console.log('📄 [MAIN] Copying file to:', finalPath);
+
+//     fs.copyFileSync(filePath, finalPath);
+
+//     console.log('✅ [MAIN] File imported successfully');
+//     return { 
+//       success: true, 
+//       path: finalPath 
+//     };
+
+//   } catch (error) {
+//     console.error('❌ [MAIN] Import error:', error);
+//     return { 
+//       success: false, 
+//       error: error.message 
+//     };
+//   }
+// });
+
+ipcMain.handle('save-to-folder', async (_, payload) => {
+  try {
+    const { filePath, newFileName, moduleType } = payload;
+
+    if (!filePath || !newFileName) {
+      throw new Error('filePath and newFileName are required');
+    }
+
+    const targetFolder = path.join(BASE_IMPORTS_PATH, moduleType || '');
+
+    // Auto-create folder if not exists
+    await fs.mkdir(targetFolder, { recursive: true });
+
+    const finalFilePath = path.join(targetFolder, newFileName);
+
+    await fs.copyFile(filePath, finalFilePath);
+
+    console.log(`✅ File saved: imports/${moduleType}/${newFileName}`);
+
+    return { 
+      success: true, 
+      path: finalFilePath,
+      folder: targetFolder 
+    };
+
+  } catch (error) {
+    console.error('❌ Save error:', error);
+    return { success: false, error: error.message };
+  }
+});
+
+// ==================== OPEN FOLDER HANDLER ====================
+
+ipcMain.handle('open-folder', async (_, folderPath) => {
+  try {
+    if (!folderPath) {
+      return { success: false, error: 'Folder not provided' };
+    }
+
+    await shell.openPath(folderPath);
+
+    return { success: true };
+
+  } catch (error) {
+    return {
+      success: false,
+      error: error.message,
+    };
+  }
 });
 
 ipcMain.on('reload-app', async () => {
@@ -92,6 +266,9 @@ async function createWindow() {
 
         autoHideMenuBar: false,
         backgroundColor: '#ffffff',
+        resizable:true,
+        minimizable:true,
+        maximizable:true,
 
         title: APP_NAME,
         icon: path.join(__dirname, '..', 'icons', 'icon.ico'),
@@ -260,6 +437,7 @@ if (!gotTheLock) {
     });
 
     app.on('ready', async () => {
+        await createDefaultFolders();
         await createWindow();
         // createTray();
 

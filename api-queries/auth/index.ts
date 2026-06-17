@@ -4,7 +4,8 @@ import { UserDetails } from '../user';
 import { Company } from '../company-details';
 
 type LoginFnPayload = {
-    email: string;
+    // email?: string;
+    staffNumber:number;
     password: string;
 };
 

@@ -149,7 +149,7 @@ const AccountSales = () => {
     // ----------------- Modals Start -----------------
 
     const [isProductSelectionOpen, setIsProductSelectionOpen] = useState(false);
-    console.log('isProductSelectionOpen',isProductSelectionOpen)
+    console.log('isProductSelectionOpen out',isProductSelectionOpen)
     const [isSerialNumberModalOpen, setIsSerialNumberModalOpen] = useState(false);
 
     const [selectedDebtor, setSelectedDebtor] = useState<CompanyCreditor | null>(null);
@@ -219,6 +219,7 @@ const AccountSales = () => {
 
         const existingItemIndex = cartItems.findIndex(
             (item) => item.id === product.id && !item.selectedSerialNumber
+            
         );
 
         // if (existingItem) {
@@ -232,6 +233,7 @@ const AccountSales = () => {
             setIsScanning(true);
             handleCartQuantityChange(existingItem.id, 1, existingItem.selectedSerialNumber);
             setIsProductSelectionOpen(false);
+            console.log('isProductSelectionOpen inside existing items',isProductSelectionOpen)
             setScannedBarcode('');
             setIsScanning(false);
             return;
@@ -279,6 +281,7 @@ const AccountSales = () => {
 
         setCartItems(updatedCartItems);
         setIsProductSelectionOpen(false);
+        console.log('isProductSelectionOpen after cart',isProductSelectionOpen)
         setScannedBarcode('');
 
         if (!discountAmount && isOnline) {

@@ -363,6 +363,11 @@ export const getMenuData = (
                                         href: '/utilities/data-import-center',
                                         icon: Database,
                                     },
+                                    {
+                                        label: 'File Upload Center',
+                                        href: '/file-imports',
+                                        icon: File,
+                                    },
                                     ...(isMenuPermission(
                                         SYSTEM_MODULES.UTILITIES.SETUP.MODULE_PARAMETERS.USER_GROUP_AND_MAINTENANCE
                                             .USERS.code,

@@ -702,9 +702,10 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
         const currentItems = form.getValues('items') || [];
 
         const existingItemIndex = currentItems.findIndex((item) => item.companyStockDetailId === product.id);
-
-        if (existingItemIndex > -1) {
-            toast.error('This item is already in the cart!!');
+        if (existingItemIndex !== -1) {
+            await updateItem(existingItemIndex, { quantity: currentItems[existingItemIndex].quantity + 1 });
+            setIsItemDialogOpen(false);
+            setScannedBarcode('');
             return;
         }
 
@@ -798,7 +799,7 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
         ) {
             const companyCreditorId = form.getValues('companyCreditorId') || '';
             if ('quantity' in updates && companyCreditorId) {
-                setIsLoading(true);
+                setIsLoading(false);
                 const result = await getApplicableDiscount({
                     companyCreditorId,
                     companyStockDetailId: item.companyStockDetailId,

@@ -440,6 +440,17 @@ export const apiUrls = {
             url: (id: string) => `/api/domain/company/delete/${id}`,
             method: 'delete',
         },
+        companyDefaultSettingsOnes: {
+            list: {
+                url: '/api/company/companyDefaultSettingsOnes/list',
+                method: 'post',
+            },
+
+            edit: {
+                url: '/api/company/companyDefaultSettingsOnes/edit',
+                method: 'post',
+            },
+        }
     },
     creditors: {
         list: {

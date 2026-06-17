@@ -273,7 +273,7 @@ export function ProductSelection({
     return (
         <>
             <Dialog open={isOpen} onOpenChange={onClose}>
-                <DialogContent className="flex h-[95vh] w-[80vw] !max-w-none flex-col gap-2 overflow-hidden p-0">
+                <DialogContent className="flex h-[95vh] w-[80vw] !max-w-none flex-col gap-2 overflow-hidden p-0" onOpenAutoFocus={(e) => e.preventDefault()}>
                     {/* <PageLoader isLoading={isLoading && !scannedBarcode} width="w-[80vw]" height="h-[95vh]"> */}
                         <DialogHeader className="mb-2 p-4 pb-0">
                             <DialogTitle>Select Product</DialogTitle>

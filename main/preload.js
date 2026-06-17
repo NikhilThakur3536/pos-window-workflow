@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
         return await ipcRenderer.invoke('get-device-id');
     },
 
+    
+
     // Internet Connection
     notifyOffline: () => ipcRenderer.send('app-offline'),
     notifyOnline: () => ipcRenderer.send('app-online'),
@@ -19,4 +21,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
     // Reload App
     reloadApp: () => ipcRenderer.send('reload-app'),
+    importCSV: (payload) => ipcRenderer.invoke('save-to-folder', payload),
+    saveToFolder: (payload) => ipcRenderer.invoke('save-to-folder', payload),
+    selectFile:() =>ipcRenderer.invoke('select-file'),
+    openFolder: (folderPath) => ipcRenderer.invoke('open-folder', folderPath),
 });

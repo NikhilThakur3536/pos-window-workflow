@@ -57,7 +57,8 @@ const LoginPage: NextPageWithLayout = () => {
     const form = useForm({
         resolver: zodResolver(loginSchema),
         defaultValues: {
-            email: domainId ? 'onetouchuser1@gmail.com' : 'jon@yopmail.com',
+            // email: domainId ? 'onetouchuser1@gmail.com' : 'jon@yopmail.com',
+            staffNumber: 1001,
             password: '123456',
             domainId: domainId || '',
             ...(process.env.NEXT_PUBLIC_APP_TYPE ? { deviceType: process.env.NEXT_PUBLIC_APP_TYPE } : {}),
@@ -139,7 +140,7 @@ const LoginPage: NextPageWithLayout = () => {
 
                 <Form {...form}>
                     <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-                        <FormField
+                        {/* <FormField
                             control={form.control}
                             name="email"
                             render={({ field }) => (
@@ -149,6 +150,24 @@ const LoginPage: NextPageWithLayout = () => {
                                         <Input placeholder="Enter your email" {...field} />
                                     </FormControl>
                                     <FormMessage className="-mt-1 text-xs" />
+                                </FormItem>
+                            )}
+                        /> */}
+                        <FormField
+                            control={form.control}
+                            name="staffNumber"
+                            render={({ field }) => (
+                                <FormItem>
+                                    <FormLabel>Staff Number</FormLabel>
+                                    <FormControl>
+                                        <Input
+                                            type="number"
+                                            placeholder="Enter Staff Number"
+                                            {...field}
+                                            onChange={(e) => field.onChange(Number(e.target.value))}
+                                        />
+                                    </FormControl>
+                                    <FormMessage />
                                 </FormItem>
                             )}
                         />
