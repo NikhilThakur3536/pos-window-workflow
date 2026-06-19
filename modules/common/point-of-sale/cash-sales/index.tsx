@@ -138,29 +138,45 @@ export default function POSScreen() {
 
 
     const calculateLineTotal = useCallback(() => {
-        if (!formProduct) return 0;
-        const price = formPrice?.priceInclusive || 0;
-        const quantity = formQuantity;
-        const discount = formDiscount;
-        return Math.max(0, price * quantity - discount);
-    }, [formProduct, formQuantity, formDiscount]);
+    if (!formProduct || !formPrice) return 0;
 
-    const lineTotal = useMemo(() => calculateLineTotal(), [calculateLineTotal, formPrice]);
+    const price = formPrice.priceInclusive || 0;
+    const quantity = Math.max(0, Number(formQuantity) || 0);
+    const discountPercent = Math.max(0, Number(formDiscount) || 0);
+
+    const baseAmount = price * quantity;
+    const discountAmount = baseAmount * (discountPercent / 100);
+
+    return Math.max(0, baseAmount - discountAmount);
+}, [formProduct, formPrice, formQuantity, formDiscount]);
+
+const lineTotal = useMemo(() => calculateLineTotal(), [calculateLineTotal]);
 
     const subtotal = quickAddQuantity * (quickAddPrice?.priceInclusive || 0);
 
     const finalTotal = Math.max(0,subtotal - (quickAddDiscount || 0));
 
+    // useEffect(() => {
+    //     if (formProduct === null) {
+    //         setFormQuantity(1);
+    //         setFormPrice(null);
+    //         setFormDiscount(0);
+    //         setFormComment('');
+    //         setFormTaxRate(0);
+    //         setFormLineComment('');
+    //     }
+    // }, [formProduct]);
     useEffect(() => {
-        if (formProduct === null) {
-            setFormQuantity(1);
-            setFormPrice(null);
-            setFormDiscount(0);
-            setFormComment('');
-            setFormTaxRate(0);
-            setFormLineComment('');
-        }
-    }, [formProduct]);
+        console.log("formproduct",formProduct)
+    if (formProduct === null) {
+        setFormQuantity(1);
+        setFormPrice(null);
+        setFormDiscount(0);
+        setFormComment('');
+        setFormTaxRate(0);
+        setFormLineComment('');
+    }
+}, [formProduct]);
 
     useEffect(() => {
     if (showQuickAddDialog) {
@@ -179,23 +195,50 @@ export default function POSScreen() {
 
     const { subTotal, totalDiscount, total } = useMemo(() => calculateTotals(), [calculateTotals]);
 
-    const handleSelectProductForForm = useCallback(
-        (product: StockDetails | null, companyStockPrice: CartItemPricingType | null) => {
-            if (!product || !companyStockPrice) return;
-            const { priceInclusive, priceExclusive } = companyStockPrice;
-            const taxRate = ((priceInclusive - priceExclusive) / priceExclusive) * 100;
+    // const handleSelectProductForForm = useCallback(
+    //     (product: StockDetails | null, companyStockPrice: CartItemPricingType | null) => {
+    //         if (!product || !companyStockPrice) return;
+    //         const { priceInclusive, priceExclusive } = companyStockPrice;
+    //         const taxRate = ((priceInclusive - priceExclusive) / priceExclusive) * 100;
 
-            setFormProduct(product);
-            setFormQuantity(1);
-            setFormPrice(companyStockPrice);
-            setFormTaxRate(taxRate || +'0.00');
-            setFormDiscount(0);
-            setFormComment('');
-            setFormLineComment('');
-            setScannedBarcode('');
-        },
-        [],
-    );
+    //         setFormProduct(product);
+    //         setFormQuantity(1);
+    //         setFormPrice(companyStockPrice);
+    //         setFormTaxRate(taxRate || +'0.00');
+    //         setFormDiscount(0);
+    //         setFormComment('');
+    //         setFormLineComment('');
+    //         setScannedBarcode('');
+    //     },
+    //     [],
+    // );
+
+    const handleSelectProductForForm = useCallback(
+    (product: StockDetails | null, companyStockPrice: CartItemPricingType | null) => {
+        if (!product || !companyStockPrice) return;
+        const { priceInclusive, priceExclusive } = companyStockPrice;
+        const taxRate = ((priceInclusive - priceExclusive) / priceExclusive) * 100;
+
+        setFormProduct(product);
+        setFormQuantity((prev) => {
+            // If same product is selected again, keep current quantity
+            if (formProduct?.id === product.id) {
+                return prev || 1;
+            }
+            return 1;
+        });
+        setFormPrice(companyStockPrice);
+        setFormTaxRate(taxRate || 0);
+        setFormDiscount((prevDisc) => {
+            if (formProduct?.id === product.id) return prevDisc || 0;
+            return 0;
+        });
+        setFormComment('');
+        setFormLineComment('');
+        setScannedBarcode('');
+    },
+    [formProduct?.id],
+);
 
     const addQuickItemToCart = useCallback(
         (
@@ -391,104 +434,218 @@ const handleConfirmQuickAdd = useCallback(() => {
     quickAddDiscount
 ]);
 
+    // const handleAddProductToCart = useCallback(async () => {
+    //     if (!formProduct || !formPrice) {
+    //         toast.error('Please select a product first by clicking the Stock Code input.');
+    //         return;
+    //     }
+
+    //     const quantityToAdd = Math.max(1, formQuantity);
+
+    //     const existingItem = cartItems.find((item) => item.id === formProduct.id && !item.selectedSerialNumber);
+
+    //     const totalQuantity = existingItem ? existingItem.quantity + quantityToAdd : quantityToAdd;
+
+    //     // if (formProduct.hasSerialNumber) {
+    //     //     setIsSerialNumberModalOpen(true);
+    //     // } else {
+
+    //     // let discountAmount = 0;
+    //     const discountPercent = Math.max(0, Number(formDiscount) || 0);
+
+    //     if (!isCompanyDebtor && isOnline) {
+    //         try {
+    //             setIsLoading(true);
+
+    //             const result = await getApplicableDiscount({
+    //                 isApplicableForCashSale: true,
+    //                 companyStockDetailId: formProduct.id,
+    //                 quantity: totalQuantity,
+    //             });
+
+    //             const discountPercent = result?.data?.discountPercent || 0;
+    //             const baseAmount = formPrice.priceInclusive * totalQuantity;
+    //             // discountAmount = baseAmount * (discountPercent / 100);
+
+    //             if (discountAmount) {
+    //                 toast.success(
+    //                     `A discount of ${currencySymbol} ${discountAmount.toFixed(2)} has been applied to ${formProduct.description}.`,
+    //                 );
+    //             }
+    //         } finally {
+    //             setIsLoading(false);
+    //         }
+    //     }
+
+    //     setCartItems((prevItems) => {
+    //         const existingItemIndex = prevItems.findIndex(
+    //             (item) => item.id === formProduct.id && !item.selectedSerialNumber,
+    //         );
+
+    //         if (existingItemIndex > -1) {
+    //             const updatedItems = [...prevItems];
+    //             const existingItem = updatedItems[existingItemIndex];
+
+    //             if (existingItem.quantity === formProduct.stockOnHand && !supervisorDetails) {
+    //                 toast.error('Max limit reached');
+    //                 return prevItems;
+    //             }
+
+    //             const newQuantity = existingItem.quantity + quantityToAdd;
+    //             const baseAmount = existingItem.unitPrice * newQuantity;
+    //             const finalDiscount = discountAmount || existingItem.discount + formDiscount;
+    //             const newLineTotal = baseAmount - finalDiscount;
+
+    //             updatedItems[existingItemIndex] = {
+    //                 ...existingItem,
+    //                 quantity: newQuantity,
+    //                 discount: finalDiscount,
+    //                 lineTotal: newLineTotal,
+    //                 comment: formComment,
+    //                 lineComment: formLineComment,
+    //                 companyStockPricingId: existingItem?.selectedPricing?.id || '',
+    //                 selectedPricing: existingItem?.selectedPricing,
+    //             };
+
+    //             return updatedItems;
+    //         }
+
+    //         const baseAmount = formPrice.priceInclusive * quantityToAdd;
+    //         const finalDiscount = baseAmount * (discountPercent / 100);
+
+    //         return [
+    //             ...prevItems,
+    //             {
+    //                 ...formProduct,
+    //                 quantity: quantityToAdd,
+    //                 discount: finalDiscount,
+    //                 unitPrice: formPrice.priceInclusive,
+    //                 lineTotal: baseAmount - finalDiscount,
+    //                 comment: formComment,
+    //                 lineComment: formLineComment,
+    //                 companyStockPricingId: formPrice?.id,
+    //                 selectedPricing: formPrice,
+    //             },
+    //         ];
+    //     });
+
+    //     setFormProduct(null);
+
+    //     // }
+    // }, [formProduct, formPrice, formQuantity, formDiscount, formComment, formLineComment]);
     const handleAddProductToCart = useCallback(async () => {
-        if (!formProduct || !formPrice) {
-            toast.error('Please select a product first by clicking the Stock Code input.');
-            return;
-        }
+    if (!formProduct || !formPrice) {
+        toast.error('Please select a product first by clicking the Stock Code input.');
+        return;
+    }
 
-        const quantityToAdd = Math.max(1, formQuantity);
+    const quantityToAdd = Math.max(1, formQuantity);
 
-        const existingItem = cartItems.find((item) => item.id === formProduct.id && !item.selectedSerialNumber);
+    const existingItem = cartItems.find((item) => item.id === formProduct.id && !item.selectedSerialNumber);
 
-        const totalQuantity = existingItem ? existingItem.quantity + quantityToAdd : quantityToAdd;
+    const totalQuantity = existingItem ? existingItem.quantity + quantityToAdd : quantityToAdd;
 
-        // if (formProduct.hasSerialNumber) {
-        //     setIsSerialNumberModalOpen(true);
-        // } else {
+    let discountAmount = 0;
+    const manualDiscountPercent = Math.max(0, Number(formDiscount) || 0);
 
-        let discountAmount = 0;
+    if (!isCompanyDebtor && isOnline) {
+        try {
+            setIsLoading(true);
 
-        if (!isCompanyDebtor && isOnline) {
-            try {
-                setIsLoading(true);
+            const result = await getApplicableDiscount({
+                isApplicableForCashSale: true,
+                companyStockDetailId: formProduct.id,
+                quantity: totalQuantity,
+            });
 
-                const result = await getApplicableDiscount({
-                    isApplicableForCashSale: true,
-                    companyStockDetailId: formProduct.id,
-                    quantity: totalQuantity,
-                });
+            const quantityWiseDiscountPercent = result?.data?.discountPercent || 0;
+            const baseAmount = formPrice.priceInclusive * totalQuantity;
+            discountAmount = baseAmount * (quantityWiseDiscountPercent / 100);
 
-                const discountPercent = result?.data?.discountPercent || 0;
-                const baseAmount = formPrice.priceInclusive * totalQuantity;
-                discountAmount = baseAmount * (discountPercent / 100);
-
-                if (discountAmount) {
-                    toast.success(
-                        `A discount of ${currencySymbol} ${discountAmount.toFixed(2)} has been applied to ${formProduct.description}.`,
-                    );
-                }
-            } finally {
-                setIsLoading(false);
+            if (discountAmount > 0) {
+                toast.success(
+                    `A discount of ${currencySymbol} ${discountAmount.toFixed(2)} has been applied to ${formProduct.description}.`,
+                );
             }
+        } finally {
+            setIsLoading(false);
         }
+    }
 
-        setCartItems((prevItems) => {
-            const existingItemIndex = prevItems.findIndex(
-                (item) => item.id === formProduct.id && !item.selectedSerialNumber,
-            );
+    setCartItems((prevItems) => {
+        const existingItemIndex = prevItems.findIndex(
+            (item) => item.id === formProduct.id && !item.selectedSerialNumber,
+        );
 
-            if (existingItemIndex > -1) {
-                const updatedItems = [...prevItems];
-                const existingItem = updatedItems[existingItemIndex];
+        if (existingItemIndex > -1) {
+            const updatedItems = [...prevItems];
+            const existingItem = updatedItems[existingItemIndex];
 
-                if (existingItem.quantity === formProduct.stockOnHand && !supervisorDetails) {
-                    toast.error('Max limit reached');
-                    return prevItems;
-                }
-
-                const newQuantity = existingItem.quantity + quantityToAdd;
-                const baseAmount = existingItem.unitPrice * newQuantity;
-                const finalDiscount = discountAmount || existingItem.discount + formDiscount;
-                const newLineTotal = baseAmount - finalDiscount;
-
-                updatedItems[existingItemIndex] = {
-                    ...existingItem,
-                    quantity: newQuantity,
-                    discount: finalDiscount,
-                    lineTotal: newLineTotal,
-                    comment: formComment,
-                    lineComment: formLineComment,
-                    companyStockPricingId: existingItem?.selectedPricing?.id || '',
-                    selectedPricing: existingItem?.selectedPricing,
-                };
-
-                return updatedItems;
+            if (existingItem.quantity === formProduct.stockOnHand && !supervisorDetails) {
+                toast.error('Max limit reached');
+                return prevItems;
             }
 
-            const baseAmount = formPrice.priceInclusive * quantityToAdd;
-            const finalDiscount = discountAmount || formDiscount;
+            const newQuantity = existingItem.quantity + quantityToAdd;
+            const baseAmount = existingItem.unitPrice * newQuantity;
 
-            return [
-                ...prevItems,
-                {
-                    ...formProduct,
-                    quantity: quantityToAdd,
-                    discount: finalDiscount,
-                    unitPrice: formPrice.priceInclusive,
-                    lineTotal: baseAmount - finalDiscount,
-                    comment: formComment,
-                    lineComment: formLineComment,
-                    companyStockPricingId: formPrice?.id,
-                    selectedPricing: formPrice,
-                },
-            ];
-        });
+            // Calculate final discount (quantity-wise + manual percentage)
+            let finalDiscount = discountAmount;
+            if (finalDiscount === 0) {
+                finalDiscount = baseAmount * (manualDiscountPercent / 100);
+            }
 
-        setFormProduct(null);
+            const newLineTotal = baseAmount - finalDiscount;
 
-        // }
-    }, [formProduct, formPrice, formQuantity, formDiscount, formComment, formLineComment]);
+            updatedItems[existingItemIndex] = {
+                ...existingItem,
+                quantity: newQuantity,
+                discount: finalDiscount,
+                lineTotal: newLineTotal,
+                comment: formComment,
+                lineComment: formLineComment,
+                companyStockPricingId: existingItem?.selectedPricing?.id || '',
+                selectedPricing: existingItem?.selectedPricing,
+            };
+
+            return updatedItems;
+        }
+
+        // New item
+        const baseAmount = formPrice.priceInclusive * quantityToAdd;
+        const manualDiscountAmount = baseAmount * (manualDiscountPercent / 100);
+        const finalDiscount = discountAmount || manualDiscountAmount;
+
+        return [
+            ...prevItems,
+            {
+                ...formProduct,
+                quantity: quantityToAdd,
+                discount: finalDiscount,
+                unitPrice: formPrice.priceInclusive,
+                lineTotal: baseAmount - finalDiscount,
+                comment: formComment,
+                lineComment: formLineComment,
+                companyStockPricingId: formPrice?.id,
+                selectedPricing: formPrice,
+            },
+        ];
+    });
+
+    setFormProduct(null);
+}, [
+    formProduct,
+    formPrice,
+    formQuantity,
+    formDiscount,
+    formComment,
+    formLineComment,
+    cartItems,
+    isCompanyDebtor,
+    isOnline,
+    supervisorDetails,
+    currencySymbol,
+]);
 
     // const handleSelectSerialNumber = useCallback(
     //     (serialNumber: SerialNumber, selectedProductForSerialNumber: Product) => {
@@ -1442,169 +1599,168 @@ const handleConfirmQuickAdd = useCallback(() => {
                     <div
                         className={`flex ${screenHeight} w-1/2 flex-col justify-between rounded-lg bg-white p-4 shadow-md`}
                     >
-                        <div className="mb-4 grid grid-cols-2 gap-x-4 gap-y-2">
-                            <div className="col-span-2 flex items-center gap-2">
-                                <Label htmlFor="stockCode" className="w-24 text-right">
-                                    Stock Code:
-                                </Label>
+                    <div className="mb-4 grid grid-cols-2 gap-x-4 gap-y-2">
+    <div className="col-span-2 flex items-center gap-2">
+        <Label htmlFor="stockCode" className="w-24 text-right">
+            Stock Code:
+        </Label>
 
-                                <div className="relative flex-1">
-                                    <ProductSearchSelection
-                                        onClose={onProductSelectionClose}
-                                        onSelectProduct={(product, price) => {
-                                            if(scannedBarcode) {
-                                                handleQuickAddFromScan(product, price)
-                                            }else {
-                                                handleSelectProductForForm(product,price)
-                                            }                                            
+        <div className="relative flex-1">
+            <ProductSearchSelection
+                onClose={onProductSelectionClose}
+                onSelectProduct={(product, price) => {
+                    if (scannedBarcode) {
+                        handleQuickAddFromScan(product, price);
+                    } else {
+                        handleSelectProductForForm(product, price);
+                    }
+                }}
+                selectedProduct={formProduct}
+                companyDebtorId={selectedDebtor?.id || null}
+                isOnline={isOnline}
+                scannedBarcode={scannedBarcode}
+                key={scannedBarcode}
+            />
+        </div>
+    </div>
 
-                                        }}
-                                        selectedProduct={formProduct}
-                                        companyDebtorId={selectedDebtor?.id || null}
-                                        isOnline={isOnline}
-                                        scannedBarcode={scannedBarcode}
-                                        key={scannedBarcode}
-                                    />
-                                </div>
-                            </div>
+    <div className="flex items-center gap-2">
+        <Label htmlFor="unitPrice" className="w-24 text-right">
+            Unit Price:
+        </Label>
+        <Input
+            id="unitPrice"
+            value={formPrice?.priceInclusive?.toFixed(2) || ''}
+            readOnly
+            className="flex-1"
+        />
+    </div>
 
-                            <div className="flex items-center gap-2">
-                                <Label htmlFor="unitPrice" className="w-24 text-right">
-                                    Unit Price:
-                                </Label>
-                                <Input
-                                    id="unitPrice"
-                                    value={formPrice?.priceInclusive.toFixed(2) || ''}
-                                    readOnly
-                                    className="flex-1"
-                                />
-                            </div>
+    {/* Quantity */}
+    <div className="flex items-center gap-2">
+        <Label htmlFor="quantity" className="w-24 text-right">
+            Quantity:
+        </Label>
+        <Input
+            id="quantity"
+            type="number"
+            step="1"
+            min="1"
+            value={formQuantity}
+            onChange={(e) => {
+                const val = e.target.value;
+                if (val === '') {
+                    setFormQuantity(0);
+                } else {
+                    const num = parseFloat(val);
+                    if (!isNaN(num)) {
+                        setFormQuantity(num);
+                    }
+                }
+            }}
+            disabled={!formProduct}
+            className="flex-1"
+        />
+    </div>
 
-                            <div className="flex items-center gap-2">
-                                <Label htmlFor="quantity" className="w-24 text-right">
-                                    Quantity:
-                                </Label>
-                                <Input
-                                    id="quantity"
-                                    type="number"
-                                    value={formQuantity}
-                                    onChange={(e) => {
-                                        const value = e.target.value;
-                                        if (value === '') {
-                                            setFormQuantity(0);
-                                        } else {
-                                            const numValue = Number.parseInt(value, 10);
-                                            if (!isNaN(numValue)) {
-                                                setFormQuantity(numValue);
-                                            }
-                                        }
-                                    }}
-                                    disabled={!formProduct}
-                                    className="flex-1"
-                                />
-                            </div>
+    {/* Line Total */}
+    <div className="flex items-center gap-2">
+        <Label htmlFor="lineTotal" className="w-24 text-right">
+            Line Total:
+        </Label>
+        <Input
+            id="lineTotal"
+            value={lineTotal.toFixed(2)}
+            readOnly
+            className="flex-1 font-bold text-green-600"
+        />
+    </div>
 
-                            <div className="flex items-center gap-2">
-                                <Label htmlFor="lineTotal" className="w-24 text-right">
-                                    Line Total:
-                                </Label>
-                                <Input
-                                    id="lineTotal"
-                                    value={lineTotal.toFixed(2)}
-                                    readOnly
-                                    className="flex-1 font-bold"
-                                />
-                            </div>
+    {/* Discount */}
+    <div className="flex items-center gap-2">
+        <Label htmlFor="discount" className="w-24 text-right">
+            Discount:
+        </Label>
+        <Input
+            id="discount"
+            type="number"
+            step="0.01"
+            min="0"
+            value={formDiscount}
+            onChange={(e) => {
+                const val = e.target.value;
+                if (val === '') {
+                    setFormDiscount(0);
+                } else {
+                    const num = parseFloat(val);
+                    if (!isNaN(num)) {
+                        setFormDiscount(num);
+                    }
+                }
+            }}
+            disabled={!formProduct}
+            className="flex-1"
+        />
+    </div>
 
-                            <div className="flex items-center gap-2">
-                                <Label htmlFor="discount" className="w-24 text-right">
-                                    Discount:
-                                </Label>
-                                <Input
-                                    id="discount"
-                                    type="number"
-                                    value={formDiscount}
-                                    onChange={(e) => setFormDiscount(Math.max(0, Number(e.target.value)))}
-                                    min="0"
-                                    disabled={!formProduct}
-                                    className="flex-1"
-                                />
-                            </div>
+    <div className="flex items-center gap-2">
+        <Label htmlFor="taxRate" className="w-24 text-right">
+            Tax Rate:
+        </Label>
+        <Input id="taxRate" value={`${formTaxRate.toFixed(2)}%`} readOnly className="flex-1" />
+    </div>
 
-                            <div className="flex items-center gap-2">
-                                <Label htmlFor="taxRate" className="w-24 text-right">
-                                    Tax Rate:
-                                </Label>
-                                <Input id="taxRate" value={`${formTaxRate.toFixed(2)}%`} readOnly className="flex-1" />
-                            </div>
+    <RepSelection selectedRep={selectedRep} onSelectRep={setSelectedRep} isOnline={isOnline} />
 
-                            <RepSelection selectedRep={selectedRep} onSelectRep={setSelectedRep} isOnline={isOnline} />
+    <div className="col-span-2 flex items-center gap-2">
+        <Label htmlFor="lineComment" className="w-24 text-right">
+            Line Comment:
+        </Label>
+        <Input
+            id="lineComment"
+            value={formLineComment}
+            onChange={(e) => setFormLineComment(e.target.value.slice(0, 30))}
+            disabled={!formProduct}
+            className="flex-1"
+            maxLength={30}
+            placeholder="Max 30 characters"
+        />
+    </div>
 
-                            <div className="col-span-2 flex items-center gap-2">
-                                <Label htmlFor="lineComment" className="w-24 text-right">
-                                    Line Comment:
-                                </Label>
-                                <Input
-                                    id="lineComment"
-                                    value={formLineComment}
-                                    onChange={(e) => setFormLineComment(e.target.value.slice(0, 30))}
-                                    disabled={!formProduct}
-                                    className="flex-1"
-                                    maxLength={30}
-                                    placeholder="Max 30 characters"
-                                />
-                            </div>
+    <div className="col-span-2 flex items-center gap-2">
+        <Label htmlFor="comment" className="w-24 text-right">
+            Comment:
+        </Label>
+        <Input
+            id="comment"
+            value={formComment}
+            onChange={(e) => setFormComment(e.target.value)}
+            disabled={!formProduct}
+            className="flex-1"
+        />
+    </div>
 
-                            <div className="col-span-2 flex items-center gap-2">
-                                <Label htmlFor="comment" className="w-24 text-right">
-                                    Comment:
-                                </Label>
-                                <Input
-                                    id="comment"
-                                    value={formComment}
-                                    onChange={(e) => setFormComment(e.target.value)}
-                                    disabled={!formProduct}
-                                    className="flex-1"
-                                />
-                            </div>
+    <div className="col-span-2 mt-2 flex items-center justify-between">
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+            <span>Fast Mode:</span>
+            <div className="flex items-center gap-1">
+                <kbd className="rounded border bg-muted px-2 py-1 text-xs font-semibold shadow-sm">Shift</kbd>
+                <span>+</span>
+                <kbd className="rounded border bg-muted px-2 py-1 text-xs font-semibold shadow-sm">F</kbd>
+            </div>
+            <span>to enable quick barcode scanning</span>
+        </div>
 
-                            {/* <div className="col-span-2 flex justify-end">
-                                <Button
-                                    className="mt-2 w-max"
-                                    size="lg"
-                                    onClick={handleAddProductToCart}
-                                    disabled={!formProduct}
-                                >
-                                    <PackagePlus className="!h-5 !w-5 shrink-0" /> Add to Cart
-                                </Button>
-                            </div> */}
-                            <div className="col-span-2 mt-2 flex items-center justify-between">
-                                <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                                    <span>Fast Mode:</span>
-
-                                    <div className="flex items-center gap-1">
-                                        <kbd className="rounded border bg-muted px-2 py-1 text-xs font-semibold shadow-sm">
-                                            Shift
-                                        </kbd>
-                                        <span>+</span>
-                                        <kbd className="rounded border bg-muted px-2 py-1 text-xs font-semibold shadow-sm">
-                                            F
-                                        </kbd>
-                                    </div>
-
-                                    <span>to enable quick barcode scanning</span>
-                                </div>
-
-                                <Button
-                                    size="lg"
-                                    onClick={handleAddProductToCart}
-                                    disabled={!formProduct}
-                                >
-                                    <PackagePlus className="!h-5 !w-5 shrink-0" />
-                                    Add to Cart
-                                </Button>
-                            </div>
-                        </div>
+        <Button
+            size="lg"
+            onClick={handleAddProductToCart}
+            disabled={!formProduct}
+        >
+            <PackagePlus className="!h-5 !w-5 shrink-0" />
+            Add to Cart
+        </Button>
+    </div>
+</div>
 
                         <div>
                             <div className="space-y-2 border-t pt-4">
