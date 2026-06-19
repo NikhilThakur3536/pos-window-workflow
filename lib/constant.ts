@@ -30,6 +30,7 @@ export const TENDER_TYPES = {
     CHEQUE: 'CHEQUE',
     COUPON: 'COUPON',
     VOUCHER: 'VOUCHER',
+    DEBIT_CARD:'DEBIT_CARD'
 };
 
 export const DISCOUNT_TYPES = {
