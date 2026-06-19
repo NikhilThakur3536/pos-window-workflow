@@ -6,7 +6,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { toast } from 'sonner';
 import { CalendarIcon } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { format } from 'date-fns';
+import { parse, isValid, format } from 'date-fns';
 import { Calendar } from '@/components/ui/calendar';
 import { cn } from '@/lib/utils';
 import { TenderDetails, useGetTenders, useGetTendersOffline } from '@/api-queries/point-of-sale/tenders';
@@ -45,8 +45,14 @@ export default function PaymentScreen({
     const [chequeReference, setReference] = useState<string>('');
     const [cardNumber, setCardNumber] = useState<string>('');
     const [cardExpiryDate, setExpiryDate] = useState<Date | undefined>(undefined);
+    const [cardExpiryInput, setCardExpiryInput] = useState<string>('');
     const [refundReason, setRefundReason] = useState<string>('');
     const [refundReasonError, setRefundReasonError] = useState(false);
+
+    const isCardPayment = useMemo(() => {
+        return selectedPaymentMethod?.type === TENDER_TYPES?.CREDIT_CARD || 
+               selectedPaymentMethod?.type === TENDER_TYPES?.DEBIT_CARD;
+    }, [selectedPaymentMethod]);
 
     // Net Amount To Pay
     const netAmountToPay = useMemo(() => {
@@ -61,6 +67,37 @@ export default function PaymentScreen({
         }
         return 0;
     }, [selectedPaymentMethod, cashAmountTendered, netAmountToPay]);
+
+    const handleExpiryInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        let value = e.target.value.replace(/\D/g, ''); // Remove non-digits
+
+        if (value.length > 8) value = value.slice(0, 8);
+
+        let formatted = value;
+        if (value.length >= 2) {
+            formatted = value.slice(0, 2) + '/' + value.slice(2);
+        }
+        if (value.length >= 4) {
+            formatted = value.slice(0, 2) + '/' + value.slice(2, 4) + '/' + value.slice(4);
+        }
+
+        setCardExpiryInput(formatted);
+
+        // Parse when full date is entered
+        if (value.length === 8) {
+            const day = parseInt(value.slice(0, 2), 10);
+            const month = parseInt(value.slice(2, 4), 10);
+            const year = parseInt(value.slice(4, 8), 10);
+
+            const parsedDate = new Date(year, month - 1, day);
+
+            if (isValid(parsedDate) && parsedDate.getFullYear() === year) {
+                setExpiryDate(parsedDate);
+            }
+        } else {
+            setExpiryDate(undefined);
+        }
+    };
 
     const handleCheckout = useCallback(() => {
         if (selectedPaymentMethod) {
@@ -79,9 +116,9 @@ export default function PaymentScreen({
                     toast.error('Please enter Bank Account Number and chequeReference for Cheque payment.');
                     paymentValid = false;
                 }
-            } else if (selectedPaymentMethod?.type === TENDER_TYPES?.CREDIT_CARD) {
+            } else if (isCardPayment) {
                 if (!cardNumber || !cardExpiryDate) {
-                    toast.error('Please enter Card Number and Expiry Date for Card payment.');
+                    toast.error(`Please enter Card Number and Expiry Date for ${selectedPaymentMethod.description || 'Card'} payment.`);
                     paymentValid = false;
                 }
             } else {
@@ -150,6 +187,7 @@ export default function PaymentScreen({
                             <h2 className="mb-4 text-xl font-semibold">
                                 {selectedPaymentMethod?.type === TENDER_TYPES?.CASH && 'Cash Payment'}
                                 {selectedPaymentMethod?.type === TENDER_TYPES?.CREDIT_CARD && 'Card Payment'}
+                                {selectedPaymentMethod?.type === TENDER_TYPES?.DEBIT_CARD && 'Debit Card Payment'}
                                 {selectedPaymentMethod?.type === TENDER_TYPES?.CHEQUE && 'Cheque Payment'}
                             </h2>
                             <div className="grid gap-2">
@@ -169,7 +207,7 @@ export default function PaymentScreen({
                                     </>
                                 )}
 
-                                {selectedPaymentMethod?.type === TENDER_TYPES?.CREDIT_CARD && (
+                                {isCardPayment && (
                                     <>
                                         <Label htmlFor="cardNumber" className="sr-only">
                                             Card Number
@@ -184,34 +222,46 @@ export default function PaymentScreen({
                                         <Label htmlFor="cardExpiryDate" className="sr-only">
                                             Expiry Date
                                         </Label>
-                                        <Popover>
-                                            <PopoverTrigger asChild>
-                                                <Button
-                                                    variant={'outline'}
-                                                    className={cn(
-                                                        'h-8 w-full justify-start text-left text-base font-normal',
-                                                        !cardExpiryDate && 'text-muted-foreground',
-                                                    )}
-                                                >
-                                                    <CalendarIcon className="mr-2 h-4 w-4" />
-                                                    {cardExpiryDate ? (
-                                                        format(cardExpiryDate, 'PPP')
-                                                    ) : (
-                                                        <span>Expiry Date</span>
-                                                    )}
-                                                </Button>
-                                            </PopoverTrigger>
-                                            <PopoverContent className="w-auto p-0">
-                                                <Calendar
-                                                    mode="single"
-                                                    selected={cardExpiryDate}
-                                                    onSelect={setExpiryDate}
-                                                    disabled={(date) =>
-                                                        date < new Date(new Date().setHours(0, 0, 0, 0))
-                                                    }
-                                                />
-                                            </PopoverContent>
-                                        </Popover>
+
+                                        <div className="flex gap-2">
+                                            <Input
+                                                id="cardExpiryDate"
+                                                placeholder="DD/MM/YYYY"
+                                                value={cardExpiryInput}
+                                                onChange={handleExpiryInputChange}
+                                                maxLength={10}
+                                                className="h-8 text-base"
+                                            />
+
+                                            <Popover>
+                                                <PopoverTrigger asChild>
+                                                    <Button
+                                                        variant={'outline'}
+                                                        className={cn(
+                                                            'h-8 w-10 justify-start text-left text-base font-normal',
+                                                            !cardExpiryDate && 'text-muted-foreground',
+                                                        )}
+                                                    >
+                                                        <CalendarIcon className="h-4 w-4" />
+                                                    </Button>
+                                                </PopoverTrigger>
+                                                <PopoverContent className="w-auto p-0">
+                                                    <Calendar
+                                                        mode="single"
+                                                        selected={cardExpiryDate}
+                                                        onSelect={(date) => {
+                                                            setExpiryDate(date);
+                                                            if (date) {
+                                                                setCardExpiryInput(format(date, 'dd/MM/yyyy'));
+                                                            }
+                                                        }}
+                                                        disabled={(date) =>
+                                                            date < new Date(new Date().setHours(0, 0, 0, 0))
+                                                        }
+                                                    />
+                                                </PopoverContent>
+                                            </Popover>
+                                        </div>
                                     </>
                                 )}
 

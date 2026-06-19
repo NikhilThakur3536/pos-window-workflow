@@ -69,7 +69,7 @@ export default function PaymentScreen({
     const [chequeReference, setReference] = useState<string>('');
     const [cardNumber, setCardNumber] = useState<string>('');
     const [cardExpiryDate, setExpiryDate] = useState<Date | undefined>(undefined);
-    const [cardExpiryInput, setCardExpiryInput] = useState('');
+    const [cardExpiryInput, setCardExpiryInput] = useState<string>('');
 
     function handleApplyPromotion(appliedPromo: AppliedPromotionDetails) {
         onApplyPromotion(appliedPromo);
@@ -93,11 +93,42 @@ export default function PaymentScreen({
         appliedPromotionDiscount,
     ]);
 
-    useEffect(() => {
-        if (cardExpiryDate) {
-            setCardExpiryInput(format(cardExpiryDate, 'dd/MM/yyyy'));
+    // Auto format DD/MM/YYYY while typing (no need to type slashes)
+    const handleExpiryInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        let value = e.target.value.replace(/\D/g, ''); // Remove non-digits
+
+        if (value.length > 8) value = value.slice(0, 8);
+
+        let formatted = value;
+        if (value.length >= 2) {
+            formatted = value.slice(0, 2) + '/' + value.slice(2);
         }
-    }, [cardExpiryDate]);
+        if (value.length >= 4) {
+            formatted = value.slice(0, 2) + '/' + value.slice(2, 4) + '/' + value.slice(4);
+        }
+
+        setCardExpiryInput(formatted);
+
+        // Parse when full 8 digits are entered
+        if (value.length === 8) {
+            const day = parseInt(value.slice(0, 2), 10);
+            const month = parseInt(value.slice(2, 4), 10);
+            const year = parseInt(value.slice(4, 8), 10);
+
+            const parsedDate = new Date(year, month - 1, day);
+
+            if (isValid(parsedDate) && parsedDate.getFullYear() === year) {
+                setExpiryDate(parsedDate);
+            }
+        } else {
+            setExpiryDate(undefined);
+        }
+    };
+
+    const isCardPayment = useMemo(() => {
+        return selectedPaymentMethod?.type === TENDER_TYPES?.CREDIT_CARD || 
+               selectedPaymentMethod?.type === TENDER_TYPES?.DEBIT_CARD;
+    }, [selectedPaymentMethod]);
 
     const handleManualDiscountChange = useCallback(
         (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -219,11 +250,6 @@ export default function PaymentScreen({
         appliedPromotionDiscount,
     ]);
 
-    const isCardPayment = useMemo(() => {
-        return selectedPaymentMethod?.type === TENDER_TYPES?.CREDIT_CARD || 
-               selectedPaymentMethod?.type === TENDER_TYPES?.DEBIT_CARD;
-    }, [selectedPaymentMethod]);
-
     const handleCheckout = useCallback(() => {
         if (selectedPaymentMethod) {
             let paymentValid = true;
@@ -328,7 +354,6 @@ export default function PaymentScreen({
                                     </>
                                 )}
 
-                                {/* Unified Card Fields for both Credit and Debit */}
                                 {isCardPayment && (
                                     <>
                                         <Label htmlFor="cardNumber" className="sr-only">Card Number</Label>
@@ -346,14 +371,8 @@ export default function PaymentScreen({
                                                 id="cardExpiryDate"
                                                 placeholder="DD/MM/YYYY"
                                                 value={cardExpiryInput}
-                                                onChange={(e) => {
-                                                    const value = e.target.value;
-                                                    setCardExpiryInput(value);
-                                                    const parsedDate = parse(value, 'dd/MM/yyyy', new Date());
-                                                    if (isValid(parsedDate) && value.length === 10) {
-                                                        setExpiryDate(parsedDate);
-                                                    }
-                                                }}
+                                                onChange={handleExpiryInputChange}
+                                                maxLength={10}
                                                 className="h-8 text-base"
                                             />
 
@@ -449,9 +468,7 @@ export default function PaymentScreen({
                     )}
                 </div>
 
-                {/* Right Column - Summary */}
                 <div className="flex w-1/2 flex-col overflow-y-auto p-4">
-                    {/* ... (Your existing right column code remains unchanged) ... */}
                     <div className="grid flex-none gap-2">
                         <div className="space-y-1">
                             <Label htmlFor="amountToPay" className="text-lg font-medium">Amount to Pay</Label>
@@ -489,12 +506,87 @@ export default function PaymentScreen({
                     <div className="mt-4 flex flex-1 flex-col">
                         <h3 className="mb-2 flex-none text-lg font-semibold">Applied Discounts</h3>
                         <ScrollArea className="h-27 w-full rounded-md border p-2">
-                            {/* Your existing applied discounts list */}
                             {totalAppliedDiscount === 0 ? (
                                 <p className="text-muted-foreground text-sm">No discounts applied yet.</p>
                             ) : (
                                 <ul className="space-y-1">
-                                    {/* ... existing discount list items ... */}
+                                    {manualDiscount > 0 && (
+                                        <li className="flex items-center justify-between text-xs">
+                                            <span className="max-w-[65%] font-semibold whitespace-normal">
+                                                Manual Discount
+                                            </span>
+                                            <span className="flex items-center gap-1">
+                                                -{currencySymbol} {manualDiscount.toFixed(2)}
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="h-6 w-6 text-red-500 hover:text-red-700"
+                                                    onClick={() => setManualDiscount(0)}
+                                                >
+                                                    <Trash2Icon className="h-3 w-3" />
+                                                </Button>
+                                            </span>
+                                        </li>
+                                    )}
+
+                                    {appliedDiscounts.map((d) => (
+                                        <li key={d.id} className="flex items-center justify-between text-xs">
+                                            <span className="max-w-[65%] font-semibold whitespace-normal">
+                                                {d.description}
+                                            </span>
+                                            <span className="flex items-center gap-1">
+                                                -{currencySymbol} {d.value.toFixed(2)}
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="h-6 w-6 text-red-500 hover:text-red-700"
+                                                    onClick={() => handleRemoveApplied(d.id)}
+                                                >
+                                                    <Trash2Icon className="h-3 w-3" />
+                                                </Button>
+                                            </span>
+                                        </li>
+                                    ))}
+
+                                    {appliedPromotion && appliedPromotionDiscount > 0 && (
+                                        <li className="flex items-center justify-between text-xs">
+                                            <span className="max-w-[65%] font-semibold whitespace-normal">
+                                                {appliedPromotion?.promotion?.promotionDescription} (
+                                                {appliedPromotion?.promotion?.promotionBatchCode})
+                                            </span>
+                                            <span className="flex items-center gap-1">
+                                                -{currencySymbol} {(+appliedPromotionDiscount).toFixed(2)}
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="h-6 w-6 text-red-500 hover:text-red-700"
+                                                    onClick={() => setAppliedPromotion(null)}
+                                                >
+                                                    <Trash2Icon className="h-3 w-3" />
+                                                </Button>
+                                            </span>
+                                        </li>
+                                    )}
+
+                                    {loyaltyPointRes?.redeemableValue && (
+                                        <li className="flex items-center justify-between text-sm">
+                                            <span className="max-w-[65%] font-semibold whitespace-normal">
+                                                {loyaltyPointRes?.redeemPointsApplied} point
+                                                {loyaltyPointRes?.redeemPointsApplied <= 1 ? '' : 's'} redeemed
+                                            </span>
+                                            <span className="flex items-center gap-1">
+                                                -{currencySymbol} {loyaltyPointRes?.redeemableValue.toFixed(2)}
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="h-6 w-6 text-red-500 hover:text-red-700"
+                                                    onClick={() => setLoyaltyPointRes(null)}
+                                                >
+                                                    <Trash2Icon className="h-3 w-3" />
+                                                </Button>
+                                            </span>
+                                        </li>
+                                    )}
                                 </ul>
                             )}
                         </ScrollArea>
@@ -511,7 +603,6 @@ export default function PaymentScreen({
                 </Button>
             </div>
 
-            {/* Modals */}
             {discounts && isCouponSelectionModalOpen && (
                 <CouponVoucherSelection
                     isOpen={isCouponSelectionModalOpen}
