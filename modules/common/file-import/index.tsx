@@ -165,7 +165,7 @@ const ImportPage = () => {
 
     const { domainId, companyId, userId } = userInfo;
     const datetime = formatDateTime();
-    const newFileName = `${selectedModule}${domainId}${companyId}${userId}${datetime}.csv`;
+    const newFileName = `${selectedModule}_${domainId}_${companyId}_${userId}_${datetime}.csv`;
 
     try {
       const result = await (window as any).electronAPI.saveToFolder({
