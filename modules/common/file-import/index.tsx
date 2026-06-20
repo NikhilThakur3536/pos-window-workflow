@@ -110,21 +110,43 @@ const ImportPage = () => {
            `${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}${String(now.getSeconds()).padStart(2, '0')}`;
   };
 
-  const handleBrowseFile = async () => {
-    try {
-      const selectedPath = await (window as any).electronAPI.selectFile();
-      if (!selectedPath) return;
+//   const handleBrowseFile = async () => {
+//     try {
+//       const selectedPath = await (window as any).electronAPI.selectFile();
+//       if (!selectedPath) return;
 
-      setFilePath(selectedPath);
-      const name = selectedPath.split('\\').pop() || selectedPath.split('/').pop() || '';
-      setFileName(name);
-      setTimeout(() => {
-      if (step === 2) nextStep();
-    }, 300);
-    } catch (error) {
-      showError('Failed to select file');
-    }
-  };
+//       setFilePath(selectedPath);
+//       const name = selectedPath.split('\\').pop() || selectedPath.split('/').pop() || '';
+//       setFileName(name);
+//       useEffect(() => {
+//   if (step === 2 && filePath) {
+//     setStep(3);
+//   }
+// }, [filePath, step]);
+//     } catch (error) {
+//       showError('Failed to select file');
+//     }
+//   };
+
+const handleBrowseFile = async () => {
+  try {
+    const selectedPath = await window.electronAPI.selectFile();
+    if (!selectedPath) return;
+
+    const name =
+      selectedPath.split('\\').pop() ||
+      selectedPath.split('/').pop() ||
+      '';
+
+    setFilePath(selectedPath);
+    setFileName(name);
+
+    // Move directly to step 3
+    setStep(3);
+  } catch (error) {
+    showError('Failed to select file');
+  }
+};
 
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
