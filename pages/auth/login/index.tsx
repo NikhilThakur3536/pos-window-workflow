@@ -58,8 +58,8 @@ const LoginPage: NextPageWithLayout = () => {
         resolver: zodResolver(loginSchema),
         defaultValues: {
             // email: domainId ? 'onetouchuser1@gmail.com' : 'jon@yopmail.com',
-            staffNumber: 1001,
-            password: '123456',
+            staffNumber: undefined,
+            password: 'SecurePass@123',
             domainId: domainId || '',
             ...(process.env.NEXT_PUBLIC_APP_TYPE ? { deviceType: process.env.NEXT_PUBLIC_APP_TYPE } : {}),
         },
@@ -163,8 +163,12 @@ const LoginPage: NextPageWithLayout = () => {
                                         <Input
                                             type="number"
                                             placeholder="Enter Staff Number"
-                                            {...field}
-                                            onChange={(e) => field.onChange(Number(e.target.value))}
+                                            value={field.value ?? ''}
+                                            onChange={(e) =>
+                                                field.onChange(
+                                                    e.target.value === '' ? undefined : Number(e.target.valueAsNumber)
+                                                )
+                                            }
                                         />
                                     </FormControl>
                                     <FormMessage />
