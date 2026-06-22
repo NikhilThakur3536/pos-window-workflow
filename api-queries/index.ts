@@ -1287,6 +1287,41 @@ export const apiUrls = {
         },
     },
 
+    labelTemplate: {
+    create: {
+        url: '/api/company/labelTemplate/create',
+        method: 'post',
+    },
+    all: {
+        url: '/api/company/labelTemplate/all',
+        method: 'post',
+    },
+    get: {
+        url: '/api/company/labelTemplate/get',
+        method: 'post',
+    },
+    delete: {
+        url: '/api/company/labelTemplate/delete',
+        method: 'delete',
+    },
+    preview: {
+        url: '/api/company/labelTemplate/preview',
+        method: 'post',
+    },
+    print: {
+        url: '/api/company/labelTemplate/print',
+        method: 'post',
+    },
+    pendingLabels: {
+        url: '/api/company/labelTemplate/pendingLabels',
+        method: 'post',
+    },
+    printPending: {
+        url: '/api/company/labelTemplate/printPending',
+        method: 'post',
+    },
+},
+
     tenders: {
         list: {
             url: '/api/company/posTenderType/all',
