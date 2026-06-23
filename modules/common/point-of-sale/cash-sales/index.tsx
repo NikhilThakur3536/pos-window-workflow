@@ -31,6 +31,7 @@ import {
     CashSalesDetails,
 } from '@/api-queries/point-of-sale/cash-sales';
 import CashSaleInvoiceDialog from './invoice/invoice-dialog';
+import { useGetCompanyDefaultSettingsOnesList } from '@/api-queries/company-settings';
 import { TENDER_TYPES } from '@/lib/constant';
 import moment from 'moment-timezone';
 import { useAuthUser } from '@/stores/auth-user.store';
@@ -107,6 +108,16 @@ export default function POSScreen() {
         return Math.max(0, quickAddPrice.priceInclusive * quickAddQuantity);
     }, [quickAddPrice, quickAddQuantity]);
 
+    const { data} =
+    useGetCompanyDefaultSettingsOnesList(true, {
+      page: 1,
+      limit: 100,
+      search: '',
+      sortBy: 'createdAt',
+      sortOrder: 'DESC',
+    });
+
+
     // ----------------- Modals Start -----------------
 
     const [isSerialNumberModalOpen, setIsSerialNumberModalOpen] = useState(false);
@@ -135,7 +146,11 @@ export default function POSScreen() {
     const [formComment, setFormComment] = useState<string>('');
     const [formTaxRate, setFormTaxRate] = useState<number>(0);
     const [quickAddDiscount, setQuickAddDiscount] = useState(0);
-
+    const allowCashSaleNegativeStock =
+    data?.data?.rows?.find(
+        (item) =>
+            item.settingOne?.name === 'ALLOW_CASH_SALE_NEGATIVE_STOCK'
+    )?.value === true;
 
     const calculateLineTotal = useCallback(() => {
     if (!formProduct || !formPrice) return 0;
@@ -1620,6 +1635,7 @@ const handleConfirmQuickAdd = useCallback(() => {
                 isOnline={isOnline}
                 scannedBarcode={scannedBarcode}
                 key={scannedBarcode}
+                isEmptyStockValidation={!allowCashSaleNegativeStock}
             />
         </div>
     </div>
