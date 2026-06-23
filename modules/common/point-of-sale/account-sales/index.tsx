@@ -1,4 +1,1573 @@
-import React, { useState, useMemo, useEffect } from 'react';
+// import React, { useState, useMemo, useEffect } from 'react';
+// import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
+// import InvoiceDetailsForm from './invoice-details-form';
+// import { useForm, UseFormReturn } from 'react-hook-form';
+// import { zodResolver } from '@hookform/resolvers/zod';
+// import { ListOnlyTable } from '@/components/list-only-table';
+// import { Button } from '@/components/ui/button';
+// import { Input } from '@/components/ui/input';
+// import { Form, FormField } from '@/components/ui/form';
+// import { ChevronDown, Loader2, MinusIcon, PlusIcon, Trash2Icon, X } from 'lucide-react';
+// import { ProductSelection } from '../../hoc/product-selection';
+// // import { SerialNumber } from '../cash-sales/cash-sales-types';
+// import { PriceLevelDialog } from '../../hoc/price-level-dialog';
+// import { toast } from 'sonner';
+// import moment from 'moment-timezone';
+// import SupervisorLogin from '../../hoc/supervisor-login';
+// import BarcodeScanner from '../../hoc/bar-code-scanner';
+// import LoyaltyPointsRedemption from '../../hoc/loyalty-points-redemption';
+// import { PageLoader } from '@/components/custom-components/PageLoader';
+// import { Badge } from '@/components/ui/badge';
+
+// // API & Responses
+// import {
+//     AccountSaleCartItem,
+//     useCreateAccountSale,
+//     CartItemReponse,
+//     AccountSalesDetails,
+//     GetAccountSaleResponse,
+//     AccountSaleCreateSchema,
+// } from '@/api-queries/point-of-sale/account-sales/account-sales';
+// import { SaleOrderCreateSchema, useCreateSaleOrder } from '@/api-queries/point-of-sale/account-sales/sale-order';
+// import { QuotationCreateSchema, useCreateQuotation } from '@/api-queries/point-of-sale/account-sales/quotations';
+// import { CompanyStockDetailsListResponse, StockDetails } from '@/api-queries/company/stock-details';
+// import { CartItemPricingType } from '@/api-queries/point-of-sale';
+// import AccountSalesInvoiceDialog from './invoice/invoice-dialog';
+// import { useAuthUser } from '@/stores/auth-user.store';
+// import { useNetworkStore } from '@/stores/network.store';
+// import { useInvoiceCountState } from '@/stores/invoice-count.store';
+// import { getDBData, setDBData } from '@/offline/db';
+// import { calculateTaxDetails, cleanDataPayload, generateUUIDForData, getIDBKey } from '@/utils/helpers';
+// import { apiUrls } from '@/api-queries';
+// import { CompanyCreditor } from '@/types';
+// import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives';
+// import { useQueryClient } from '@tanstack/react-query';
+// import {
+//     AccountSaleSchemaByType,
+//     accountSaleSchemaMap,
+//     AccountSalesType,
+//     AnyAccountSale,
+//     AnyInvoiceType,
+// } from '@/api-queries/point-of-sale/account-sales/types';
+// import { UserDetails } from '@/api-queries/user';
+// import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
+// import { AppliedPromotionDetails, useAutoApplyPromotion, useValidatePromotion } from '@/api-queries/promotions';
+// import { PromotionDialog } from '../../hoc/promotion-dialog';
+// import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
+// import { COLOR_CODES_FOR_INVOICE_FORMS } from '@/lib/constant';
+
+// const AccountSales = () => {
+//     const [asType, setASType] = useState<AccountSalesType>('INVOICE');
+//     const queryClient = useQueryClient();
+//     const [isLoading, setIsLoading] = useState(false);
+
+//     const isOnline = useNetworkStore((state) => state?.online);
+//     const { asInvoiceCount, setASInvoiceCount } = useInvoiceCountState();
+//     const [loadingRowId, setLoadingRowId] = useState<string | null>(null);
+
+//     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
+
+//     const { mutate: createAccountSale, isPending: isAccountSalePending } = useCreateAccountSale(isOnline);
+//     const { mutate: createSaleOrder, isPending: isSaleOrderPending } = useCreateSaleOrder(isOnline);
+//     const { mutate: createQuotation, isPending: isQuotationPending } = useCreateQuotation(isOnline);
+//     const [isScanning, setIsScanning] = useState(false);
+
+//     function useDocumentForm(asType: keyof typeof accountSaleSchemaMap) {
+//         const schema = accountSaleSchemaMap[asType];
+
+//         // Build defaults based on type
+//         const defaultValues: Record<string, any> = {
+//             companyDebtorId: '',
+//             name: '',
+//             address: '',
+//             telephone: '',
+//             email: '',
+//             taxNumber: 0,
+//             documentGpPercentage: 0,
+//             goodsTotal: 0,
+//             discountAmount: 0,
+//             taxAmount: 0,
+//             totalQuantity: 0,
+//             totalFreeQuantity: 0,
+//             timezone: moment.tz.guess(),
+//             items: [],
+//         };
+
+//         if (asType === 'INVOICE') {
+//             Object.assign(defaultValues, {
+//                 invoiceDiscountPercentage: 0,
+//                 invoiceDate: new Date().toISOString().split('T')[0],
+//                 invoiceNumber: '',
+//                 invoiceInclusive: 'Yes',
+//             });
+//         }
+
+//         if (asType === 'SALES_ORDER') {
+//             Object.assign(defaultValues, {
+//                 salesOrderDate: new Date().toISOString().split('T')[0],
+//                 salesOrderNumber: '',
+//                 salesOrderInclusive: 'Yes',
+//                 salesOrderEstimatedDate: '',
+//             });
+//         }
+
+//         if (asType === 'QUOTATION') {
+//             Object.assign(defaultValues, {
+//                 quotationDate: new Date().toISOString().split('T')[0],
+//                 quotationNumber: '',
+//                 quotationInclusive: 'Yes',
+//             });
+//         }
+
+//         const form = useForm<AccountSaleSchemaByType<typeof asType>>({
+//             resolver: zodResolver(schema),
+//             defaultValues,
+//         });
+
+//         return form;
+//     }
+
+//     const form = useDocumentForm(asType);
+
+//     const {
+//         handleSubmit,
+//         control,
+//         setValue,
+//         watch,
+//         formState: { errors },
+//     } = form;
+
+//     const [cartItems, setCartItems] = useState<AccountSaleCartItem[]>([]);
+//     console.log("cartitems",cartItems)
+
+//     // Promotions Variables
+
+//     const [isApplyPromotionOpen, setIsApplyPromotionOpen] = useState(false);
+//     const [appliedPromotion, setAppliedPromotion] = useState<AppliedPromotionDetails | null>(null);
+//     const [appliedPromotionDiscount, setAppliedPromotionDiscount] = useState<number | 0>(0);
+
+//     // ----------------- Modals Start -----------------
+
+//     const [isProductSelectionOpen, setIsProductSelectionOpen] = useState(false);
+//     console.log('isProductSelectionOpen out',isProductSelectionOpen)
+//     const [isSerialNumberModalOpen, setIsSerialNumberModalOpen] = useState(false);
+
+//     const [selectedDebtor, setSelectedDebtor] = useState<CompanyCreditor | null>(null);
+//     const [selectedRep, setSelectedRep] = useState<SalesRepresentativeDetails | null>(null);
+//     const [isDebtorSelected, setIsDebtorSelected] = useState(false);
+//     const [isPriceLevelSelectionOpen, setIsPriceLevelSelectionOpen] = useState(false);
+
+//     const [isInventoryZero, setIsInventoryZero] = useState(false);
+//     const [supervisorDetails, setSupervisorDetails] = useState<UserDetails | null>(null);
+
+//     const [loyaltyPointRes, setLoyaltyPointRes] = useState<LoyaltyPointRedemptionDetails | null>(null);
+//     const [isLoyaltyRedemptionOpen, setIsLoyaltyRedemptionOpen] = useState(false);
+
+//     const [printData, setPrintData] = useState<AnyInvoiceType | null>(null);
+
+//     // ----------------- Modals End -----------------
+
+//     const companyDebtorId = watch('companyDebtorId');
+
+//     useEffect(() => {
+//         setIsDebtorSelected(!!companyDebtorId);
+//     }, [companyDebtorId]);
+
+//     const [editingPriceLevelItem, setEditingPriceLevelItem] = useState<string>('');
+
+//     useEffect(() => {
+//         const formattedCartItems: CartItemReponse[] = cartItems.map((item) => ({
+//             companyStockDetailId: item.id,
+//             companyStockPricingId: item?.companyStockPricingId || '',
+//             companyStockPricingTypeId: item?.companyStockPricingTypeId || '',
+//             companyTaxRateId: item?.companyTaxRateId || '',
+//             quantity: item.quantity,
+//             discount: item.discount,
+//             unitPrice: item.unitPrice,
+//             lineTotal: item.lineTotal,
+//         }));
+
+//         setValue('items', formattedCartItems);
+//         console.log("formatted items",formattedCartItems)
+//     }, [cartItems, setValue, editingPriceLevelItem]);
+
+//     const calculateLineTotal = (item: AccountSaleCartItem) => {
+//         return item.unitPrice * item.quantity - item.discount;
+//     };
+
+//     const isInclusivePrice =
+//         asType === 'SALES_ORDER'
+//             ? watch('salesOrderInclusive') === 'Yes'
+//             : asType === 'QUOTATION'
+//               ? watch('quotationInclusive') === 'Yes'
+//               : watch('invoiceInclusive') === 'Yes';
+
+//     const { mutate: autoApplyPromotions, isPending: isApplyPromotionPending } = useAutoApplyPromotion();
+//     const { mutate: validatePromotion, isPending: isValidatePromotionPending } = useValidatePromotion();
+
+//     const handleSelectProduct = async (product: StockDetails, companyStockPrice: CartItemPricingType | null) => {
+//         // if (product.hasSerialNumber) {
+//         //     setIsSerialNumberModalOpen(true);
+//         // } else {
+//         if (!companyStockPrice) {
+//             toast.error('Invalid pricing! Please choose another product.');
+//             setIsScanning(false);
+//             return;
+//         }
+//         setIsProductSelectionOpen(false);
+//         setScannedBarcode('');
+//         setIsScanning(false);
+
+//         const existingItem = cartItems.find((item) => item.id === product.id && !item.selectedSerialNumber);
+
+//         const existingItemIndex = cartItems.findIndex(
+//             (item) => item.id === product.id && !item.selectedSerialNumber
+            
+//         );
+
+//         // if (existingItem) {
+//         //     toast.error('This item is already in the cart!!');
+//         //     return cartItems;
+//         // }
+
+//         if (existingItemIndex !== -1) {
+//             // Increase quantity of existing item
+//             const existingItem = cartItems[existingItemIndex];
+//             // setIsScanning(true);
+//             handleCartQuantityChange(existingItem.id, 1, existingItem.selectedSerialNumber);
+//             // setIsProductSelectionOpen(false);
+//             console.log('isProductSelectionOpen inside existing items',isProductSelectionOpen)
+//             // setScannedBarcode('');
+//             // setIsScanning(false);
+//             return;
+//         }
+
+//         const inclusiveUnitPrice = companyStockPrice?.priceInclusive || 0;
+
+//         const companyDebtorId = form.getValues('companyDebtorId') || '';
+
+//         let discountPercentage = 0;
+
+//         if (companyDebtorId && isOnline) {
+//             const result = await getApplicableDiscount({
+//                 companyDebtorId,
+//                 companyStockDetailId: product.id,
+//                 quantity: 1,
+//             });
+
+//             discountPercentage = result?.data?.discountPercent || 0;
+//         }
+
+//         const discountAmount = inclusiveUnitPrice * (discountPercentage / 100);
+//         const lineTotal = inclusiveUnitPrice * 1 - discountAmount;
+
+//         if (discountAmount) {
+//             toast.success(
+//                 `A discount of ${currencySymbol} ${discountAmount?.toFixed(2)} has been applied to ${product.description}.`,
+//                 { position: 'top-right' },
+//             );
+//         }
+
+//         const newCartItem: AccountSaleCartItem = {
+//             ...product,
+//             quantity: 1,
+//             discount: discountAmount || 0,
+//             unitPrice: inclusiveUnitPrice,
+//             lineTotal,
+//             companyStockPricingId: companyStockPrice?.id,
+//             companyStockPricingTypeId: companyStockPrice?.companyStockPricingTypeId,
+//             type: companyStockPrice?.type,
+//             selectedPricing: companyStockPrice,
+//         };
+
+//         const updatedCartItems = [...cartItems, newCartItem];
+
+//         // setCartItems(updatedCartItems);
+//         setCartItems((prevItems) => {
+//         // Double-check item wasn't added while we were awaiting
+//         const alreadyExists = prevItems.find((item) => item.id === product.id && !item.selectedSerialNumber);
+//         if (alreadyExists) return prevItems;
+//         return [...prevItems, newCartItem];
+//     });
+//         // setIsProductSelectionOpen(false);
+//         console.log('isProductSelectionOpen after cart',isProductSelectionOpen)
+//         setScannedBarcode('');
+
+//         if (!discountAmount && isOnline) {
+            
+//             autoApplyPromotions(
+//                 {
+//                     items: updatedCartItems.map((item) => ({
+//                         companyStockDetailId: item?.id,
+//                         quantity: item.quantity,
+//                     })),
+//                     basketTotal: goodsTotal,
+//                 },
+//                 {
+//                     onSuccess: (data) => {
+//                         const promotion = data?.data?.rows?.filter((promo) => promo.isAutoApplied)?.[0];
+
+//                         if (promotion) {
+//                             validatePromotion(
+//                                 {
+//                                     items: updatedCartItems.map((item) => ({
+//                                         companyStockDetailId: item?.id,
+//                                         quantity: item.quantity,
+//                                     })),
+//                                     promotionId: promotion?.id,
+//                                 },
+//                                 {
+//                                     onSuccess: (data) => {
+//                                         handleApplyPromotion(data.data, updatedCartItems);
+//                                         toast.success(`"${promotion?.promotionDescription}" applied successfully`);
+//                                     },
+//                                     onError: (error) => {
+//                                         // @ts-ignore
+//                                         toast.error(error?.response.data.message || 'Internal Server Error!');
+//                                     },
+//                                 },
+//                             );
+//                         }
+//                     },
+//                     onError: (error) => {
+//                         // @ts-ignore
+//                         toast.error(error?.response?.data?.message || 'Internal Server Error!');
+//                     },
+//                 },
+//             );
+//         }
+
+//         // }
+//     };
+
+//     // Barcode Scan
+
+//     const [scannedBarcode, setScannedBarcode] = useState<string>('');
+
+//     const handleScannedProduct = (barcode: string) => {
+//        if (!selectedDebtor) {
+//             toast.error('Please select a debtor/customer first before scanning!');
+//             return;
+//         }
+
+//         const trimmedBarcode = String(barcode).trim();
+
+//         const existingItemIndex = cartItems.findIndex(
+//             (item) => item.barcode?.toLowerCase() === trimmedBarcode.toLowerCase() && !item.selectedSerialNumber
+//         );
+
+//         if (existingItemIndex !== -1) {
+//             const item = cartItems[existingItemIndex];
+//             // setIsScanning(true);
+//             handleCartQuantityChange(item.id, 1, item.selectedSerialNumber);
+//             setScannedBarcode('');
+//             // setIsScanning(false);
+//             return;
+//         }
+//         // setIsProductSelectionOpen(false);
+
+//         setScannedBarcode(trimmedBarcode);
+//         // setIsProductSelectionOpen(true);
+//     };
+
+//     function onProductSelectionClose() {
+//         setIsProductSelectionOpen(false);
+//         setScannedBarcode('');
+//         setIsScanning(false);
+//     }
+
+//     // const handleSelectSerialNumber = useCallback(
+//     //     (serialNumber: SerialNumber, selectedProductForSerialNumber: StockDetails) => {
+//     //         if (selectedProductForSerialNumber) {
+//     //             const newCartItem: AccountSaleCartItem = {
+//     //                 ...selectedProductForSerialNumber,
+//     //                 quantity: 1,
+//     //                 selectedSerialNumber: serialNumber.serial,
+//     //                 discount: 0,
+//     //                 lineTotal: selectedProductForSerialNumber.unitPrice - 0,
+//     //                 companyStockPricingId: '',
+//     //             };
+//     //             setCartItems((prevItems) => [...prevItems, newCartItem]);
+//     //         }
+//     //     },
+//     //     [],
+//     // );
+
+//     // Price Level
+
+//     const handleSelectPriceLevel = (priceType: CartItemPricingType) => {
+//         if (editingPriceLevelItem) {
+//             setCartItems((prevItems) =>
+//                 prevItems.map((item) => {
+//                     if (item.id === editingPriceLevelItem) {
+//                         const newUnitPrice = priceType.priceInclusive || 0;
+//                         return {
+//                             ...item,
+//                             companyStockPricingId: priceType.id,
+//                             selectedPricing: priceType,
+//                             unitPrice: newUnitPrice,
+//                             lineTotal: calculateLineTotal({
+//                                 ...item,
+//                                 unitPrice: newUnitPrice,
+//                                 quantity: item.quantity,
+//                                 discount: item.discount,
+//                             }),
+//                             type: priceType.type,
+//                         };
+//                     }
+//                     return item;
+//                 }),
+//             );
+//         }
+//         setEditingPriceLevelItem('');
+//         setIsPriceLevelSelectionOpen(false);
+//     };
+
+//     // Cart and Discounts
+
+//     function nullifyPromotionDiscount() {
+//         setAppliedPromotionDiscount(0);
+//         setAppliedPromotion(null);
+//     }
+
+//     const handleCartQuantityChange = async (
+//         companyStockDetailId: string,
+//         delta: number,
+//         selectedSerialNumber?: string,
+//     ) => {
+//         setLoadingRowId(companyStockDetailId);
+//         nullifyPromotionDiscount();
+
+//         const companyDebtorId = form.getValues('companyDebtorId') || '';
+
+//         const item = cartItems.find(
+//             (i) => i.id === companyStockDetailId && i.selectedSerialNumber === selectedSerialNumber,
+//         );
+
+//         if (!item) return;
+
+//         const newQuantity = Math.max(1, item.quantity + delta);
+//         let discountAmount = item.discount || 0;
+
+//         const updatedCartItems = cartItems.map((cartItem) => {
+//             if (cartItem.id === companyStockDetailId && cartItem.selectedSerialNumber === selectedSerialNumber) {
+//                 return {
+//                     ...cartItem,
+//                     quantity: newQuantity,
+//                     discount: discountAmount,
+//                     lineTotal: calculateLineTotal({
+//                         ...cartItem,
+//                         quantity: newQuantity,
+//                         unitPrice: cartItem.unitPrice || 0,
+//                         discount: discountAmount,
+//                     }),
+//                 };
+//             }
+//             return cartItem;
+//         });
+
+//         if (companyDebtorId && isOnline) {
+//             try {
+//                 setIsLoading(true);
+
+//                 const result = await getApplicableDiscount({
+//                     companyDebtorId,
+//                     companyStockDetailId: item.id,
+//                     quantity: newQuantity,
+//                 });
+
+//                 const discountPercent = result?.data?.discountPercent || 0;
+//                 const baseAmount = (item.unitPrice || 0) * newQuantity;
+//                 discountAmount = baseAmount * (discountPercent / 100);
+
+//                 if (discountAmount) {
+//                     toast.success(
+//                         `A discount of ${currencySymbol} ${discountAmount.toFixed(2)} has been applied to ${item.description}.`,
+//                         { position: 'top-right' },
+//                     );
+
+//                     // Re-build with the now-known discountAmount
+//                     const updatedCartItemsWithDiscount = cartItems.map((cartItem) => {
+//                         if (
+//                             cartItem.id === companyStockDetailId &&
+//                             cartItem.selectedSerialNumber === selectedSerialNumber
+//                         ) {
+//                             return {
+//                                 ...cartItem,
+//                                 quantity: newQuantity,
+//                                 discount: discountAmount,
+//                                 lineTotal: calculateLineTotal({
+//                                     ...cartItem,
+//                                     quantity: newQuantity,
+//                                     unitPrice: cartItem.unitPrice || 0,
+//                                     discount: discountAmount,
+//                                 }),
+//                             };
+//                         }
+//                         return cartItem;
+//                     });
+
+//                     setCartItems(updatedCartItemsWithDiscount);
+//                 } else if (isOnline) {
+//                     setCartItems(updatedCartItems);
+
+//                     autoApplyPromotions(
+//                         {
+//                             items: updatedCartItems.map((cartItem) => ({
+//                                 companyStockDetailId: cartItem.id,
+//                                 quantity: cartItem.quantity,
+//                             })),
+//                             basketTotal: goodsTotal,
+//                         },
+//                         {
+//                             onSuccess: (data) => {
+//                                 const promotion = data?.data?.rows?.filter((promo) => promo.isAutoApplied)?.[0];
+
+//                                 if (promotion) {
+//                                     validatePromotion(
+//                                         {
+//                                             items: updatedCartItems.map((item) => ({
+//                                                 companyStockDetailId: item?.id,
+//                                                 quantity: item.quantity,
+//                                             })),
+//                                             promotionId: promotion?.id,
+//                                         },
+//                                         {
+//                                             onSuccess: (data) => {
+//                                                 handleApplyPromotion(data.data, updatedCartItems);
+//                                                 toast.success(
+//                                                     `"${promotion?.promotionDescription}" applied successfully`,
+//                                                 );
+//                                             },
+//                                             onError: (error) => {
+//                                                 // @ts-ignore
+//                                                 toast.error(error?.response.data.message || 'Internal Server Error!');
+//                                             },
+//                                         },
+//                                     );
+//                                 }
+//                             },
+//                             onError: (error) => {
+//                                 // @ts-ignore
+//                                 toast.error(error?.response?.data?.message || 'Internal Server Error!');
+//                             },
+//                         },
+//                     );
+//                 }
+//             } finally {
+//                 setIsLoading(false);
+//                 setLoadingRowId(null);
+//             }
+//         } else {
+//             setCartItems(updatedCartItems);
+//         }
+//     };
+
+//     const handleUpdateLineDiscount = (
+//         companyStockDetailId: string,
+//         newDiscount: number,
+//         selectedSerialNumber?: string,
+//     ) => {
+//         nullifyPromotionDiscount();
+
+//         setCartItems((prevItems) =>
+//             prevItems.map((item) => {
+//                 if (item.id === companyStockDetailId && item.selectedSerialNumber === selectedSerialNumber) {
+//                     const discount = Math.max(0, newDiscount);
+//                     return {
+//                         ...item,
+//                         discount: discount,
+//                         lineTotal: calculateLineTotal({
+//                             ...item,
+//                             discount: discount,
+//                             quantity: item.quantity,
+//                             unitPrice: item.unitPrice || 0,
+//                         }),
+//                     };
+//                 }
+//                 return item;
+//             }),
+//         );
+//     };
+
+//     const handleUpdatePriceLevel = (code: string) => {
+//         nullifyPromotionDiscount();
+//         setIsPriceLevelSelectionOpen(true);
+//     };
+
+//     const handleRemoveFromCart = (companyStockDetailId: string, selectedSerialNumber?: string) => {
+//         nullifyPromotionDiscount();
+
+//         setCartItems((prevItems) =>
+//             prevItems.filter(
+//                 (item) => !(item.id === companyStockDetailId && item.selectedSerialNumber === selectedSerialNumber),
+//             ),
+//         );
+//     };
+
+//     const goodsTotal = useMemo(
+//         () => cartItems.reduce((sum, item) => sum + (item.unitPrice || 0) * item.quantity, 0),
+//         [cartItems],
+//     );
+//     const discountAmount = useMemo(() => cartItems.reduce((sum, item) => sum + item.discount, 0), [cartItems]);
+
+//     const taxAmount = useMemo(
+//         () =>
+//             cartItems.reduce(
+//                 (sum, item) =>
+//                     sum +
+//                     +calculateTaxDetails(
+//                         (item.unitPrice || 0) * item.quantity || 0,
+//                         +item?.subCategory?.taxRate?.taxRatePercent || 0,
+//                     ).taxAmount.toFixed(2),
+//                 0,
+//             ),
+//         [cartItems],
+//     );
+
+//     const totalQuantity = useMemo(() => cartItems.reduce((sum, item) => sum + item.quantity, 0), [cartItems]);
+
+//     const totalFreeQuantity = useMemo(
+//         () => cartItems.reduce((sum, item) => sum + (item?.freeQuantity || 0), 0),
+//         [cartItems, appliedPromotion],
+//     );
+
+//     useEffect(() => {
+//         const loyaltyDiscountAmount = loyaltyPointRes?.redeemableValue || 0;
+//         setValue(
+//             'goodsTotal',
+//             +(goodsTotal - discountAmount - loyaltyDiscountAmount - appliedPromotionDiscount).toFixed(2),
+//         );
+//         setValue('discountAmount', discountAmount);
+//         setValue('loyaltyDiscountAmount', loyaltyDiscountAmount);
+//         setValue('taxAmount', taxAmount);
+//         setValue('totalQuantity', totalQuantity);
+//         setValue('totalFreeQuantity', totalFreeQuantity);
+//     }, [
+//         goodsTotal,
+//         discountAmount,
+//         taxAmount,
+//         loyaltyPointRes?.redeemableValue,
+//         totalQuantity,
+//         totalFreeQuantity,
+//         setValue,
+//         appliedPromotionDiscount,
+//     ]);
+
+//     useEffect(() => {
+//         setValue('promotionDiscountAmount', appliedPromotionDiscount);
+//     }, [appliedPromotionDiscount]);
+
+//     const cartColumns = useMemo(() => {
+//         const selectedPromotion = appliedPromotion?.promotion;
+//         const selectedPromotionType = appliedPromotion?.promotion?.CompanyStockPromotionType?.code;
+
+//         const isDiscountAmount = selectedPromotion && appliedPromotionDiscount;
+
+//         // BIAGDPT
+//         const isDiscountPercent = (id: string) =>
+//             selectedPromotionType === 'BIAGDPT' &&
+//             selectedPromotion?.CompanyStockPromotionItems?.find((data) => data?.companyStockDetailId === id);
+//         const discountPercent = (selectedPromotion?.discountPercent || 0) / 100;
+
+//         return [
+//             {
+//                 key: 'itemCode',
+//                 label: 'Code',
+//                 className: 'w-[120px]',
+//                 render: (item: AccountSaleCartItem) => {
+//                     if (item.isNewRow) {
+//                         return (
+//                             <Button
+//                                 variant="ghost"
+//                                 size="sm"
+//                                 className="h-6 w-full justify-start px-2 text-xs"
+//                                 onClick={(e) => {
+//                                     e.preventDefault();
+//                                     setIsProductSelectionOpen(true);
+//                                 }}
+//                             >
+//                                 <PlusIcon /> Select Product
+//                             </Button>
+//                         );
+//                     }
+//                     return (
+//                         <span className="block truncate">
+//                             {item.itemCode} {item.selectedSerialNumber ? `(${item.selectedSerialNumber})` : ''}
+//                         </span>
+//                     );
+//                 },
+//             },
+//             {
+//                 key: 'description',
+//                 label: 'Description',
+//                 className: 'max-w-[200px] truncate',
+//                 render: (item: AccountSaleCartItem) => item.description,
+//             },
+//             {
+//                 key: 'stock',
+//                 label: 'Stock',
+//                 className: 'w-[60px] text-center',
+//                 render: (item: AccountSaleCartItem) => {
+//                     const remainingStock =
+//                         +item?.stockOnHand - item?.quantity - (appliedPromotion ? item?.freeQuantity || 0 : 0);
+//                     return item.isNewRow ? null : (
+//                         <div className={`font-semibold ${remainingStock <= 5 ? 'text-red-600' : 'text-green-700'}`}>
+//                             {remainingStock}
+//                         </div>
+//                     );
+//                 },
+//             },
+//             {
+//                 key: 'companyStockPricingId',
+//                 label: 'Price Type',
+//                 className: 'w-[100px] text-right',
+//                 render: (item: AccountSaleCartItem) =>
+//                     item.isNewRow ? null : (
+//                         <>
+//                             <div className="relative flex-grow">
+//                                 <Input
+//                                     value={
+//                                         cartItems.find((cartItem) => cartItem.id === item.id)?.companyStockPricingId
+//                                             ? cartItems.find((cartItem) => cartItem.id === item.id)?.type?.name ||
+//                                               'Unknown'
+//                                             : item.type?.name || 'No Price Type'
+//                                     }
+//                                     className="border-input h-7 w-full cursor-pointer rounded-md border bg-white px-2 py-1 pr-8 text-xs"
+//                                     readOnly
+//                                     onClick={() => {
+//                                         setEditingPriceLevelItem(item.id);
+//                                         setIsPriceLevelSelectionOpen(true);
+//                                     }}
+//                                 />
+//                                 <ChevronDown className="pointer-events-none absolute top-1/2 right-2 h-4 w-4 -translate-y-1/2 text-gray-500" />
+//                             </div>
+//                         </>
+//                     ),
+//             },
+//             {
+//                 key: 'quantity',
+//                 label: 'Qty',
+//                 className: 'w-[100px] text-center',
+//                 render: (item: AccountSaleCartItem) =>
+//                     item.isNewRow ? (
+//                         <span className="h-6 w-full text-sm font-semibold">{watch('totalQuantity')}</span>
+//                     ) : (
+//                         <div className="flex items-center justify-center gap-1">
+//                                     <Button
+//                                         variant="outline"
+//                                         size="icon"
+//                                         className="h-6 w-6 bg-transparent"
+//                                         onClick={(e) => {
+//                                             e.preventDefault();
+//                                             handleCartQuantityChange(item.id, -1, item.selectedSerialNumber);
+//                                         }}
+//                                     >
+//                                         <MinusIcon className="h-3 w-3" />
+//                                         <span className="sr-only">Decrease quantity</span>
+//                                     </Button>
+//                                     <Input
+//                                         type="number"
+//                                         value={item.quantity}
+//                                         readOnly
+//                                         className="h-6 w-10 p-0 text-center text-xs"
+//                                     />
+//                                     <Button
+//                                         variant="outline"
+//                                         size="icon"
+//                                         className="h-6 w-6 bg-transparent"
+//                                         onClick={(e) => {
+//                                             e.preventDefault();
+//                                             if (item.stockOnHand === item.quantity && !supervisorDetails) {
+//                                                 setIsInventoryZero(true);
+//                                                 toast.error('Max limit reached');
+//                                             } else {
+//                                                 handleCartQuantityChange(item.id, 1, item.selectedSerialNumber);
+//                                             }
+//                                         }}
+//                                     >
+//                                         <PlusIcon className="h-3 w-3" />
+//                                         <span className="sr-only">Increase quantity</span>
+//                                     </Button>
+                            
+//                         </div>
+//                     ),
+//             },
+//             ...(appliedPromotion
+//                 ? [
+//                       {
+//                           key: 'freeQuantity',
+//                           label: 'Free',
+//                           className: 'w-[100px] text-center',
+//                           render: (item: AccountSaleCartItem) =>
+//                               appliedPromotion ? (
+//                                   item.isNewRow ? (
+//                                       <div className="font-bold text-green-700">{watch('totalFreeQuantity')}</div>
+//                                   ) : (
+//                                       <div className="font-bold text-green-700">{item.freeQuantity || 0}</div>
+//                                   )
+//                               ) : null,
+//                       },
+//                   ]
+//                 : []),
+//             {
+//                 key: 'unitPrice',
+//                 label: 'Product Price (incl.)',
+//                 className: 'w-[80px] text-right',
+//                 render: (item: AccountSaleCartItem) =>
+//                     item.isNewRow ? null : (
+//                         <>
+//                             <Input
+//                                 type="number"
+//                                 value={item?.promotionalPrice || item?.unitPrice}
+//                                 readOnly
+//                                 className="h-6 w-full p-0 text-right text-xs"
+//                             />
+
+//                             {selectedPromotion && item.promotionalPrice ? (
+//                                 <div
+//                                     className={`${appliedPromotion && item.promotionalPrice ? 'mt-1 w-full text-right text-xs text-gray-500 line-through' : ''}`}
+//                                 >
+//                                     {currencySymbol} {(item?.unitPrice || 0.0).toFixed(2)}
+//                                 </div>
+//                             ) : null}
+//                         </>
+//                     ),
+//             },
+//             {
+//                 key: 'discount',
+//                 label: 'Disc.',
+//                 className: 'w-[80px] text-right',
+//                 render: (item: AccountSaleCartItem) => {
+//                     if (item.isNewRow)
+//                         return (
+//                             <span className="h-6 w-full justify-end text-sm font-semibold">
+//                                 {currencySymbol} {discountAmount.toFixed()}
+//                             </span>
+//                         );
+
+//                     return (
+//                         <>
+//                             <Input
+//                                 type="number"
+//                                 defaultValue={item.discount.toFixed(2)}
+//                                 onKeyDown={(e) => {
+//                                     if (e.key === 'Enter') {
+//                                         e.preventDefault();
+//                                         const parsed = parseFloat(e.currentTarget.value);
+//                                         if (!isNaN(parsed)) {
+//                                             handleUpdateLineDiscount(item.id, parsed, item.selectedSerialNumber);
+//                                             e.currentTarget.blur();
+//                                         }
+//                                     }
+//                                 }}
+//                                 onBlur={(e) => {
+//                                     const parsed = parseFloat(e.target.value);
+//                                     if (!isNaN(parsed)) {
+//                                         handleUpdateLineDiscount(item.id, parsed, item.selectedSerialNumber);
+//                                     }
+//                                 }}
+//                                 step="0.01"
+//                                 className="h-6 w-full p-0 text-right text-xs"
+//                             />
+
+//                             {isDiscountPercent(item.id) ? (
+//                                 <div className="mt-1 w-full text-right text-[9px] font-semibold text-green-800">
+//                                     +{discountPercent * 100}% extra off
+//                                 </div>
+//                             ) : null}
+//                         </>
+//                     );
+//                 },
+//             },
+//             {
+//                 key: 'lineTotal',
+//                 label: 'Total',
+//                 className: 'w-[80px] text-right font-semibold',
+//                 render: (item: AccountSaleCartItem) =>
+//                     item.isNewRow ? (
+//                         <>
+//                             <div className={`h-6 w-full justify-end text-sm font-semibold`}>
+//                                 {currencySymbol} {watch('goodsTotal')}
+//                             </div>
+//                             {appliedPromotion && appliedPromotionDiscount ? (
+//                                 <div className={`h-6 w-full justify-end text-xs text-gray-500 line-through`}>
+//                                     {currencySymbol} {watch('goodsTotal') + appliedPromotionDiscount}
+//                                 </div>
+//                             ) : null}
+//                         </>
+//                     ) : (
+//                         <>
+//                             {selectedPromotion ? (
+//                                 <>
+//                                     {item.promotionalPrice ? (
+//                                         <div className="text-green-700">
+//                                             {currencySymbol}{' '}
+//                                             {(item?.promotionalPrice * item.quantity - item.discount || 0.0).toFixed(2)}
+//                                         </div>
+//                                     ) : null}
+
+//                                     {isDiscountPercent(item.id) ? (
+//                                         <div className="text-green-700">
+//                                             {currencySymbol} {item.lineTotal * (1 - discountPercent)}
+//                                         </div>
+//                                     ) : null}
+//                                 </>
+//                             ) : null}
+
+//                             <div
+//                                 className={`${
+//                                     selectedPromotion && (item.promotionalPrice || isDiscountPercent(item.id))
+//                                         ? 'text-xs text-gray-500 line-through'
+//                                         : ''
+//                                 }`}
+//                             >
+//                                 {currencySymbol} {item.lineTotal?.toFixed()}
+//                             </div>
+//                         </>
+//                     ),
+//             },
+//             {
+//                 key: 'delete',
+//                 label: 'Delete',
+//                 className: 'w-[60px] text-center',
+//                 render: (item: AccountSaleCartItem) =>
+//                     item.isNewRow ? null : (
+//                         <Button
+//                             variant="ghost"
+//                             size="icon"
+//                             className="h-6 w-6 text-red-500 hover:text-red-700"
+//                             onClick={(e) => {
+//                                 e.preventDefault();
+//                                 handleRemoveFromCart(item.id, item.selectedSerialNumber);
+//                             }}
+//                         >
+//                             <Trash2Icon className="h-4 w-4" />
+//                             <span className="sr-only">Remove item</span>
+//                         </Button>
+//                     ),
+//             },
+//         ];
+//     }, [
+//         handleCartQuantityChange,
+//         handleRemoveFromCart,
+//         handleUpdateLineDiscount,
+//         handleUpdatePriceLevel,
+//         watch,
+//         discountAmount,
+//         appliedPromotion,
+//         appliedPromotionDiscount,
+//     ]);
+
+//     const displayCartItems = useMemo(() => {
+//         if (isDebtorSelected) {
+//             return [
+//                 ...cartItems,
+//                 {
+//                     id: '',
+//                     description: '',
+//                     barcode: '',
+//                     supplierCode: '',
+//                     onhand: 0,
+//                     unitPrice: 0,
+//                     hasSerialNumber: false,
+//                     quantity: 0,
+//                     discount: 0,
+//                     lineTotal: 0,
+//                     isNewRow: true,
+//                 },
+//             ];
+//         }
+//         return cartItems;
+//     }, [cartItems, isDebtorSelected]);
+
+//     const resetFormAndStatesAfterSubmission = (form: UseFormReturn<AnyAccountSale>) => {
+//         form.reset();
+//         setIsDebtorSelected(false);
+//         setSelectedDebtor(null);
+//         setCartItems([]);
+//         setSelectedRep(null);
+//         setASInvoiceCount(asInvoiceCount + 1);
+//         setSupervisorDetails(null);
+//         setLoyaltyPointRes(null);
+//         setAppliedPromotion(null);
+//         setAppliedPromotionDiscount(0);
+//     };
+
+//     function onSubmit(values: AnyAccountSale) {
+//         if (!selectedDebtor) return;
+
+//         const cleanedPayload: Partial<AnyAccountSale> = cleanDataPayload(values);
+//         console.log("clean payload",cleanedPayload)
+//         const selectedPromotion = appliedPromotion?.promotion;
+
+//         const selectedPromotionPayload = selectedPromotion
+//             ? {
+//                   promotionId: selectedPromotion?.id,
+//                   promotionName: selectedPromotion?.promotionDescription,
+//                   promotionDiscountAmount: appliedPromotionDiscount || 0,
+//               }
+//             : {};
+
+//         function cartItemsWithFreeQuantity() {
+//             console.log("values.item",values.items)
+//             return values.items.flatMap((item) => {
+//                 const promotionType = appliedPromotion?.promotion?.CompanyStockPromotionType?.code;
+//                 const cartItem = cartItems.find((data) => data?.id === item.companyStockDetailId);
+
+//                 const isPromotionalPricePromotion = promotionType === 'SP' || promotionType === 'BMF';
+
+//                 const baseItem = {
+//                     ...item,
+//                     companyTaxRateId: cartItem?.companyTaxRateId || '',
+//                     ...(isPromotionalPricePromotion && item.promotionalPrice
+//                         ? { promotionalPrice: item.promotionalPrice }
+//                         : {}),
+//                 };
+
+//                 if (selectedPromotion && promotionType === 'B1G1' && cartItem && cartItem.freeQuantity) {
+//                     return [
+//                         baseItem,
+//                         {
+//                             ...baseItem,
+//                             freeQuantity: cartItem.freeQuantity,
+//                             quantity: 0,
+//                             isFree: true,
+//                         },
+//                     ];
+//                 }
+
+//                 return [baseItem];
+//             });
+//         }
+
+//         if ('invoiceDate' in values) {
+//             const asValues = cleanedPayload as AccountSaleCreateSchema;
+
+//             createAccountSale(
+//                 {
+//                     ...asValues,
+//                     items: cartItemsWithFreeQuantity(),
+//                     ...(loyaltyPointRes?.loyaltyCardNumber
+//                         ? { loyaltyCardNumber: loyaltyPointRes?.loyaltyCardNumber }
+//                         : {}),
+//                     ...(loyaltyPointRes ? { loyaltyDiscountAmount: loyaltyPointRes?.redeemableValue } : {}),
+//                     ...(supervisorDetails ? { approvedById: supervisorDetails?.id } : {}),
+//                     ...selectedPromotionPayload,
+//                 },
+//                 {
+//                     onSuccess: async (data) => {
+//                         if (data.success) {
+//                             toast.success('Account Sale created successfully');
+//                             if (isOnline) {
+//                                 setPrintData({
+//                                     accountSales: data.data,
+//                                     cartItems: data.data.DebtorInvoicingOrderItems,
+//                                     accountNumber: data.data.CompanyDebtor.accountNumber,
+//                                 });
+//                             } else {
+//                                 // Offline Print data
+
+//                                 setPrintData({
+//                                     accountSales: asValues,
+//                                     cartItems: cartItems.map((item) => {
+//                                         const {
+//                                             quantity,
+//                                             discount,
+//                                             unitPrice,
+//                                             freeQuantity,
+//                                             isFree,
+//                                             promotionalPrice,
+//                                             companyStockPricingId,
+//                                             type,
+//                                             selectedPricing,
+//                                             ...product
+//                                         } = item;
+//                                         return {
+//                                             quantity,
+//                                             discount,
+//                                             unitPrice,
+//                                             ...(selectedPromotion ? { freeQuantity, isFree, promotionalPrice } : {}),
+//                                             lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
+//                                             companyStockPricingId,
+//                                             type: item?.type,
+//                                             selectedPricing,
+//                                             CompanyStockDetail: product,
+//                                         };
+//                                     }),
+//                                     accountNumber: selectedDebtor?.accountNumber,
+//                                 });
+
+//                                 // Saving data to indexedDB
+
+//                                 const offlineAccountSalesData = (await getDBData(
+//                                     getIDBKey(apiUrls.accountSales),
+//                                 )) as GetAccountSaleResponse;
+
+//                                 const offlineAccountSale: AccountSalesDetails = {
+//                                     ...(cleanedPayload as AccountSaleCreateSchema),
+//                                     CompanyDebtor: selectedDebtor,
+//                                     outstandingAmount: values.goodsTotal,
+//                                     id: generateUUIDForData(),
+//                                     DebtorInvoicingOrderItems: cartItems.map((item) => {
+//                                         const {
+//                                             quantity,
+//                                             discount,
+//                                             unitPrice,
+//                                             freeQuantity,
+//                                             isFree,
+//                                             promotionalPrice,
+//                                             companyStockPricingId,
+//                                             type,
+//                                             selectedPricing,
+//                                             ...product
+//                                         } = item;
+//                                         return {
+//                                             quantity,
+//                                             discount,
+//                                             unitPrice,
+//                                             ...(selectedPromotion ? { freeQuantity, isFree, promotionalPrice } : {}),
+//                                             lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
+//                                             companyStockPricingId,
+//                                             type: item?.type,
+//                                             selectedPricing,
+//                                             CompanyStockDetail: product,
+//                                         };
+//                                     }),
+//                                     createdAt: asValues.invoiceDate,
+//                                     notSynced: true,
+//                                     ...(selectedRep ? { representativeId: selectedRep.id } : {}),
+//                                     ...(selectedRep ? { SalesRepresentative: selectedRep } : {}),
+//                                 };
+
+//                                 const updateOfflineAccountSalesData: GetAccountSaleResponse = {
+//                                     success: true,
+//                                     message: 'Account Sale created successfully',
+//                                     data: {
+//                                         rows: [offlineAccountSale, ...offlineAccountSalesData.data.rows],
+//                                         count: offlineAccountSalesData?.data?.count + 1,
+//                                     },
+//                                 };
+
+//                                 await setDBData(getIDBKey(apiUrls.accountSales), updateOfflineAccountSalesData);
+//                                 queryClient.setQueryData(
+//                                     [getIDBKey(apiUrls.accountSales), false],
+//                                     updateOfflineAccountSalesData,
+//                                 );
+
+//                                 // Stock Update
+//                                 const offlineStockDetailsData = (await getDBData(
+//                                     getIDBKey(apiUrls.stocks),
+//                                 )) as CompanyStockDetailsListResponse;
+
+//                                 const updatedStockDetailsData: CompanyStockDetailsListResponse = {
+//                                     ...offlineStockDetailsData,
+//                                     data: {
+//                                         count: offlineStockDetailsData?.data?.count,
+//                                         rows: offlineStockDetailsData?.data?.rows?.map((row) => {
+//                                             const cartItem = (cleanedPayload as AccountSaleCreateSchema).items.find(
+//                                                 (item) => item.companyStockDetailId === row.id,
+//                                             );
+//                                             if (cartItem)
+//                                                 return {
+//                                                     ...row,
+//                                                     stockOnHand: row.stockOnHand - cartItem.quantity,
+//                                                 };
+//                                             else return row;
+//                                         }),
+//                                     },
+//                                 };
+
+//                                 await setDBData(getIDBKey(apiUrls.stocks), updatedStockDetailsData);
+//                                 queryClient.setQueryData([getIDBKey(apiUrls.stocks), false], updatedStockDetailsData);
+//                             }
+//                             resetFormAndStatesAfterSubmission(form);
+//                         } else {
+//                             toast.error('Account Sales creation failed');
+//                         }
+//                     },
+//                     onError: (error) => {
+//                         // @ts-ignore
+//                         toast.error(error?.response?.data?.message || 'Internal Server Error!');
+//                     },
+//                 },
+//             );
+//         }
+
+//         if ('salesOrderDate' in values) {
+//             const soValues = cleanedPayload as SaleOrderCreateSchema;
+//             createSaleOrder(
+//                 {
+//                     ...soValues,
+//                     ...(supervisorDetails ? { approvedById: supervisorDetails?.id } : {}),
+//                     ...selectedPromotionPayload,
+//                     items: cartItemsWithFreeQuantity(),
+//                 },
+//                 {
+//                     onSuccess: async (data) => {
+//                         if (data.success) {
+//                             toast.success('Sale order created successfully');
+//                             setPrintData({
+//                                 accountSales: data.data,
+//                                 cartItems: data.data.salesOrderItems,
+//                                 accountNumber: data.data.CompanyDebtor.accountNumber,
+//                             });
+//                             resetFormAndStatesAfterSubmission(form);
+//                         } else {
+//                             toast.error('Sale order creation failed');
+//                         }
+//                     },
+//                     onError: (error) => {
+//                         // @ts-ignore
+//                         toast.error(error?.response?.data?.message || 'Internal Server Error!');
+//                     },
+//                 },
+//             );
+//         }
+
+//         if ('quotationDate' in values) {
+//             const pqValues = cleanedPayload as QuotationCreateSchema;
+//             createQuotation(
+//                 {
+//                     ...pqValues,
+//                     ...(supervisorDetails ? { approvedById: supervisorDetails?.id } : {}),
+//                     ...selectedPromotionPayload,
+//                     items: cartItemsWithFreeQuantity(),
+//                 } as QuotationCreateSchema,
+//                 {
+//                     onSuccess: async (data) => {
+//                         if (data.success) {
+//                             toast.success('Price Quotations created successfully');
+//                             setPrintData({
+//                                 accountSales: data.data,
+//                                 cartItems: data.data.priceQuotationItems,
+//                                 accountNumber: data.data.CompanyDebtor.accountNumber,
+//                             });
+//                             resetFormAndStatesAfterSubmission(form);
+//                         } else {
+//                             toast.error('Price Quotations creation failed');
+//                         }
+//                     },
+//                     onError: (error) => {
+//                         // @ts-ignore
+//                         toast.error(error?.response?.data?.message || 'Internal Server Error!');
+//                     },
+//                 },
+//             );
+//         }
+//     }
+
+//     const handleShowHints = () => {
+//         console.log('Show Hints clicked for account sales');
+//     };
+
+//     const handleAccept = () => {
+//         handleSubmit(onSubmit)();
+//     };
+
+//     // Promotions
+
+//     function handleApplyPromotion(appliedPromo: AppliedPromotionDetails, currentCartItems?: AccountSaleCartItem[]) {
+//         setAppliedPromotion(appliedPromo);
+
+//         const itemsToUse = currentCartItems ?? cartItems;
+
+//         const selectedPromotion = appliedPromo?.promotion;
+//         const promotionType = selectedPromotion?.CompanyStockPromotionType?.code;
+//         const qualifyingItems = selectedPromotion?.CompanyStockPromotionItems;
+
+//         let appliedDiscountAmount = 0;
+//         const freeQuantity = selectedPromotion?.freeQuantity;
+
+//         const updatedItems = itemsToUse.map((item) => {
+//             let updatedItem = { ...item };
+
+//             if (promotionType !== 'SP' && promotionType !== 'BMF') {
+//                 delete updatedItem.promotionalPrice;
+//             }
+
+//             if (promotionType !== 'B1G1') {
+//                 delete updatedItem.freeQuantity;
+//             }
+
+//             const promotionalItem = qualifyingItems?.find((qual) => qual?.companyStockDetailId === item.id);
+
+//             // 1) SP && 17) BMF
+//             if (promotionalItem && (promotionType === 'SP' || promotionType === 'BMF')) {
+//                 const promotionalPrice = +promotionalItem.promotionalPrice || 0;
+//                 appliedDiscountAmount += (item.unitPrice - promotionalPrice) * item.quantity;
+//                 updatedItem.promotionalPrice = promotionalPrice;
+//             }
+
+//             // 2) B1G1
+//             if (promotionalItem && promotionType === 'B1G1') {
+//                 updatedItem.freeQuantity = freeQuantity;
+//             }
+
+//             // 3) B1GDP
+//             // 4) B1GDV
+
+//             // 5) B1FRV
+//             if (promotionType === 'B1FRV') {
+//             }
+
+//             // 6) BIAGIB
+//             // 7) BAGA
+//             // 8) BIAGDPB
+
+//             // 9) BIAGDPT
+//             if (promotionalItem && promotionType === 'BIAGDPT') {
+//                 const percent = (selectedPromotion?.discountPercent || 0) / 100;
+
+//                 appliedDiscountAmount += (item.unitPrice * item.quantity - item.discount) * percent;
+//             }
+
+//             // 10) BIAGDVT
+//             if (promotionType === 'BIAGDVT') {
+//                 appliedDiscountAmount = selectedPromotion?.discountValue || 0;
+//             }
+
+//             // 11) SRVGDVT
+//             // 12) SRVGDPT
+//             // 13) SRVGIA
+//             // 14) BGFRV
+//             // 15) BGGDPGI
+//             // 16) BGGDVGI
+//             // 18) BMMGGRD
+//             // 19) BMMGGPD
+//             // 20) BIAGV
+//             // 21) BXGCF
+//             // 22) BAFRV
+//             // 23) STVGDA
+//             // 24) STVGDP
+//             // 25) BMMGPRV
+//             // 26) BGGADV
+//             // 27) BGGAPP
+//             // 28) BGGAP
+
+//             return updatedItem;
+//         });
+
+//         setCartItems(updatedItems);
+//         setAppliedPromotionDiscount(appliedDiscountAmount);
+//     }
+
+//     useEffect(() => {
+//         if (!appliedPromotion) {
+//             setAppliedPromotionDiscount(0);
+//         }
+//     }, [appliedPromotion]);
+
+//     return (
+//         <PageLoader
+//             isLoading={
+//                 isAccountSalePending ||
+//                 isQuotationPending ||
+//                 isSaleOrderPending
+//                 // isApplyPromotionPending
+//                 // isValidatePromotionPending
+//             }
+//         >
+//             <div
+//                 className={`flex flex-col ${
+//                     asType === 'SALES_ORDER'
+//                         ? COLOR_CODES_FOR_INVOICE_FORMS?.SALE_ORDER
+//                         : asType === 'QUOTATION'
+//                           ? COLOR_CODES_FOR_INVOICE_FORMS?.QUOTATION
+//                           : COLOR_CODES_FOR_INVOICE_FORMS?.INVOICE
+//                 }`}
+//             >
+//                 <h1 className="px-4 py-2 text-2xl font-bold capitalize">
+//                     {asType?.toLowerCase()?.replaceAll('_', ' ')}
+//                 </h1>
+//                 <Form {...form}>
+//                     <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col">
+//                         <InvoiceDetailsForm
+//                             control={control}
+//                             setValue={setValue}
+//                             selectedDebtor={selectedDebtor}
+//                             setSelectedDebtor={setSelectedDebtor}
+//                             isOnline={isOnline}
+//                             onSelectRep={(rep) => setSelectedRep(rep)}
+//                             selectedRep={selectedRep}
+//                             asType={asType}
+//                             setASType={setASType}
+//                             isEmptyCart={cartItems.length !== 0}
+//                             isInclusivePrice={isInclusivePrice}
+//                             appliedPromotionDiscount={appliedPromotionDiscount}
+//                         >
+//                             {selectedDebtor && isOnline && goodsTotal !== 0 && (
+//                                 <div className="flex flex-col items-end">
+//                                     {asType === 'INVOICE' && loyaltyPointRes ? (
+//                                         <div className="flex !h-max items-center gap-2">
+//                                             <div className="w-28 shrink-0 text-xs"></div>
+
+//                                             <div className="mt-2 flex w-full items-center justify-end">
+//                                                 <Badge className="gap-2 bg-green-600 text-xs">
+//                                                     {loyaltyPointRes?.redeemPointsApplied} point
+//                                                     {loyaltyPointRes?.redeemPointsApplied <= 1 ? '' : 's'} redeemed
+//                                                     <Button
+//                                                         variant="ghost"
+//                                                         size="icon"
+//                                                         onClick={() => setLoyaltyPointRes(null)}
+//                                                         className="h-max w-max !p-0 text-red-700 hover:bg-transparent"
+//                                                     >
+//                                                         <X size="sm" />
+//                                                     </Button>
+//                                                 </Badge>
+//                                             </div>
+//                                         </div>
+//                                     ) : (
+//                                         <Button
+//                                             type="button"
+//                                             variant="link"
+//                                             className="!px-0 text-xs"
+//                                             onClick={(e) => setIsLoyaltyRedemptionOpen(true)}
+//                                         >
+//                                             Redeem Loyalty Points?
+//                                         </Button>
+//                                     )}
+
+//                                     {appliedPromotion ? (
+//                                         <div className="flex !h-max items-center gap-2">
+//                                             <div className="w-28 shrink-0 text-xs"></div>
+
+//                                             <div className="mt-2 flex w-full items-center justify-end">
+//                                                 <Badge className="gap-2 bg-green-600 text-xs">
+//                                                     {appliedPromotion?.promotion?.promotionDescription} (
+//                                                     {appliedPromotion?.promotion?.promotionBatchCode})
+//                                                     <Button
+//                                                         variant="ghost"
+//                                                         size="icon"
+//                                                         onClick={() => setAppliedPromotion(null)}
+//                                                         className="h-max w-max !p-0 text-red-700 hover:bg-transparent"
+//                                                     >
+//                                                         <X size="sm" />
+//                                                     </Button>
+//                                                 </Badge>
+//                                             </div>
+//                                         </div>
+//                                     ) : (
+//                                         <Button
+//                                             type="button"
+//                                             variant="link"
+//                                             className="!px-0 text-xs"
+//                                             onClick={(e) => setIsApplyPromotionOpen(true)}
+//                                         >
+//                                             Apply Promotion
+//                                         </Button>
+//                                     )}
+//                                 </div>
+//                             )}
+//                         </InvoiceDetailsForm>
+
+//                         <div className="mt-4 flex-1 overflow-hidden">
+//                             <div className="h-full overflow-y-auto">
+//                                 <FormField
+//                                     control={form.control}
+//                                     name="items"
+//                                     render={({ fieldState }) => {
+//                                         const itemError =
+//                                             fieldState.error && Array.isArray(fieldState.error)
+//                                                 ? fieldState.error
+//                                                 : null;
+
+//                                         return (
+//                                             <ListOnlyTable
+//                                                 columns={cartColumns}
+//                                                 data={displayCartItems}
+//                                                 staticTable={true}
+//                                                 itemError={itemError}
+//                                             />
+//                                         );
+//                                     }}
+//                                 />
+//                             </div>
+
+//                             {/* Display cart items validation error */}
+//                             {errors.items && (
+//                                 <div className="px-4 py-2">
+//                                     <p className="text-xs text-red-500">{errors.items.message}</p>
+//                                 </div>
+//                             )}
+//                         </div>
+
+//                         <AcceptHintActions onShowHints={handleShowHints} onAccept={handleAccept} />
+//                     </form>
+//                 </Form>
+
+//                 {(isProductSelectionOpen || scannedBarcode) && (
+//                     <ProductSelection
+//                         isOpen={isProductSelectionOpen}
+//                         onClose={onProductSelectionClose}
+//                         onSelectProduct={handleSelectProduct}
+//                         companyDebtorId={companyDebtorId}
+//                         key={companyDebtorId }
+//                         isOnline={isOnline}
+//                         isEmptyStockValidation={true}
+//                         autoSelectWithPrice =  {true}
+//                         scannedBarcode={scannedBarcode}
+//                         setScannedBarcode={setScannedBarcode}
+//                         // onSelectSerialNumber={handleSelectSerialNumber}
+//                         // isSerialNumberOpen={isSerialNumberModalOpen}
+//                         // setIsSerialNumberOpen={setIsSerialNumberModalOpen}
+//                     />
+//                 )}
+
+//                 {printData && <AccountSalesInvoiceDialog printData={printData} onClose={() => setPrintData(null)} />}
+
+//                 {isPriceLevelSelectionOpen && editingPriceLevelItem && (
+//                     <PriceLevelDialog
+//                         isOpen={isPriceLevelSelectionOpen}
+//                         onClose={() => {
+//                             setIsPriceLevelSelectionOpen(false);
+//                             setEditingPriceLevelItem('');
+//                         }}
+//                         onSelectPriceLevel={handleSelectPriceLevel}
+//                         companyStockDetailId={editingPriceLevelItem}
+//                         isOnline={isOnline}
+//                     />
+//                 )}
+
+//                 {isInventoryZero && !supervisorDetails && (
+//                     <SupervisorLogin
+//                         open={isInventoryZero}
+//                         onClose={() => setIsInventoryZero(false)}
+//                         onSuccess={(user) => setSupervisorDetails(user)}
+//                     />
+//                 )}
+
+//                 <BarcodeScanner onScan={handleScannedProduct} active={true} />
+
+//                 {isLoyaltyRedemptionOpen && asType === 'INVOICE' && selectedDebtor && goodsTotal !== 0 && (
+//                     <LoyaltyPointsRedemption
+//                         open={isLoyaltyRedemptionOpen}
+//                         onClose={() => setIsLoyaltyRedemptionOpen(false)}
+//                         debtorId={selectedDebtor?.id}
+//                         totalAmount={watch('goodsTotal')}
+//                         onApply={(val) => setLoyaltyPointRes(val)}
+//                         saleType="ACCOUNT_SALE"
+//                     />
+//                 )}
+
+//                 {isApplyPromotionOpen && goodsTotal !== 0 && cartItems?.length !== 0 && (
+//                     <PromotionDialog
+//                         isOpen={isApplyPromotionOpen}
+//                         onClose={() => setIsApplyPromotionOpen(false)}
+//                         onApplyPromotion={handleApplyPromotion}
+//                         cartItems={cartItems?.map((item) => ({
+//                             companyStockDetailId: item.id,
+//                             quantity: item.quantity,
+//                         }))}
+//                     />
+//                 )}
+//             </div>
+//         </PageLoader>
+//     );
+// };
+
+// export default AccountSales;
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import InvoiceDetailsForm from './invoice-details-form';
 import { useForm, UseFormReturn } from 'react-hook-form';
@@ -9,7 +1578,6 @@ import { Input } from '@/components/ui/input';
 import { Form, FormField } from '@/components/ui/form';
 import { ChevronDown, Loader2, MinusIcon, PlusIcon, Trash2Icon, X } from 'lucide-react';
 import { ProductSelection } from '../../hoc/product-selection';
-// import { SerialNumber } from '../cash-sales/cash-sales-types';
 import { PriceLevelDialog } from '../../hoc/price-level-dialog';
 import { toast } from 'sonner';
 import moment from 'moment-timezone';
@@ -19,7 +1587,6 @@ import LoyaltyPointsRedemption from '../../hoc/loyalty-points-redemption';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { Badge } from '@/components/ui/badge';
 
-// API & Responses
 import {
     AccountSaleCartItem,
     useCreateAccountSale,
@@ -70,12 +1637,12 @@ const AccountSales = () => {
     const { mutate: createAccountSale, isPending: isAccountSalePending } = useCreateAccountSale(isOnline);
     const { mutate: createSaleOrder, isPending: isSaleOrderPending } = useCreateSaleOrder(isOnline);
     const { mutate: createQuotation, isPending: isQuotationPending } = useCreateQuotation(isOnline);
-    const [isScanning, setIsScanning] = useState(false);
+
+    const cartItemsRef = useRef<AccountSaleCartItem[]>([]);
 
     function useDocumentForm(asType: keyof typeof accountSaleSchemaMap) {
         const schema = accountSaleSchemaMap[asType];
 
-        // Build defaults based on type
         const defaultValues: Record<string, any> = {
             companyDebtorId: '',
             name: '',
@@ -138,18 +1705,26 @@ const AccountSales = () => {
     } = form;
 
     const [cartItems, setCartItems] = useState<AccountSaleCartItem[]>([]);
-    console.log("cartitems",cartItems)
 
-    // Promotions Variables
+    const setCartItemsAndRef = (updater: AccountSaleCartItem[] | ((prev: AccountSaleCartItem[]) => AccountSaleCartItem[])) => {
+        if (typeof updater === 'function') {
+            setCartItems((prev) => {
+                const next = updater(prev);
+                cartItemsRef.current = next;
+                return next;
+            });
+        } else {
+            cartItemsRef.current = updater;
+            setCartItems(updater);
+        }
+    };
 
     const [isApplyPromotionOpen, setIsApplyPromotionOpen] = useState(false);
     const [appliedPromotion, setAppliedPromotion] = useState<AppliedPromotionDetails | null>(null);
     const [appliedPromotionDiscount, setAppliedPromotionDiscount] = useState<number | 0>(0);
 
-    // ----------------- Modals Start -----------------
-
     const [isProductSelectionOpen, setIsProductSelectionOpen] = useState(false);
-    console.log('isProductSelectionOpen out',isProductSelectionOpen)
+    console.log("product selection dialog",isProductSelectionOpen)
     const [isSerialNumberModalOpen, setIsSerialNumberModalOpen] = useState(false);
 
     const [selectedDebtor, setSelectedDebtor] = useState<CompanyCreditor | null>(null);
@@ -164,7 +1739,6 @@ const AccountSales = () => {
     const [isLoyaltyRedemptionOpen, setIsLoyaltyRedemptionOpen] = useState(false);
 
     const [printData, setPrintData] = useState<AnyInvoiceType | null>(null);
-
     // ----------------- Modals End -----------------
 
     const companyDebtorId = watch('companyDebtorId');
@@ -188,7 +1762,6 @@ const AccountSales = () => {
         }));
 
         setValue('items', formattedCartItems);
-        console.log("formatted items",formattedCartItems)
     }, [cartItems, setValue, editingPriceLevelItem]);
 
     const calculateLineTotal = (item: AccountSaleCartItem) => {
@@ -206,43 +1779,27 @@ const AccountSales = () => {
     const { mutate: validatePromotion, isPending: isValidatePromotionPending } = useValidatePromotion();
 
     const handleSelectProduct = async (product: StockDetails, companyStockPrice: CartItemPricingType | null) => {
-        // if (product.hasSerialNumber) {
-        //     setIsSerialNumberModalOpen(true);
-        // } else {
         if (!companyStockPrice) {
             toast.error('Invalid pricing! Please choose another product.');
-            setIsScanning(false);
             return;
         }
 
-        const existingItem = cartItems.find((item) => item.id === product.id && !item.selectedSerialNumber);
+        setIsProductSelectionOpen(false);
+        setScannedBarcode('');
 
-        const existingItemIndex = cartItems.findIndex(
+        const currentItems = cartItemsRef.current;
+        const existingItemIndex = currentItems.findIndex(
             (item) => item.id === product.id && !item.selectedSerialNumber
-            
         );
 
-        // if (existingItem) {
-        //     toast.error('This item is already in the cart!!');
-        //     return cartItems;
-        // }
-
         if (existingItemIndex !== -1) {
-            // Increase quantity of existing item
-            const existingItem = cartItems[existingItemIndex];
-            setIsScanning(true);
+            const existingItem = currentItems[existingItemIndex];
             handleCartQuantityChange(existingItem.id, 1, existingItem.selectedSerialNumber);
-            setIsProductSelectionOpen(false);
-            console.log('isProductSelectionOpen inside existing items',isProductSelectionOpen)
-            setScannedBarcode('');
-            setIsScanning(false);
             return;
         }
 
         const inclusiveUnitPrice = companyStockPrice?.priceInclusive || 0;
-
         const companyDebtorId = form.getValues('companyDebtorId') || '';
-
         let discountPercentage = 0;
 
         if (companyDebtorId && isOnline) {
@@ -251,7 +1808,6 @@ const AccountSales = () => {
                 companyStockDetailId: product.id,
                 quantity: 1,
             });
-
             discountPercentage = result?.data?.discountPercent || 0;
         }
 
@@ -277,12 +1833,18 @@ const AccountSales = () => {
             selectedPricing: companyStockPrice,
         };
 
-        const updatedCartItems = [...cartItems, newCartItem];
+        let updatedCartItems: AccountSaleCartItem[] = [];
+        setCartItemsAndRef((prevItems) => {
+            const alreadyExists = prevItems.find((item) => item.id === product.id && !item.selectedSerialNumber);
+            if (alreadyExists) {
+                updatedCartItems = prevItems;
+                return prevItems;
+            }
+            updatedCartItems = [...prevItems, newCartItem];
+            return updatedCartItems;
+        });
 
-        setCartItems(updatedCartItems);
-        setIsProductSelectionOpen(false);
-        console.log('isProductSelectionOpen after cart',isProductSelectionOpen)
-        setScannedBarcode('');
+        await Promise.resolve();
 
         if (!discountAmount && isOnline) {
             autoApplyPromotions(
@@ -326,67 +1888,44 @@ const AccountSales = () => {
                 },
             );
         }
-
-        // }
     };
 
     // Barcode Scan
-
     const [scannedBarcode, setScannedBarcode] = useState<string>('');
 
     const handleScannedProduct = (barcode: string) => {
-       if (!selectedDebtor) {
+        if (!selectedDebtor) {
             toast.error('Please select a debtor/customer first before scanning!');
             return;
         }
 
         const trimmedBarcode = String(barcode).trim();
 
-        const existingItemIndex = cartItems.findIndex(
-            (item) => item.barcode?.toLowerCase() === trimmedBarcode.toLowerCase() && !item.selectedSerialNumber
+        const existingItemIndex = cartItemsRef.current.findIndex(
+            (item) => item.barcode?.toLowerCase() === trimmedBarcode.toLowerCase() && !item.selectedSerialNumber,
+            // setIsProductSelectionOpen(false)
         );
 
         if (existingItemIndex !== -1) {
-            const item = cartItems[existingItemIndex];
-            setIsScanning(true);
+            const item = cartItemsRef.current[existingItemIndex];
             handleCartQuantityChange(item.id, 1, item.selectedSerialNumber);
             setScannedBarcode('');
-            setIsScanning(false);
+            setIsProductSelectionOpen(false)
             return;
         }
 
         setScannedBarcode(trimmedBarcode);
-        // setIsProductSelectionOpen(true);
     };
 
     function onProductSelectionClose() {
         setIsProductSelectionOpen(false);
         setScannedBarcode('');
-        setIsScanning(false);
     }
-
-    // const handleSelectSerialNumber = useCallback(
-    //     (serialNumber: SerialNumber, selectedProductForSerialNumber: StockDetails) => {
-    //         if (selectedProductForSerialNumber) {
-    //             const newCartItem: AccountSaleCartItem = {
-    //                 ...selectedProductForSerialNumber,
-    //                 quantity: 1,
-    //                 selectedSerialNumber: serialNumber.serial,
-    //                 discount: 0,
-    //                 lineTotal: selectedProductForSerialNumber.unitPrice - 0,
-    //                 companyStockPricingId: '',
-    //             };
-    //             setCartItems((prevItems) => [...prevItems, newCartItem]);
-    //         }
-    //     },
-    //     [],
-    // );
-
-    // Price Level
+    
 
     const handleSelectPriceLevel = (priceType: CartItemPricingType) => {
         if (editingPriceLevelItem) {
-            setCartItems((prevItems) =>
+            setCartItemsAndRef((prevItems) =>
                 prevItems.map((item) => {
                     if (item.id === editingPriceLevelItem) {
                         const newUnitPrice = priceType.priceInclusive || 0;
@@ -412,8 +1951,6 @@ const AccountSales = () => {
         setIsPriceLevelSelectionOpen(false);
     };
 
-    // Cart and Discounts
-
     function nullifyPromotionDiscount() {
         setAppliedPromotionDiscount(0);
         setAppliedPromotion(null);
@@ -429,16 +1966,19 @@ const AccountSales = () => {
 
         const companyDebtorId = form.getValues('companyDebtorId') || '';
 
-        const item = cartItems.find(
+        const item = cartItemsRef.current.find(
             (i) => i.id === companyStockDetailId && i.selectedSerialNumber === selectedSerialNumber,
         );
 
-        if (!item) return;
+        if (!item) {
+            setLoadingRowId(null);
+            return;
+        }
 
         const newQuantity = Math.max(1, item.quantity + delta);
         let discountAmount = item.discount || 0;
 
-        const updatedCartItems = cartItems.map((cartItem) => {
+        const updatedCartItems = cartItemsRef.current.map((cartItem) => {
             if (cartItem.id === companyStockDetailId && cartItem.selectedSerialNumber === selectedSerialNumber) {
                 return {
                     ...cartItem,
@@ -475,8 +2015,7 @@ const AccountSales = () => {
                         { position: 'top-right' },
                     );
 
-                    // Re-build with the now-known discountAmount
-                    const updatedCartItemsWithDiscount = cartItems.map((cartItem) => {
+                    const updatedCartItemsWithDiscount = cartItemsRef.current.map((cartItem) => {
                         if (
                             cartItem.id === companyStockDetailId &&
                             cartItem.selectedSerialNumber === selectedSerialNumber
@@ -496,9 +2035,9 @@ const AccountSales = () => {
                         return cartItem;
                     });
 
-                    setCartItems(updatedCartItemsWithDiscount);
+                    setCartItemsAndRef(updatedCartItemsWithDiscount);
                 } else if (isOnline) {
-                    setCartItems(updatedCartItems);
+                    setCartItemsAndRef(updatedCartItems);
 
                     autoApplyPromotions(
                         {
@@ -548,7 +2087,7 @@ const AccountSales = () => {
                 setLoadingRowId(null);
             }
         } else {
-            setCartItems(updatedCartItems);
+            setCartItemsAndRef(updatedCartItems);
         }
     };
 
@@ -559,7 +2098,7 @@ const AccountSales = () => {
     ) => {
         nullifyPromotionDiscount();
 
-        setCartItems((prevItems) =>
+        setCartItemsAndRef((prevItems) =>
             prevItems.map((item) => {
                 if (item.id === companyStockDetailId && item.selectedSerialNumber === selectedSerialNumber) {
                     const discount = Math.max(0, newDiscount);
@@ -587,7 +2126,7 @@ const AccountSales = () => {
     const handleRemoveFromCart = (companyStockDetailId: string, selectedSerialNumber?: string) => {
         nullifyPromotionDiscount();
 
-        setCartItems((prevItems) =>
+        setCartItemsAndRef((prevItems) =>
             prevItems.filter(
                 (item) => !(item.id === companyStockDetailId && item.selectedSerialNumber === selectedSerialNumber),
             ),
@@ -653,7 +2192,6 @@ const AccountSales = () => {
 
         const isDiscountAmount = selectedPromotion && appliedPromotionDiscount;
 
-        // BIAGDPT
         const isDiscountPercent = (id: string) =>
             selectedPromotionType === 'BIAGDPT' &&
             selectedPromotion?.CompanyStockPromotionItems?.find((data) => data?.companyStockDetailId === id);
@@ -673,6 +2211,7 @@ const AccountSales = () => {
                                 className="h-6 w-full justify-start px-2 text-xs"
                                 onClick={(e) => {
                                     e.preventDefault();
+                                    // ✅ Manual open only sets isProductSelectionOpen
                                     setIsProductSelectionOpen(true);
                                 }}
                             >
@@ -743,42 +2282,41 @@ const AccountSales = () => {
                         <span className="h-6 w-full text-sm font-semibold">{watch('totalQuantity')}</span>
                     ) : (
                         <div className="flex items-center justify-center gap-1">
-                                    <Button
-                                        variant="outline"
-                                        size="icon"
-                                        className="h-6 w-6 bg-transparent"
-                                        onClick={(e) => {
-                                            e.preventDefault();
-                                            handleCartQuantityChange(item.id, -1, item.selectedSerialNumber);
-                                        }}
-                                    >
-                                        <MinusIcon className="h-3 w-3" />
-                                        <span className="sr-only">Decrease quantity</span>
-                                    </Button>
-                                    <Input
-                                        type="number"
-                                        value={item.quantity}
-                                        readOnly
-                                        className="h-6 w-10 p-0 text-center text-xs"
-                                    />
-                                    <Button
-                                        variant="outline"
-                                        size="icon"
-                                        className="h-6 w-6 bg-transparent"
-                                        onClick={(e) => {
-                                            e.preventDefault();
-                                            if (item.stockOnHand === item.quantity && !supervisorDetails) {
-                                                setIsInventoryZero(true);
-                                                toast.error('Max limit reached');
-                                            } else {
-                                                handleCartQuantityChange(item.id, 1, item.selectedSerialNumber);
-                                            }
-                                        }}
-                                    >
-                                        <PlusIcon className="h-3 w-3" />
-                                        <span className="sr-only">Increase quantity</span>
-                                    </Button>
-                            
+                            <Button
+                                variant="outline"
+                                size="icon"
+                                className="h-6 w-6 bg-transparent"
+                                onClick={(e) => {
+                                    e.preventDefault();
+                                    handleCartQuantityChange(item.id, -1, item.selectedSerialNumber);
+                                }}
+                            >
+                                <MinusIcon className="h-3 w-3" />
+                                <span className="sr-only">Decrease quantity</span>
+                            </Button>
+                            <Input
+                                type="number"
+                                value={item.quantity}
+                                readOnly
+                                className="h-6 w-10 p-0 text-center text-xs"
+                            />
+                            <Button
+                                variant="outline"
+                                size="icon"
+                                className="h-6 w-6 bg-transparent"
+                                onClick={(e) => {
+                                    e.preventDefault();
+                                    if (item.stockOnHand === item.quantity && !supervisorDetails) {
+                                        setIsInventoryZero(true);
+                                        toast.error('Max limit reached');
+                                    } else {
+                                        handleCartQuantityChange(item.id, 1, item.selectedSerialNumber);
+                                    }
+                                }}
+                            >
+                                <PlusIcon className="h-3 w-3" />
+                                <span className="sr-only">Increase quantity</span>
+                            </Button>
                         </div>
                     ),
             },
@@ -974,7 +2512,7 @@ const AccountSales = () => {
         form.reset();
         setIsDebtorSelected(false);
         setSelectedDebtor(null);
-        setCartItems([]);
+        setCartItemsAndRef([]);
         setSelectedRep(null);
         setASInvoiceCount(asInvoiceCount + 1);
         setSupervisorDetails(null);
@@ -987,7 +2525,6 @@ const AccountSales = () => {
         if (!selectedDebtor) return;
 
         const cleanedPayload: Partial<AnyAccountSale> = cleanDataPayload(values);
-        console.log("clean payload",cleanedPayload)
         const selectedPromotion = appliedPromotion?.promotion;
 
         const selectedPromotionPayload = selectedPromotion
@@ -999,7 +2536,6 @@ const AccountSales = () => {
             : {};
 
         function cartItemsWithFreeQuantity() {
-            console.log("values.item",values.items)
             return values.items.flatMap((item) => {
                 const promotionType = appliedPromotion?.promotion?.CompanyStockPromotionType?.code;
                 const cartItem = cartItems.find((data) => data?.id === item.companyStockDetailId);
@@ -1055,8 +2591,6 @@ const AccountSales = () => {
                                     accountNumber: data.data.CompanyDebtor.accountNumber,
                                 });
                             } else {
-                                // Offline Print data
-
                                 setPrintData({
                                     accountSales: asValues,
                                     cartItems: cartItems.map((item) => {
@@ -1086,8 +2620,6 @@ const AccountSales = () => {
                                     }),
                                     accountNumber: selectedDebtor?.accountNumber,
                                 });
-
-                                // Saving data to indexedDB
 
                                 const offlineAccountSalesData = (await getDBData(
                                     getIDBKey(apiUrls.accountSales),
@@ -1144,7 +2676,6 @@ const AccountSales = () => {
                                     updateOfflineAccountSalesData,
                                 );
 
-                                // Stock Update
                                 const offlineStockDetailsData = (await getDBData(
                                     getIDBKey(apiUrls.stocks),
                                 )) as CompanyStockDetailsListResponse;
@@ -1255,11 +2786,10 @@ const AccountSales = () => {
     };
 
     // Promotions
-
     function handleApplyPromotion(appliedPromo: AppliedPromotionDetails, currentCartItems?: AccountSaleCartItem[]) {
         setAppliedPromotion(appliedPromo);
 
-        const itemsToUse = currentCartItems ?? cartItems;
+        const itemsToUse = currentCartItems ?? cartItemsRef.current;
 
         const selectedPromotion = appliedPromo?.promotion;
         const promotionType = selectedPromotion?.CompanyStockPromotionType?.code;
@@ -1281,63 +2811,32 @@ const AccountSales = () => {
 
             const promotionalItem = qualifyingItems?.find((qual) => qual?.companyStockDetailId === item.id);
 
-            // 1) SP && 17) BMF
             if (promotionalItem && (promotionType === 'SP' || promotionType === 'BMF')) {
                 const promotionalPrice = +promotionalItem.promotionalPrice || 0;
                 appliedDiscountAmount += (item.unitPrice - promotionalPrice) * item.quantity;
                 updatedItem.promotionalPrice = promotionalPrice;
             }
 
-            // 2) B1G1
             if (promotionalItem && promotionType === 'B1G1') {
                 updatedItem.freeQuantity = freeQuantity;
             }
 
-            // 3) B1GDP
-            // 4) B1GDV
-
-            // 5) B1FRV
             if (promotionType === 'B1FRV') {
             }
 
-            // 6) BIAGIB
-            // 7) BAGA
-            // 8) BIAGDPB
-
-            // 9) BIAGDPT
             if (promotionalItem && promotionType === 'BIAGDPT') {
                 const percent = (selectedPromotion?.discountPercent || 0) / 100;
-
                 appliedDiscountAmount += (item.unitPrice * item.quantity - item.discount) * percent;
             }
 
-            // 10) BIAGDVT
             if (promotionType === 'BIAGDVT') {
                 appliedDiscountAmount = selectedPromotion?.discountValue || 0;
             }
 
-            // 11) SRVGDVT
-            // 12) SRVGDPT
-            // 13) SRVGIA
-            // 14) BGFRV
-            // 15) BGGDPGI
-            // 16) BGGDVGI
-            // 18) BMMGGRD
-            // 19) BMMGGPD
-            // 20) BIAGV
-            // 21) BXGCF
-            // 22) BAFRV
-            // 23) STVGDA
-            // 24) STVGDP
-            // 25) BMMGPRV
-            // 26) BGGADV
-            // 27) BGGAPP
-            // 28) BGGAP
-
             return updatedItem;
         });
 
-        setCartItems(updatedItems);
+        setCartItemsAndRef(updatedItems);
         setAppliedPromotionDiscount(appliedDiscountAmount);
     }
 
@@ -1353,8 +2852,6 @@ const AccountSales = () => {
                 isAccountSalePending ||
                 isQuotationPending ||
                 isSaleOrderPending
-                // isApplyPromotionPending
-                // isValidatePromotionPending
             }
         >
             <div
@@ -1473,7 +2970,6 @@ const AccountSales = () => {
                                 />
                             </div>
 
-                            {/* Display cart items validation error */}
                             {errors.items && (
                                 <div className="px-4 py-2">
                                     <p className="text-xs text-red-500">{errors.items.message}</p>
@@ -1485,23 +2981,21 @@ const AccountSales = () => {
                     </form>
                 </Form>
 
-                {(isProductSelectionOpen || scannedBarcode) && (
+                
+                {/* {(isProductSelectionOpen || scannedBarcode) && ( */}
                     <ProductSelection
                         isOpen={isProductSelectionOpen}
                         onClose={onProductSelectionClose}
                         onSelectProduct={handleSelectProduct}
                         companyDebtorId={companyDebtorId}
-                        key={companyDebtorId || ''}
+                        key={companyDebtorId}
                         isOnline={isOnline}
                         isEmptyStockValidation={true}
-                        autoSelectWithPrice =  {true}
+                        autoSelectWithPrice={true}
                         scannedBarcode={scannedBarcode}
                         setScannedBarcode={setScannedBarcode}
-                        // onSelectSerialNumber={handleSelectSerialNumber}
-                        // isSerialNumberOpen={isSerialNumberModalOpen}
-                        // setIsSerialNumberOpen={setIsSerialNumberModalOpen}
                     />
-                )}
+                
 
                 {printData && <AccountSalesInvoiceDialog printData={printData} onClose={() => setPrintData(null)} />}
 
