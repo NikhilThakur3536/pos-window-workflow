@@ -15,31 +15,7 @@ app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
 
 const APP_NAME = 'Infooware POS';
 
-const BASE_IMPORTS_PATH = path.join(os.homedir(), 'Desktop', 'desktopretail', 'imports');
-const DEFAULT_FOLDERS = [
-  'stock',
-  'inventory',
-  'markup',
-  'pricing',
-  'promotion-retail',
-  'promotion-wholesale'
-  // Add more modules here in future
-];
-async function createDefaultFolders() {
-  try {
-    await fs.mkdir(BASE_IMPORTS_PATH, { recursive: true });
-    
-    for (const folder of DEFAULT_FOLDERS) {
-      const folderPath = path.join(BASE_IMPORTS_PATH, folder);
-      await fs.mkdir(folderPath, { recursive: true });
-      console.log(`📁 Folder created/ready: imports/${folder}`);
-    }
-    
-    console.log('✅ All import folders initialized successfully');
-  } catch (err) {
-    console.error('❌ Error creating folders:', err);
-  }
-}
+const BASE_IMPORTS_PATH = 'C:\\ProgramData\\DesktopRetail\\imports';
 
 // Offline & Online
 let isOffline = false;
@@ -174,13 +150,13 @@ ipcMain.handle('save-to-folder', async (_, payload) => {
     const targetFolder = path.join(BASE_IMPORTS_PATH, moduleType || '');
 
     // Auto-create folder if not exists
-    await fs.mkdir(targetFolder, { recursive: true });
+    // await fs.mkdir(targetFolder, { recursive: true });
 
     const finalFilePath = path.join(targetFolder, newFileName);
 
     await fs.copyFile(filePath, finalFilePath);
 
-    console.log(`✅ File saved: imports/${moduleType}/${newFileName}`);
+    console.log(`File saved: imports/${moduleType}/${newFileName}`);
 
     return { 
       success: true, 
@@ -189,7 +165,7 @@ ipcMain.handle('save-to-folder', async (_, payload) => {
     };
 
   } catch (error) {
-    console.error('❌ Save error:', error);
+    console.error('Save error:', error);
     return { success: false, error: error.message };
   }
 });
@@ -437,7 +413,7 @@ if (!gotTheLock) {
     });
 
     app.on('ready', async () => {
-        await createDefaultFolders();
+        // await createDefaultFolders();
         await createWindow();
         // createTray();
 
