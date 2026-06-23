@@ -57,6 +57,7 @@ import {
     TruckElectric,
     HelpCircle,
     Settings2,
+    Barcode,
 } from 'lucide-react';
 
 export interface TopMenuItem {
@@ -363,6 +364,11 @@ export const getMenuData = (
                                         label: 'Data Import Center',
                                         href: '/utilities/data-import-center',
                                         icon: Database,
+                                    },
+                                    {
+                                        label: 'Labels',
+                                        href: '/utilities/labels',
+                                        icon: Barcode,
                                     },
                                     {
                                         label: 'Settings',
