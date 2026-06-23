@@ -6,6 +6,7 @@ import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { DataTable } from '@/components/dynamic-table/data-table';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
+import { Loader2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { useAuthUser } from '@/stores/auth-user.store';
@@ -34,7 +35,10 @@ type ViewMode = 'list' | 'form';
 const LabelTemplates = () => {
     const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
-
+    const [copies, setCopies] = useState(1);
+    const [actionLoading, setActionLoading] = useState<
+        'preview' | 'print' | null
+    >(null);
     const [pagination, setPagination] = useState<PaginationState>({
         pageIndex: 0,
         pageSize: 10,
@@ -78,9 +82,12 @@ const LabelTemplates = () => {
     const [stockModalOpen, setStockModalOpen] = useState(false);
     const [selectedStocks, setSelectedStocks] = useState<string[]>([]);
     const [pendingAction, setPendingAction] = useState<{
-        type: 'preview' | 'print' | null;
-        template: LabelTemplate | null;
-    }>({ type: null, template: null });
+            type: 'preview' | 'print' | null;
+            template: LabelTemplate | null;
+        }>({
+            type: null,
+            template: null,
+        });
 
     const columns: ColumnDef<LabelTemplate>[] = [
         {
@@ -157,22 +164,22 @@ const LabelTemplates = () => {
                             <Printer className="h-4 w-4" />
                         </Button>
 
-                        <Button
+                        {/* <Button
                             variant="ghost"
                             size="sm"
                             onClick={() => handleEdit(template)}
                         >
                             <FileText className="h-4 w-4" />
-                        </Button>
+                        </Button> */}
 
-                        <Button
+                        {/* <Button
                             variant="ghost"
                             size="sm"
                             onClick={() => handleDelete(template.id)}
                             className="text-destructive"
                         >
                             <Trash2 className="h-4 w-4" />
-                        </Button>
+                        </Button> */}
                     </div>
                 );
             },
@@ -180,39 +187,135 @@ const LabelTemplates = () => {
     ];
 
     const handlePreview = (template: LabelTemplate) => {
+        setCopies(1);
         setPendingAction({ type: 'preview', template });
         setStockModalOpen(true);
     };
 
     const handlePrint = (template: LabelTemplate) => {
+         setCopies(1);
         setPendingAction({ type: 'print', template });
         setStockModalOpen(true);
     };
 
-    const handleConfirmStockAction = async () => {
-        if (!pendingAction.template) return;
+//     const handleConfirmStockAction = async () => {
+//         if (!pendingAction.template) return;
 
-        const payload = {
-            templateId: pendingAction.template.id,
-            companyStockDetailIds: selectedStocks,
-        };
+//         const payload = {
+//             templateId: pendingAction.template.id,
+//             companyStockDetailIds: selectedStocks,
+//         };
+
+//         if (pendingAction.type === 'preview') {
+//     const blob = await previewMutation.mutateAsync(payload);
+
+//     console.log(blob);
+//     console.log(blob instanceof Blob);
+
+//     const pdfUrl = URL.createObjectURL(blob);
+
+//     window.open(pdfUrl, '_blank');
+// }
+
+//         if (pendingAction.type === 'print') {
+//             printMutation.mutate({
+//                 ...payload,
+//                 copies: 1,
+//             });
+//         }
+
+//         setStockModalOpen(false);
+//         setSelectedStocks([]);
+//         setPendingAction({ type: null, template: null });
+//     };
+
+//     const handleConfirmStockAction = async () => {
+//     if (!pendingAction.template) return;
+
+//     const payload = {
+//         templateId: pendingAction.template.id,
+//         companyStockDetailIds: selectedStocks,
+//     };
+
+//     try {
+//         if (pendingAction.type === 'preview') {
+//             const blob = await previewMutation.mutateAsync(payload);
+
+//             const pdfUrl = URL.createObjectURL(blob);
+
+//             window.open(pdfUrl, '_blank');
+//         }
+
+//         if (pendingAction.type === 'print') {
+//     const blob = await printMutation.mutateAsync({
+//         ...payload,
+//         copies,
+//     });
+
+//     const pdfUrl = URL.createObjectURL(blob);
+
+//     const win = window.open(pdfUrl);
+
+//     win?.addEventListener('load', () => {
+//         win.print();
+//     });
+// }
+//     } finally {
+//         setStockModalOpen(false);
+//         setSelectedStocks([]);
+//         setCopies(1);
+//         setPendingAction({
+//             type: null,
+//             template: null,
+//         });
+//     }
+// };
+
+const handleConfirmStockAction = async () => {
+    if (!pendingAction.template) return;
+
+    const payload = {
+        templateId: pendingAction.template.id,
+        companyStockDetailIds: selectedStocks,
+    };
+
+    try {
+        setActionLoading(pendingAction.type);
 
         if (pendingAction.type === 'preview') {
-            const result = await previewMutation.mutateAsync(payload);
-            setPreviewData(result);
+            const blob = await previewMutation.mutateAsync(payload);
+
+            const pdfUrl = URL.createObjectURL(blob);
+
+            window.open(pdfUrl, '_blank');
         }
 
         if (pendingAction.type === 'print') {
-            printMutation.mutate({
+            const blob = await printMutation.mutateAsync({
                 ...payload,
-                copies: 1,
+                copies,
+            });
+
+            const pdfUrl = URL.createObjectURL(blob);
+
+            const win = window.open(pdfUrl);
+
+            win?.addEventListener('load', () => {
+                win.print();
             });
         }
+    } finally {
+        setActionLoading(null);
 
         setStockModalOpen(false);
         setSelectedStocks([]);
-        setPendingAction({ type: null, template: null });
-    };
+        setCopies(1);
+        setPendingAction({
+            type: null,
+            template: null,
+        });
+    }
+};
 
     const handleEdit = (template: LabelTemplate) => {
         setSelectedTemplate(template);
@@ -230,9 +333,18 @@ const LabelTemplates = () => {
         setShowForm(true);
     };
 
-    const onFormClose = () => {
+    // const onFormClose = () => {
+    //     setShowForm(false);
+    //     setSelectedTemplate(null);
+    // };
+
+    const onFormClose = async (refresh = false) => {
         setShowForm(false);
         setSelectedTemplate(null);
+
+        if (refresh) {
+            await query.refetch();
+        }
     };
 
     return (
@@ -277,9 +389,17 @@ const LabelTemplates = () => {
                     <LabelTemplateForm
                         editingTemplate={selectedTemplate}
                         open={true}
-                        onClose={() => {
+                        // onClose={() => {
+                        //     setSelectedTemplate(null);
+                        //     setViewMode('list');
+                        // }}
+                        onClose={(refresh?: boolean) => {
                             setSelectedTemplate(null);
                             setViewMode('list');
+
+                            if (refresh) {
+                                query.refetch();
+                            }
                         }}
                     />
                 </div>
@@ -310,6 +430,27 @@ const LabelTemplates = () => {
                                 </label>
                             ))}
                         </div>
+                        {pendingAction.type === 'print' && (
+    <div className="space-y-2">
+        <label className="text-sm font-medium">
+            Number of Copies
+        </label>
+
+        <Input
+            type="number"
+            min={1}
+            value={copies}
+            onChange={(e) =>
+                setCopies(
+                    Math.max(
+                        1,
+                        Number(e.target.value) || 1
+                    )
+                )
+            }
+        />
+    </div>
+)}
 
                         <div className="flex justify-end gap-2">
                             <Button
@@ -323,7 +464,16 @@ const LabelTemplates = () => {
                             </Button>
 
                             <Button onClick={handleConfirmStockAction}>
-                                Confirm
+                                {actionLoading ? (
+                                    <>
+                                        <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                                        {actionLoading === 'preview'
+                                            ? 'Generating Preview...'
+                                            : 'Preparing Print...'}
+                                    </>
+                                ) : (
+                                    'Confirm'
+                                )}
                             </Button>
                         </div>
                     </div>

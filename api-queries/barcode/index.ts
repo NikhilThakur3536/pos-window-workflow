@@ -172,6 +172,7 @@ export async function previewLabel(
             url: apiUrls.labelTemplate.preview.url,
             method: apiUrls.labelTemplate.preview.method,
             data,
+            responseType: 'blob',
         })
     ).data;
 }
@@ -198,6 +199,7 @@ export async function printLabel(
             url: apiUrls.labelTemplate.print.url,
             method: apiUrls.labelTemplate.print.method,
             data,
+            responseType: 'blob',
         })
     ).data;
 }

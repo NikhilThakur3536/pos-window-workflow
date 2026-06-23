@@ -56,6 +56,7 @@ import {
     Vault,
     TruckElectric,
     HelpCircle,
+    Settings2,
 } from 'lucide-react';
 
 export interface TopMenuItem {
@@ -362,6 +363,11 @@ export const getMenuData = (
                                         label: 'Data Import Center',
                                         href: '/utilities/data-import-center',
                                         icon: Database,
+                                    },
+                                    {
+                                        label: 'Settings',
+                                        href: '/utilities/settings',
+                                        icon: Settings2,
                                     },
                                     {
                                         label: 'File Upload Center',

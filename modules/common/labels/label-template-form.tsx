@@ -32,10 +32,10 @@ const DEFAULT_FORM_DATA: LabelTemplateFormData = {
 
 const DEFAULT_ELEMENT: Element = {
     type: '',
-    x: 0,
-    y: 0,
-    width: 10,
-    height: 10,
+    x: "",
+    y: "",
+    width: "",
+    height: "",
 };
 
 const ELEMENT_SCHEMA: Record<string, string[]> = {
@@ -47,6 +47,20 @@ const ELEMENT_SCHEMA: Record<string, string[]> = {
     barcode: ['x', 'y', 'width', 'height'],
     unitPrice: ['prefix', 'suffix', 'x', 'y', 'width', 'fontSize', 'suffixFontSize', 'bold'],
     price: ['prefix', 'suffix', 'x', 'y', 'width', 'height', 'fontSize', 'suffixFontSize', 'suffixGap'],
+};
+const FIELD_PLACEHOLDERS: Record<string, string> = {
+    x: 'Enter X Position',
+    y: 'Enter Y Position',
+    width: 'Enter Width',
+    height: 'Enter Height',
+    fontSize: 'Enter Font Size',
+    suffixFontSize: 'Enter Suffix Font Size',
+    lineHeight: 'Enter Line Height',
+    suffixGap: 'Enter Suffix Gap',
+    prefix: 'Enter Prefix Text',
+    suffix: 'Enter Suffix Text',
+    uppercase: 'Uppercase (true/false)',
+    bold: 'Bold (true/false)',
 };
 
 const LabelTemplateForm = ({ editingTemplate, onClose, open }: any) => {
@@ -143,6 +157,7 @@ const LabelTemplateForm = ({ editingTemplate, onClose, open }: any) => {
                             <div className="space-y-3">
                                 <Label>Name</Label>
                                 <Input
+                                    placeholder="Enter template name"
                                     value={formData.name}
                                     onChange={(e) => handleFormChange('name', e.target.value)}
                                 />
@@ -193,7 +208,7 @@ const LabelTemplateForm = ({ editingTemplate, onClose, open }: any) => {
                                 {elementFields.map((field) => (
                                     <Input
                                         key={field}
-                                        placeholder={field}
+                                        placeholder={FIELD_PLACEHOLDERS[field] || `Enter ${field}`}
                                         type={typeof newElement[field] === 'number' ? 'number' : 'text'}
                                         value={newElement[field] ?? ''}
                                         onChange={(e) =>
