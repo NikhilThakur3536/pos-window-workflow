@@ -301,7 +301,7 @@ const InvoiceDetailsForm = ({
 
                     <div className="space-y-2">
                         <Label htmlFor="address" className="text-xs">
-                            Address Details <MandatoryField />
+                            Address Details 
                         </Label>
                         <FormField
                             control={control}
