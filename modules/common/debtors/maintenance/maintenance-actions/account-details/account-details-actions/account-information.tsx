@@ -11,6 +11,7 @@ import { useCreateDebtorFn, useUpdateDebtorFn } from '@/api-queries/debtor';
 import { toast } from 'sonner';
 import moment from 'moment-timezone';
 import { cleanDataPayload } from '@/utils/helpers';
+import { getCompanies,Company } from '@/api-queries/company-details';
 
 interface AccountInformationFormData {
     accountNumber: string;
@@ -40,10 +41,35 @@ interface AccountInformationFormData {
     deliveryRoute?: string;
     picture?: FileList | null;
     companyDebtorType: CompanyDebtorType;
+    useAlternateBillingCompany?: boolean;
+    billingCompanyId?: string | null;
 }
 
 const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCreditor | null; onClose: () => void }) => {
-    const { register, handleSubmit, control, watch, reset } = useForm<AccountInformationFormData>({
+    // Get company data from localStorage
+    const getCompanyData = () => {
+        try {
+            const authStore = localStorage.getItem('pos-auth-store');
+            if (!authStore) return { id: '', name: '' };
+            
+            const parsed = JSON.parse(authStore);
+            return {
+                id: parsed?.state?.company?.id || '',
+                name: parsed?.state?.company?.companyName || ''
+            };
+        } catch (e) {
+            console.error('Failed to read company data from pos-auth-store', e);
+            return { id: '', name: '' };
+        }
+    };
+
+    const companyData = getCompanyData();
+    const [companies, setCompanies] = useState<Company[]>([]);
+    const [loadingCompanies, setLoadingCompanies] = useState(false);
+
+   
+
+    const { register, handleSubmit, control, watch, reset, setValue } = useForm<AccountInformationFormData>({
         defaultValues: {
             accountNumber: debtor?.accountNumber || '',
             name: debtor?.name || '',
@@ -71,10 +97,35 @@ const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCredito
             deliveryAddressPostalCode: debtor?.deliveryAddressPostalCode || '',
             deliveryRoute: debtor?.deliveryAddress || '',
             companyDebtorType: debtor?.companyDebtorType || 'EXTERNAL',
+            useAlternateBillingCompany: (debtor as any)?.useAlternateBillingCompany ?? false,
+            billingCompanyId: (debtor as any)?.billingCompanyId || companyData.id,
         },
     });
+
     const { mutate: createDebtor } = useCreateDebtorFn();
     const { mutate: updateDebtor } = useUpdateDebtorFn();
+
+    const companyDebtorType = watch('companyDebtorType');
+    const showAlternateBilling = companyDebtorType === 'COMPANY_OWNED';
+
+     useEffect(() => {
+        const fetchCompanies = async () => {
+            if (!showAlternateBilling) return;
+            
+            setLoadingCompanies(true);
+            try {
+                const response = await getCompanies({}); 
+                setCompanies(response.data || []);
+            } catch (error) {
+                console.error('Failed to fetch companies:', error);
+                toast.error('Failed to load companies list');
+            } finally {
+                setLoadingCompanies(false);
+            }
+        };
+
+        fetchCompanies();
+    }, [showAlternateBilling]);
 
     const onSubmit = (data: AccountInformationFormData) => {
         const payload = cleanDataPayload(data);
@@ -127,6 +178,17 @@ const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCredito
 
     const logoFile = watch('picture');
     const [logoPreview, setLogoPreview] = useState<string | null>(null);
+
+    // Set billing company data
+    useEffect(() => {
+        if (!debtor) {
+            setValue('billingCompanyId', companyData.id);
+            setValue('useAlternateBillingCompany', false);
+        } else {
+            // For editing existing debtor
+            setValue('billingCompanyId', (debtor as any)?.billingCompanyId || companyData.id);
+        }
+    }, [debtor, setValue, companyData.id]);
 
     useEffect(() => {
         if (logoFile && logoFile.length > 0) {
@@ -201,6 +263,57 @@ const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCredito
                                     )}
                                 />
                             </div>
+
+                            {showAlternateBilling && (
+                        <>
+                            <div className="grid grid-cols-3 items-center gap-2">
+                                <Label className="text-sm">Use Alternate Billing Company</Label>
+                                <div className="col-span-2">
+                                    <Controller
+                                        name="useAlternateBillingCompany"
+                                        control={control}
+                                        render={({ field }) => (
+                                            <Checkbox
+                                                checked={!!field.value}
+                                                onCheckedChange={field.onChange}
+                                            />
+                                        )}
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-3 items-center gap-2">
+                                <Label className="text-sm">Billing Company</Label>
+                                <Controller
+                                    name="billingCompanyId"
+                                    control={control}
+                                    render={({ field }) => (
+                                        <Select onValueChange={field.onChange} value={field.value || undefined}>
+                                            <SelectTrigger className="col-span-2 h-8 w-full">
+                                                <SelectValue placeholder="Select billing company" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {loadingCompanies ? (
+                                                    <SelectItem value="any" disabled>Loading companies...</SelectItem>
+                                                ) : (
+                                                    companies.map((company) => (
+                                                        <SelectItem key={company.id} value={company.id}>
+                                                            {company.companyName || company.companyName}
+                                                        </SelectItem>
+                                                    ))
+                                                )}
+                                                {companyData.id && !companies.some(c => c.id === companyData.id) && (
+                                                    <SelectItem value={companyData.id}>
+                                                        {companyData.name} (Current)
+                                                    </SelectItem>
+                                                )}
+                                            </SelectContent>
+                                        </Select>
+                                    )}
+                                />
+                            </div>
+                        </>
+                    )}
 
                             <div className="grid grid-cols-3 items-center gap-2">
                                 <Label htmlFor="companyRegistrationNumber" className="text-sm">

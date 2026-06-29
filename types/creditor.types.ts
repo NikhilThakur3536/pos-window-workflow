@@ -53,6 +53,8 @@ export interface CompanyCreditor {
     CompanyCreditorSetting: CompanyCreditorSetting;
     CompanyCreditorBankingInfo: BaseBankingInfo;
     companyDebtorType: CompanyDebtorType;
+    useAlternateBillingCompany: boolean,
+    billingCompanyId: string | null,
 }
 
 export interface UpdatedCompanyCreditor extends Partial<CompanyCreditor> {
