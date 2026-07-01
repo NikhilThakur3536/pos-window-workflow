@@ -201,9 +201,9 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
             createDebtorReceipt(payload, {
                 onSuccess: async (data) => {
                     if (data.success) {
-                        router.push('/debtors/receipts');
                         toast.success('Payment confirmed! Debtor receipt generated.');
                         resetFormAndStatesAfterSubmission(form);
+                        router.refresh();
                     } else {
                         toast.error('Debtor receipt creation failed');
                     }
@@ -214,7 +214,7 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
                 },
             });
         },
-        [selectedDebtor, receiptDetails],
+        [selectedDebtor, receiptDetails,router],
     );
 
     // Balance Details and Last Payment
