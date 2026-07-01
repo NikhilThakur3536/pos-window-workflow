@@ -23,6 +23,7 @@ interface PaginationState {
 interface ListOnlyTableProps {
     columns: Column[];
     data: any[];
+    isLoading?: boolean;
     onRowClick?: (row: any, index: number) => void;
     onRowDoubleClick?: (row: any, index: number) => void;
     selectedRowKey?: string | number | null;
@@ -51,6 +52,7 @@ export function ListOnlyTable({
     lineCommentExtractor = (row) => row.lineComment,
     totalCount,
     pagination,
+    isLoading = false,
     setPagination,
     showNoDataAlert = true,
     showNoDataMessage = 'No data found.',
@@ -93,6 +95,7 @@ export function ListOnlyTable({
     const table = useReactTable({
         data,
         columns: columnDefs,
+        autoResetPageIndex: false,
         state: shouldShowPagination
             ? {
                   pagination: pagination ?? { pageIndex: 0, pageSize: 10 },
@@ -124,7 +127,7 @@ export function ListOnlyTable({
                         ))}
                     </TableHeader>
 
-                    <TableBody>
+                    {/* <TableBody>
                         {table.getRowModel().rows?.length == 0 && showNoDataAlert ? (
                             <TableRow className="py-2 text-gray-600">
                                 {isOnline || staticTable ? (
@@ -215,7 +218,124 @@ export function ListOnlyTable({
                                 );
                             })
                         )}
-                    </TableBody>
+                    </TableBody> */}
+                    <TableBody>
+    {isLoading ? (
+        <TableRow>
+            <TableCell
+                colSpan={table.options.columns.length}
+                className="h-32"
+            >
+                <div className="flex h-full items-center justify-center">
+                    <div className="h-8 w-8 animate-spin rounded-full border-4 border-gray-300 border-t-blue-600" />
+                </div>
+            </TableCell>
+        </TableRow>
+    ) : table.getRowModel().rows?.length === 0 && showNoDataAlert ? (
+        <TableRow className="py-2 text-gray-600">
+            {isOnline || staticTable ? (
+                <TableCell colSpan={table.options.columns.length} className="text-center">
+                    {showNoDataMessage}
+                </TableCell>
+            ) : (
+                <TableCell colSpan={table.options.columns.length}>
+                    <OfflineFetchDataError />
+                </TableCell>
+            )}
+        </TableRow>
+    ) : (
+        table.getRowModel().rows.map((row) => {
+            const rowKey = rowKeyExtractor(row.original);
+            const isSelected = selectedRowKey !== undefined && rowKey === selectedRowKey;
+            const lineComment = showLineComments ? lineCommentExtractor(row.original) : null;
+
+            return (
+                <React.Fragment key={row.id}>
+                    <TableRow
+                        className={`text-xs hover:bg-gray-50 ${
+                            disabledRows &&
+                            (row?.original?.disabled
+                                ? 'cursor-not-allowed bg-gray-50 text-gray-500'
+                                : 'cursor-pointer')
+                        } ${
+                            isSelected ? 'bg-blue-50 hover:bg-blue-100' : ''
+                        } ${lineComment ? 'border-b-0 pb-0' : ''}`}
+                        onClick={(e) => {
+                            if (disabledRows && row.original.disabled) {
+                                toast.error(disabledRows);
+                                return;
+                            }
+
+                            if (e.detail === 1) {
+                                onRowClick?.(row.original, row.index);
+                            }
+                        }}
+                        onDoubleClick={() => {
+                            onRowDoubleClick?.(row.original, row.index);
+                        }}
+                    >
+                        {row.getVisibleCells().map((cell) => (
+                            <TableCell
+                                key={cell.id}
+                                className={cell.column.columnDef.meta as string}
+                            >
+                                {flexRender(
+                                    cell.column.columnDef.cell,
+                                    cell.getContext(),
+                                )}
+                            </TableCell>
+                        ))}
+                    </TableRow>
+
+                    {(lineComment || (itemError && itemError[row.index])) && (
+                        <TableRow key={`${row.id}-extra`}>
+                            <TableCell colSpan={columns.length} className="py-0">
+                                {lineComment && (
+                                    <div className="pb-1 text-sm font-semibold">
+                                        {lineComment}
+                                    </div>
+                                )}
+
+                                {itemError && itemError[row.index] && (
+                                    <div className="bg-red-50 px-2 py-1 text-xs text-red-500">
+                                        Error(s) in item {row.index + 1} -
+                                        {Object.entries(itemError[row.index])
+                                            .map(([key, val]) => {
+                                                const value = val as
+                                                    | { message?: string }
+                                                    | undefined;
+
+                                                return value?.message
+                                                    ? {
+                                                          key,
+                                                          message: value.message,
+                                                      }
+                                                    : null;
+                                            })
+                                            .filter(
+                                                (
+                                                    v,
+                                                ): v is {
+                                                    key: string;
+                                                    message: string;
+                                                } => v !== null,
+                                            )
+                                            .map((v, idx, arr) => (
+                                                <React.Fragment key={v.key}>
+                                                    {v.message}
+                                                    {idx < arr.length - 1 && ' | '}
+                                                </React.Fragment>
+                                            ))}
+                                    </div>
+                                )}
+                            </TableCell>
+                        </TableRow>
+                    )}
+                </React.Fragment>
+            );
+        })
+    )}
+</TableBody>
                 </Table>
             </div>
             {shouldShowPagination && totalCount != null && pagination && setPagination && (
