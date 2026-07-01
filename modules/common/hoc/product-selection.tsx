@@ -335,6 +335,7 @@ export function ProductSelection({
                                     pagination={pagination}
                                     setPagination={setPagination}
                                     totalCount={products?.data?.count}
+                                    isLoading={isLoading}
                                 />
                             </div>
                         </div>
