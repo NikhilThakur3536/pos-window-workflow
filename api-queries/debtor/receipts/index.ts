@@ -96,7 +96,7 @@ export const useGetDebtorReceiptById = (id: string) => {
 export const debtorReceiptDetailsSchema = z.object({
     companyDebtorId: z.string().min(1, 'Company Debtor ID is required'),
     name: z.string().min(1, 'Name is required'),
-    address: z.string().min(1, 'Address is required'),
+    address: z.string().optional(),
     receiptDate: z.string().min(1, 'Receipt Date is required'),
     referenceNumber: z.string().min(1, 'Reference Number is required'),
     secondNarrative: z.string().optional(),

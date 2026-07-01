@@ -4,6 +4,7 @@ import {
     DebtorReceiptDetailsSchema,
     useCreateDebtorReceipt,
 } from '@/api-queries/debtor/receipts';
+import { useRouter } from 'next/navigation';
 import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -49,6 +50,7 @@ export interface PaymentSuccessType {
 }
 
 const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
+    const router = useRouter();
     const isOnline = useNetworkStore((state) => state?.online);
 
     // Form
@@ -199,6 +201,7 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
             createDebtorReceipt(payload, {
                 onSuccess: async (data) => {
                     if (data.success) {
+                        router.push('/debtors/receipts');
                         toast.success('Payment confirmed! Debtor receipt generated.');
                         resetFormAndStatesAfterSubmission(form);
                     } else {
@@ -318,7 +321,7 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
 
                                 <div className="space-y-2">
                                     <Label htmlFor="address" className="text-xs">
-                                        Address Details <MandatoryField />
+                                        Address Details
                                     </Label>
                                     <FormField
                                         control={control}
@@ -337,7 +340,7 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
                                     />
                                 </div>
 
-                                <div className="flex items-center gap-2">
+                                {/* <div className="flex items-center gap-2">
                                     <Label htmlFor="receiptDate" className="w-28 shrink-0 text-xs">
                                         Receipt Date <MandatoryField />
                                     </Label>
@@ -352,6 +355,41 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
                                                         type="date"
                                                         max={new Date().toISOString().split('T')[0]}
                                                         className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                                    />
+                                                </FormControl>
+                                                <FormMessage className="!-mt-2 !text-xs" />
+                                            </FormItem>
+                                        )}
+                                    />
+                                </div> */}
+
+                                <div className="flex items-center gap-2">
+                                    <Label htmlFor="receiptDate" className="w-28 shrink-0 text-xs">
+                                        Receipt Date <MandatoryField />
+                                    </Label>
+                                    <FormField
+                                        control={control}
+                                        name="receiptDate"
+                                        render={({ field }) => (
+                                            <FormItem className="flex-grow">
+                                                <FormControl>
+                                                    <Input
+                                                        {...field}
+                                                        type="date"
+                                                        max={new Date().toISOString().split('T')[0]} // UI restriction
+                                                        className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                                        onChange={(e) => {
+                                                            const selectedDate = e.target.value;
+                                                            const today = new Date().toISOString().split('T')[0];
+
+                                                            if (selectedDate > today) {
+                                                                toast.error("Receipt date cannot be in the future");
+                                                                // Reset to today
+                                                                field.onChange(today);
+                                                            } else {
+                                                                field.onChange(selectedDate);
+                                                            }
+                                                        }}
                                                     />
                                                 </FormControl>
                                                 <FormMessage className="!-mt-2 !text-xs" />
