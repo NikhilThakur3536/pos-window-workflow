@@ -64,7 +64,7 @@ const DataImportCenter = () => {
                     route: 'companyStockPricing',
                     hasImportPermission: hasImportPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code),
 
-                    url: '/stocks',
+                    url: '/stocks/pricing',
                     showHistory: true,
                 },
                 {
