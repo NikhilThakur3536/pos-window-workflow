@@ -186,7 +186,7 @@ export default function StocksList() {
                                   onCheckedChange={(val) => {
                                       updateStock({
                                           id: row.original.id,
-                                          status: val ? 'ACTIVE' : 'INACIVE',
+                                          status: val ? 'ACTIVE' : 'INACTIVE',
                                       } as UpdateStockDetailsSchema);
                                   }}
                               />
