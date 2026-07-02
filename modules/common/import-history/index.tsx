@@ -30,6 +30,20 @@ export default function ImportHistory({ importType, isPrintLabel = false }: Impo
     const [openPrint, setOpenPrint] = useState(false);
     const [printData, setPrintData] = useState<StockPrintLabelItem[]>([]);
 
+    const formatDate = (date?: string | null) => {
+    if (!date) return "-";
+
+    return new Intl.DateTimeFormat("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: true,
+    }).format(new Date(date));
+};
+
     const testData = [
         {
             code: '3003',
@@ -215,6 +229,55 @@ export default function ImportHistory({ importType, isPrintLabel = false }: Impo
             },
         },
         {
+            accessorKey: 'status',
+            header: 'Status',
+            cell: ({ row }) => {
+                const status = row.original.status ?? '';
+                console.log("status",status)
+
+                const statusStyles: Record<string,string> = {
+                    COMPLETE: 'bg-green-100 text-green-700',
+                    PENDING: 'bg-yellow-100 text-yellow-700',
+                    FAILED: 'bg-red-100 text-red-700',
+                    PROCESSING: 'bg-blue-100 text-blue-700',
+                    CANCELLED: 'bg-gray-100 text-gray-700',
+                };
+
+                return (
+                    <Badge
+                        className={`${
+                            statusStyles[status] || 'bg-gray-100 text-gray-700'
+                        }`}
+                    >
+                        {status}
+                    </Badge>
+                );
+            },
+        },
+        {
+            accessorKey: "startedAt",
+            header: "Started At",
+            cell: ({ row }) => {
+                return formatDate(row.original.createdAt);
+            },
+        },
+        {
+            accessorKey: "completedAt",
+            header: "Completed At",
+            cell: ({ row }) => {
+                return formatDate(row.original.completedAt);
+            },
+        },
+        {
+            accessorKey: 'errorMessage',
+            header: 'Error',
+            cell: ({ row }) => {
+                return (
+                    <div>{row.original.errorMessage || "-"}</div>
+                );
+            },
+        },
+        {
             accessorKey: 's3FileUrl',
             header: 'Download',
             cell: ({ row }) => {
@@ -256,8 +319,6 @@ export default function ImportHistory({ importType, isPrintLabel = false }: Impo
             ),
         },
     ];
-
-    // Export
 
     async function downloadCSV() {
         getImportHistory({

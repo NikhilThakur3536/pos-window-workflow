@@ -43,6 +43,8 @@ export interface ImportHistoryDetails {
     totalRows: number;
     validRows: number;
     invalidRows: number;
+    completedAt:string;
+    errorMessage:string;
     flushedRows?: number;
     fileName: string;
     s3FileUrl: string;
