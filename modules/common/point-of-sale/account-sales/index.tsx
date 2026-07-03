@@ -2243,8 +2243,7 @@ const AccountSales = () => {
                 label: 'Stock',
                 className: 'w-[60px] text-center',
                 render: (item: AccountSaleCartItem) => {
-                    const remainingStock =
-                        +item?.stockOnHand - item?.quantity - (appliedPromotion ? item?.freeQuantity || 0 : 0);
+                    const remainingStock =item.availableStock ||0;
                     return item.isNewRow ? null : (
                         <div className={`font-semibold ${remainingStock <= 5 ? 'text-red-600' : 'text-green-700'}`}>
                             {remainingStock}

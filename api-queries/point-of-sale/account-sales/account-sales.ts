@@ -45,6 +45,7 @@ export interface AccountSaleCartItemBase {
     lineTotal: number;
     unitPrice: number;
     isNewRow?: boolean;
+    availableStock?:number;
     promotionalPrice?: number;
     freeQuantity?: number;
     isFree?: boolean;
