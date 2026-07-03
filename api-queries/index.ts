@@ -580,6 +580,12 @@ export const apiUrls = {
             method: 'post',
         },
     },
+    import: {
+        uploadToS3: {
+            url: '/api/company/import/upload-to-s3',
+            method: 'POST',
+        },
+    },
     stocks: {
         list: {
             url: '/api/company/companyStockDetails',

@@ -366,6 +366,11 @@ export const getMenuData = (
                                         icon: Database,
                                     },
                                     {
+                                        label: 'Sync Center',
+                                        href: '/utilities/sync-center',
+                                        icon: Database,
+                                    },
+                                    {
                                         label: 'Labels',
                                         href: '/utilities/labels',
                                         icon: Barcode,
@@ -375,11 +380,11 @@ export const getMenuData = (
                                         href: '/utilities/settings',
                                         icon: Settings2,
                                     },
-                                    {
-                                        label: 'File Upload Center',
-                                        href: '/file-imports',
-                                        icon: File,
-                                    },
+                                    // {
+                                    //     label: 'File Upload Center',
+                                    //     href: '/file-imports',
+                                    //     icon: File,
+                                    // },
                                     ...(isMenuPermission(
                                         SYSTEM_MODULES.UTILITIES.SETUP.MODULE_PARAMETERS.USER_GROUP_AND_MAINTENANCE
                                             .USERS.code,
