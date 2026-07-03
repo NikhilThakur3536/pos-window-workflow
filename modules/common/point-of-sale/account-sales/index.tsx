@@ -2233,6 +2233,12 @@ const AccountSales = () => {
                 render: (item: AccountSaleCartItem) => item.description,
             },
             {
+                key: 'pack des',
+                label: 'Pack Des.',
+                className: 'w-[60px] text-center',
+                render: (item: AccountSaleCartItem) => item.packSize,
+            },
+            {
                 key: 'stock',
                 label: 'Stock',
                 className: 'w-[60px] text-center',
