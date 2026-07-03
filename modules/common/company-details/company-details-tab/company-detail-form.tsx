@@ -3,6 +3,7 @@ import { useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { RadioGroup,RadioGroupItem } from '@/components/ui/radio-group';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Form, FormItem, FormField, FormControl, FormMessage } from '@/components/ui/form';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -68,6 +69,7 @@ const CompanyDetailForm = ({ open, editData, onClose }: CompanyDetailFormProps) 
             bankAccountType: editData?.bankAccountType || '',
             characterSetId: editData?.characterSetId || '',
             languageId: editData?.languageId || '',
+            allowInterCompanyTransfers: editData?.allowInterCompanyTransfers ?? false,
         },
     });
 
@@ -507,6 +509,34 @@ const CompanyDetailForm = ({ open, editData, onClose }: CompanyDetailFormProps) 
                                                 </Label>
                                                 <FormControl>
                                                     <Input type="email" {...field} className="!h-7 text-xs" />
+                                                </FormControl>
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
+                                    <FormField
+                                        control={control}
+                                        name="allowInterCompanyTransfers"
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">
+                                                    Allow Inter Company Transfers <MandatoryField parentFontSize={true} />
+                                                </Label>
+                                                <FormControl>
+                                                    <RadioGroup
+                                                        onValueChange={(value) => field.onChange(value === 'true')}
+                                                        value={field.value ? 'true' : 'false'}
+                                                        className="flex flex-row gap-6 pt-1"
+                                                    >
+                                                        <div className="flex items-center space-x-2">
+                                                            <RadioGroupItem value="true" id="allow-true" />
+                                                            <Label htmlFor="allow-true" className="cursor-pointer">Yes</Label>
+                                                        </div>
+                                                        <div className="flex items-center space-x-2">
+                                                            <RadioGroupItem value="false" id="allow-false" />
+                                                            <Label htmlFor="allow-false" className="cursor-pointer">No</Label>
+                                                        </div>
+                                                    </RadioGroup>
                                                 </FormControl>
                                                 <FormMessage className="text-[10px]" />
                                             </FormItem>

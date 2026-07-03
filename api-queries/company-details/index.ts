@@ -42,6 +42,7 @@ export interface Company {
     characterSetId: string;
     languageId: string;
     customsCode: string;
+    allowInterCompanyTransfers: boolean,
     // storeId: string;
     // storeContactName: string;
     // storeRegion: string;
@@ -124,7 +125,7 @@ export const companyBaseSchema = z.object({
     bankName: z.string().min(1, 'Bank Name is required'),
     bankBranchCode: z.string().min(1, 'Bank Branch Code is required'),
     bankAccountType: z.string().min(1, 'Bank Account Type is required'),
-
+    allowInterCompanyTransfers: z.boolean().optional(),
     // System settings
     characterSetId: z.string().min(1, 'Character Set is required'),
     languageId: z.string().min(1, 'Language is required'),
