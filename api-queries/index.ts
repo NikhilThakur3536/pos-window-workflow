@@ -1294,8 +1294,16 @@ export const apiUrls = {
     },
 
     labelTemplate: {
+    printByBarcode: {
+        url: '/api/company/labelTemplate/printByBarcode',
+        method: 'post',
+    },
     create: {
         url: '/api/company/labelTemplate/create',
+        method: 'post',
+    },
+    edit: {
+        url: '/api/company/labelTemplate/update',
         method: 'post',
     },
     all: {

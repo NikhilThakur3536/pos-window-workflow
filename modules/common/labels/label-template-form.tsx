@@ -8,11 +8,12 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { Loader2, Save, X, Trash2, Plus } from 'lucide-react';
 import { useCompanyStockPricingTypeList } from '@/api-queries/company/stock-pricing-type';
-import { useCreateLabelTemplate } from '@/api-queries/barcode';
+import { LabelType, useCreateLabelTemplate } from '@/api-queries/barcode';
+import { useUpdateLabelTemplate } from '@/api-queries/barcode'; // Added for edit
 
 type LabelTemplateFormData = {
     name: string;
-    labelType: string;
+    labelType: LabelType;
     pricingTypeId: string;
     paperWidth: number;
     paperHeight: number;
@@ -72,6 +73,7 @@ const LabelTemplateForm = ({ editingTemplate, onClose, open }: any) => {
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     const createMutation = useCreateLabelTemplate();
+    const updateMutation = useUpdateLabelTemplate(); 
     const { data: pricingList } = useCompanyStockPricingTypeList({});
 
     const elementFields = useMemo(() => {
@@ -131,8 +133,16 @@ const LabelTemplateForm = ({ editingTemplate, onClose, open }: any) => {
                 },
             };
 
-            await createMutation.mutateAsync(payload);
-            onClose();
+            if (isEdit) {
+                await updateMutation.mutateAsync({
+                    id: editingTemplate.id,
+                    ...payload,
+                });
+            } else {
+                await createMutation.mutateAsync(payload);
+            }
+
+            onClose(true); 
         } catch (err) {
             console.error(err);
         } finally {

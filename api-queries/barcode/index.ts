@@ -13,6 +13,9 @@ export interface LabelTemplate {
     name: string;
     labelType: LabelType;
     pricingTypeId: string;
+    CompanyStockPricingType:{
+        name:string
+    }
     paperWidth: number;
     paperHeight: number;
     templateJson: {
@@ -56,6 +59,47 @@ export const useCreateLabelTemplate = () => {
         onSuccess: () => {
             queryClient.invalidateQueries({
                 queryKey: [getApiKey(apiUrls.labelTemplate)],
+            });
+        },
+    });
+};
+
+export interface UpdateLabelTemplatePayload {
+    id: string;
+    name: string;
+    labelType: LabelType;
+    pricingTypeId: string;
+    paperWidth: number;
+    paperHeight: number;
+    templateJson: {
+        elements: Record<string, any>[];
+    };
+}
+
+export async function updateLabelTemplate(
+    data: UpdateLabelTemplatePayload,
+) {
+    return (
+        await axiosInstance({
+            url: apiUrls.labelTemplate.edit.url,
+            method: apiUrls.labelTemplate.edit.method,
+            data,
+        })
+    ).data;
+}
+
+export const useUpdateLabelTemplate = () => {
+    const queryClient = useQueryClient();
+
+    return useMutation({
+        mutationFn: updateLabelTemplate,
+        onSuccess: () => {
+            queryClient.invalidateQueries({
+                queryKey: [getApiKey(apiUrls.labelTemplate)],
+            });
+
+            queryClient.invalidateQueries({
+                queryKey: [getApiKey(apiUrls.labelTemplate.all)],
             });
         },
     });
@@ -262,5 +306,30 @@ export async function printPendingLabels(
 export const usePrintPendingLabels = () => {
     return useMutation({
         mutationFn: printPendingLabels,
+    });
+};
+
+// --------------------------------------- PRINT BY BARCODE ---------------------------------------
+
+export interface PrintByBarcodePayload {
+    barcode: string;
+}
+
+export async function printLabelByBarcode(
+    data: PrintByBarcodePayload,
+) {
+    return (
+        await axiosInstance({
+            url: apiUrls.labelTemplate.printByBarcode.url,
+            method: apiUrls.labelTemplate.printByBarcode.method,
+            data,
+            responseType: 'blob',
+        })
+    ).data;
+}
+
+export const usePrintLabelByBarcode = () => {
+    return useMutation({
+        mutationFn: printLabelByBarcode,
     });
 };
