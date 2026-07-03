@@ -111,7 +111,7 @@ const DataImportCenterNew = () => {
         <div className="!bg-white p-4">
             <div className="mb-6 flex items-center justify-between">
                 <div>
-                    <h1 className="text-xl font-bold tracking-tight">Data Import Center</h1>
+                    <h1 className="text-xl font-bold tracking-tight">Data Sync Center</h1>
                     <p className="text-muted-foreground mt-1 text-sm">
                         Upload files for Markup, Pricing & Promotions
                     </p>
