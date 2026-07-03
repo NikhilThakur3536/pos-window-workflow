@@ -181,7 +181,7 @@ export const accountSaleBaseSchema = z.object({
     // Document Details
     companyDebtorId: z.string().min(1, 'Account selection is required'),
     name: z.string().min(1, 'Name is required'),
-    address: z.string().min(1, 'Address details is required'),
+    address: z.string().optional(),
     telephone: z.string().optional(),
     email: z.email('Invalid email format').optional().or(z.literal('')),
     taxNumber: z.number().optional(),
