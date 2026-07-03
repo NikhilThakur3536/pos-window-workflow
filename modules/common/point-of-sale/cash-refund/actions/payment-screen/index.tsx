@@ -68,36 +68,79 @@ export default function PaymentScreen({
         return 0;
     }, [selectedPaymentMethod, cashAmountTendered, netAmountToPay]);
 
+    // const handleExpiryInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    //     let value = e.target.value.replace(/\D/g, ''); // Remove non-digits
+
+    //     if (value.length > 8) value = value.slice(0, 8);
+
+    //     let formatted = value;
+    //     if (value.length >= 2) {
+    //         formatted = value.slice(0, 2) + '/' + value.slice(2);
+    //     }
+    //     if (value.length >= 4) {
+    //         formatted = value.slice(0, 2) + '/' + value.slice(2, 4) + '/' + value.slice(4);
+    //     }
+
+    //     setCardExpiryInput(formatted);
+
+    //     // Parse when full date is entered
+    //     if (value.length === 8) {
+    //         const day = parseInt(value.slice(0, 2), 10);
+    //         const month = parseInt(value.slice(2, 4), 10);
+    //         const year = parseInt(value.slice(4, 8), 10);
+
+    //         const parsedDate = new Date(year, month - 1, day);
+
+    //         if (isValid(parsedDate) && parsedDate.getFullYear() === year) {
+    //             setExpiryDate(parsedDate);
+    //         }
+    //     } else {
+    //         setExpiryDate(undefined);
+    //     }
+    // };
     const handleExpiryInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        let value = e.target.value.replace(/\D/g, ''); // Remove non-digits
+    let input = e.target.value;
 
-        if (value.length > 8) value = value.slice(0, 8);
+    // Remove all non-digits
+    let digits = input.replace(/\D/g, '');
 
-        let formatted = value;
-        if (value.length >= 2) {
-            formatted = value.slice(0, 2) + '/' + value.slice(2);
-        }
-        if (value.length >= 4) {
-            formatted = value.slice(0, 2) + '/' + value.slice(2, 4) + '/' + value.slice(4);
-        }
+    // Limit to 8 digits (DDMMYYYY)
+    if (digits.length > 8) {
+        digits = digits.slice(0, 8);
+    }
 
-        setCardExpiryInput(formatted);
+    let formatted = '';
 
-        // Parse when full date is entered
-        if (value.length === 8) {
-            const day = parseInt(value.slice(0, 2), 10);
-            const month = parseInt(value.slice(2, 4), 10);
-            const year = parseInt(value.slice(4, 8), 10);
+    // Build formatted string intelligently
+    if (digits.length > 0) {
+        formatted = digits.slice(0, 2);
+    }
+    if (digits.length > 2) {
+        formatted += '/' + digits.slice(2, 4);
+    }
+    if (digits.length > 4) {
+        formatted += '/' + digits.slice(4, 8);
+    }
 
-            const parsedDate = new Date(year, month - 1, day);
+    setCardExpiryInput(formatted);
 
-            if (isValid(parsedDate) && parsedDate.getFullYear() === year) {
-                setExpiryDate(parsedDate);
-            }
+    // Only set the actual Date when we have a full valid date
+    if (digits.length === 8) {
+        const day = parseInt(digits.slice(0, 2), 10);
+        const month = parseInt(digits.slice(2, 4), 10);
+        const year = parseInt(digits.slice(4, 8), 10);
+
+        const parsedDate = new Date(year, month - 1, day);
+
+        if (isValid(parsedDate) && parsedDate.getFullYear() === year) {
+            setExpiryDate(parsedDate);
         } else {
             setExpiryDate(undefined);
         }
-    };
+    } else {
+        setExpiryDate(undefined);
+    }
+};
 
     const handleCheckout = useCallback(() => {
         if (selectedPaymentMethod) {
