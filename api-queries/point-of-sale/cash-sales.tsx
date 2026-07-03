@@ -51,6 +51,7 @@ export interface CashSalesDetails extends CashSaleCreateSchema, DiscountType {
 
 export interface CashSaleCartItemBase {
     companyStockPricingId: string;
+    availableStock?:number;
     quantity: number;
     selectedSerialNumber?: string;
     unitPrice: number;

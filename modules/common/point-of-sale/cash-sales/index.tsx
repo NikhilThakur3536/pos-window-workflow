@@ -1254,10 +1254,7 @@ const handleConfirmQuickAdd = useCallback(() => {
                 label: 'Stock',
                 className: 'w-[60px] text-center',
                 render: (item: CashSaleCartItem) => {
-                    const remainingStock =
-                        +item?.stockOnHand -
-                        item?.quantity -
-                        (showPaymentScreen && appliedPromotion ? item?.freeQuantity || 0 : 0);
+                    const remainingStock = item.availableStock || 0
                     return (
                         <div className={`font-semibold ${remainingStock <= 5 ? 'text-red-600' : 'text-green-700'}`}>
                             {remainingStock}
