@@ -891,7 +891,8 @@ const handleConfirmQuickAdd = useCallback(() => {
                             bankAccountNumber,
                             reference: chequeReference,
                         }
-                      : selectedPaymentMethod?.type === TENDER_TYPES?.CREDIT_CARD
+                      : (selectedPaymentMethod?.type === TENDER_TYPES?.CREDIT_CARD ||
+         selectedPaymentMethod?.type === TENDER_TYPES?.DEBIT_CARD)
                         ? {
                               cardNumber,
                               cardExpiryDate,
