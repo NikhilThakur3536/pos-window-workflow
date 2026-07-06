@@ -16,12 +16,12 @@ const toNumber = (v: unknown): number => {
 
 const formatMoney = (v: unknown): string => {
     const n = toNumber(v);
-    return `R${n.toLocaleString('en-ZA', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+    return `R${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 };
 
 const formatNumber = (v: unknown, decimals = 2): string => {
     const n = toNumber(v);
-    return n.toLocaleString('en-ZA', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+    return n.toLocaleString('en-US', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 };
 
 const formatDate = (v?: string | null): string => {
