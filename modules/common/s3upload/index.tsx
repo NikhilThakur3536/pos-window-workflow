@@ -35,7 +35,7 @@ const ImportModules: ImportItem[] = [
         description: 'Import company stock pricing data',
         icon: <TrendingUp className="h-5 w-5 text-blue-500" />,
         group: 'Pricing',
-        detailsRoute: '/stocks/pricing',
+        detailsRoute: '/stocks',
         historyRoute: '/stocks/pricing/import-history',
     },
     {
@@ -44,7 +44,7 @@ const ImportModules: ImportItem[] = [
         description: 'Import wholesale promotional pricing',
         icon: <Tag className="h-5 w-5 text-orange-500" />,
         group: 'Promotions',
-        detailsRoute: '/promotions/wholesale',
+        detailsRoute: '/promotions',
         historyRoute: '/promotions/import-history',
     },
     {
@@ -53,7 +53,7 @@ const ImportModules: ImportItem[] = [
         description: 'Import retail promotional pricing',
         icon: <Tag className="h-5 w-5 text-red-500" />,
         group: 'Promotions',
-        detailsRoute: '/promotions/retail',
+        detailsRoute: '/promotions',
         historyRoute: '/promotions/import-history',
     },
 ];
