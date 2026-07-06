@@ -366,8 +366,8 @@ export const getMenuData = (
                                         icon: Database,
                                     },
                                     {
-                                        label: 'Sync Center',
-                                        href: '/utilities/sync-center',
+                                        label: 'File Drive',
+                                        href: '/utilities/file-drive',
                                         icon: Database,
                                     },
                                     {

@@ -26,8 +26,8 @@ const ImportModules: ImportItem[] = [
         description: 'Import simple pricing / markup data',
         icon: <TrendingUp className="h-5 w-5 text-purple-500" />,
         group: 'Pricing',
-        detailsRoute: '/stocks/markup',
-        historyRoute: '/simple-pricing/import',
+        detailsRoute: '/stocks',
+        historyRoute: '/stocks/markup/import-history',
     },
     {
         title: 'Pricing',
