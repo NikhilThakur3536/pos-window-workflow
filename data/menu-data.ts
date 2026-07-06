@@ -150,6 +150,9 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.CONTRACT_PRICE_MAINTENANCE.code)
                               ? [{ label: 'Contract Price Maintenance', href: '/stocks/contract-prices', icon: File }]
                               : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code)
+                              ? [{ label: 'Inventory Summary', href: "/inventory-summary", icon: File }]
+                              : []),
                       ],
 
                       'point-of-sale': [
@@ -315,6 +318,9 @@ export const getMenuData = (
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code)
                               ? [{ label: 'Stock Inventory', href: '/stocks/inventory', icon: Archive }]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code)
+                              ? [{ label: 'Inventory Summary', href: '/inventory-summary', icon: Archive }]
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.CONTRACT_PRICE_MAINTENANCE.code)
                               ? [{ label: 'Contract Price Maintenance', href: '/stocks/contract-prices', icon: File }]

@@ -1362,6 +1362,10 @@ export const apiUrls = {
     // Reports
 
     reports: {
+        inventorySummary: {
+            url: '/api/company/reports/inventory-summary',
+            method: 'POST',
+        },
         stockWiseSales: '/api/company/report/stock-wise',
         categoryWiseSales: '/api/company/report/category-wise-sales',
         debtorWiseSales: '/api/company/report/debtor-wise-sales',
