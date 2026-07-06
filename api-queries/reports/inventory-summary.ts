@@ -3,7 +3,7 @@ import { apiUrls, axiosInstance } from '../';
 
 // --------------------------------------- INVENTORY SUMMARY REPORT ---------------------------------------
 
-export type InventorySummaryReportType = 'COMPANY' | 'STORES' | 'COMBINED';
+export type InventorySummaryReportType = 'COMPANY' | 'STORES' | 'COMBINED' | undefined;
 
 export type InventoryStatus = 'ACTIVE' | 'INACTIVE';
 
@@ -25,7 +25,7 @@ export type InventorySortBy =
 
 export interface InventorySummaryReportPayload {
     // Report
-    reportType: InventorySummaryReportType;
+    reportType?: InventorySummaryReportType;
 
     // Search
     search?: string;
@@ -143,6 +143,7 @@ export interface InventorySummaryReportResponse {
         total?: number;
         limit?: number;
         offset?: number;
+        rows
     };
 }
 

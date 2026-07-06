@@ -28,8 +28,6 @@ import {
     InventorySortBy,
 } from '@/api-queries/reports/inventory-summary';
 
-// New imports for warehouses
-import { FilterProps } from '@/api-queries/user-groups';
 import { useGetWarehouses } from '@/api-queries/warehouse';
 
 const InventorySummaryReport = () => {
@@ -63,20 +61,16 @@ const InventorySummaryReport = () => {
     const mutation = useInventorySummaryReport();
     const { data, isPending: isLoading } = mutation;
 
-    // Separate mutation for export (This fixes the issue)
     const exportMutation = useInventorySummaryReport();
 
-    // Trigger mutation when payload changes
     useEffect(() => {
         mutation.mutate(payload);
     }, [payload]);
 
-    // Updated according to real API response structure
     const reportData = (data?.rows || []) as InventorySummaryItem[];
     const summary = data?.summary;
     const totalRowCount = data?.totalCount || 0;
 
-    // Warehouse dropdown data
     const { data: warehousesData, isLoading: isLoadingWarehouses } = useGetWarehouses({
         limit: 100,
     });
@@ -210,7 +204,6 @@ const InventorySummaryReport = () => {
                 return;
             }
 
-            // Trigger download
             const url = window.URL.createObjectURL(blob);
             const link = document.createElement('a');
             link.href = url;
@@ -247,7 +240,7 @@ const InventorySummaryReport = () => {
 
                         <Button variant="outline" onClick={() => setShowAdvancedFilters(true)}>
                             <Filter className="mr-2 h-4 w-4" />
-                            Advanced Filters
+                            Filters
                         </Button>
 
                         {/* <Button
@@ -272,7 +265,7 @@ const InventorySummaryReport = () => {
                 </div>
 
                 {/* Summary Cards */}
-                {summary && (
+                {/* {summary && (
                     <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-5 gap-4">
                         <div className="bg-card p-4 rounded-lg border">
                             <p className="text-sm text-muted-foreground">Total Products</p>
@@ -299,7 +292,7 @@ const InventorySummaryReport = () => {
                             </p>
                         </div>
                     </div>
-                )}
+                )} */}
 
                 <DataTable
                     query={mutation}
@@ -327,11 +320,10 @@ const InventorySummaryReport = () => {
                     </div>
                 </DataTable>
 
-                {/* ==================== ADVANCED FILTERS MODAL (All Filters) ==================== */}
                 <Dialog open={showAdvancedFilters} onOpenChange={setShowAdvancedFilters}>
                     <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
                         <DialogHeader>
-                            <DialogTitle>Advanced Inventory Filters</DialogTitle>
+                            <DialogTitle>Filters</DialogTitle>
                         </DialogHeader>
 
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 py-4">
@@ -364,7 +356,6 @@ const InventorySummaryReport = () => {
                                 />
                             </div>
 
-                            {/* Warehouse Dropdown - Using useGetWarehouses */}
                             <div>
                                 <Label>Warehouse</Label>
                                 <Select
@@ -385,7 +376,6 @@ const InventorySummaryReport = () => {
                                 </Select>
                             </div>
 
-                            {/* Product Filters */}
                             <div>
                                 <Label>Item Code</Label>
                                 <Input
@@ -403,7 +393,6 @@ const InventorySummaryReport = () => {
                                 />
                             </div>
 
-                            {/* Batch & Expiry */}
                             <div>
                                 <Label>Batch Number</Label>
                                 <Input
@@ -430,7 +419,6 @@ const InventorySummaryReport = () => {
                                 />
                             </div>
 
-                            {/* Stock Ranges */}
                             <div>
                                 <Label>Stock On Hand Min</Label>
                                 <Input
@@ -458,7 +446,6 @@ const InventorySummaryReport = () => {
                                 />
                             </div>
 
-                            {/* Status Flags */}
                             <div className="md:col-span-2">
                                 <Label className="mb-3 block">Status Flags</Label>
                                 <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
