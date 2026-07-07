@@ -197,6 +197,42 @@ ipcMain.on('reload-app', async () => {
     }
 });
 
+ipcMain.handle('get-printers', async () => {
+    const win = BrowserWindow.getFocusedWindow();
+    if (!win) return [];
+    
+    try {
+        const printers = await win.webContents.getPrintersAsync();
+        return printers;
+    } catch (error) {
+        console.error('Error getting printers:', error);
+        return [];
+    }
+});
+
+ipcMain.handle('print-pdf', async (event, pdfUrl, options = {}) => {
+    const win = BrowserWindow.getFocusedWindow();
+    if (!win) {
+        console.error('No focused window found');
+        return false;
+    }
+
+    try {
+        const printOptions = {
+            silent: options.silent ?? true,
+            printBackground: options.printBackground ?? true,
+            deviceName: options.deviceName,
+            copies: options.copies ?? 1,
+        };
+
+        await win.webContents.print(printOptions);
+        return true;
+    } catch (error) {
+        console.error('Printing error:', error);
+        return false;
+    }
+});
+
 function checkInternetConnection() {
     return new Promise((resolve) => {
         dns.lookup('google.com', (err) => {

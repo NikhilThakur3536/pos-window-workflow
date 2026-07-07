@@ -333,3 +333,29 @@ export const usePrintLabelByBarcode = () => {
         mutationFn: printLabelByBarcode,
     });
 };
+
+export interface PrintUpdatedLabelsPayload {
+    templateId: string;
+    copies: number;
+    startDate: string;
+    endDate: string;
+}
+
+export async function printUpdatedLabels(
+    data: PrintUpdatedLabelsPayload,
+) {
+    return (
+        await axiosInstance({
+            url: apiUrls.labelTemplate.printUpdatedLabels.url,
+            method: apiUrls.labelTemplate.printUpdatedLabels.method,
+            data,
+            responseType: 'blob',
+        })
+    ).data;
+}
+
+export const usePrintUpdatedLabels = () => {
+    return useMutation({
+        mutationFn: printUpdatedLabels,
+    });
+};

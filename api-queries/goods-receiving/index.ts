@@ -16,6 +16,12 @@ export const goodsReceivingBaseSchema = z.object({
     transactionType: z.string().min(1, 'Transaction type is required'),
     address: z.string().min(1, 'Address is required'),
     telephone: z.string().optional(),
+    originalInvoiceDate: z.string().optional(),           
+    grvCaptureDate: z.string().min(1, 'GRV Capture Date is required'),
+    receivedDate: z.string().min(1, 'Received Date is required'),
+    deliverToName: z.string().optional(),
+    deliverToAddress: z.string().optional(),
+    totalClaimInclusive: z.boolean(),
     email: z
         .string()
         .optional()

@@ -125,6 +125,12 @@ export default function GoodsReceivingForm({ onClose }: { onClose: () => void })
             totalQuantity: 0,
             items: [],
             timezone: moment.tz.guess(),
+            originalInvoiceDate: '',
+            grvCaptureDate: '',
+            receivedDate: '',
+            deliverToName: '',
+            deliverToAddress: '',
+            totalClaimInclusive: true,
         },
     });
 
@@ -415,6 +421,51 @@ function GRVDetailsForm() {
                     )}
                 />
             </div>
+            <div className="flex items-center gap-2">
+                <Label htmlFor="originalInvoiceDate" className="w-28 shrink-0 text-xs">Original Invoice Date</Label>
+                <FormField
+                    control={form.control}
+                    name="originalInvoiceDate"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <Input type="date" className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs" {...field} />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+            <div className="flex items-center gap-2">
+                <Label htmlFor="grvCaptureDate" className="w-28 shrink-0 text-xs">GRV Capture Date</Label>
+                <FormField
+                    control={form.control}
+                    name="grvCaptureDate"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <Input type="date" className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs" {...field} value={today} readOnly />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+            <div className="flex items-center gap-2">
+                <Label htmlFor="receivedDate" className="w-28 shrink-0 text-xs">Received Date</Label>
+                <FormField
+                    control={form.control}
+                    name="receivedDate"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <Input type="date" className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs" {...field} value={today} readOnly />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>  
 
             <div className="flex items-center gap-2">
                 <FormLabel className="w-28 shrink-0 text-xs">Delivery Method</FormLabel>
@@ -488,6 +539,30 @@ function GRVDetailsForm() {
                     )}
                 />
             </div>
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">Deliver To Name</FormLabel>
+                <FormField control={form.control} name="deliverToName" render={({ field }) => (
+                    <FormItem className="flex-grow">
+                        <FormControl><Input className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs" {...field} /></FormControl>
+                        <FormMessage className="!-mt-2 !text-xs" />
+                    </FormItem>
+                )} />
+            </div>
+            <div className="space-y-2">
+                <FormLabel className="text-xs">Deliver To Address</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="deliverToAddress"
+                    render={({ field }) => (
+                        <FormItem>
+                            <FormControl>
+                                <Textarea className="border-input h-12 rounded-md border bg-white text-xs" {...field} />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
         </div>
     );
 }
@@ -522,6 +597,25 @@ function TotalsForm() {
                                         </FormControl>
                                         <FormLabel className="font-normal">No</FormLabel>
                                     </FormItem>
+                                </RadioGroup>
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">Total Claim Inclusive</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="totalClaimInclusive"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <RadioGroup onValueChange={(val) => field.onChange(val === 'yes')} value={field.value ? 'yes' : 'no'} className="flex space-x-4">
+                                    <FormItem className="flex items-center gap-3"><FormControl><RadioGroupItem value="yes" /></FormControl><FormLabel className="font-normal">Yes</FormLabel></FormItem>
+                                    <FormItem className="flex items-center gap-3"><FormControl><RadioGroupItem value="no" /></FormControl><FormLabel className="font-normal">No</FormLabel></FormItem>
                                 </RadioGroup>
                             </FormControl>
                             <FormMessage className="!-mt-2 !text-xs" />

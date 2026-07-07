@@ -9,6 +9,7 @@ import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { Input } from '@/components/ui/input';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { useAuthUser } from '@/stores/auth-user.store';
+import { Dialog,DialogContent } from '@/components/ui/dialog';
 import moment from 'moment';
 import { Separator } from '@/components/ui/separator';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
@@ -21,6 +22,7 @@ import {
     getGoodsReceivingList,
 } from '@/api-queries/goods-receiving';
 import GRVInvoiceDialog from './invoice/invoice-dialog';
+import DynamicInvoice from '../hoc/DynamicInvoice';
 import ImportModule from '@/components/import-sheets/import-module';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import ExportSheets from '@/components/export-sheets';
@@ -286,6 +288,16 @@ const GoodsReceiving = () => {
                     />
 
                     {printData && <GRVInvoiceDialog printData={printData} onClose={onClose} />}
+                   {/* {printData && (
+                        <Dialog open={!!printData} onOpenChange={(open) => !open && onClose()}>
+                            <DialogContent className="max-w-4xl max-h-[95vh] overflow-y-auto p-0">
+                                <DynamicInvoice 
+                                    printData={printData} 
+                                    invoiceType="grv" 
+                                />
+                            </DialogContent>
+                        </Dialog>
+                    )} */}
                 </div>
             )}
         </PageLoader>
