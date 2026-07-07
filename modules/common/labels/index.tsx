@@ -837,6 +837,7 @@ import {
 import { useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
 import LabelTemplateForm from './label-template-form';
 import BarcodeScanner from '../hoc/bar-code-scanner';
+import { toast } from 'sonner';
 
 type ViewMode = 'list' | 'form';
 type DateFilter = 'lastday' | 'lastweek' | 'lastmonth' | 'custom';
@@ -1070,44 +1071,44 @@ const LabelTemplates = () => {
         setStockModalOpen(true);
     };
 
-    const printPDF = async (pdfUrl: string) => {
-        try {
-            //@ts-ignore
-            if (window.electronAPI?.print) {
-                const printOptions = {
-                    silent: true,
-                    printBackground: true,
-                    deviceName: selectedPrinter || undefined,
-                    copies: 1,
-                };
-                //@ts-ignore
-                const success = await window.electronAPI.print(pdfUrl, printOptions);
+    // const printPDF = async (pdfUrl: string) => {
+    //     try {
+    //         //@ts-ignore
+    //         if (window.electronAPI?.print) {
+    //             const printOptions = {
+    //                 silent: true,
+    //                 printBackground: true,
+    //                 deviceName: selectedPrinter || undefined,
+    //                 copies: 1,
+    //             };
+    //             //@ts-ignore
+    //             const success = await window.electronAPI.print(pdfUrl, printOptions);
                 
-                if (success) {
-                    console.log(`✅ Printed using: ${selectedPrinter || 'Default Printer'}`);
-                } else {
-                    alert("Print failed. Please check printer connection.");
-                }
-            } else {
-                // Fallback for browser / if API not available
-                const printFrame = document.createElement('iframe');
-                printFrame.style.display = 'none';
-                printFrame.src = pdfUrl;
-                document.body.appendChild(printFrame);
+    //             if (success) {
+    //                 console.log(`✅ Printed using: ${selectedPrinter || 'Default Printer'}`);
+    //             } else {
+    //                 alert("Print failed. Please check printer connection.");
+    //             }
+    //         } else {
+    //             // Fallback for browser / if API not available
+    //             const printFrame = document.createElement('iframe');
+    //             printFrame.style.display = 'none';
+    //             printFrame.src = pdfUrl;
+    //             document.body.appendChild(printFrame);
 
-                printFrame.onload = () => {
-                    printFrame.contentWindow?.print();
-                    setTimeout(() => {
-                        document.body.removeChild(printFrame);
-                        URL.revokeObjectURL(pdfUrl);
-                    }, 1000);
-                };
-            }
-        } catch (error) {
-            console.error('Print initiation failed:', error);
-            alert("Failed to print. Please check printer connection.");
-        }
-    };
+    //             printFrame.onload = () => {
+    //                 printFrame.contentWindow?.print();
+    //                 setTimeout(() => {
+    //                     document.body.removeChild(printFrame);
+    //                     URL.revokeObjectURL(pdfUrl);
+    //                 }, 1000);
+    //             };
+    //         }
+    //     } catch (error) {
+    //         console.error('Print initiation failed:', error);
+    //         alert("Failed to print. Please check printer connection.");
+    //     }
+    // };
 
     // const handlePrintUpdatedLabels = async () => {
     //     if (!selectedTemplateForUpdate) {
@@ -1154,17 +1155,140 @@ const LabelTemplates = () => {
     //         setDateFilter('lastday');
     //     }
     // };
-    const handlePrintUpdatedLabels = async () => {
-    if (!selectedTemplateForUpdate) {
-        alert("Please select a template");
-        return;
+//     const handlePrintUpdatedLabels = async () => {
+//     if (!selectedTemplateForUpdate) {
+//         alert("Please select a template");
+//         return;
+//     }
+//     if (!startDate || !endDate) {
+//         alert("Please select date range");
+//         return;
+//     }
+
+//     setActionLoading('updated-print');
+
+//     const payload: PrintUpdatedLabelsPayload = {
+//         templateId: selectedTemplateForUpdate,
+//         copies: updatedCopies,
+//         startDate,
+//         endDate,
+//     };
+
+//     printUpdatedLabelsMutation.mutate(payload, {
+//         onSuccess: (blob) => {
+//             if (blob.type.includes("application/json")) {
+//         const text = blob.text();
+//         const data = JSON.parse(text);
+
+//         if (!data.success) {
+//             toast.error(data.error || "No updated labels found");
+//             return;
+//         }
+//     }
+//             const pdfUrl = URL.createObjectURL(blob);
+//             printPDF(pdfUrl);
+//         },
+//         onError: (error: any) => {
+//             console.error('Print Updated Labels Error:', error);
+
+//             const errorMsg = error?.response?.data?.error || 
+//                            error?.response?.data?.message || 
+//                            error?.message || '';
+
+//             if (errorMsg.includes("No updated labels found") || error?.response?.status === 400) {
+//                 alert("No updates available for the selected criteria.");
+//             } else {
+//                 alert("Failed to print updated labels. Please try again.");
+//             }
+//         },
+//         onSettled: () => {
+//             setActionLoading(null);
+//             setShowUpdatedPrintModal(false);
+//             setSelectedTemplateForUpdate('');
+//             setUpdatedCopies(1);
+//             setDateFilter('lastday');
+//         }
+//     });
+// };
+
+const printPDF = async (pdfUrl: string, isUpdatedPrint = false) => {
+    try {
+        //@ts-ignore
+        if (window.electronAPI?.print) {
+            const printOptions = {
+                silent: true,
+                printBackground: true,
+                deviceName: selectedPrinter || undefined,
+                copies: 1,
+            };
+            //@ts-ignore
+            const success = await window.electronAPI.print(pdfUrl, printOptions);
+            
+            if (!success) {
+                alert("Print failed. Please check printer connection.");
+            }
+            return;
+        }
+
+        // Browser fallback (Web)
+        const printFrame = document.createElement('iframe');
+        printFrame.style.display = 'none';
+        printFrame.style.position = 'absolute';
+        printFrame.style.left = '-9999px';
+        printFrame.src = pdfUrl;
+        
+        document.body.appendChild(printFrame);
+
+        // More reliable onload with timeout fallback
+        const handlePrint = () => {
+            try {
+                printFrame.contentWindow?.focus();
+                printFrame.contentWindow?.print();
+            } catch (e) {
+                console.error("Print command failed", e);
+            }
+        };
+
+        printFrame.onload = () => {
+            setTimeout(handlePrint, 800);
+            
+            setTimeout(() => {
+                document.body.removeChild(printFrame);
+                URL.revokeObjectURL(pdfUrl);
+            }, 3000);
+        };
+
+        setTimeout(() => {
+            if (printFrame.parentNode) {
+                handlePrint();
+                setTimeout(() => {
+                    if (printFrame.parentNode) {
+                        document.body.removeChild(printFrame);
+                        URL.revokeObjectURL(pdfUrl);
+                    }
+                }, 1000);
+            }
+        }, 2500);
+
+    } catch (error) {
+        console.error('Print initiation failed:', error);
+        alert("Failed to print. Please check printer connection.");
     }
-    if (!startDate || !endDate) {
-        alert("Please select date range");
+};
+
+
+const handlePrintUpdatedLabels = async () => {
+    if (!selectedTemplateForUpdate) {
+        toast.error("Please select a template");
         return;
     }
 
-    setActionLoading('updated-print');
+    if (!startDate || !endDate) {
+        toast.error("Please select date range");
+        return;
+    }
+
+    setActionLoading("updated-print");
 
     const payload: PrintUpdatedLabelsPayload = {
         templateId: selectedTemplateForUpdate,
@@ -1174,30 +1298,54 @@ const LabelTemplates = () => {
     };
 
     printUpdatedLabelsMutation.mutate(payload, {
-        onSuccess: (blob) => {
-            const pdfUrl = URL.createObjectURL(blob);
-            printPDF(pdfUrl);
-        },
-        onError: (error: any) => {
-            console.error('Print Updated Labels Error:', error);
+        onSuccess: async (blob: Blob) => {
+            try {
+                // Backend returned JSON instead of PDF
+                if (blob.type.includes("application/json")) {
+                    const text = await blob.text();
+                    const data = JSON.parse(text);
 
-            const errorMsg = error?.response?.data?.error || 
-                           error?.response?.data?.message || 
-                           error?.message || '';
+                    if (!data.success) {
+                        toast.error(data.error || "No updated labels found");
+                        return;
+                    }
+                }
 
-            if (errorMsg.includes("No updated labels found") || error?.response?.status === 400) {
-                alert("No updates available for the selected criteria.");
-            } else {
-                alert("Failed to print updated labels. Please try again.");
+                // Otherwise, assume it's a PDF
+                const pdfUrl = URL.createObjectURL(blob);
+                printPDF(pdfUrl,true);
+            } catch (err) {
+                console.error("Failed to process response:", err);
+                toast.error("Unexpected response from server.");
             }
         },
+
+        onError: (error: any) => {
+            console.error("Print Updated Labels Error:", error);
+
+            const errorMsg =
+                error?.response?.data?.error ||
+                error?.response?.data?.message ||
+                error?.message ||
+                "";
+
+            if (
+                errorMsg.includes("No updated labels found") ||
+                error?.response?.status === 400
+            ) {
+                toast.error("No updates available for the selected criteria.");
+            } else {
+                toast.error("Failed to print updated labels. Please try again.");
+            }
+        },
+
         onSettled: () => {
             setActionLoading(null);
             setShowUpdatedPrintModal(false);
-            setSelectedTemplateForUpdate('');
+            setSelectedTemplateForUpdate("");
             setUpdatedCopies(1);
-            setDateFilter('lastday');
-        }
+            setDateFilter("lastday");
+        },
     });
 };
 
