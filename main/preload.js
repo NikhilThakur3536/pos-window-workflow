@@ -26,5 +26,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     selectFile:() =>ipcRenderer.invoke('select-file'),
     openFolder: (folderPath) => ipcRenderer.invoke('open-folder', folderPath),
     getPrinters: () => ipcRenderer.invoke('get-printers'),
-    print: (pdfUrl, options) => ipcRenderer.invoke('print-pdf', pdfUrl, options),
+    // print: (pdfUrl, options) => ipcRenderer.invoke('print-pdf', pdfUrl, options),
+    printPdf: (payload) => ipcRenderer.invoke('print-pdf', payload),
+    printPdfFromUrl: (payload) => ipcRenderer.invoke('print-pdf-from-url', payload),
 });

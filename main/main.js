@@ -6,6 +6,7 @@ const http = require('http');
 const handler = require('serve-handler');
 const { machineIdSync } = require('node-machine-id');
 const fs = require('fs').promises
+const fsSync = require('fs');
 const os= require("os")
 
 
@@ -210,26 +211,330 @@ ipcMain.handle('get-printers', async () => {
     }
 });
 
-ipcMain.handle('print-pdf', async (event, pdfUrl, options = {}) => {
-    const win = BrowserWindow.getFocusedWindow();
-    if (!win) {
-        console.error('No focused window found');
+// ipcMain.handle('print-pdf', async (event, pdfUrl, options = {}) => {
+//     const win = BrowserWindow.getFocusedWindow();
+//     if (!win) {
+//         console.error('No focused window found');
+//         return false;
+//     }
+
+//     try {
+//         const printOptions = {
+//             silent: options.silent ?? true,
+//             printBackground: options.printBackground ?? true,
+//             deviceName: options.deviceName,
+//             copies: options.copies ?? 1,
+//         };
+
+//         await win.webContents.print(printOptions);
+//         return true;
+//     } catch (error) {
+//         console.error('Printing error:', error);
+//         return false;
+//     }
+// });
+
+const tempDir = path.join(os.tmpdir(), 'label-prints');
+
+if (!fsSync.existsSync(tempDir)) {
+    fsSync.mkdirSync(tempDir, { recursive: true });
+}
+
+// ipcMain.handle('print-pdf', async (event, payload) => {
+//     console.log(' IPC print-pdf RECEIVED');
+
+//     const { buffer, deviceName, copies = 1, silent = true } = payload || {};
+    
+//     if (!buffer) {
+//         console.error(' No buffer received');
+//         return false;
+//     }
+
+//     const tempPath = path.join(tempDir, `label-${Date.now()}.pdf`);
+
+//     try {
+//         await fs.writeFile(tempPath, Buffer.from(buffer));
+//         console.log('PDF saved to temp:', tempPath);
+
+//         const printWin = new BrowserWindow({
+//             show: false,
+//             webPreferences: { 
+//                 plugins: true,
+//                 offscreen: false
+//             }
+//         });
+
+//         console.log('Loading PDF...');
+//         await printWin.loadURL(`file://${tempPath}`);
+
+//         // === CRITICAL: Wait for PDF to be fully rendered ===
+//         console.log('Waiting for PDF viewer to render...');
+        
+//         // Method 1: Multiple delays (most reliable for now)
+//         await new Promise(resolve => setTimeout(resolve, 1200));
+
+//         // Method 2: Better - listen for PDF ready event (if available)
+//         // You can also try this:
+//         // await new Promise(resolve => {
+//         //   printWin.webContents.once('pdf-ready-to-print', resolve);
+//         //   setTimeout(resolve, 2000); // fallback
+//         // });
+
+//         console.log('Generating final PDF for Desktop...');
+//         const pdfData = await printWin.webContents.printToPDF({
+//             printBackground: true,
+//             pageSize: 'A4',
+//             marginsType: 0,        // No margins
+//         });
+
+//         const savePath = path.join(os.homedir(), 'Desktop', `TEST-LABEL-${Date.now()}.pdf`);
+//         await fs.writeFile(savePath, pdfData);
+
+//         console.log('PDF saved to Desktop:', savePath);
+//         require('child_process').exec(`start "" "${savePath}"`);
+
+//         // Cleanup
+//         printWin.close();
+//         if (fsSync.existsSync(tempPath)) fsSync.unlinkSync(tempPath);
+
+//         return true;
+
+//     } catch (error) {
+//         console.error('CRITICAL ERROR:', error);
+//         return false;
+//     }
+// });
+
+// ipcMain.handle('print-pdf', async (event, payload) => {
+//     console.log('IPC print-pdf RECEIVED');
+
+//     const { buffer, deviceName, copies = 1, silent = true } = payload || {};
+    
+//     if (!buffer) {
+//         console.error('No buffer received');
+//         return false;
+//     }
+
+//     const tempPath = path.join(tempDir, `label-${Date.now()}.pdf`);
+//     let printWin = null;
+
+//     try {
+//         await fs.writeFile(tempPath, Buffer.from(buffer));
+
+//         printWin = new BrowserWindow({
+//             show: false,
+//             webPreferences: { plugins: true }
+//         });
+
+//         await printWin.loadURL(`file://${tempPath}`);
+//         await new Promise(resolve => setTimeout(resolve, 1200));
+
+//         console.log(' Saving copy to Desktop...');
+//         const pdfData = await printWin.webContents.printToPDF({
+//             printBackground: true,
+//             pageSize: 'A4',
+//             marginsType: 0,
+//         });
+
+//         const savePath = path.join(os.homedir(), 'Desktop', `LABEL-${Date.now()}.pdf`);
+//         await fs.writeFile(savePath, pdfData);
+//         console.log(' PDF saved to Desktop:', savePath);
+
+//         console.log(`Trying to print → ${deviceName || 'Default Printer'}`);
+        
+//         const printSuccess = await new Promise((resolve) => {
+//             printWin.webContents.print({
+//                 silent: silent,
+//                 printBackground: true,
+//                 deviceName: deviceName || undefined,
+//                 copies: copies,
+//                 marginsType: 0,
+//             }, (success, failureReason) => {
+//                 if (success) {
+//                     console.log('Print job sent successfully!');
+//                 } else {
+//                     console.error(' Print failed:', failureReason || 'Unknown error');
+//                 }
+//                 resolve(success);
+//             });
+//         });
+
+//         return printSuccess;
+
+//     } catch (error) {
+//         console.error('ERROR in print handler:', error);
+//         return false;
+//     } finally {
+//         if (printWin) printWin.close();
+//         if (fsSync.existsSync(tempPath)) fsSync.unlinkSync(tempPath);
+//     }
+// });
+
+ipcMain.handle('print-pdf-from-url', async (_, payload) => {
+    console.log('IPC print-pdf-from-url RECEIVED');
+
+    const {
+        url,
+        deviceName,
+        copies = 1,
+        silent = true,
+    } = payload || {};
+
+    if (!url) {
+        console.error('No PDF URL received');
         return false;
     }
 
-    try {
-        const printOptions = {
-            silent: options.silent ?? true,
-            printBackground: options.printBackground ?? true,
-            deviceName: options.deviceName,
-            copies: options.copies ?? 1,
-        };
+    const tempPath = path.join(
+        os.tmpdir(),
+        `label-${Date.now()}.pdf`
+    );
 
-        await win.webContents.print(printOptions);
-        return true;
+    let printWin = null;
+
+    try {
+        const response = await fetch(url);
+
+        if (!response.ok) {
+            throw new Error(`Failed to download PDF: ${response.status}`);
+        }
+
+        const arrayBuffer = await response.arrayBuffer();
+
+        await fs.writeFile(
+            tempPath,
+            Buffer.from(arrayBuffer)
+        );
+
+        // Create hidden browser window
+        printWin = new BrowserWindow({
+            show: false,
+            webPreferences: {
+                plugins: true,
+            },
+        });
+
+        await printWin.loadURL(`file://${tempPath}`);
+
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+
+        console.log(`Printing on ${deviceName || 'Default Printer'}...`);
+
+        const success = await new Promise((resolve) => {
+            printWin.webContents.print(
+                {
+                    silent,
+                    deviceName: deviceName || undefined,
+                    printBackground: true,
+                    copies,
+                    marginsType: 0,
+                },
+                (success, failureReason) => {
+                    if (success) {
+                        console.log('Print job sent successfully!');
+                    } else {
+                        console.error('Print failed:', failureReason);
+                    }
+
+                    resolve(success);
+                }
+            );
+        });
+
+        return success;
     } catch (error) {
-        console.error('Printing error:', error);
+        console.error('Error printing PDF from URL:', error);
         return false;
+    } finally {
+        if (printWin) {
+            printWin.close();
+        }
+
+        if (fsSync.existsSync(tempPath)) {
+            fsSync.unlinkSync(tempPath);
+        }
+    }
+});
+
+ipcMain.handle('print-pdf', async (_, payload) => {
+    const {
+        url,
+        deviceName,
+        copies = 1,
+        silent = true,
+    } = payload || {};
+
+    if (!url) {
+        console.error('No PDF URL received');
+        return false;
+    }
+
+    const tempPath = path.join(
+        os.tmpdir(),
+        `label-${Date.now()}.pdf`
+    );
+
+    let printWin = null;
+
+    try {
+        // Download PDF from S3
+        const response = await fetch(url);
+
+        if (!response.ok) {
+            throw new Error(`Failed to download PDF: ${response.status}`);
+        }
+
+        const arrayBuffer = await response.arrayBuffer();
+
+        await fs.writeFile(
+            tempPath,
+            Buffer.from(arrayBuffer)
+        );
+
+        // Create hidden window
+        printWin = new BrowserWindow({
+            show: false,
+            webPreferences: {
+                plugins: true,
+            },
+        });
+
+        await printWin.loadURL(`file://${tempPath}`);
+
+        // Wait for PDF viewer to load
+        await new Promise(resolve => setTimeout(resolve, 1200));
+
+        // Print
+        const success = await new Promise<boolean>((resolve) => {
+            printWin.webContents.print(
+                {
+                    silent,
+                    deviceName: deviceName || undefined,
+                    printBackground: true,
+                    copies,
+                    marginsType: 0,
+                },
+                (success, failureReason) => {
+                    if (!success) {
+                        console.error(failureReason);
+                    }
+                    resolve(success);
+                }
+            );
+        });
+
+        return success;
+    } catch (err) {
+        console.error(err);
+        return false;
+    } finally {
+        if (printWin) {
+            printWin.close();
+        }
+
+        if (fsSync.existsSync(tempPath)) {
+            fsSync.unlinkSync(tempPath);
+        }
     }
 });
 
