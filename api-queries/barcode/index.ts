@@ -349,7 +349,6 @@ export async function printUpdatedLabels(
             url: apiUrls.labelTemplate.printUpdatedLabels.url,
             method: apiUrls.labelTemplate.printUpdatedLabels.method,
             data,
-            responseType: 'blob',
         })
     ).data;
 }
@@ -357,5 +356,35 @@ export async function printUpdatedLabels(
 export const usePrintUpdatedLabels = () => {
     return useMutation({
         mutationFn: printUpdatedLabels,
+    });
+};
+
+// --------------------------------------- GENERATE IMPORT BATCH LABELS ---------------------------------------
+
+export interface GenerateImportBatchLabelsPayload {
+    importBatchId: string;
+    labelTemplateId: string;
+    numberOfCopies: number;
+}
+
+export interface GenerateImportBatchLabelsResponse {
+    url: string; // or pdfUrl if that's what your API returns
+}
+
+export async function generateImportBatchLabels(
+    data: GenerateImportBatchLabelsPayload,
+): Promise<GenerateImportBatchLabelsResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.labelTemplate.generateImportBatchLabels.url,
+            method: apiUrls.labelTemplate.generateImportBatchLabels.method,
+            data,
+        })
+    ).data;
+}
+
+export const useGenerateImportBatchLabels = () => {
+    return useMutation({
+        mutationFn: generateImportBatchLabels,
     });
 };
