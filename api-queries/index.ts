@@ -1294,6 +1294,10 @@ export const apiUrls = {
     },
 
     labelTemplate: {
+    generateImportBatchLabels: {
+        url: '/api/company/labelTemplate/generateImportBatchLabels',
+        method: 'POST',
+    },
     printUpdatedLabels: {
         url: '/api/company/labelTemplate/printUpdatedLabels',
         method: 'POST',
