@@ -1211,72 +1211,271 @@ const LabelTemplates = () => {
 //     });
 // };
 
-const printPDF = async (pdfUrl: string, isUpdatedPrint = false) => {
-    try {
-        //@ts-ignore
-        if (window.electronAPI?.print) {
-            const printOptions = {
-                silent: true,
-                printBackground: true,
-                deviceName: selectedPrinter || undefined,
-                copies: 1,
-            };
-            //@ts-ignore
-            const success = await window.electronAPI.print(pdfUrl, printOptions);
+// const printPDF = async (pdfUrl: string, isUpdatedPrint = false) => {
+//     try {
+//         //@ts-ignore
+//         if (window.electronAPI?.print) {
+//             const printOptions = {
+//                 silent: true,
+//                 printBackground: true,
+//                 deviceName: selectedPrinter || undefined,
+//                 copies: 1,
+//             };
+//             //@ts-ignore
+//             const success = await window.electronAPI.print(pdfUrl, printOptions);
             
+//             if (!success) {
+//                 alert("Print failed. Please check printer connection.");
+//             }
+//             return;
+//         }
+
+//         // Browser fallback (Web)
+//         const printFrame = document.createElement('iframe');
+//         printFrame.style.display = 'none';
+//         printFrame.style.position = 'absolute';
+//         printFrame.style.left = '-9999px';
+//         printFrame.src = pdfUrl;
+        
+//         document.body.appendChild(printFrame);
+
+//         // More reliable onload with timeout fallback
+//         const handlePrint = () => {
+//             try {
+//                 printFrame.contentWindow?.focus();
+//                 printFrame.contentWindow?.print();
+//             } catch (e) {
+//                 console.error("Print command failed", e);
+//             }
+//         };
+
+//         printFrame.onload = () => {
+//             setTimeout(handlePrint, 800);
+            
+//             setTimeout(() => {
+//                 document.body.removeChild(printFrame);
+//                 URL.revokeObjectURL(pdfUrl);
+//             }, 3000);
+//         };
+
+//         setTimeout(() => {
+//             if (printFrame.parentNode) {
+//                 handlePrint();
+//                 setTimeout(() => {
+//                     if (printFrame.parentNode) {
+//                         document.body.removeChild(printFrame);
+//                         URL.revokeObjectURL(pdfUrl);
+//                     }
+//                 }, 1000);
+//             }
+//         }, 2500);
+
+//     } catch (error) {
+//         console.error('Print initiation failed:', error);
+//         alert("Failed to print. Please check printer connection.");
+//     }
+// };
+
+// const printPDF = async (blob: Blob, copies: number = 1) => {
+//     try {
+//         // Electron
+//         //@ts-ignore
+//         if (window.electronAPI?.printPdf) {
+//             const arrayBuffer = await blob.arrayBuffer();
+//             //@ts-ignore
+//             const success = await window.electronAPI.printPdf({
+//                 buffer: Array.from(new Uint8Array(arrayBuffer)),
+//                 deviceName: selectedPrinter || undefined,
+//                 copies,
+//                 silent: true,
+//             });
+
+//             if (!success) {
+//                 toast.error("Print failed. Check printer connection.");
+//             } else {
+//                 toast.success("Print job sent successfully!");
+//             }
+//             return;
+//         }
+
+//         console.log('🌐 Using Browser Fallback');
+
+//         const url = URL.createObjectURL(blob);
+
+//         const newTab = window.open(url, '_blank');
+        
+//         if (newTab) {
+//             setTimeout(() => {
+//                 toast.info("PDF opened in new tab. Use Ctrl+P to print or save.", {
+//                     duration: 6000
+//                 });
+//             }, 500);
+//         } else {
+//             const iframe = document.createElement('iframe');
+//             iframe.style.display = 'none';
+//             iframe.src = url;
+//             document.body.appendChild(iframe);
+
+//             toast.warning("Popup blocked. PDF loaded in background. Check your browser.");
+//         }
+
+//         setTimeout(() => URL.revokeObjectURL(url), 60000);
+
+//     } catch (error) {
+//         console.error('Print error:', error);
+//         toast.error("Failed to process print job");
+//     }
+// };
+
+const printPDF = async (pdfUrl: string, copies: number = 1) => {
+    try {
+        // Electron
+        //@ts-ignore
+        if (window.electronAPI?.printPdfFromUrl) {
+            //@ts-ignore
+            const success = await window.electronAPI.printPdfFromUrl({
+                url: pdfUrl,
+                deviceName: selectedPrinter || undefined,
+                copies,
+                silent: true,
+            });
+
             if (!success) {
-                alert("Print failed. Please check printer connection.");
+                toast.error("Print failed. Check printer connection.");
+            } else {
+                toast.success("Print job sent successfully!");
             }
+
             return;
         }
 
-        // Browser fallback (Web)
-        const printFrame = document.createElement('iframe');
-        printFrame.style.display = 'none';
-        printFrame.style.position = 'absolute';
-        printFrame.style.left = '-9999px';
-        printFrame.src = pdfUrl;
-        
-        document.body.appendChild(printFrame);
+        // Browser fallback
+        console.log("🌐 Using Browser Fallback");
 
-        // More reliable onload with timeout fallback
-        const handlePrint = () => {
-            try {
-                printFrame.contentWindow?.focus();
-                printFrame.contentWindow?.print();
-            } catch (e) {
-                console.error("Print command failed", e);
-            }
-        };
+        const newTab = window.open(pdfUrl, "_blank");
 
-        printFrame.onload = () => {
-            setTimeout(handlePrint, 800);
-            
-            setTimeout(() => {
-                document.body.removeChild(printFrame);
-                URL.revokeObjectURL(pdfUrl);
-            }, 3000);
-        };
-
-        setTimeout(() => {
-            if (printFrame.parentNode) {
-                handlePrint();
-                setTimeout(() => {
-                    if (printFrame.parentNode) {
-                        document.body.removeChild(printFrame);
-                        URL.revokeObjectURL(pdfUrl);
-                    }
-                }, 1000);
-            }
-        }, 2500);
+        if (newTab) {
+            toast.info(
+                "PDF opened in new tab. Use Ctrl+P to print.",
+                {
+                    duration: 6000,
+                }
+            );
+        } else {
+            toast.warning(
+                "Popup blocked. Please allow popups to print."
+            );
+        }
 
     } catch (error) {
-        console.error('Print initiation failed:', error);
-        alert("Failed to print. Please check printer connection.");
+        console.error("Print error:", error);
+        toast.error("Failed to process print job");
     }
 };
 
+// const printPDF = async (blob: Blob, copies: number = 1) => {
+//     try {
+//         //@ts-ignore
+//         if (!window.electronAPI?.printPdf) {
+//             // Browser fallback
+//             const url = URL.createObjectURL(blob);
+//             const iframe = document.createElement('iframe');
+//             iframe.style.display = 'none';
+//             iframe.src = url;
+//             document.body.appendChild(iframe);
+//             return;
+//         }
 
+//         const arrayBuffer = await blob.arrayBuffer();
+//         //@ts-ignore
+//         const success = await window.electronAPI.printPdf({
+//             buffer: Array.from(new Uint8Array(arrayBuffer)),
+//             deviceName: selectedPrinter || undefined,
+//             copies,
+//             silent: true,
+//         });
+
+//         if (!success) {
+//             toast.error("Print failed. Check printer connection.");
+//         }
+//     } catch (error) {
+//         console.error(error);
+//         toast.error("Failed to send print job");
+//     }
+// };
+
+
+// const handlePrintUpdatedLabels = async () => {
+//     if (!selectedTemplateForUpdate) {
+//         toast.error("Please select a template");
+//         return;
+//     }
+
+//     if (!startDate || !endDate) {
+//         toast.error("Please select date range");
+//         return;
+//     }
+
+//     setActionLoading("updated-print");
+
+//     const payload: PrintUpdatedLabelsPayload = {
+//         templateId: selectedTemplateForUpdate,
+//         copies: updatedCopies,
+//         startDate,
+//         endDate,
+//     };
+
+//     printUpdatedLabelsMutation.mutate(payload, {
+//         onSuccess: async (blob: Blob) => {
+//             try {
+//                 // Backend returned JSON instead of PDF
+//                 if (blob.type.includes("application/json")) {
+//                     const text = await blob.text();
+//                     const data = JSON.parse(text);
+
+//                     if (!data.success) {
+//                         toast.error(data.error || "No updated labels found");
+//                         return;
+//                     }
+//                 }
+
+//                 // Otherwise, assume it's a PDF
+//                 const pdfUrl = URL.createObjectURL(blob);
+//                 printPDF(blob,updatedCopies);
+//             } catch (err) {
+//                 console.error("Failed to process response:", err);
+//                 toast.error("Unexpected response from server.");
+//             }
+//         },
+
+//         onError: (error: any) => {
+//             console.error("Print Updated Labels Error:", error);
+
+//             const errorMsg =
+//                 error?.response?.data?.error ||
+//                 error?.response?.data?.message ||
+//                 error?.message ||
+//                 "";
+
+//             if (
+//                 errorMsg.includes("No updated labels found") ||
+//                 error?.response?.status === 400
+//             ) {
+//                 toast.error("No updates available for the selected criteria.");
+//             } else {
+//                 toast.error("Failed to print updated labels. Please try again.");
+//             }
+//         },
+
+//         onSettled: () => {
+//             setActionLoading(null);
+//             setShowUpdatedPrintModal(false);
+//             setSelectedTemplateForUpdate("");
+//             setUpdatedCopies(1);
+//             setDateFilter("lastday");
+//         },
+//     });
+// };
 const handlePrintUpdatedLabels = async () => {
     if (!selectedTemplateForUpdate) {
         toast.error("Please select a template");
@@ -1298,22 +1497,20 @@ const handlePrintUpdatedLabels = async () => {
     };
 
     printUpdatedLabelsMutation.mutate(payload, {
-        onSuccess: async (blob: Blob) => {
+        onSuccess: async (data) => {
             try {
-                // Backend returned JSON instead of PDF
-                if (blob.type.includes("application/json")) {
-                    const text = await blob.text();
-                    const data = JSON.parse(text);
-
-                    if (!data.success) {
-                        toast.error(data.error || "No updated labels found");
-                        return;
-                    }
+                if (!data.success) {
+                    toast.error(data.error || "No updated labels found");
+                    return;
                 }
 
-                // Otherwise, assume it's a PDF
-                const pdfUrl = URL.createObjectURL(blob);
-                printPDF(pdfUrl,true);
+                if (!data.pdfUrl) {
+                    toast.error("PDF URL not received from server.");
+                    return;
+                }
+
+                await printPDF(data.pdfUrl, updatedCopies);
+
             } catch (err) {
                 console.error("Failed to process response:", err);
                 toast.error("Unexpected response from server.");
@@ -1361,7 +1558,7 @@ const handlePrintUpdatedLabels = async () => {
 
             const blob = await printByBarcodeMutation.mutateAsync(payload);
             const pdfUrl = URL.createObjectURL(blob);
-            await printPDF(pdfUrl);
+            await printPDF(blob);
         } catch (error) {
             console.error('Failed to print label by barcode:', error);
             alert(`Failed to print label for barcode: ${barcode}`);
@@ -1394,7 +1591,7 @@ const handlePrintUpdatedLabels = async () => {
                     copies,
                 });
                 const pdfUrl = URL.createObjectURL(blob);
-                printPDF(pdfUrl);
+                printPDF(blob,copies);
             }
         } finally {
             setActionLoading(null);
@@ -1770,7 +1967,6 @@ const handlePrintUpdatedLabels = async () => {
                 </div>
             )}
 
-            {/* Preview Modal */}
             {showPreviewModal && previewData && (
                 <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
                     <div className="bg-white w-full max-w-4xl h-[90vh] rounded-lg shadow-xl flex flex-col overflow-hidden">
