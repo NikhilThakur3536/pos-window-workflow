@@ -85,7 +85,7 @@ const CustomerRelations = ({ type = 'debtor' }: { type?: CustomerRelationsType }
                         </div>
                         <div>
                             <span className="font-bold">Years since :</span>{' '}
-                            {yearsSinceFirstTransaction ? `${yearsSinceFirstTransaction} years` : 'N/A'}
+                            {yearsSinceFirstTransaction ? `${yearsSinceFirstTransaction}` : 'N/A'}
                         </div>
                     </div>
                 );
