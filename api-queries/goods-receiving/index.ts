@@ -14,7 +14,7 @@ export const goodsReceivingBaseSchema = z.object({
     companyCreditorId: z.string(),
     name: z.string().min(1, 'Supplier name is required'),
     transactionType: z.string().min(1, 'Transaction type is required'),
-    address: z.string().min(1, 'Address is required'),
+    address: z.string().optional(),
     telephone: z.string().optional(),
     originalInvoiceDate: z.string().optional(),           
     grvCaptureDate: z.string().optional(),
