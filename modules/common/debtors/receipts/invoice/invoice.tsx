@@ -8,8 +8,10 @@ export interface DebtorReceiptTypeProp {
 
 const DebtorReceipt = ({ printData }: DebtorReceiptTypeProp) => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
-
-    const { CompanyDebtor: debtor, receiptDate, PosTenderType: paymentMethod } = printData;
+    // console.log("print data ",printData)
+    const { CompanyDebtor: debtor, PosTenderType: paymentMethod } = printData;
+    const receiptDateTime = printData?.updatedAt
+    // console.log("receit Date",receiptDate)
 
     const formatCurrency = (amount: number) => {
         return `${currencySymbol} ${amount ? amount.toFixed(2) : Number(0).toFixed(2)}`;
@@ -33,8 +35,20 @@ const DebtorReceipt = ({ printData }: DebtorReceiptTypeProp) => {
                     <div style={{ fontSize: '14px', fontWeight: 'bold', marginBottom: '8px' }}>
                         ***** DEBTOR RECEIPT *****
                     </div>
-                    <div style={{ fontSize: '10px' }}>{new Date(receiptDate).toLocaleString()}</div>
-
+                    {/* <div style={{ fontSize: '10px' }}>{new Date(receiptDate).toLocaleString()}</div> */}
+<div style={{ fontSize: '10px' }}>
+    {receiptDateTime 
+        ? new Date(receiptDateTime).toLocaleString('en-IN', {
+            day: '2-digit',
+            month: '2-digit',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit',
+            second: '2-digit',
+            hour12: false
+          })
+        : 'N/A'}
+</div>
                     <div style={{ marginTop: '4px' }} className="text-center">
                         {createDashedLine()}
                     </div>
