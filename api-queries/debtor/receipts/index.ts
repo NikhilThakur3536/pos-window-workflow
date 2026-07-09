@@ -196,12 +196,12 @@ export const useUpdateDebtorReceipt = () => {
 
 // Debtor Receipt Delete
 
-export async function removeDebtorReceipt(id: string): Promise<MutateDebtorReceiptResponse> {
+export async function removeDebtorReceipt(receiptId: string): Promise<MutateDebtorReceiptResponse> {
     return (
         await axiosInstance({
             url: apiUrls.debtorReceipts.delete.url,
             method: apiUrls.debtorReceipts.delete.method,
-            data: { id },
+            data: { receiptId },
         })
     ).data;
 }
