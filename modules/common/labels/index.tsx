@@ -834,6 +834,7 @@ import {
     LabelType,
     LabelStatus,
 } from '@/api-queries/barcode';
+import { useDebounce } from '../hooks/usedebounce';
 import { useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
 import LabelTemplateForm from './label-template-form';
 import BarcodeScanner from '../hoc/bar-code-scanner';
@@ -861,9 +862,11 @@ const LabelTemplates = () => {
 
     const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton } =
         useTableFilters<typeof initialFilters>(initialFilters);
+        const debouncedSearchTerm = useDebounce(filters.search || '', 500);
 
     const query = useGetAllLabelTemplates(
         {
+            search: debouncedSearchTerm || undefined,
             labelType: appliedFilters.labelType || undefined,
             status: appliedFilters.status || undefined,
         },
@@ -1702,6 +1705,11 @@ const handlePrintUpdatedLabels = async () => {
                                         search: e.target.value,
                                     }))
                                 }
+                                // onKeyDown={(e) => {
+                                //     if (e.key === 'Enter') {
+                                //         handleFilters?.();        // ← This is often needed
+                                //     }
+                                // }}
                             />
 
                             <div className="flex items-center gap-3">

@@ -110,6 +110,7 @@ export const useUpdateLabelTemplate = () => {
 export interface GetAllLabelTemplatesPayload {
     labelType?: LabelType;
     status?: LabelStatus;
+    search?:string;
 }
 
 export async function getAllLabelTemplates(
@@ -128,15 +129,16 @@ export const useGetAllLabelTemplates = (
     data: GetAllLabelTemplatesPayload,
     enabled = true,
 ) => {
-    const { labelType, status } = data || {};
+    const { labelType, status,search } = data || {};
 
     return useQuery({
         queryKey: [
             getApiKey(apiUrls.labelTemplate.all),
             labelType ?? null,
             status ?? null,
+            search??null
         ],
-        queryFn: () => getAllLabelTemplates({ labelType, status }),
+        queryFn: () => getAllLabelTemplates({ labelType, status,search }),
         enabled,
     });
 };
