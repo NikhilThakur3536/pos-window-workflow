@@ -140,48 +140,100 @@ const CreditNote = () => {
                 );
             },
         },
-        {
-            id: 'view',
-            header: () => <div className="text-center">View</div>,
-            cell: ({ row }) => (
-                <div className="flex items-center justify-center gap-1">
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={(e) => onViewInvoice(row.original)}
-                        className="h-8 w-8 p-0"
-                        title="View Invoice"
-                    >
-                        <Eye className="h-4 w-4" />
-                    </Button>
+        // {
+        //     id: 'view',
+        //     header: () => <div className="text-center">View</div>,
+        //     cell: ({ row }) => (
+        //         <div className="flex items-center justify-center gap-1">
+        //             <Button
+        //                 variant="ghost"
+        //                 size="sm"
+        //                 onClick={(e) => onViewInvoice(row.original)}
+        //                 className="h-8 w-8 p-0"
+        //                 title="View Invoice"
+        //             >
+        //                 <Eye className="h-4 w-4" />
+        //             </Button>
 
-                    {row.original.unallocatedAmount > 0 && (
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={(e) => {
-                                if (
-                                    hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS.ALLOCATIONS.code, [
-                                        SYSTEM_PERMISSIONS.CREATE,
-                                    ])
-                                ) {
-                                    e.preventDefault();
-                                    setSelectedItem(row.original);
-                                    setIsDebtorAllocationOpen(true);
-                                } else {
-                                    setIsPermissionDeniedOpen(true);
-                                    return;
-                                }
-                            }}
-                            title="Allocate Receipt"
-                            className="h-8 w-8 p-0 text-green-700 hover:bg-green-50 hover:text-green-500"
-                        >
-                            <FileSymlink className="h-4 w-4" />
-                        </Button>
-                    )}
-                </div>
-            ),
-        },
+        //             {row.original.unallocatedAmount > 0 && (
+        //                 <Button
+        //                     variant="ghost"
+        //                     size="sm"
+        //                     onClick={(e) => {
+        //                         if (
+        //                             hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS.ALLOCATIONS.code, [
+        //                                 SYSTEM_PERMISSIONS.CREATE,
+        //                             ])
+        //                         ) {
+        //                             e.preventDefault();
+        //                             setSelectedItem(row.original);
+        //                             setIsDebtorAllocationOpen(true);
+        //                         } else {
+        //                             setIsPermissionDeniedOpen(true);
+        //                             return;
+        //                         }
+        //                     }}
+        //                     title="Allocate Receipt"
+        //                     className="h-8 w-8 p-0 text-green-700 hover:bg-green-50 hover:text-green-500"
+        //                 >
+        //                     <FileSymlink className="h-4 w-4" />
+        //                 </Button>
+        //             )}
+        //         </div>
+        //     ),
+        // },
+        {
+    id: 'view',
+    header: () => <div className="text-center">View</div>,
+    cell: ({ row }) => (
+        <div className="flex items-center justify-center gap-1">
+            <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                    if (row.original.pdfUrl) {
+                        window.open(
+                            row.original.pdfUrl,
+                            "_blank",
+                            "noopener,noreferrer"
+                        );
+                    }
+                }}
+                className="h-8 w-8 p-0"
+                title="View Invoice"
+                disabled={!row.original.pdfUrl}
+            >
+                <Eye className="h-4 w-4" />
+            </Button>
+
+            {row.original.unallocatedAmount > 0 && (
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={(e) => {
+                        if (
+                            hasPermission(
+                                userGroupPermissions,
+                                SYSTEM_MODULES.DEBTORS.ALLOCATIONS.code,
+                                [SYSTEM_PERMISSIONS.CREATE]
+                            )
+                        ) {
+                            e.preventDefault();
+                            setSelectedItem(row.original);
+                            setIsDebtorAllocationOpen(true);
+                        } else {
+                            setIsPermissionDeniedOpen(true);
+                        }
+                    }}
+                    title="Allocate Receipt"
+                    className="h-8 w-8 p-0 text-green-700 hover:bg-green-50 hover:text-green-500"
+                >
+                    <FileSymlink className="h-4 w-4" />
+                </Button>
+            )}
+        </div>
+    ),
+},
     ];
 
     const [printData, setPrintData] = useState<CreditNoteInvoiceType | null>(null);

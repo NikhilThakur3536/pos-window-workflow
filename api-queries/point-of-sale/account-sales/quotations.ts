@@ -70,6 +70,7 @@ export interface QuotationInvoiceType {
 
 export interface QuotationsDetails extends QuotationCreateSchema {
     id: string;
+    pdfUrl?:string;
     CompanyDebtor: CompanyCreditor;
     priceQuotationItems: QuotationInvoiceCartItem;
     representativeId?: string;

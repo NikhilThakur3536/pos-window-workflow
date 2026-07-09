@@ -75,6 +75,7 @@ export interface AccountSaleInvoiceType {
 
 export interface AccountSalesDetails extends AccountSaleCreateSchema {
     id: string;
+    pdfUrl?:string;
     CompanyDebtor: CompanyCreditor;
     DebtorInvoicingOrderItems: AccountSaleInvoiceCartItem;
     representativeId?: string;

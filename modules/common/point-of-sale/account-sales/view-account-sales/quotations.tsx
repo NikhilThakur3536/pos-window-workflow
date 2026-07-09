@@ -207,9 +207,14 @@ const ViewAccountSalesQuotations = () => {
                     <Button
                         variant="ghost"
                         size="sm"
-                        onClick={(e) => onViewInvoice(row.original)}
+                        onClick={() => {
+                            if (row.original.pdfUrl) {
+                                window.open(row.original.pdfUrl, "_blank", "noopener,noreferrer");
+                            }
+                        }}
                         className="h-8 w-8 p-0"
-                        title="View Quotation"
+                        title="View Invoice"
+                        disabled={!row.original.pdfUrl}
                     >
                         <Eye className="h-4 w-4" />
                     </Button>

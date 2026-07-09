@@ -146,6 +146,7 @@ export interface GoodsReceivingDetails {
     id: string;
     createdAt: string;
     updatedAt: string;
+    pdfUrl:string;
     companyId: string;
     domainId: string;
     timezone: string;

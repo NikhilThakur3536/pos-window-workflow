@@ -70,6 +70,7 @@ export interface SaleOrderInvoiceType {
 
 export interface SaleOrdersDetails extends SaleOrderCreateSchema {
     id: string;
+    pdfUrl?:string;
     CompanyDebtor: CompanyCreditor;
     salesOrderItems: SaleOrderInvoiceCartItem;
     representativeId?: string;

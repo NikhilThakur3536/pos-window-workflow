@@ -63,6 +63,7 @@ export interface CreditNoteInvoiceType {
 
 export interface CreditNotesDetails extends CreditNoteCreateSchema {
     id: string;
+    pdfUrl:string;
     CompanyDebtor: CompanyCreditor;
     creditNoteItems: CreditNoteInvoiceCartItem;
     unallocatedAmount: number;
