@@ -54,6 +54,7 @@ export interface DebitNoteInvoiceType {
 
 export interface DebitNotesDetails extends DebitNoteCreateSchema {
     id: string;
+    pdfUrl?:string;
     CompanyCreditor: CompanyCreditor;
     debitNoteItems: DebitNoteInvoiceCartItem;
     representativeId?: string;
