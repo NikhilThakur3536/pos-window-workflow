@@ -24,6 +24,7 @@ import useUsersPermissions from '@/components/permission-guards/useUsersPermissi
 const CreditNote = () => {
     const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
+    const systemMode = localStorage.getItem("systemMode");
 
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
     const [selectedItem, setSelectedItem] = useState<CreditNotesDetails | null>(null);
@@ -187,7 +188,7 @@ const CreditNote = () => {
     header: () => <div className="text-center">View</div>,
     cell: ({ row }) => (
         <div className="flex items-center justify-center gap-1">
-            <Button
+            {/* <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => {
@@ -204,7 +205,27 @@ const CreditNote = () => {
                 disabled={!row.original.pdfUrl}
             >
                 <Eye className="h-4 w-4" />
-            </Button>
+            </Button> */}
+            <Button
+    variant="ghost"
+    size="sm"
+    onClick={() => {
+        if (systemMode === "offline") {
+            onViewInvoice(row.original);
+        } else if (row.original.pdfUrl) {
+            window.open(
+                row.original.pdfUrl,
+                "_blank",
+                "noopener,noreferrer"
+            );
+        }
+    }}
+    className="h-8 w-8 p-0"
+    title="View Invoice"
+    disabled={systemMode !== "offline" && !row.original.pdfUrl}
+>
+    <Eye className="h-4 w-4" />
+</Button>
 
             {row.original.unallocatedAmount > 0 && (
                 <Button

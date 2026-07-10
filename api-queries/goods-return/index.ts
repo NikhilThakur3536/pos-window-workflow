@@ -61,6 +61,7 @@ export interface GoodsReturnInvoiceType {
 
 export interface GoodsReturnsDetails extends GoodsReturnCreateSchema {
     id: string;
+    pdfUrl?:string;
     CompanyCreditor: CompanyCreditor;
     debitNoteItems: GoodsReturnInvoiceCartItem;
     representativeId?: string;
