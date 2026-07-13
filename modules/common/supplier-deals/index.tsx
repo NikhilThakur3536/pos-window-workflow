@@ -90,7 +90,7 @@ const SupplierDeals = () => {
                         </div>
                         <div>
                             <span className="font-bold">Tax Rate :</span>{' '}
-                            {stock?.subCategory?.taxRate?.taxRatePercent || '0.00'}%
+                            {row?.original?.CompanyTaxRate?.taxRatePercent || '0.00'}%
                         </div>
                     </div>
                 );

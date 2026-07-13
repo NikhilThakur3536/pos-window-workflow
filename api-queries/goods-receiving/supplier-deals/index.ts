@@ -29,7 +29,9 @@ export interface SupplierDealDetails {
     createdAt: string;
     updatedAt: string;
     status: 'ACTIVE' | 'INACTIVE';
-
+    CompanyTaxRate?:{
+        taxRatePercent:string;
+    }
     companyStockId: string;
     companyCreditorId: string;
     CompanyStockDetail: StockDetails;
