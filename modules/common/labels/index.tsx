@@ -1329,47 +1329,104 @@ const LabelTemplates = () => {
 //         toast.error("Failed to process print job");
 //     }
 // };
+//working one
+// const printPDF = async (pdfUrl: string, copies: number = 1) => {
+//     try {
+//         // Electron
+//         //@ts-ignore
+//         if (window.electronAPI?.printPdfFromUrl) {
+//             //@ts-ignore
+//             const success = await window.electronAPI.printPdfFromUrl({
+//                 url: pdfUrl,
+//                 deviceName: selectedPrinter || undefined,
+//                 copies,
+//                 silent: true,
+//             });
 
-const printPDF = async (pdfUrl: string, copies: number = 1) => {
+//             if (!success) {
+//                 toast.error("Print failed. Check printer connection.");
+//             } else {
+//                 toast.success("Print job sent successfully!");
+//             }
+
+//             return;
+//         }
+
+//         // Browser fallback
+//         console.log("🌐 Using Browser Fallback");
+
+//         const newTab = window.open(pdfUrl, "_blank");
+
+//         if (newTab) {
+//             toast.info(
+//                 "PDF opened in new tab. Use Ctrl+P to print.",
+//                 {
+//                     duration: 6000,
+//                 }
+//             );
+//         } else {
+//             toast.warning(
+//                 "Popup blocked. Please allow popups to print."
+//             );
+//         }
+
+//     } catch (error) {
+//         console.error("Print error:", error);
+//         toast.error("Failed to process print job");
+//     }
+// };
+const printPDF = async (input: string | Blob, copies: number = 1) => {
     try {
-        // Electron
         //@ts-ignore
-        if (window.electronAPI?.printPdfFromUrl) {
-            //@ts-ignore
-            const success = await window.electronAPI.printPdfFromUrl({
-                url: pdfUrl,
-                deviceName: selectedPrinter || undefined,
-                copies,
-                silent: true,
-            });
+        if (window.electronAPI?.printPdf) {
+            let payload: any;
 
-            if (!success) {
-                toast.error("Print failed. Check printer connection.");
+            if (typeof input === 'string') {
+                // Case 1: URL (S3 link)
+                payload = {
+                    url: input,
+                    deviceName: selectedPrinter || undefined,
+                    copies,
+                    silent: true,
+                };
             } else {
-                toast.success("Print job sent successfully!");
+                // Case 2: Blob
+                const arrayBuffer = await input.arrayBuffer();
+                payload = {
+                    buffer: Array.from(new Uint8Array(arrayBuffer)),
+                    deviceName: selectedPrinter || undefined,
+                    copies,
+                    silent: true,
+                };
             }
+            //@ts-ignore
+            const success = await window.electronAPI.printPdf(payload);
 
+            if (success) {
+                toast.success("Print job sent successfully!");
+            } else {
+                toast.error("Print failed. Check printer connection.");
+            }
             return;
         }
 
         // Browser fallback
         console.log("🌐 Using Browser Fallback");
+        const url = typeof input === 'string' 
+            ? input 
+            : URL.createObjectURL(input);
 
-        const newTab = window.open(pdfUrl, "_blank");
+        const newTab = window.open(url, "_blank");
 
         if (newTab) {
-            toast.info(
-                "PDF opened in new tab. Use Ctrl+P to print.",
-                {
-                    duration: 6000,
-                }
-            );
+            toast.info("PDF opened in new tab. Use Ctrl+P to print.", { duration: 6000 });
         } else {
-            toast.warning(
-                "Popup blocked. Please allow popups to print."
-            );
+            toast.warning("Popup blocked. Please allow popups.");
         }
 
+        if (typeof input !== 'string') {
+            setTimeout(() => URL.revokeObjectURL(url), 60000);
+        }
     } catch (error) {
         console.error("Print error:", error);
         toast.error("Failed to process print job");
