@@ -58,6 +58,7 @@ import {
     HelpCircle,
     Settings2,
     Barcode,
+    DollarSign,
 } from 'lucide-react';
 
 export interface TopMenuItem {
@@ -135,6 +136,15 @@ export const getMenuData = (
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_DISCOUNT.code)
                               ? [{ label: 'Goods Discount', href: '/processing/goods-discount', icon: Percent }]
+                              : []),
+                              ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_RECEIVING.code)
+                              ? [
+                                    {
+                                        label: 'Good Receivings Claim',
+                                        href: '/processing/Claim',
+                                        icon: TruckElectricIcon,
+                                    },
+                                ]
                               : []),
                       ],
                       'stock': [
@@ -250,6 +260,9 @@ export const getMenuData = (
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_DISCOUNT.code)
                               ? [{ label: 'Goods Discount', href: '/processing/goods-discount', icon: Percent }]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_DISCOUNT.code)
+                              ? [{ label: 'Goods Receiving Claims', href: '/processing/claim', icon: DollarSign }]
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_DISCOUNT.code)
                               ? [{ label: 'Supplier Deal Price', href: '/processing/supplier-deals', icon: HandCoins }]
