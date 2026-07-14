@@ -237,17 +237,18 @@ export interface PrintLabelPayload {
     copies: number;
 }
 
-export async function printLabel(
-    data: PrintLabelPayload,
-) {
-    return (
-        await axiosInstance({
-            url: apiUrls.labelTemplate.print.url,
-            method: apiUrls.labelTemplate.print.method,
-            data,
-            responseType: 'blob',
-        })
-    ).data;
+export async function printLabel(data: PrintLabelPayload) {
+    const response = await axiosInstance({
+        url: apiUrls.labelTemplate.print.url,
+        method: apiUrls.labelTemplate.print.method,
+        data,
+    });
+
+    if (response.headers['content-type']?.includes('application/json')) {
+        return response.data;
+    } else {
+        return response.data;
+    }
 }
 
 export const usePrintLabel = () => {
@@ -371,6 +372,7 @@ export interface GenerateImportBatchLabelsPayload {
 
 export interface GenerateImportBatchLabelsResponse {
     url: string; // or pdfUrl if that's what your API returns
+    zpl:string;
 }
 
 export async function generateImportBatchLabels(

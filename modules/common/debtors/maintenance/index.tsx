@@ -56,6 +56,7 @@ const Maintenance = () => {
 
     const [selectedDebtor, setSelectedDebtor] = useState<string | null>(null);
     const { data: debtor, isLoading } = useDebtor(selectedDebtor || '', !!selectedDebtor && isModalOpen);
+    console.log("Detor",debtor)
 
     const [selectedItem, setSelectedItem] = useState<CompanyCreditor | null>(null);
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);

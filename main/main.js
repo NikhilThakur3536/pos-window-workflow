@@ -8,6 +8,7 @@ const { machineIdSync } = require('node-machine-id');
 const fs = require('fs').promises
 const fsSync = require('fs');
 const os= require("os")
+const { exec } = require("child_process");
 
 
 app.commandLine.appendSwitch('disable-background-timer-throttling');
@@ -59,137 +60,7 @@ ipcMain.handle('select-file', async () => {
   return result.filePaths[0];
 });
 
-// ipcMain.handle('import-csv', async (event, { filePath, newFileName, targetDir }) => {
-//   try {
-//     const homeDir = os.homedir();
-//     const targetPath = path.join(homeDir, targetDir);
-    
-//     if (!fs.existsSync(targetPath)) {
-//       fs.mkdirSync(targetPath, { recursive: true });
-//     }
 
-//     const finalPath = path.join(targetPath, newFileName);
-
-//     fs.copyFileSync(filePath, finalPath);
-
-//     return { success: true, path: finalPath };
-//   } catch (error) {
-//     console.error('Import error:', error);
-//     return { success: false, error: error.message };
-//   }
-// });
-// ipcMain.handle('import-csv', async (_, { filePath, newFileName }) => {
-//   try {
-//     const homeDir = os.homedir();
-
-//     const targetPath = path.join(
-//       homeDir,
-//       'Desktop',
-//       'desktopretail',
-//       'imports'
-//     );
-
-//     fs.mkdirSync(targetPath, { recursive: true });
-
-//     const finalPath = path.join(targetPath, newFileName);
-
-//     fs.copyFileSync(filePath, finalPath);
-
-//     return { success: true, path: finalPath };
-//   } catch (error) {
-//     console.error('Import error:', error);
-//     return { success: false, error: error.message };
-//   }
-// });
-// ipcMain.handle('import-csv', async (_, payload) => {
-//   console.log('✅ [MAIN] import-csv handler called with payload:', payload);
-
-//   const { filePath, newFileName, moduleType } = payload;
-
-//   try {
-//     if (!moduleType) {
-//       console.error('❌ [MAIN] moduleType is missing');
-//       throw new Error('moduleType is required');
-//     }
-
-//     const homeDir = os.homedir();
-//     const baseDir = path.join(homeDir, 'Desktop', 'desktopretail', 'imports');
-//     const moduleDir = path.join(baseDir, moduleType);
-
-//     console.log('📁 [MAIN] Creating folder:', moduleDir);
-
-//     fs.mkdirSync(moduleDir, { recursive: true });
-
-//     const finalPath = path.join(moduleDir, newFileName);
-//     console.log('📄 [MAIN] Copying file to:', finalPath);
-
-//     fs.copyFileSync(filePath, finalPath);
-
-//     console.log('✅ [MAIN] File imported successfully');
-//     return { 
-//       success: true, 
-//       path: finalPath 
-//     };
-
-//   } catch (error) {
-//     console.error('❌ [MAIN] Import error:', error);
-//     return { 
-//       success: false, 
-//       error: error.message 
-//     };
-//   }
-// });
-
-ipcMain.handle('save-to-folder', async (_, payload) => {
-  try {
-    const { filePath, newFileName, moduleType } = payload;
-
-    if (!filePath || !newFileName) {
-      throw new Error('filePath and newFileName are required');
-    }
-
-    const targetFolder = path.join(BASE_IMPORTS_PATH, moduleType || '');
-
-    // Auto-create folder if not exists
-    // await fs.mkdir(targetFolder, { recursive: true });
-
-    const finalFilePath = path.join(targetFolder, newFileName);
-
-    await fs.copyFile(filePath, finalFilePath);
-
-    console.log(`File saved: imports/${moduleType}/${newFileName}`);
-
-    return { 
-      success: true, 
-      path: finalFilePath,
-      folder: targetFolder 
-    };
-
-  } catch (error) {
-    console.error('Save error:', error);
-    return { success: false, error: error.message };
-  }
-});
-
-// ==================== OPEN FOLDER HANDLER ====================
-
-ipcMain.handle('open-folder', async (_, folderPath) => {
-  try {
-    if (!folderPath) {
-      return { success: false, error: 'Folder not provided' };
-    }
-
-    await shell.openPath(folderPath);
-
-    return { success: true };
-
-  } catch (error) {
-    return {
-      success: false,
-      error: error.message,
-    };
-  }
-});
 
 ipcMain.on('reload-app', async () => {
     const isDev = await import('electron-is-dev').then((module) => module.default);
@@ -456,87 +327,643 @@ ipcMain.handle('print-pdf-from-url', async (_, payload) => {
     }
 });
 
-ipcMain.handle('print-pdf', async (_, payload) => {
+// ipcMain.handle('print-pdf', async (_, payload) => {
+//     const {
+//         url,
+//         deviceName,
+//         copies = 1,
+//         silent = true,
+//     } = payload || {};
+
+//     if (!url) {
+//         console.error('No PDF URL received');
+//         return false;
+//     }
+
+//     const tempPath = path.join(
+//         os.tmpdir(),
+//         `label-${Date.now()}.pdf`
+//     );
+
+//     let printWin = null;
+
+//     try {
+//         // Download PDF from S3
+//         const response = await fetch(url);
+
+//         if (!response.ok) {
+//             throw new Error(`Failed to download PDF: ${response.status}`);
+//         }
+
+//         const arrayBuffer = await response.arrayBuffer();
+
+//         await fs.writeFile(
+//             tempPath,
+//             Buffer.from(arrayBuffer)
+//         );
+
+//         // Create hidden window
+//         printWin = new BrowserWindow({
+//             show: false,
+//             webPreferences: {
+//                 plugins: true,
+//             },
+//         });
+
+//         await printWin.loadURL(`file://${tempPath}`);
+
+//         // Wait for PDF viewer to load
+//         await new Promise(resolve => setTimeout(resolve, 1200));
+
+//         // Print
+//         const success = await new Promise<boolean>((resolve) => {
+//             printWin.webContents.print(
+//                 {
+//                     silent,
+//                     deviceName: deviceName || undefined,
+//                     printBackground: true,
+//                     copies,
+//                     marginsType: 0,
+//                 },
+//                 (success, failureReason) => {
+//                     if (!success) {
+//                         console.error(failureReason);
+//                     }
+//                     resolve(success);
+//                 }
+//             );
+//         });
+
+//         return success;
+//     } catch (err) {
+//         console.error(err);
+//         return false;
+//     } finally {
+//         if (printWin) {
+//             printWin.close();
+//         }
+
+//         if (fsSync.existsSync(tempPath)) {
+//             fsSync.unlinkSync(tempPath);
+//         }
+//     }
+// });
+
+// ipcMain.handle("print-label", async (_, payload) => {
+//     const {
+//         type, // "pdf-url" | "pdf-buffer" | "zpl"
+//         url,
+//         buffer,
+//         zpl,
+//         deviceName,
+//         copies = 1,
+//         silent = true,
+//     } = payload || {};
+
+//     let tempPath = null;
+//     let printWin = null;
+
+//     try {
+//         // -----------------------------
+//         // ZPL PRINT
+//         // -----------------------------
+//         if (type === "zpl") {
+//             if (!zpl) {
+//                 throw new Error("Missing ZPL data");
+//             }
+
+//             await printZPL({
+//                 printer: deviceName,
+//                 zpl,
+//                 copies,
+//             });
+
+//             return true;
+//         }
+
+//         // -----------------------------
+//         // PDF BUFFER
+//         // -----------------------------
+//         if (type === "pdf-buffer") {
+//             if (!buffer) {
+//                 throw new Error("Missing PDF buffer");
+//             }
+
+//             tempPath = path.join(
+//                 os.tmpdir(),
+//                 `label-${Date.now()}.pdf`
+//             );
+
+//             await fs.writeFile(
+//                 tempPath,
+//                 Buffer.from(buffer)
+//             );
+//         }
+
+//         // -----------------------------
+//         // PDF URL
+//         // -----------------------------
+//         if (type === "pdf-url") {
+//             if (!url) {
+//                 throw new Error("Missing PDF URL");
+//             }
+
+//             tempPath = path.join(
+//                 os.tmpdir(),
+//                 `label-${Date.now()}.pdf`
+//             );
+
+//             const response = await fetch(url);
+
+//             if (!response.ok) {
+//                 throw new Error(
+//                     `Unable to download PDF (${response.status})`
+//                 );
+//             }
+
+//             const arrayBuffer = await response.arrayBuffer();
+
+//             await fs.writeFile(
+//                 tempPath,
+//                 Buffer.from(arrayBuffer)
+//             );
+//         }
+
+//         if (!tempPath) {
+//             throw new Error("No PDF available for printing");
+//         }
+
+//         // -----------------------------
+//         // Create hidden print window
+//         // -----------------------------
+//         printWin = new BrowserWindow({
+//             show: false,
+//             webPreferences: {
+//                 plugins: true,
+//             },
+//         });
+
+//         await printWin.loadURL(`file://${tempPath}`);
+
+//         // Wait for PDF to load
+//         await new Promise((resolve) => setTimeout(resolve, 1500));
+
+//         const success = await new Promise((resolve) => {
+//             printWin.webContents.print(
+//                 {
+//                     silent,
+//                     deviceName: deviceName || undefined,
+//                     copies,
+//                     printBackground: true,
+//                     marginsType: 0,
+//                 },
+//                 (success, failureReason) => {
+//                     if (!success) {
+//                         console.error("Print Failed:", failureReason);
+//                     }
+
+//                     resolve(success);
+//                 }
+//             );
+//         });
+
+//         return success;
+//     } catch (err) {
+//         console.error("Print Error:", err);
+//         return false;
+//     } finally {
+//         if (printWin && !printWin.isDestroyed()) {
+//             printWin.close();
+//         }
+
+//         if (tempPath && fsSync.existsSync(tempPath)) {
+//             try {
+//                 fsSync.unlinkSync(tempPath);
+//             } catch (err) {
+//                 console.error("Failed to delete temp PDF:", err);
+//             }
+//         }
+//     }
+// });
+
+// ipcMain.handle("print-label", async (_, payload) => {
+//     const {
+//         type, // "pdf-url" | "pdf-buffer" | "zpl"
+//         url,
+//         buffer,
+//         zpl,
+//         deviceName,
+//         copies = 1,
+//         silent = true,
+//     } = payload || {};
+
+//     let tempPath = null;
+//     let printWin = null;
+
+//     console.log("🖨️ [print-label] Received payload:", { 
+//         type, 
+//         hasZpl: !!zpl, 
+//         hasUrl: !!url, 
+//         hasBuffer: !!buffer,
+//         deviceName,
+//         copies,
+//         silent 
+//     });
+
+//     try {
+//         // -----------------------------
+//         // ZPL PRINT
+//         // -----------------------------
+//         if (type === "zpl") {
+//             console.log("📄 [ZPL] Starting ZPL print...");
+//             if (!zpl) {
+//                 throw new Error("Missing ZPL data");
+//             }
+
+//             console.log("📄 [ZPL] ZPL data length:", zpl.length);
+//             console.log("📄 [ZPL] Sending to printer:", deviceName || "default");
+
+//             await printZPL({
+//                 printer: deviceName,
+//                 zpl,
+//                 copies,
+//             });
+
+//             console.log("✅ [ZPL] Print command sent successfully");
+//             return true;
+//         }
+
+//         // -----------------------------
+//         // PDF BUFFER
+//         // -----------------------------
+//         if (type === "pdf-buffer") {
+//             console.log("📄 [PDF-BUFFER] Processing PDF buffer...");
+//             if (!buffer) {
+//                 throw new Error("Missing PDF buffer");
+//             }
+
+//             tempPath = path.join(
+//                 os.tmpdir(),
+//                 `label-${Date.now()}.pdf`
+//             );
+
+//             await fs.writeFile(tempPath, Buffer.from(buffer));
+//             console.log("📄 [PDF-BUFFER] PDF saved to temp:", tempPath);
+//         }
+
+//         // -----------------------------
+//         // PDF URL
+//         // -----------------------------
+//         if (type === "pdf-url") {
+//             console.log("📄 [PDF-URL] Downloading PDF from:", url);
+//             if (!url) {
+//                 throw new Error("Missing PDF URL");
+//             }
+
+//             tempPath = path.join(
+//                 os.tmpdir(),
+//                 `label-${Date.now()}.pdf`
+//             );
+
+//             const response = await fetch(url);
+
+//             if (!response.ok) {
+//                 throw new Error(`Unable to download PDF (${response.status})`);
+//             }
+
+//             const arrayBuffer = await response.arrayBuffer();
+//             await fs.writeFile(tempPath, Buffer.from(arrayBuffer));
+
+//             console.log("📄 [PDF-URL] PDF downloaded and saved to:", tempPath);
+//         }
+
+//         if (!tempPath) {
+//             throw new Error("No PDF available for printing");
+//         }
+
+//         console.log("🖨️ [PDF] Creating print window for:", tempPath);
+
+//         // -----------------------------
+//         // Create hidden print window
+//         // -----------------------------
+//         printWin = new BrowserWindow({
+//             show: false,
+//             webPreferences: {
+//                 plugins: true,
+//             },
+//         });
+
+//         await printWin.loadURL(`file://${tempPath}`);
+//         console.log("🖨️ [PDF] PDF loaded into print window");
+
+//         // Wait for PDF to load
+//         await new Promise((resolve) => setTimeout(resolve, 1500));
+
+//         const success = await new Promise((resolve) => {
+//             printWin.webContents.print(
+//                 {
+//                     silent,
+//                     deviceName: deviceName || undefined,
+//                     copies,
+//                     printBackground: true,
+//                     marginsType: 0,
+//                 },
+//                 (success, failureReason) => {
+//                     if (success) {
+//                         console.log("✅ [PDF] Print job sent successfully");
+//                     } else {
+//                         console.error("❌ [PDF] Print failed:", failureReason);
+//                     }
+//                     resolve(success);
+//                 }
+//             );
+//         });
+
+//         return success;
+//     } catch (err) {
+//         console.error("❌ [print-label] Print Error:", err);
+//         return false;
+//     } finally {
+//         if (printWin && !printWin.isDestroyed()) {
+//             printWin.close();
+//         }
+
+//         if (tempPath && fsSync.existsSync(tempPath)) {
+//             try {
+//                 fsSync.unlinkSync(tempPath);
+//                 console.log("🧹 [Cleanup] Temp file deleted");
+//             } catch (err) {
+//                 console.error("⚠️ [Cleanup] Failed to delete temp file:", err);
+//             }
+//         }
+//     }
+// });
+// ipcMain.handle("print-label", async (_, payload) => {
+//     const {
+//         type,
+//         url,
+//         buffer,
+//         zpl,
+//         deviceName,
+//         copies = 1,
+//         silent = true,
+//     } = payload || {};
+
+//     let tempPath = null;
+//     let printWin = null;
+
+//     console.log("🖨️ [print-label] Received payload:", { 
+//         type, 
+//         hasZpl: !!zpl, 
+//         hasUrl: !!url, 
+//         hasBuffer: !!buffer,
+//         deviceName: deviceName || "Default Printer",
+//         copies,
+//         silent 
+//     });
+
+//     try {
+//         // -----------------------------
+//         // ZPL PRINT
+//         // -----------------------------
+//         if (type === "zpl") {
+//             console.log("📄 [ZPL] Starting ZPL print...");
+//             if (!zpl) {
+//                 throw new Error("Missing ZPL data");
+//             }
+
+//             console.log("📄 [ZPL] ZPL data length:", zpl.length);
+//             console.log("📄 [ZPL] Sending to printer:", deviceName || "Default");
+
+//             // Using BrowserWindow to print ZPL (since printZPL is not defined)
+//             printWin = new BrowserWindow({
+//                 show: false,
+//                 webPreferences: { offscreen: true }
+//             });
+
+//             // Load ZPL content
+//             await printWin.loadURL(`data:text/html,<html><body><pre>${zpl}</pre></body></html>`);
+
+//             await new Promise(resolve => setTimeout(resolve, 1000));
+
+//             const success = await new Promise((resolve) => {
+//                 printWin.webContents.print({
+//                     silent,
+//                     deviceName: deviceName || undefined,
+//                     copies,
+//                     printBackground: true,
+//                 }, (success, failureReason) => {
+//                     if (success) {
+//                         console.log("✅ [ZPL] Print job sent successfully");
+//                     } else {
+//                         console.error("❌ [ZPL] Print failed:", failureReason);
+//                     }
+//                     resolve(success);
+//                 });
+//             });
+
+//             return success;
+//         }
+
+//         // -----------------------------
+//         // PDF BUFFER & PDF URL (unchanged)
+//         // -----------------------------
+//         if (type === "pdf-buffer" || type === "pdf-url") {
+//             if (type === "pdf-buffer") {
+//                 console.log("📄 [PDF-BUFFER] Processing PDF buffer...");
+//                 if (!buffer) throw new Error("Missing PDF buffer");
+
+//                 tempPath = path.join(os.tmpdir(), `label-${Date.now()}.pdf`);
+//                 await fs.writeFile(tempPath, Buffer.from(buffer));
+//             } 
+//             else if (type === "pdf-url") {
+//                 console.log("📄 [PDF-URL] Downloading PDF from:", url);
+//                 if (!url) throw new Error("Missing PDF URL");
+
+//                 tempPath = path.join(os.tmpdir(), `label-${Date.now()}.pdf`);
+
+//                 const response = await fetch(url);
+//                 if (!response.ok) throw new Error(`Failed to download PDF (${response.status})`);
+
+//                 const arrayBuffer = await response.arrayBuffer();
+//                 await fs.writeFile(tempPath, Buffer.from(arrayBuffer));
+//             }
+
+//             console.log("📄 PDF saved to temp:", tempPath);
+
+//             printWin = new BrowserWindow({ show: false, webPreferences: { plugins: true } });
+//             await printWin.loadURL(`file://${tempPath}`);
+//             await new Promise(resolve => setTimeout(resolve, 1500));
+
+//             const success = await new Promise((resolve) => {
+//                 printWin.webContents.print({
+//                     silent,
+//                     deviceName: deviceName || undefined,
+//                     copies,
+//                     printBackground: true,
+//                     marginsType: 0,
+//                 }, (success, failureReason) => {
+//                     if (success) console.log("✅ [PDF] Print job sent successfully");
+//                     else console.error("❌ [PDF] Print failed:", failureReason);
+//                     resolve(success);
+//                 });
+//             });
+
+//             return success;
+//         }
+
+//         throw new Error("Invalid print type");
+
+//     } catch (err) {
+//         console.error("❌ [print-label] Print Error:", err);
+//         return false;
+//     } finally {
+//         if (printWin && !printWin.isDestroyed()) {
+//             printWin.close();
+//         }
+
+//         if (tempPath && fsSync.existsSync(tempPath)) {
+//             try {
+//                 fsSync.unlinkSync(tempPath);
+//                 console.log("🧹 Temp file deleted");
+//             } catch (e) {
+//                 console.error("⚠️ Failed to delete temp file");
+//             }
+//         }
+//     }
+// });
+const ZPL_PRINTER_SHARE = '\\\\localhost\\ZDesigner ZD421-203dpi ZPL';
+
+async function sendZplWindows(zpl, printerShareName) {
+    const tempPath = path.join(os.tmpdir(), `label-${Date.now()}.zpl`);
+    await fs.writeFile(tempPath, zpl, 'utf8');
+
+    return new Promise((resolve) => {
+        exec(`copy /b "${tempPath}" "${printerShareName}"`, (err) => {
+            fs.unlink(tempPath).catch(() => {});
+            if (err) {
+                console.error('ZPL print error:', err);
+                resolve(false);
+            } else {
+                console.log('ZPL sent via copy /b');
+                resolve(true);
+            }
+        });
+    });
+}
+
+ipcMain.handle("print-label", async (_, payload) => {
     const {
+        type,
         url,
+        buffer,
+        zpl,
         deviceName,
         copies = 1,
         silent = true,
     } = payload || {};
 
-    if (!url) {
-        console.error('No PDF URL received');
-        return false;
-    }
-
-    const tempPath = path.join(
-        os.tmpdir(),
-        `label-${Date.now()}.pdf`
-    );
-
+    let tempPath = null;
     let printWin = null;
 
+    console.log("🖨️ [print-label] Received payload:", { 
+        type, 
+        hasZpl: !!zpl, 
+        hasUrl: !!url, 
+        hasBuffer: !!buffer,
+        deviceName: deviceName || "Default Printer",
+        copies,
+        silent 
+    });
+
     try {
-        // Download PDF from S3
-        const response = await fetch(url);
+        if (type === "zpl") {
+            console.log(" [ZPL] Starting ZPL print...");
+            if (!zpl) {
+                throw new Error("Missing ZPL data");
+            }
 
-        if (!response.ok) {
-            throw new Error(`Failed to download PDF: ${response.status}`);
+            console.log(" [ZPL] ZPL data length:", zpl.length);
+            console.log(" [ZPL] Sending to printer share:", ZPL_PRINTER_SHARE);
+
+            let allSucceeded = true;
+            for (let i = 0; i < copies; i++) {
+                const ok = await sendZplWindows(zpl, ZPL_PRINTER_SHARE);
+                if (ok) {
+                    console.log(` [ZPL] Copy ${i + 1}/${copies} sent successfully`);
+                } else {
+                    console.error(`[ZPL] Copy ${i + 1}/${copies} failed`);
+                    allSucceeded = false;
+                }
+            }
+
+            return allSucceeded;
         }
+        if (type === "pdf-buffer" || type === "pdf-url") {
+            if (type === "pdf-buffer") {
+                console.log("📄 [PDF-BUFFER] Processing PDF buffer...");
+                if (!buffer) throw new Error("Missing PDF buffer");
 
-        const arrayBuffer = await response.arrayBuffer();
+                tempPath = path.join(os.tmpdir(), `label-${Date.now()}.pdf`);
+                await fs.writeFile(tempPath, Buffer.from(buffer));
+            } 
+            else if (type === "pdf-url") {
+                console.log("📄 [PDF-URL] Downloading PDF from:", url);
+                if (!url) throw new Error("Missing PDF URL");
 
-        await fs.writeFile(
-            tempPath,
-            Buffer.from(arrayBuffer)
-        );
+                tempPath = path.join(os.tmpdir(), `label-${Date.now()}.pdf`);
 
-        // Create hidden window
-        printWin = new BrowserWindow({
-            show: false,
-            webPreferences: {
-                plugins: true,
-            },
-        });
+                const response = await fetch(url);
+                if (!response.ok) throw new Error(`Failed to download PDF (${response.status})`);
 
-        await printWin.loadURL(`file://${tempPath}`);
+                const arrayBuffer = await response.arrayBuffer();
+                await fs.writeFile(tempPath, Buffer.from(arrayBuffer));
+            }
 
-        // Wait for PDF viewer to load
-        await new Promise(resolve => setTimeout(resolve, 1200));
+            console.log("📄 PDF saved to temp:", tempPath);
 
-        // Print
-        const success = await new Promise<boolean>((resolve) => {
-            printWin.webContents.print(
-                {
+            printWin = new BrowserWindow({ show: false, webPreferences: { plugins: true } });
+            await printWin.loadURL(`file://${tempPath}`);
+            await new Promise(resolve => setTimeout(resolve, 1500));
+
+            const success = await new Promise((resolve) => {
+                printWin.webContents.print({
                     silent,
                     deviceName: deviceName || undefined,
-                    printBackground: true,
                     copies,
+                    printBackground: true,
                     marginsType: 0,
-                },
-                (success, failureReason) => {
-                    if (!success) {
-                        console.error(failureReason);
-                    }
+                }, (success, failureReason) => {
+                    if (success) console.log("✅ [PDF] Print job sent successfully");
+                    else console.error("❌ [PDF] Print failed:", failureReason);
                     resolve(success);
-                }
-            );
-        });
+                });
+            });
 
-        return success;
+            return success;
+        }
+
+        throw new Error("Invalid print type");
+
     } catch (err) {
-        console.error(err);
+        console.error("❌ [print-label] Print Error:", err);
         return false;
     } finally {
-        if (printWin) {
+        if (printWin && !printWin.isDestroyed()) {
             printWin.close();
         }
 
-        if (fsSync.existsSync(tempPath)) {
-            fsSync.unlinkSync(tempPath);
+        if (tempPath && fsSync.existsSync(tempPath)) {
+            try {
+                fsSync.unlinkSync(tempPath);
+                console.log("🧹 Temp file deleted");
+            } catch (e) {
+                console.error("⚠️ Failed to delete temp file");
+            }
         }
     }
 });
+
 
 function checkInternetConnection() {
     return new Promise((resolve) => {

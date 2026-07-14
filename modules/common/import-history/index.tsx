@@ -750,62 +750,63 @@ export default function ImportHistory({ importType, isPrintLabel = false }: Impo
 //     }
 // };
 
-const printPDFViaElectron = async (
-    pdfUrl: string,
-    copies: number = 1,
-    deviceName?: string
-) => {
+const printZPLViaElectron = async (zpl:any, copies = 1) => {
+    //@ts-ignore
+    if (!window?.electronAPI?.printLabel) {
+        console.error("Electron print bridge not available");
+        alert("Printing is only available in the desktop app");
+        return false;
+    }
+
     try {
-        if ((window as any).electronAPI?.printPdfFromUrl) {
-            const result = await (window as any).electronAPI.printPdfFromUrl({
-                url: pdfUrl,
-                deviceName,
-                copies,
-                silent: true,
-            });
+        //@ts-ignore
+        const success = await window.electronAPI.printLabel({
+            type: "zpl",
+            zpl,
+            copies,
+            silent: true,
+        });
 
-            if (result) {
-                alert("Labels sent to printer successfully!");
-            } else {
-                alert("Print failed.");
-            }
-
-            return;
+        if (!success) {
+            alert("Print job failed. Please check the printer connection.");
         }
-        window.open(pdfUrl, "_blank");
-    } catch (error) {
-        console.error("Print error:", error);
-        window.open(pdfUrl, "_blank");
+
+        return success;
+    } catch (err) {
+        console.error("printZPLViaElectron error:", err);
+        alert("Failed to send print job.");
+        return false;
     }
 };
 
     const handleGenerateLabels = async () => {
-        if (!selectedImportBatchId || !labelTemplateId) {
-            alert("Label Template ID is required");
-            return;
+    if (!selectedImportBatchId || !labelTemplateId) {
+        alert("Label Template ID is required");
+        return;
+    }
+
+    try {
+        const response = await generateLabelsMutation.mutateAsync({
+            importBatchId: selectedImportBatchId,
+            labelTemplateId: labelTemplateId,
+            numberOfCopies: numberOfCopies,
+        });
+
+        // pull zpl string out of the response instead of a pdf url
+        const zplData = response?.zpl ;
+
+        if (zplData) {
+            await printZPLViaElectron(zplData, numberOfCopies);
+        } else {
+            alert("Generated successfully but no ZPL data returned");
         }
-
-        try {
-            const response = await generateLabelsMutation.mutateAsync({
-                importBatchId: selectedImportBatchId,
-                labelTemplateId: labelTemplateId,
-                numberOfCopies: numberOfCopies,
-            });
-
-            const s3Url = response?.url || response?.labelPdfS3Url || response?.data?.url;
-
-            if (s3Url) {
-                await printPDFViaElectron(s3Url, numberOfCopies);
-            } else {
-                alert("Generated successfully but no URL returned");
-            }
-        } catch (error) {
-            console.error("Failed to generate labels:", error);
-            alert("Failed to generate labels. Please try again.");
-        } finally {
-            setShowLabelModal(false);
-        }
-    };
+    } catch (error) {
+        console.error("Failed to generate labels:", error);
+        alert("Failed to generate labels. Please try again.");
+    } finally {
+        setShowLabelModal(false);
+    }
+};
 
     return (
         <PageLoader isLoading={isLoading}>

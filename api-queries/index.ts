@@ -1292,6 +1292,20 @@ export const apiUrls = {
             method: 'post',
         },
     },
+    goodsReceivingClaims: {
+    all:{
+        url:'/api/company/goodsReceivingClaims/all',
+        method:'POST',
+    },
+    get:{
+        url:'/api/company/goodsReceivingClaims/get',
+        method:'POST',
+    },
+    create:{
+        url:'/api/company/goodsReceivingClaims/create',
+        method:'POST',
+    },
+},
 
     labelTemplate: {
     generateImportBatchLabels: {
