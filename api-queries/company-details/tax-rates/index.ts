@@ -27,6 +27,7 @@ export interface TaxRateDetails {
     internalTaxId: number;
     taxRateId: number;
     description: string;
+    name:string;
     taxOnly: boolean;
     positionTaxReportOutput: string;
     positionTaxReportInput: string;

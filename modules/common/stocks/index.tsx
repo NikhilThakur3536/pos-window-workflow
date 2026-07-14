@@ -88,7 +88,7 @@ export default function StocksList() {
                             <span className="font-semibold">Sub Category :</span> {subCategory || 'N/A'}
                         </div>
                         <div className="flex items-center gap-2 capitalize">
-                            <span className="font-semibold">Tax :</span> {taxRate?.description || 'N/A'} -{' '}
+                            <span className="font-semibold">Tax :</span> {taxRate?.name || 'N/A'} -{' '}
                             {taxRate?.taxRatePercent || '0.00'}%
                         </div>
                     </div>
