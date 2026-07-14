@@ -5,6 +5,7 @@ import { useRef } from 'react';
 import { useReactToPrint } from 'react-to-print';
 import { GoodsReceivingDetails } from '@/api-queries/goods-receiving';
 import { Download, Mail, Printer } from 'lucide-react';
+import GRVClaimInvoice from './invoice';
 
 export interface GRVInvoiceDialogProps {
     onClose: () => void;
@@ -37,7 +38,7 @@ const GRVInvoiceDialog = ({ onClose, printData }: GRVInvoiceDialogProps) => {
                 </DialogHeader>
 
                 <div ref={contentRef}>
-                    <GRVInvoice printData={printData} />
+                    <GRVClaimInvoice printData={printData} />
                 </div>
             </DialogContent>
         </Dialog>
