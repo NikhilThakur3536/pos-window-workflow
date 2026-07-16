@@ -1,23 +1,23 @@
 import moment from 'moment-timezone';
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { RadioGroup,RadioGroupItem } from '@/components/ui/radio-group';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Form, FormItem, FormField, FormControl, FormMessage } from '@/components/ui/form';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { CompanyMultiSelect } from '../../hoc/company-multiselect';
 
 // APIs & Types
-
 import {
     Company,
     CompanyCreateSchema,
     companyCreateSchema,
+    CompanyCreateInput,
     CompanyUpdateSchema,
     companyUpdateSchema,
-    useCreateCompany,
-    useUpdateCompany,
+    CompanyUpdateInput,
 } from '@/api-queries/company-details';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
@@ -33,19 +33,34 @@ interface CompanyDetailFormProps {
     open: boolean;
     onClose: () => void;
     editData: Company | null;
+    // Props from parent (CompaniesList) - using the new integrated APIs
+    onCreate?: (data: CompanyCreateSchema) => void;
+    onUpdate?: (data: CompanyUpdateSchema) => void;
+    isCreating?: boolean;
+    isUpdating?: boolean;
 }
 
-const CompanyDetailForm = ({ open, editData, onClose }: CompanyDetailFormProps) => {
+const CompanyDetailForm = ({
+    open,
+    editData,
+    onClose,
+    onCreate,
+    onUpdate,
+    isCreating = false,
+    isUpdating = false,
+}: CompanyDetailFormProps) => {
     const languages = useGetLanguages({})?.data?.data;
     const characterSets = useGetCharacterSets({})?.data?.data;
     const isStateAllowed = useGetLocationConfigurations({})?.data?.data?.rows?.[0]?.showState === 'dropdown';
     const states = useGetCompanyStates({})?.data?.data?.rows;
-    const createItemData = useCreateCompany();
-    const updateItemData = useUpdateCompany();
 
     const isEditing = !!editData;
 
-    const form = useForm<CompanyCreateSchema | CompanyUpdateSchema>({
+    const form = useForm<
+        CompanyCreateInput | CompanyUpdateInput,
+        any,
+        CompanyCreateSchema | CompanyUpdateSchema
+    >({
         resolver: zodResolver(isEditing ? companyUpdateSchema : companyCreateSchema),
         defaultValues: {
             ...(editData ? { id: editData.id } : { timezone: moment.tz.guess() }),
@@ -70,54 +85,35 @@ const CompanyDetailForm = ({ open, editData, onClose }: CompanyDetailFormProps) 
             characterSetId: editData?.characterSetId || '',
             languageId: editData?.languageId || '',
             allowInterCompanyTransfers: editData?.allowInterCompanyTransfers ?? false,
-        },
+            interCompanyTransferDestinationCompanyIds:
+                editData?.interCompanyTransferDestinationCompanyIds ?? [],
+        } as CompanyCreateInput | CompanyUpdateInput,
     });
 
-    const { handleSubmit, control } = form;
+    const { handleSubmit, control, reset } = form;
+
+    const allowInterCompanyTransfers = useWatch({
+        control,
+        name: 'allowInterCompanyTransfers',
+    });
 
     function onSubmit(values: CompanyCreateSchema | CompanyUpdateSchema) {
         const payload = cleanDataPayload(values);
 
-        if (editData) {
-            if (!editData.id) return toast.error('Company Details ID is required');
+        if (isEditing) {
+            if (!editData?.id) return toast.error('Company ID is required for update');
 
-            return updateItemData.mutate(payload as CompanyUpdateSchema, {
-                onSuccess: (data) => {
-                    if (data.success) {
-                        toast.success('Company Details updated successfully');
-                        form.reset();
-                        onClose();
-                    } else {
-                        toast.error('Company Details updation failed');
-                    }
-                },
-                onError: (error) => {
-                    // @ts-ignore
-                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
-                },
-            });
+            onUpdate?.(payload as CompanyUpdateSchema);
+        } else {
+            onCreate?.(payload as CompanyCreateSchema);
         }
-
-        createItemData.mutate(payload as CompanyCreateSchema, {
-            onSuccess: (data) => {
-                if (data.success) {
-                    toast.success('Company Details created successfully');
-                    form.reset();
-                    onClose();
-                } else {
-                    toast.error('Company Details creation failed');
-                }
-            },
-            onError: (error) => {
-                // @ts-ignore
-                toast.error(error?.response.data.message || 'Internal Server Error!');
-            },
-        });
     }
 
-    function onOpenChange() {
-        form.reset();
-        onClose();
+    function onOpenChange(open: boolean) {
+        if (!open) {
+            reset();
+            onClose();
+        }
     }
 
     return (
@@ -135,6 +131,7 @@ const CompanyDetailForm = ({ open, editData, onClose }: CompanyDetailFormProps) 
                         className="space-y-3 rounded-md border border-blue-500 bg-gray-100 p-3 text-xs"
                     >
                         <div className="max-h-[70vh] space-y-3 overflow-auto">
+                            {/* Company Details Section */}
                             <div>
                                 <h2 className="mb-2 text-sm font-semibold text-blue-700">Company Details</h2>
                                 <div className="grid grid-cols-4 items-start gap-3">
@@ -214,19 +211,17 @@ const CompanyDetailForm = ({ open, editData, onClose }: CompanyDetailFormProps) 
                                                 <Label className="gap-1 text-xs">
                                                     Languages <MandatoryField parentFontSize={true} />
                                                 </Label>
-
                                                 <FormControl>
                                                     <Select onValueChange={field.onChange} value={field.value}>
                                                         <SelectTrigger className="!h-7 text-xs">
                                                             <SelectValue placeholder="Select language" />
                                                         </SelectTrigger>
                                                         <SelectContent>
-                                                            {languages &&
-                                                                languages.map((data: LanguageDetails) => (
-                                                                    <SelectItem key={data.id} value={data.id}>
-                                                                        {data.name} ({data.code})
-                                                                    </SelectItem>
-                                                                ))}
+                                                            {languages?.map((data: LanguageDetails) => (
+                                                                <SelectItem key={data.id} value={data.id}>
+                                                                    {data.name} ({data.code})
+                                                                </SelectItem>
+                                                            ))}
                                                         </SelectContent>
                                                     </Select>
                                                 </FormControl>
@@ -243,19 +238,17 @@ const CompanyDetailForm = ({ open, editData, onClose }: CompanyDetailFormProps) 
                                                 <Label className="gap-1 text-xs">
                                                     Character Sets <MandatoryField parentFontSize={true} />
                                                 </Label>
-
                                                 <FormControl>
                                                     <Select onValueChange={field.onChange} value={field.value}>
                                                         <SelectTrigger className="!h-7 text-xs">
                                                             <SelectValue placeholder="Select character set" />
                                                         </SelectTrigger>
                                                         <SelectContent>
-                                                            {characterSets &&
-                                                                characterSets.map((data: CharacterSetDetails) => (
-                                                                    <SelectItem key={data.id} value={data.id}>
-                                                                        {data.name} ({data.code})
-                                                                    </SelectItem>
-                                                                ))}
+                                                            {characterSets?.map((data: CharacterSetDetails) => (
+                                                                <SelectItem key={data.id} value={data.id}>
+                                                                    {data.name} ({data.code})
+                                                                </SelectItem>
+                                                            ))}
                                                         </SelectContent>
                                                     </Select>
                                                 </FormControl>
@@ -354,19 +347,17 @@ const CompanyDetailForm = ({ open, editData, onClose }: CompanyDetailFormProps) 
                                                 <Label className="gap-1 text-xs">
                                                     Type <MandatoryField parentFontSize={true} />
                                                 </Label>
-
                                                 <FormControl>
                                                     <Select onValueChange={field.onChange} value={field.value}>
                                                         <SelectTrigger className="!h-7 text-xs">
                                                             <SelectValue placeholder="Select bank account type" />
                                                         </SelectTrigger>
                                                         <SelectContent>
-                                                            {bankAccountTypes &&
-                                                                bankAccountTypes.map((data) => (
-                                                                    <SelectItem key={data} value={data}>
-                                                                        {data}
-                                                                    </SelectItem>
-                                                                ))}
+                                                            {bankAccountTypes?.map((data) => (
+                                                                <SelectItem key={data} value={data}>
+                                                                    {data}
+                                                                </SelectItem>
+                                                            ))}
                                                         </SelectContent>
                                                     </Select>
                                                 </FormControl>
@@ -377,6 +368,7 @@ const CompanyDetailForm = ({ open, editData, onClose }: CompanyDetailFormProps) 
                                 </div>
                             </div>
 
+                            {/* Address & Contact */}
                             <div>
                                 <h2 className="mb-2 text-sm font-semibold text-blue-700">Address & Contact</h2>
                                 <div className="grid grid-cols-4 items-start gap-3">
@@ -444,22 +436,18 @@ const CompanyDetailForm = ({ open, editData, onClose }: CompanyDetailFormProps) 
                                             name="stateId"
                                             render={({ field }) => (
                                                 <FormItem className="gap-1">
-                                                    <Label className="gap-1 text-xs">
-                                                        State 
-                                                    </Label>
-
+                                                    <Label className="gap-1 text-xs">State</Label>
                                                     <FormControl>
                                                         <Select onValueChange={field.onChange} value={field.value}>
                                                             <SelectTrigger className="!h-7 text-xs">
                                                                 <SelectValue placeholder="Select company state" />
                                                             </SelectTrigger>
                                                             <SelectContent>
-                                                                {states &&
-                                                                    states.map((data) => (
-                                                                        <SelectItem key={data.id} value={data.id}>
-                                                                            {data.name}
-                                                                        </SelectItem>
-                                                                    ))}
+                                                                {states?.map((data) => (
+                                                                    <SelectItem key={data.id} value={data.id}>
+                                                                        {data.name}
+                                                                    </SelectItem>
+                                                                ))}
                                                             </SelectContent>
                                                         </Select>
                                                     </FormControl>
@@ -514,6 +502,7 @@ const CompanyDetailForm = ({ open, editData, onClose }: CompanyDetailFormProps) 
                                             </FormItem>
                                         )}
                                     />
+
                                     <FormField
                                         control={control}
                                         name="allowInterCompanyTransfers"
@@ -538,20 +527,63 @@ const CompanyDetailForm = ({ open, editData, onClose }: CompanyDetailFormProps) 
                                                         </div>
                                                     </RadioGroup>
                                                 </FormControl>
+                                                {/* Release 2: superseded by active mappings whenever any exist for this
+                                                    company (managed via the mapping icon in the companies list). This
+                                                    setting is only consulted as the Release 1 fallback when no active
+                                                    mappings are configured. */}
+                                                <p className="text-[10px] text-muted-foreground">
+                                                    Used only when no active inter-company mappings exist for this company.
+                                                </p>
                                                 <FormMessage className="text-[10px]" />
                                             </FormItem>
                                         )}
                                     />
+
+                                    {allowInterCompanyTransfers && (
+                                        <FormField
+                                            control={control}
+                                            name="interCompanyTransferDestinationCompanyIds"
+                                            render={({ field }) => (
+                                                <FormItem className="col-span-2 gap-1">
+                                                    <Label className="gap-1 text-xs">
+                                                        Destination Companies <MandatoryField parentFontSize={true} />
+                                                    </Label>
+                                                    <FormControl>
+                                                        <CompanyMultiSelect
+                                                            value={field.value ?? []}
+                                                            onChange={field.onChange}
+                                                            excludeIds={editData?.id ? [editData.id] : []}
+                                                        />
+                                                    </FormControl>
+                                                    <p className="text-[10px] text-muted-foreground">
+                                                        Companies this company is allowed to transfer to.
+                                                    </p>
+                                                    <FormMessage className="text-[10px]" />
+                                                </FormItem>
+                                            )}
+                                        />
+                                    )}
                                 </div>
                             </div>
                         </div>
 
                         <div className="flex justify-end gap-2 pt-2">
-                            <Button type="button" variant="outline" className="px-2 py-1 text-xs" onClick={onClose}>
+                            <Button 
+                                type="button" 
+                                variant="outline" 
+                                className="px-2 py-1 text-xs" 
+                                onClick={onClose}
+                            >
                                 Cancel
                             </Button>
-                            <Button type="submit" className="bg-blue-600 px-3 py-1 text-xs hover:bg-blue-700">
-                                {isEditing ? 'Update Company' : 'Create Company'}
+                            <Button 
+                                type="submit" 
+                                className="bg-blue-600 px-3 py-1 text-xs hover:bg-blue-700"
+                                disabled={isCreating || isUpdating}
+                            >
+                                {isEditing 
+                                    ? (isUpdating ? 'Updating...' : 'Update Company') 
+                                    : (isCreating ? 'Creating...' : 'Create Company')}
                             </Button>
                         </div>
                     </form>

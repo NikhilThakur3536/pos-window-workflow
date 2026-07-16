@@ -270,6 +270,8 @@ export const apiUrls = {
         },
     },
 
+    
+
     safes: {
         list: {
             url: '/api/company/safes/all',
@@ -302,6 +304,58 @@ export const apiUrls = {
             method: 'post',
         },
     },
+    company: {
+        data: {
+            create: {
+                url: '/api/company/data/create',
+                method: 'POST' as const,
+            },
+            update: {
+                url: (id: string) => `/api/company/data/update/${id}`,
+                method: 'PUT' as const,
+            },
+            get: {
+                url: (id: string) => `/api/company/data/${id}`,
+                method: 'GET' as const,
+            },
+            all: {
+                url: '/api/company/data/all',
+                method: 'GET' as const,
+            },
+        },
+        interCompanyTransfers: {
+            create: {
+                url: '/api/company/interCompanyTransfers/create',
+                method: 'POST' as const,
+            },
+            update: {
+                url: '/api/company/interCompanyTransfers/update',
+                method: 'POST' as const,
+            },
+
+            get: {
+                url: '/api/company/interCompanyTransfers/get',
+                method: 'POST' as const,
+            },
+
+            list: {
+                url: '/api/company/interCompanyTransfers/list',
+                method: 'POST' as const,
+            },
+
+            delete: {
+                url: '/api/company/interCompanyTransfers/delete',
+                method: 'POST' as const,
+            },
+        },
+
+        reports: {
+            inventorySummary: {
+                url: '/api/company/reports/inventory-summary',
+                method: 'POST' as const,
+            },
+        },
+    } as const,
     vendors: {
         list: {
             url: '/api/company/cashout-vendors/all',
@@ -325,7 +379,6 @@ export const apiUrls = {
         },
     },
 
-    // Companies & Users
     debtors: {
         list: {
             url: '/api/company/debtor/all',
@@ -451,6 +504,7 @@ export const apiUrls = {
                 method: 'post',
             },
         }
+        
     },
     creditors: {
         list: {

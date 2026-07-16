@@ -23,6 +23,7 @@ export interface Company {
     timezone: string;
     status: string;
     companyIdentificationNumber: number;
+    interCompanyTransferDestinationCompanyIds: string[];
     companyName: string;
     addressLineOne: string;
     addressLineTwo: string;
@@ -105,6 +106,7 @@ export const useGetCompanyById = (id: string) => {
 // Company Create
 
 export const companyBaseSchema = z.object({
+    interCompanyTransferDestinationCompanyIds: z.array(z.string()).optional().default([]),    
     companyIdentificationNumber: z.number().min(1, 'Company Identification Number is required'),
     companyName: z.string().min(1, 'Company Name is required'),
     addressLineOne: z.string().min(1, 'Address Line 1 is required'),
@@ -148,6 +150,7 @@ export const companyCreateSchema = companyBaseSchema
     });
 
 export type CompanyCreateSchema = z.infer<typeof companyCreateSchema>;
+export type CompanyCreateInput = z.input<typeof companyCreateSchema>;
 
 export type MutateCompanyResponse = {
     success: boolean;
@@ -178,6 +181,8 @@ export const useCreateCompany = () => {
 export const companyUpdateSchema = companyBaseSchema.extend({ id: z.string() });
 
 export type CompanyUpdateSchema = z.infer<typeof companyUpdateSchema>;
+// Input type equivalent for the update schema (see CompanyCreateInput above).
+export type CompanyUpdateInput = z.input<typeof companyUpdateSchema>;
 
 export async function updateCompany(data: CompanyUpdateSchema): Promise<MutateCompanyResponse> {
     const { id, ...payload } = data;
