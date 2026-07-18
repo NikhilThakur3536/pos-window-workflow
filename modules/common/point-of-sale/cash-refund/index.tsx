@@ -226,6 +226,24 @@ export default function CashRefundScreen() {
         setScannedBarcode('');
     }
 
+    const handleCartQuantitySet = useCallback((itemId: string, newQuantity: number, serialNumber?: string) => {
+    setCartItems((prevItems) => {
+        return prevItems
+            .map((item) => {
+                const isMatch =
+                    item.id === itemId &&
+                    (serialNumber ? item.selectedSerialNumber === serialNumber : !item.selectedSerialNumber);
+                if (isMatch) {
+                    if (isNaN(newQuantity) || newQuantity <= 0) return null;
+                    const newLineTotal = (item?.unitPrice || 0) * newQuantity;
+                    return { ...item, quantity: newQuantity, lineTotal: newLineTotal };
+                }
+                return item;
+            })
+            .filter(Boolean) as CashRefundCartItem[];
+    });
+}, []);
+
     const handleCartQuantityChange = useCallback((itemId: string, change: number, serialNumber?: string) => {
         setCartItems((prevItems) => {
             return prevItems
@@ -496,11 +514,28 @@ export default function CashRefundScreen() {
                             <span className="sr-only">Decrease quantity</span>
                         </Button>
                         <Input
-                            type="number"
-                            value={item.quantity}
-                            readOnly
-                            className="h-6 w-10 p-0 text-center text-xs"
-                        />
+    type="number"
+    min={1}
+    value={item.quantity}
+    onChange={(e) => {
+        const raw = e.target.value;
+        // allow the field to be temporarily empty while typing
+        if (raw === '') {
+            handleCartQuantitySet(item.id, 0, item.selectedSerialNumber); 
+            return;
+        }
+        const value = parseInt(raw, 10);
+        handleCartQuantitySet(item.id, value, item.selectedSerialNumber);
+    }}
+    onBlur={(e) => {
+        // if left empty or invalid on blur, reset to 1
+        const value = parseInt(e.target.value, 10);
+        if (isNaN(value) || value <= 0) {
+            handleCartQuantitySet(item.id, 1, item.selectedSerialNumber);
+        }
+    }}
+    className="h-6 w-10 p-0 text-center text-xs"
+/>
                         <Button
                             variant="outline"
                             size="icon"
