@@ -238,26 +238,96 @@ const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
 
     // Cart and Discounts
 
-    const handleCartQuantityChange = (companyStockDetailId: string, delta: number, selectedSerialNumber?: string) => {
-        setCartItems((prevItems) =>
-            prevItems.map((item) => {
-                if (item.id === companyStockDetailId && item.selectedSerialNumber === selectedSerialNumber) {
-                    const newQuantity = Math.max(1, item.quantity + delta);
-                    return {
-                        ...item,
-                        quantity: newQuantity,
-                        lineTotal: calculateLineTotal({
-                            ...item,
-                            quantity: newQuantity,
-                            unitPrice: item?.unitPrice || 0,
-                            discount: item.discount,
-                        }),
-                    };
+    // const handleCartQuantityChange = (companyStockDetailId: string, delta: number, selectedSerialNumber?: string) => {
+    //     setCartItems((prevItems) =>
+    //         prevItems.map((item) => {
+    //             if (item.id === companyStockDetailId && item.selectedSerialNumber === selectedSerialNumber) {
+    //                 const newQuantity = Math.max(1, item.quantity + delta);
+    //                 return {
+    //                     ...item,
+    //                     quantity: newQuantity,
+    //                     lineTotal: calculateLineTotal({
+    //                         ...item,
+    //                         quantity: newQuantity,
+    //                         unitPrice: item?.unitPrice || 0,
+    //                         discount: item.discount,
+    //                     }),
+    //                 };
+    //             }
+    //             return item;
+    //         }),
+    //     );
+    // };
+
+    const handleCartQuantityChange = (companyStockDetailId: string, newQuantity: number, selectedSerialNumber?: string) => {
+    setCartItems((prevItems) =>
+        prevItems.map((item) => {
+            if (item.id === companyStockDetailId && item.selectedSerialNumber === selectedSerialNumber) {
+                let quantity = isNaN(newQuantity) ? 1 : Math.max(1, newQuantity);
+
+                // respect max limit when editing an account-sale-based credit note
+                const maxAllowed = selectedAccountSale?.DebtorInvoicingOrderItems?.find(
+                    (asCart) => asCart.CompanyStockDetail.id === item.id,
+                )?.quantity;
+
+                if (maxAllowed !== undefined && quantity > maxAllowed) {
+                    toast.error('Max limit reached');
+                    quantity = maxAllowed;
                 }
-                return item;
-            }),
-        );
-    };
+
+                return {
+                    ...item,
+                    quantity,
+                    lineTotal: calculateLineTotal({
+                        ...item,
+                        quantity,
+                        unitPrice: item?.unitPrice || 0,
+                        discount: item.discount,
+                    }),
+                };
+            }
+            return item;
+        }),
+    );
+};
+
+function QuantityCell({
+    value,
+    onCommit,
+}: {
+    value: number;
+    onCommit: (newValue: number) => void;
+}) {
+    const [localValue, setLocalValue] = useState(String(value));
+
+    useEffect(() => {
+        setLocalValue(String(value));
+    }, [value]);
+
+    return (
+        <Input
+            type="number"
+            min={1}
+            value={localValue}
+            onChange={(e) => setLocalValue(e.target.value)}
+            onBlur={() => {
+                const parsed = parseInt(localValue, 10);
+                if (isNaN(parsed) || parsed <= 0) {
+                    setLocalValue(String(value)); // revert to last valid value
+                } else {
+                    onCommit(parsed);
+                }
+            }}
+            onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    (e.target as HTMLInputElement).blur();
+                }
+            }}
+            className="h-6 w-10 p-0 text-center text-xs"
+        />
+    );
+}
 
     const handleCartPriceChange = (companyStockDetailId: string, price: number) => {
         setCartItems((prevItems) =>
@@ -398,50 +468,50 @@ const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
                     ),
             },
             {
-                key: 'quantity',
-                label: 'Qty',
-                className: 'w-[100px] text-center',
-                render: (item: CreditNoteCartItem) =>
-                    item.isNewRow ? (
-                        <span className="h-6 w-full text-sm font-semibold">{watch('totalQuantity')}</span>
-                    ) : (
-                        <div className="flex items-center justify-center gap-1">
-                            <Button
-                                variant="outline"
-                                size="icon"
-                                className="h-6 w-6 bg-transparent"
-                                onClick={(e) => {
-                                    e.preventDefault();
-                                    handleCartQuantityChange(item.id, -1, item.selectedSerialNumber);
-                                }}
-                            >
-                                <MinusIcon className="h-3 w-3" />
-                                <span className="sr-only">Decrease quantity</span>
-                            </Button>
-                            <Input
-                                type="number"
-                                value={item.quantity}
-                                readOnly
-                                className="h-6 w-10 p-0 text-center text-xs"
-                            />
-                            <Button
-                                variant="outline"
-                                size="icon"
-                                className="h-6 w-6 bg-transparent"
-                                onClick={(e) => {
-                                    e.preventDefault();
-                                    selectedAccountSale?.DebtorInvoicingOrderItems?.find(
-                                        (asCart) => asCart.CompanyStockDetail.id === item.id,
-                                    )?.quantity === item.quantity
-                                        ? toast.error('Max limit reached')
-                                        : handleCartQuantityChange(item.id, 1, item.selectedSerialNumber);
-                                }}
-                            >
-                                <PlusIcon className="h-3 w-3" />
-                                <span className="sr-only">Increase quantity</span>
-                            </Button>
-                        </div>
-                    ),
+    key: 'quantity',
+    label: 'Qty',
+    className: 'w-[100px] text-center',
+    render: (item: CreditNoteCartItem) =>
+        item.isNewRow ? (
+            <span className="h-6 w-full text-sm font-semibold">{watch('totalQuantity')}</span>
+        ) : (
+            <div className="flex items-center justify-center gap-1">
+                <Button
+                    variant="outline"
+                    size="icon"
+                    className="h-6 w-6 bg-transparent"
+                    onClick={(e) => {
+                        e.preventDefault();
+                        handleCartQuantityChange(item.id, -1, item.selectedSerialNumber);
+                    }}
+                >
+                    <MinusIcon className="h-3 w-3" />
+                    <span className="sr-only">Decrease quantity</span>
+                </Button>
+
+                <QuantityCell
+                    value={item.quantity}
+                    onCommit={(newQty) => handleCartQuantityChange(item.id, newQty, item.selectedSerialNumber)}
+                />
+
+                <Button
+                    variant="outline"
+                    size="icon"
+                    className="h-6 w-6 bg-transparent"
+                    onClick={(e) => {
+                        e.preventDefault();
+                        selectedAccountSale?.DebtorInvoicingOrderItems?.find(
+                            (asCart) => asCart.CompanyStockDetail.id === item.id,
+                        )?.quantity === item.quantity
+                            ? toast.error('Max limit reached')
+                            : handleCartQuantityChange(item.id, 1, item.selectedSerialNumber);
+                    }}
+                >
+                    <PlusIcon className="h-3 w-3" />
+                    <span className="sr-only">Increase quantity</span>
+                </Button>
+            </div>
+        ),
             },
             {
                 key: 'unitPrice',
