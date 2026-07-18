@@ -141,7 +141,7 @@ export const getMenuData = (
                               ? [
                                     {
                                         label: 'Good Receivings Claim',
-                                        href: '/processing/Claim',
+                                        href: '/processing/claim',
                                         icon: TruckElectricIcon,
                                     },
                                 ]
