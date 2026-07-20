@@ -8,6 +8,8 @@ import { Dispatch, ReactNode, SetStateAction, useEffect, useState,useMemo } from
 import { Control } from 'react-hook-form';
 import { FormField, FormItem, FormControl, FormMessage } from '@/components/ui/form';
 import { AccountSaleCreateSchema } from '@/api-queries/point-of-sale/account-sales/account-sales';
+import { useGetDebtorStoreDepartmentList, DebtorStoreDepartmentItem } from '@/api-queries/store-department';
+import { useGetDebtorSourceDocumentList, DebtorSourceDocumentItem } from '@/api-queries/source-document';
 import {
     useGetStoreDepartments,
     StoreDepartmentDetails,
@@ -68,13 +70,26 @@ const InvoiceDetailsForm = ({
     appliedPromotionDiscount,
 }: InvoiceDetailsFormProps) => {
     const asInvoiceCount = useInvoiceCountState((state) => state.asInvoiceCount);
+const { data: debtorStoreDepartmentData, isLoading: isStoreDepartmentsLoading } =
+    useGetDebtorStoreDepartmentList({
+        limit: 1000,
+        offset: 0,
+    });
+
+const storeDepartments: DebtorStoreDepartmentItem[] = debtorStoreDepartmentData?.data?.rows ?? [];
+
+const { data: debtorSourceDocumentData, isLoading: isSourceDocumentsLoading } =
+    useGetDebtorSourceDocumentList({
+        limit: 1000,
+        offset: 0,
+    });
+
+const sourceDocuments: DebtorSourceDocumentItem[] = debtorSourceDocumentData?.data?.rows ?? [];
 
     const warehouses = isOnline
         ? useGetWarehouses({ limit: 1000, offset: 0 })?.data?.data
         : useGetWarehousesOffline(false)?.data?.data;
-    const storeDepartments = isOnline
-        ? useGetStoreDepartments({ limit: 1000, offset: 0 })?.data?.data
-        : useGetStoreDepartmentsOffline(false)?.data?.data;
+        console.log("waraehouses",warehouses)
 
     const { data: _ } = isOnline ? useDebtorList({}) : useGetDebtorsOffline(false);
 
@@ -640,11 +655,11 @@ const InvoiceDetailsForm = ({
                                             <SelectTrigger className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs">
                                                 <SelectValue placeholder="Select a store" />
                                             </SelectTrigger>
-                                            <SelectContent>
+                                           <SelectContent>
                                                 {storeDepartments &&
-                                                    storeDepartments.map((store: StoreDepartmentDetails) => (
+                                                    storeDepartments.map((store: DebtorStoreDepartmentItem) => (
                                                         <SelectItem key={store.id} value={store.id}>
-                                                            {store.name} {store.code ? `(${store.code})` : ''}
+                                                            {store.name}
                                                         </SelectItem>
                                                     ))}
                                             </SelectContent>
@@ -657,25 +672,34 @@ const InvoiceDetailsForm = ({
                     </div>
 
                     <div className="flex items-center gap-2">
-                        <Label htmlFor="sourceDocument" className="w-28 shrink-0 text-xs">
-                            Source Document
-                        </Label>
-                        <FormField
-                            control={control}
-                            name="sourceDocument"
-                            render={({ field }) => (
-                                <FormItem className="flex-grow">
-                                    <FormControl>
-                                        <Input
-                                            {...field}
-                                            className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
-                                        />
-                                    </FormControl>
-                                    <FormMessage className="!-mt-2 !text-xs" />
-                                </FormItem>
-                            )}
-                        />
-                    </div>
+    <Label htmlFor="sourceDocument" className="w-28 shrink-0 text-xs">
+        Source Document
+    </Label>
+    <FormField
+        control={control}
+        name="sourceDocument"
+        render={({ field }) => (
+            <FormItem className="flex-grow">
+                <FormControl>
+                    <Select onValueChange={field.onChange} value={field.value}>
+                        <SelectTrigger className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs">
+                            <SelectValue placeholder="Select a source document" />
+                        </SelectTrigger>
+                        <SelectContent>
+                            {sourceDocuments &&
+                                sourceDocuments.map((doc: DebtorSourceDocumentItem) => (
+                                    <SelectItem key={doc.id} value={doc.id}>
+                                        {doc.name}
+                                    </SelectItem>
+                                ))}
+                        </SelectContent>
+                    </Select>
+                </FormControl>
+                <FormMessage className="!-mt-2 !text-xs" />
+            </FormItem>
+        )}
+    />
+</div>
 
                     <div className="flex items-center gap-2">
                         <Label htmlFor="warehouseId" className="w-28 shrink-0 text-xs">
@@ -693,7 +717,7 @@ const InvoiceDetailsForm = ({
                                             </SelectTrigger>
                                             <SelectContent>
                                                 {warehouses &&
-                                                    warehouses.map((ws: WarehouseDetails) => (
+                                                    warehouses?.rows?.map((ws: WarehouseDetails) => (
                                                         <SelectItem key={ws.id} value={ws.id}>
                                                             {ws.warehouse}
                                                         </SelectItem>
