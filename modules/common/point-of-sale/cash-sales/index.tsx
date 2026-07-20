@@ -1120,16 +1120,21 @@ const handleConfirmQuickAdd = useCallback(() => {
 
     const [voidSaleReason, setVoidSaleReason] = useState('');
 
-    const handleVoidSale = useCallback(() => {
+    const handleVoidSale = useCallback((data:{reason:string;representativeId:string}) => {
+        
+        const { reason, representativeId } = data;
+        
         const payload: VoidSaleCreateSchema = {
             timezone: moment.tz.guess(),
             reason: voidSaleReason,
             ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
+            ...(representativeId ? { representativeId } : {}),
             items: cartItems.map((item) => ({
                 companyStockDetailId: item.id,
                 companyStockPricingId: item.selectedPricing.id,
                 companyTaxRateId:item?.companyTaxRateId,
                 quantity: item.quantity,
+                representaticeId:item.representativeId,
                 unitPrice: item.unitPrice,
                 lineTotal: item.lineTotal,
                 discount: item.discount,
@@ -1549,16 +1554,20 @@ const handleConfirmQuickAdd = useCallback(() => {
                             <div className="flex gap-2">
                                 <CustomerInfo onSubmit={handleCustomerInfo} />
                                 {showPaymentScreen ? null : (
-                                    <VoidSale onClick={handleVoidSale}>
-                                        <div className="space-y-2">
-                                            <Label>Reason for Voiding the sale:</Label>
-                                            <Input
-                                                placeholder="Enter Reason"
-                                                value={voidSaleReason}
-                                                onChange={(e) => setVoidSaleReason(e.target.value)}
-                                            />
-                                        </div>
-                                    </VoidSale>
+                                    // <VoidSale onClick={handleVoidSale}>
+                                    //     <div className="space-y-2">
+                                    //         <Label>Reason for Voiding the sale:</Label>
+                                    //         <Input
+                                    //             placeholder="Enter Reason"
+                                    //             value={voidSaleReason}
+                                    //             onChange={(e) => setVoidSaleReason(e.target.value)}
+                                    //         />
+                                    //     </div>
+                                    // </VoidSale>
+                                    <VoidSale 
+                                        onClick={handleVoidSale}
+                                        defaultRepresentativeId={selectedRep?.id || undefined}
+                                    />
                                 )}
                             </div>
                         )}
