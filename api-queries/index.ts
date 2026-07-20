@@ -151,6 +151,28 @@ export const apiUrls = {
             method: 'post',
         },
     },
+    debtorSourceDocument: {
+        list: {
+            url: '/api/company/debtorSourceDocuments/all',
+            method: 'post',
+        },
+        getById: {
+            url: '/api/company/debtorSourceDocuments/getById',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/debtorSourceDocuments/create',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/debtorSourceDocuments/update',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/debtorSourceDocuments/delete',
+            method: 'post',
+        },
+    },
     countries: {
         list: {
             url: '/api/domain/country/list',
@@ -269,8 +291,6 @@ export const apiUrls = {
             },
         },
     },
-
-    
 
     safes: {
         list: {
@@ -472,362 +492,406 @@ export const apiUrls = {
         },
     },
     bankAccountType: {
-    all: {
-        url: "/api/company/bankAccountType/all",
-        method: "post",
-    },
-    get: {
-        url: "/api/company/bankAccountType/get",
-        method: "post",
-    },
-    create: {
-        url: "/api/company/bankAccountType/add",
-        method: "post",
-    },
-    update: {
-        url: "/api/company/bankAccountType/edit",
-        method: "post",
-    },
-    delete: {
-        url: "/api/company/bankAccountType/delete",
-        method: "post",
-    },
-},
-languageMaster: {
-    all: {
-        url: "/api/company/languageMaster/all",
-        method: "post",
-    },
-    get: {
-        url: "/api/company/languageMaster/get",
-        method: "post",
-    },
-    create: {
-        url: "/api/company/languageMaster/add",
-        method: "post",
-    },
-    update: {
-        url: "/api/company/languageMaster/edit",
-        method: "post",
-    },
-    delete: {
-        url: "/api/company/languageMaster/delete",
-        method: "post",
-    },
-},
-characterSetMaster: {
-    all: {
-        url: "/api/company/characterSetMaster/all",
-        method: "post",
-    },
-    get: {
-        url: "/api/company/characterSetMaster/get",
-        method: "post",
-    },
-    create: {
-        url: "/api/company/characterSetMaster/add",
-        method: "post",
-    },
-    update: {
-        url: "/api/company/characterSetMaster/edit",
-        method: "post",
-    },
-    delete: {
-        url: "/api/company/characterSetMaster/delete",
-        method: "post",
-    },
-},
-stateMaster: {
-    all: {
-        url: "/api/company/stateMaster/all",
-        method: "post",
-    },
-    get: {
-        url: "/api/company/stateMaster/get",
-        method: "post",
-    },
-    create: {
-        url: "/api/company/stateMaster/add",
-        method: "post",
-    },
-    update: {
-        url: "/api/company/stateMaster/edit",
-        method: "post",
-    },
-    delete: {
-        url: "/api/company/stateMaster/delete",
-        method: "post",
-    },
-},
-userTypeMaster: {
-    all: {
-        url: "/api/company/userTypeMaster/all",
-        method: "post",
-    },
-    get: {
-        url: "/api/company/userTypeMaster/get",
-        method: "post",
-    },
-    create: {
-        url: "/api/company/userTypeMaster/add",
-        method: "post",
-    },
-    update: {
-        url: "/api/company/userTypeMaster/edit",
-        method: "post",
-    },
-    delete: {
-        url: "/api/company/userTypeMaster/delete",
-        method: "post",
-    },
-},
-taxAgency: {
-    all: {
-        url: "/api/company/taxAgency/all",
-        method: "get",
-    },
-    get: {
-        url: "/api/company/taxAgency",
-        method: "get",
-    },
-    create: {
-        url: "/api/company/taxAgency/create",
-        method: "post",
-    },
-    update: {
-        url: "/api/company/taxAgency/update",
-        method: "put",
-    },
-    delete: {
-        url: "/api/company/taxAgency/delete",
-        method: "delete",
-    },
-},
-
-taxReportPosition: {
-    all: {
-        url: "/api/company/taxReportPosition/all",
-        method: "get",
-    },
-    get: {
-        url: "/api/company/taxReportPosition",
-        method: "get",
-    },
-    create: {
-        url: "/api/company/taxReportPosition/create",
-        method: "post",
-    },
-    update: {
-        url: "/api/company/taxReportPosition/update",
-        method: "put",
-    },
-    delete: {
-        url: "/api/company/taxReportPosition/delete",
-        method: "delete",
-    },
-},
-
-taxControlAccount: {
-    all: {
-        url: "/api/company/tax-control-account/all",
-        method: "get",
-    },
-    get: {
-        url: "/api/company/tax-control-account",
-        method: "get",
-    },
-    create: {
-        url: "/api/company/tax-control-account/create",
-        method: "post",
-    },
-    update: {
-        url: "/api/company/tax-control-account/update",
-        method: "put",
-    },
-    delete: {
-        url: "/api/company/tax-control-account/delete",
-        method: "delete",
-    },
-},
-companyTaxRate: {
-    all: {
-        url: "/api/company/companyTaxRate",
-        method: "get",
-    },
-    get: {
-        url: "/api/company/companyTaxRate",
-        method: "get",
-    },
-    create: {
-        url: "/api/company/companyTaxRate",
-        method: "post",
-    },
-    update: {
-        url: "/api/company/companyTaxRate",
-        method: "put",
-    },
-    delete: {
-        url: "/api/company/companyTaxRate",
-        method: "delete",
-    },
-},
-companyTaxRegistration: {
-    all: {
-        url: "/api/company/companyTaxRegistration/all",
-        method: "get",
-    },
-    get: {
-        url: "/api/company/companyTaxRegistration",
-        method: "get",
-    },
-    create: {
-        url: "/api/company/companyTaxRegistration",
-        method: "post",
-    },
-    update: {
-        url: "/api/company/companyTaxRegistration",
-        method: "put",
-    },
-    delete: {
-        url: "/api/company/companyTaxRegistration",
-        method: "delete",
-    },
-},
-locationMaster: {
-    country: {
-        list: {
-            url: "/api/company/location/country/list",
-            method: "post",
+        all: {
+            url: '/api/company/bankAccountType/all',
+            method: 'post',
         },
-    },
-    state: {
-        list: {
-            url: "/api/company/location/state/list",
-            method: "post",
-        },
-    },
-    region: {
-        list: {
-            url: "/api/company/location/region/list",
-            method: "post",
-        },
-    },
-    city: {
-        list: {
-            url: "/api/company/location/city/list",
-            method: "post",
-        },
-    },
-    area: {
-        list: {
-            url: "/api/company/location/area/list",
-            method: "post",
-        },
-    },
-    district: {
-        list: {
-            url: "/api/company/location/district/list",
-            method: "post",
-        },
-    },
-    subRegion: {
-        list: {
-            url: "/api/company/location/subRegion/list",
-            method: "post",
-        },
-    },
-},
-domainLocation: {
-    country: {
-        list: {
-            url: "/api/domain/country/list",
-            method: "post",
+        get: {
+            url: '/api/company/bankAccountType/get',
+            method: 'post',
         },
         create: {
-            url: "/api/domain/country/add",
-            method: "post",
+            url: '/api/company/bankAccountType/add',
+            method: 'post',
         },
         update: {
-            url: "/api/domain/country/edit",
-            method: "post",
+            url: '/api/company/bankAccountType/edit',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/bankAccountType/delete',
+            method: 'post',
+        },
+    },
+    languageMaster: {
+        all: {
+            url: '/api/company/languageMaster/all',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/languageMaster/get',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/languageMaster/add',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/languageMaster/edit',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/languageMaster/delete',
+            method: 'post',
+        },
+    },
+    characterSetMaster: {
+        all: {
+            url: '/api/company/characterSetMaster/all',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/characterSetMaster/get',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/characterSetMaster/add',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/characterSetMaster/edit',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/characterSetMaster/delete',
+            method: 'post',
+        },
+    },
+    stateMaster: {
+        all: {
+            url: '/api/company/stateMaster/all',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/stateMaster/get',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/stateMaster/add',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/stateMaster/edit',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/stateMaster/delete',
+            method: 'post',
+        },
+    },
+    userTypeMaster: {
+        all: {
+            url: '/api/company/userTypeMaster/all',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/userTypeMaster/get',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/userTypeMaster/add',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/userTypeMaster/edit',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/userTypeMaster/delete',
+            method: 'post',
+        },
+    },
+    taxAgency: {
+        all: {
+            url: '/api/company/taxAgency/all',
+            method: 'get',
+        },
+        get: {
+            url: '/api/company/taxAgency',
+            method: 'get',
+        },
+        create: {
+            url: '/api/company/taxAgency/create',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/taxAgency/update',
+            method: 'put',
+        },
+        delete: {
+            url: '/api/company/taxAgency/delete',
+            method: 'delete',
         },
     },
 
-    region: {
-        list: {
-            url: "/api/domain/region/list",
-            method: "post",
+    taxReportPosition: {
+        all: {
+            url: '/api/company/taxReportPosition/all',
+            method: 'get',
+        },
+        get: {
+            url: '/api/company/taxReportPosition',
+            method: 'get',
         },
         create: {
-            url: "/api/domain/region/add",
-            method: "post",
+            url: '/api/company/taxReportPosition/create',
+            method: 'post',
         },
         update: {
-            url: "/api/domain/region/edit",
-            method: "post",
+            url: '/api/company/taxReportPosition/update',
+            method: 'put',
+        },
+        delete: {
+            url: '/api/company/taxReportPosition/delete',
+            method: 'delete',
         },
     },
 
-    state: {
-        list: {
-            url: "/api/domain/state/list",
-            method: "post",
+    taxControlAccount: {
+        all: {
+            url: '/api/company/tax-control-account/all',
+            method: 'get',
+        },
+        get: {
+            url: '/api/company/tax-control-account',
+            method: 'get',
         },
         create: {
-            url: "/api/domain/state/add",
-            method: "post",
+            url: '/api/company/tax-control-account/create',
+            method: 'post',
         },
         update: {
-            url: "/api/domain/state/edit",
-            method: "post",
+            url: '/api/company/tax-control-account/update',
+            method: 'put',
+        },
+        delete: {
+            url: '/api/company/tax-control-account/delete',
+            method: 'delete',
         },
     },
+    companyTaxRate: {
+        all: {
+            url: '/api/company/companyTaxRate',
+            method: 'get',
+        },
+        get: {
+            url: '/api/company/companyTaxRate',
+            method: 'get',
+        },
+        create: {
+            url: '/api/company/companyTaxRate',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/companyTaxRate',
+            method: 'put',
+        },
+        delete: {
+            url: '/api/company/companyTaxRate',
+            method: 'delete',
+        },
+    },
+    salesRepresentative: {
+        list: {
+            url: '/api/company/salesRepresentatives/all',
+            method: 'post',
+        },
+        getById: {
+            url: '/api/company/salesRepresentatives/getById',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/salesRepresentatives/create',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/salesRepresentatives/update',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/salesRepresentatives/delete',
+            method: 'post',
+        },
+    },
+    debtorStoreDepartment: {
+        list: {
+            url: '/api/company/debtorStoreDepartments/all',
+            method: 'post',
+        },
+        getById: {
+            url: '/api/company/debtorStoreDepartments/getById',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/debtorStoreDepartments/create',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/debtorStoreDepartments/update',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/debtorStoreDepartments/delete',
+            method: 'post',
+        },
+    },
+    companyTaxRegistration: {
+        all: {
+            url: '/api/company/companyTaxRegistration/all',
+            method: 'get',
+        },
+        get: {
+            url: '/api/company/companyTaxRegistration',
+            method: 'get',
+        },
+        create: {
+            url: '/api/company/companyTaxRegistration',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/companyTaxRegistration',
+            method: 'put',
+        },
+        delete: {
+            url: '/api/company/companyTaxRegistration',
+            method: 'delete',
+        },
+    },
+    locationMaster: {
+        country: {
+            list: {
+                url: '/api/company/location/country/list',
+                method: 'post',
+            },
+        },
+        state: {
+            list: {
+                url: '/api/company/location/state/list',
+                method: 'post',
+            },
+        },
+        region: {
+            list: {
+                url: '/api/company/location/region/list',
+                method: 'post',
+            },
+        },
+        city: {
+            list: {
+                url: '/api/company/location/city/list',
+                method: 'post',
+            },
+        },
+        area: {
+            list: {
+                url: '/api/company/location/area/list',
+                method: 'post',
+            },
+        },
+        district: {
+            list: {
+                url: '/api/company/location/district/list',
+                method: 'post',
+            },
+        },
+        subRegion: {
+            list: {
+                url: '/api/company/location/subRegion/list',
+                method: 'post',
+            },
+        },
+    },
+    domainLocation: {
+        country: {
+            list: {
+                url: '/api/domain/country/list',
+                method: 'post',
+            },
+            create: {
+                url: '/api/domain/country/add',
+                method: 'post',
+            },
+            update: {
+                url: '/api/domain/country/edit',
+                method: 'post',
+            },
+        },
 
-    district: {
-        list: {
-            url: "/api/domain/district/list",
-            method: "post",
+        region: {
+            list: {
+                url: '/api/domain/region/list',
+                method: 'post',
+            },
+            create: {
+                url: '/api/domain/region/add',
+                method: 'post',
+            },
+            update: {
+                url: '/api/domain/region/edit',
+                method: 'post',
+            },
         },
-        create: {
-            url: "/api/domain/district/add",
-            method: "post",
-        },
-        update: {
-            url: "/api/domain/district/edit",
-            method: "post",
-        },
-    },
 
-    city: {
-        list: {
-            url: "/api/domain/city/list",
-            method: "post",
+        state: {
+            list: {
+                url: '/api/domain/state/list',
+                method: 'post',
+            },
+            create: {
+                url: '/api/domain/state/add',
+                method: 'post',
+            },
+            update: {
+                url: '/api/domain/state/edit',
+                method: 'post',
+            },
         },
-        create: {
-            url: "/api/domain/city/add",
-            method: "post",
-        },
-        update: {
-            url: "/api/domain/city/edit",
-            method: "post",
-        },
-    },
 
-    area: {
-        list: {
-            url: "/api/domain/area/list",
-            method: "post",
+        district: {
+            list: {
+                url: '/api/domain/district/list',
+                method: 'post',
+            },
+            create: {
+                url: '/api/domain/district/add',
+                method: 'post',
+            },
+            update: {
+                url: '/api/domain/district/edit',
+                method: 'post',
+            },
         },
-        create: {
-            url: "/api/domain/area/add",
-            method: "post",
+
+        city: {
+            list: {
+                url: '/api/domain/city/list',
+                method: 'post',
+            },
+            create: {
+                url: '/api/domain/city/add',
+                method: 'post',
+            },
+            update: {
+                url: '/api/domain/city/edit',
+                method: 'post',
+            },
         },
-        update: {
-            url: "/api/domain/area/edit",
-            method: "post",
+
+        area: {
+            list: {
+                url: '/api/domain/area/list',
+                method: 'post',
+            },
+            create: {
+                url: '/api/domain/area/add',
+                method: 'post',
+            },
+            update: {
+                url: '/api/domain/area/edit',
+                method: 'post',
+            },
         },
     },
-},
     companies: {
         list: {
             url: '/api/domain/company/all',
@@ -859,8 +923,7 @@ domainLocation: {
                 url: '/api/company/companyDefaultSettingsOnes/edit',
                 method: 'post',
             },
-        }
-        
+        },
     },
     creditors: {
         list: {
@@ -1703,70 +1766,70 @@ domainLocation: {
         },
     },
     goodsReceivingClaims: {
-    all:{
-        url:'/api/company/goodsReceivingClaims/all',
-        method:'POST',
+        all: {
+            url: '/api/company/goodsReceivingClaims/all',
+            method: 'POST',
+        },
+        get: {
+            url: '/api/company/goodsReceivingClaims/get',
+            method: 'POST',
+        },
+        create: {
+            url: '/api/company/goodsReceivingClaims/create',
+            method: 'POST',
+        },
     },
-    get:{
-        url:'/api/company/goodsReceivingClaims/get',
-        method:'POST',
-    },
-    create:{
-        url:'/api/company/goodsReceivingClaims/create',
-        method:'POST',
-    },
-},
 
     labelTemplate: {
-    generateImportBatchLabels: {
-        url: '/api/company/labelTemplate/generateImportBatchLabels',
-        method: 'POST',
+        generateImportBatchLabels: {
+            url: '/api/company/labelTemplate/generateImportBatchLabels',
+            method: 'POST',
+        },
+        printUpdatedLabels: {
+            url: '/api/company/labelTemplate/printUpdatedLabels',
+            method: 'POST',
+        },
+        printByBarcode: {
+            url: '/api/company/labelTemplate/printByBarcode',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/labelTemplate/create',
+            method: 'post',
+        },
+        edit: {
+            url: '/api/company/labelTemplate/update',
+            method: 'post',
+        },
+        all: {
+            url: '/api/company/labelTemplate/all',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/labelTemplate/get',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/labelTemplate/delete',
+            method: 'delete',
+        },
+        preview: {
+            url: '/api/company/labelTemplate/preview',
+            method: 'post',
+        },
+        print: {
+            url: '/api/company/labelTemplate/print',
+            method: 'post',
+        },
+        pendingLabels: {
+            url: '/api/company/labelTemplate/pendingLabels',
+            method: 'post',
+        },
+        printPending: {
+            url: '/api/company/labelTemplate/printPending',
+            method: 'post',
+        },
     },
-    printUpdatedLabels: {
-        url: '/api/company/labelTemplate/printUpdatedLabels',
-        method: 'POST',
-    },
-    printByBarcode: {
-        url: '/api/company/labelTemplate/printByBarcode',
-        method: 'post',
-    },
-    create: {
-        url: '/api/company/labelTemplate/create',
-        method: 'post',
-    },
-    edit: {
-        url: '/api/company/labelTemplate/update',
-        method: 'post',
-    },
-    all: {
-        url: '/api/company/labelTemplate/all',
-        method: 'post',
-    },
-    get: {
-        url: '/api/company/labelTemplate/get',
-        method: 'post',
-    },
-    delete: {
-        url: '/api/company/labelTemplate/delete',
-        method: 'delete',
-    },
-    preview: {
-        url: '/api/company/labelTemplate/preview',
-        method: 'post',
-    },
-    print: {
-        url: '/api/company/labelTemplate/print',
-        method: 'post',
-    },
-    pendingLabels: {
-        url: '/api/company/labelTemplate/pendingLabels',
-        method: 'post',
-    },
-    printPending: {
-        url: '/api/company/labelTemplate/printPending',
-        method: 'post',
-    },
-},
 
     tenders: {
         list: {
