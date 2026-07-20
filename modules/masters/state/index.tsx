@@ -11,7 +11,7 @@ import {
   StateMasterDetails,
   useDeleteStateMaster,
   StateMasterFilterProps,
-} from '@/api-queries/state-master'; // Adjust import path
+} from '@/api-queries/state-master';
 
 import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
 import { toast } from 'sonner';
