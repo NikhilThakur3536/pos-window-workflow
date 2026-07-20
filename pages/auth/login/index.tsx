@@ -273,7 +273,7 @@ const LoginPage: NextPageWithLayout = () => {
                 />
             )}
 
-            <Dialog open={isSystemModeDialogOpen} onOpenChange={setIsSystemModeDialogOpen}>
+            {/* <Dialog open={isSystemModeDialogOpen} onOpenChange={setIsSystemModeDialogOpen}>
                 <DialogContent>
                     <DialogHeader>
                         <DialogTitle>Select System Mode</DialogTitle>
@@ -308,7 +308,7 @@ const LoginPage: NextPageWithLayout = () => {
                         </Button>
                     </DialogFooter>
                 </DialogContent>
-            </Dialog>
+            </Dialog> */}
         </>
     );
 };
