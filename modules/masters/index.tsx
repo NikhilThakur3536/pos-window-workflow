@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { CreditCard, Building, Store, Settings, TicketPercent, Grid, Tags, Warehouse,Building2,Type,Languages,Receipt,MapPin,Users,FileText } from 'lucide-react';
+import { CreditCard, Building, Store, Settings, TicketPercent, Grid, Tags, Warehouse,Building2,Type,Languages,Receipt,MapPin,Users,FileText, Layers, UserRound } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 
 const MastersList = () => {
@@ -18,6 +18,11 @@ const MastersList = () => {
         { name: 'Tax Agency', href: '/utilities/set-up/masters/tax-agency', icon: Building },
         { name: 'Tax Registration', href: '/utilities/set-up/masters/tax-registration', icon: FileText },
         { name: 'User Type', href: '/utilities/set-up/masters/user-type', icon: Users },
+        { name: 'Sales Representative', href: '/utilities/set-up/masters/salesrepresentative', icon: UserRound },
+        { name: 'Source Documents', href: '/utilities/set-up/masters/source-documents', icon: FileText },
+        { name: 'State', href: '/utilities/set-up/masters/state', icon: MapPin },
+        // { name: 'Stock Categories', href: '/utilities/set-up/masters/stock-categories', icon: Layers },
+        { name: 'Store Department', href: '/utilities/set-up/masters/store-department', icon: Building2 },
     ];
 
     const [search, setSearch] = useState('');
