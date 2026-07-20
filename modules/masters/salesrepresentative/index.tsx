@@ -12,7 +12,7 @@ import {
   useGetSalesRepresentativeList,
   SalesRepresentativeItem,
   useDeleteSalesRepresentative,
-} from '@/api-queries/sales-representative';
+} from '@/api-queries/sales-rep';
 
 import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
 import { toast } from 'sonner';
