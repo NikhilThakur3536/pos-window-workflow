@@ -1,6 +1,5 @@
 'use client';
 
-import { useEffect } from 'react';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -11,6 +10,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 import { Plus, Trash2 } from 'lucide-react';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
+import { Switch } from '@/components/ui/switch';
 
 import {
   salesRepresentativeSchema,
@@ -18,8 +18,9 @@ import {
   useUpdateSalesRepresentative,
   SalesRepresentativeItem,
 } from '@/api-queries/sales-rep';
+import { z } from 'zod';
 
-type FormValues = typeof salesRepresentativeSchema;
+type FormValues = z.infer<typeof salesRepresentativeSchema>;
 
 interface SalesRepresentativeFormProps {
   open: boolean;
@@ -29,73 +30,42 @@ interface SalesRepresentativeFormProps {
 
 const SalesRepresentativeForm = ({ open, editData, onClose }: SalesRepresentativeFormProps) => {
   const isEditing = !!editData;
-
   const createMutation = useCreateSalesRepresentative();
   const updateMutation = useUpdateSalesRepresentative();
 
   const form = useForm<FormValues>({
     resolver: zodResolver(salesRepresentativeSchema),
     defaultValues: {
-      repNumber: editData?.repNumber ?? 0,
-      isSalesManager: editData?.isSalesManager ?? false,
-      name: editData?.name ?? '',
-      email: editData?.email ?? '',
-      cellNumber: editData?.cellNumber ?? '',
-      baseCommissionOn: editData?.baseCommissionOn ?? '',
-      comPercent: editData?.comPercent ?? 0,
-      onHold: editData?.onHold ?? false,
-      allowEmails: editData?.allowEmails ?? false,
-      status: editData?.status ?? 'active',
+      repNumber: editData?.repNumber || 0,
+      isSalesManager: editData?.isSalesManager || false,
+      name: editData?.name || '',
+      email: editData?.email || '',
+      cellNumber: editData?.cellNumber || '',
+      baseCommissionOn: editData?.baseCommissionOn || '',
+      comPercent: editData?.comPercent || 0,
+      onHold: editData?.onHold || false,
+      allowEmails: editData?.allowEmails || false,
+      status: editData?.status || 'active',
       targets: editData?.targets ?? [{ targetLevel: 1, targetValue: 0, commissionPercent: 0 }],
     },
   });
 
-  const { control, handleSubmit, reset, watch } = form;
+  const { handleSubmit, control } = form;
   const { fields, append, remove } = useFieldArray({
     control,
     name: 'targets',
   });
 
-  useEffect(() => {
-    if (editData) {
-      reset({
-        repNumber: editData.repNumber,
-        isSalesManager: editData.isSalesManager,
-        name: editData.name,
-        email: editData.email,
-        cellNumber: editData.cellNumber,
-        baseCommissionOn: editData.baseCommissionOn,
-        comPercent: editData.comPercent,
-        onHold: editData.onHold,
-        allowEmails: editData.allowEmails,
-        status: editData.status,
-        targets: editData.targets,
-      });
-    } else {
-      reset({
-        repNumber: 0,
-        isSalesManager: false,
-        name: '',
-        email: '',
-        cellNumber: '',
-        baseCommissionOn: '',
-        comPercent: 0,
-        onHold: false,
-        allowEmails: false,
-        status: 'active',
-        targets: [{ targetLevel: 1, targetValue: 0, commissionPercent: 0 }],
-      });
-    }
-  }, [editData, reset]);
-
-  const onSubmit = (values: FormValues) => {
-    if (isEditing && editData) {
+  function onSubmit(values: FormValues) {
+    if (isEditing && editData?.id) {
       updateMutation.mutate(
         { ...values, id: editData.id },
         {
-          onSuccess: () => {
-            toast.success('Sales Representative updated successfully');
-            onClose();
+          onSuccess: (data) => {
+            if (data) {
+              toast.success('Sales Representative updated successfully');
+              onClose();
+            }
           },
           onError: (error: any) => {
             toast.error(error?.response?.data?.message || 'Update failed');
@@ -104,87 +74,157 @@ const SalesRepresentativeForm = ({ open, editData, onClose }: SalesRepresentativ
       );
     } else {
       createMutation.mutate(values, {
-        onSuccess: () => {
-          toast.success('Sales Representative created successfully');
-          reset();
-          onClose();
+        onSuccess: (data) => {
+          if (data) {
+            toast.success('Sales Representative created successfully');
+            form.reset();
+            onClose();
+          }
         },
         onError: (error: any) => {
           toast.error(error?.response?.data?.message || 'Creation failed');
         },
       });
     }
-  };
+  }
 
-  const onOpenChange = () => {
-    reset();
+  function onOpenChange() {
+    form.reset();
     onClose();
-  };
+  }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[700px] max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{isEditing ? 'Edit Sales Representative' : 'Add New Sales Representative'}</DialogTitle>
+          <DialogTitle>
+            {isEditing ? 'Edit Sales Representative' : 'Add New Sales Representative'}
+          </DialogTitle>
         </DialogHeader>
 
         <Form {...form}>
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-            <div className="grid gap-6 py-4">
-              {/* Basic Info */}
+            <div className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
-                <FormField
-                  control={control}
-                  name="name"
-                  render={({ field }) => (
-                    <FormItem>
-                      <Label>Name <MandatoryField /></Label>
-                      <FormControl>
-                        <Input placeholder="John Doe" {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                <div>
+                  <Label htmlFor="name">Name <MandatoryField /></Label>
+                  <FormField
+                    control={control}
+                    name="name"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormControl>
+                          <Input placeholder="John Doe" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
 
-                <FormField
-                  control={control}
-                  name="email"
-                  render={({ field }) => (
-                    <FormItem>
-                      <Label>Email <MandatoryField /></Label>
-                      <FormControl>
-                        <Input type="email" placeholder="john@example.com" {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                <div>
+                  <Label htmlFor="email">Email <MandatoryField /></Label>
+                  <FormField
+                    control={control}
+                    name="email"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormControl>
+                          <Input type="email" placeholder="john@example.com" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-2 gap-4">
-                <FormField
-                  control={control}
-                  name="repNumber"
-                  render={({ field }) => (
-                    <FormItem>
-                      <Label>Rep Number <MandatoryField /></Label>
-                      <FormControl>
-                        <Input type="number" {...field} onChange={(e) => field.onChange(Number(e.target.value))} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
+                <div>
+                  <Label htmlFor="repNumber">Rep Number <MandatoryField /></Label>
+                  <FormField
+                    control={control}
+                    name="repNumber"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormControl>
+                          <Input
+                            type="number"
+                            {...field}
+                            onChange={(e) => field.onChange(Number(e.target.value))}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
 
+                <div>
+                  <Label htmlFor="cellNumber">Cell Number <MandatoryField /></Label>
+                  <FormField
+                    control={control}
+                    name="cellNumber"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormControl>
+                          <Input placeholder="+1234567890" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="baseCommissionOn">Base Commission On <MandatoryField /></Label>
+                  <FormField
+                    control={control}
+                    name="baseCommissionOn"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormControl>
+                          <Input placeholder="e.g. Sales, Revenue" {...field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+
+                <div>
+                  <Label htmlFor="comPercent">Commission Percent <MandatoryField /></Label>
+                  <FormField
+                    control={control}
+                    name="comPercent"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormControl>
+                          <Input
+                            type="number"
+                            placeholder="10"
+                            {...field}
+                            onChange={(e) => field.onChange(Number(e.target.value))}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <Label htmlFor="status">Status <MandatoryField /></Label>
                 <FormField
                   control={control}
-                  name="cellNumber"
+                  name="status"
                   render={({ field }) => (
                     <FormItem>
-                      <Label>Cell Number <MandatoryField /></Label>
                       <FormControl>
-                        <Input placeholder="+1234567890" {...field} />
+                        <Input placeholder="active / inactive" {...field} />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -197,16 +237,11 @@ const SalesRepresentativeForm = ({ open, editData, onClose }: SalesRepresentativ
                   control={control}
                   name="isSalesManager"
                   render={({ field }) => (
-                    <FormItem>
-                      <Label>Sales Manager</Label>
+                    <FormItem className="flex items-center gap-3">
                       <FormControl>
-                        <input
-                          type="checkbox"
-                          checked={field.value}
-                          onChange={field.onChange}
-                          className="mt-2"
-                        />
+                        <Switch checked={field.value} onCheckedChange={field.onChange} />
                       </FormControl>
+                      <Label>Sales Manager</Label>
                     </FormItem>
                   )}
                 />
@@ -215,16 +250,11 @@ const SalesRepresentativeForm = ({ open, editData, onClose }: SalesRepresentativ
                   control={control}
                   name="onHold"
                   render={({ field }) => (
-                    <FormItem>
-                      <Label>On Hold</Label>
+                    <FormItem className="flex items-center gap-3">
                       <FormControl>
-                        <input
-                          type="checkbox"
-                          checked={field.value}
-                          onChange={field.onChange}
-                          className="mt-2"
-                        />
+                        <Switch checked={field.value} onCheckedChange={field.onChange} />
                       </FormControl>
+                      <Label>On Hold</Label>
                     </FormItem>
                   )}
                 />
@@ -233,69 +263,15 @@ const SalesRepresentativeForm = ({ open, editData, onClose }: SalesRepresentativ
                   control={control}
                   name="allowEmails"
                   render={({ field }) => (
-                    <FormItem>
+                    <FormItem className="flex items-center gap-3">
+                      <FormControl>
+                        <Switch checked={field.value} onCheckedChange={field.onChange} />
+                      </FormControl>
                       <Label>Allow Emails</Label>
-                      <FormControl>
-                        <input
-                          type="checkbox"
-                          checked={field.value}
-                          onChange={field.onChange}
-                          className="mt-2"
-                        />
-                      </FormControl>
                     </FormItem>
                   )}
                 />
               </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <FormField
-                  control={control}
-                  name="baseCommissionOn"
-                  render={({ field }) => (
-                    <FormItem>
-                      <Label>Base Commission On <MandatoryField /></Label>
-                      <FormControl>
-                        <Input placeholder="e.g. Sales, Revenue" {...field} />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={control}
-                  name="comPercent"
-                  render={({ field }) => (
-                    <FormItem>
-                      <Label>Commission Percent <MandatoryField /></Label>
-                      <FormControl>
-                        <Input
-                          type="number"
-                          placeholder="10"
-                          {...field}
-                          onChange={(e) => field.onChange(Number(e.target.value))}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
-
-              <FormField
-                control={control}
-                name="status"
-                render={({ field }) => (
-                  <FormItem>
-                    <Label>Status <MandatoryField /></Label>
-                    <FormControl>
-                      <Input placeholder="active / inactive" {...field} />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
 
               {/* Targets Section */}
               <div className="space-y-4">
@@ -371,7 +347,7 @@ const SalesRepresentativeForm = ({ open, editData, onClose }: SalesRepresentativ
               </div>
             </div>
 
-            <div className="flex justify-end gap-3">
+            <div className="flex justify-end gap-3 pt-4">
               <Button type="button" variant="outline" onClick={onClose}>
                 Cancel
               </Button>

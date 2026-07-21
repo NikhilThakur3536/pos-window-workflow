@@ -18,7 +18,7 @@ const MastersList = () => {
         { name: 'Tax Agency', href: '/utilities/set-up/masters/tax-agency', icon: Building },
         { name: 'Tax Registration', href: '/utilities/set-up/masters/tax-registration', icon: FileText },
         { name: 'User Type', href: '/utilities/set-up/masters/user-type', icon: Users },
-        { name: 'Sales Representative', href: '/utilities/set-up/masters/salesrepresentative', icon: UserRound },
+        { name: 'Sales Representative', href: '/utilities/set-up/masters/sales-rep', icon: UserRound },
         { name: 'Source Documents', href: '/utilities/set-up/masters/source-documents', icon: FileText },
         { name: 'State', href: '/utilities/set-up/masters/state', icon: MapPin },
         // { name: 'Stock Categories', href: '/utilities/set-up/masters/stock-categories', icon: Layers },

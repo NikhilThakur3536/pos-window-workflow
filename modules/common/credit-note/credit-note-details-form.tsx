@@ -486,7 +486,7 @@ const CreditNoteDetailsForm = ({
                                             </SelectTrigger>
                                             <SelectContent>
                                                 {warehouses &&
-                                                    warehouses.map((ws: WarehouseDetails) => (
+                                                    warehouses?.rows?.map((ws: WarehouseDetails) => (
                                                         <SelectItem key={ws.id} value={ws.id}>
                                                             {ws.warehouse}
                                                         </SelectItem>

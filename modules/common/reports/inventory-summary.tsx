@@ -367,7 +367,7 @@ const InventorySummaryReport = () => {
                                     </SelectTrigger>
                                     <SelectContent>
                                         <SelectItem value="all">All Warehouses</SelectItem>
-                                        {warehouses.map((wh: any) => (
+                                        {warehouses?.rows?.map((wh: any) => (
                                             <SelectItem key={wh.id} value={wh.id}>
                                                 {wh.name || wh.warehouse || wh.code}
                                             </SelectItem>

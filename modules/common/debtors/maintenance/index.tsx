@@ -141,6 +141,47 @@ const Maintenance = () => {
             },
         },
         {
+    accessorKey: "BillingCompany.companyName",
+    header: (data) => (
+        <TableHeaderToggle {...data}>
+            Billing Company
+        </TableHeaderToggle>
+    ),
+    cell: ({ row }) => {
+        const billing = row.original.BillingCompany;
+
+        if (!billing) {
+            return (
+                <span className="text-xs italic text-orange-600">
+                    Not Company Owned
+                </span>
+            );
+        }
+
+        return (
+            <div className="space-y-1 text-xs">
+                <div className="font-semibold text-foreground">
+                    {billing.companyName}
+                </div>
+
+                {billing.emailAddress && (
+                    <div className="flex items-center gap-1 text-muted-foreground">
+                        <Mail className="h-3.5 w-3.5" />
+                        {billing.emailAddress}
+                    </div>
+                )}
+
+                {billing.taxNumber && (
+                    <div className="text-muted-foreground">
+                        <span className="font-medium">Tax:</span>{" "}
+                        {billing.taxNumber}
+                    </div>
+                )}
+            </div>
+        );
+    },
+},
+        {
             id: 'actions',
             header: () => <div className="text-center">Actions</div>,
             cell: ({ row }) => (

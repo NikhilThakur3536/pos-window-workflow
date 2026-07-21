@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Edit, Trash2, Plus } from 'lucide-react';
 import SalesRepresentativeForm from './form';
@@ -20,11 +20,18 @@ import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { Input } from '@/components/ui/input';
 
+// Stable module-level constant. Never mutate this - it exists purely so
+// "no rows yet" always resolves to the exact same array reference instead
+// of a fresh `[]` literal on every render.
+const EMPTY_ROWS: SalesRepresentativeItem[] = [];
+
+const initialFilters = { search: '' };
+
 const SalesRepresentativeList = () => {
+  const [open, setOpen] = useState(false);
+  const [editData, setEditData] = useState<SalesRepresentativeItem | null>(null);
   const [selectedItem, setSelectedItem] = useState<SalesRepresentativeItem | null>(null);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
-
-  const initialFilters = { search: '' };
 
   const {
     filters,
@@ -37,16 +44,66 @@ const SalesRepresentativeList = () => {
     setPagination,
   } = useTableFilters(initialFilters);
 
-  const query = useGetSalesRepresentativeList({
+  // Memoize query parameters
+  const queryParams = useMemo(() => ({
     limit: pagination.pageSize,
     offset: pagination.pageIndex * pagination.pageSize,
-    ...(appliedFilters?.search ? { search: appliedFilters.search } : {}),
-  });
+    search: appliedFilters?.search || undefined,
+  }), [pagination.pageSize, pagination.pageIndex, appliedFilters?.search]);
+
+  const query = useGetSalesRepresentativeList(queryParams);
 
   const { data: repsData, isLoading } = query;
   const totalRowCount = repsData?.data?.count || 0;
 
-  const columns: ColumnDef<SalesRepresentativeItem>[] = [
+  // Memoize the rows themselves - `repsData?.data?.rows || []` would create
+  // a brand-new array every render whenever rows is falsy, which kept
+  // DataTable's tableConfig useMemo from ever stabilizing.
+  const rows = useMemo(() => repsData?.data?.rows ?? EMPTY_ROWS, [repsData]);
+
+  const { mutate: deleteRep } = useDeleteSalesRepresentative();
+
+  const onAddData = useCallback(() => {
+    setEditData(null);
+    setOpen(true);
+  }, []);
+
+  const onEditData = useCallback((data: SalesRepresentativeItem) => {
+    setEditData(data);
+    setOpen(true);
+  }, []);
+
+  const onClose = useCallback(() => {
+    setEditData(null);
+    setOpen(false);
+  }, []);
+
+  const handleClearSearch = useCallback(() => clearFilters(), [clearFilters]);
+
+  const handleApplyFilters = useCallback(() => {
+    handleFilters(filters);
+  }, [handleFilters, filters]);
+
+  const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') handleApplyFilters();
+  }, [handleApplyFilters]);
+
+  const handleDelete = useCallback(() => {
+    if (selectedItem?.id) {
+      deleteRep(selectedItem.id, {
+        onSuccess: () => {
+          setSelectedItem(null);
+          toast.success('Sales Representative deleted successfully');
+        },
+        onError: (error: any) => {
+          toast.error(error?.response?.data?.message || 'Internal Server Error!');
+        },
+      });
+    }
+  }, [selectedItem?.id, deleteRep]);
+
+  // Stable columns
+  const columns: ColumnDef<SalesRepresentativeItem>[] = useMemo(() => [
     {
       accessorKey: 'repNumber',
       header: (data) => <TableHeaderToggle {...data}>Rep Number</TableHeaderToggle>,
@@ -94,6 +151,7 @@ const SalesRepresentativeList = () => {
       cell: ({ row }) => (
         <div className="flex items-center justify-center gap-1">
           <Button
+            type="button"
             variant="ghost"
             size="sm"
             onClick={() => onEditData(row.original)}
@@ -102,6 +160,7 @@ const SalesRepresentativeList = () => {
             <Edit className="h-4 w-4" />
           </Button>
           <Button
+            type="button"
             variant="ghost"
             size="sm"
             onClick={() => {
@@ -115,81 +174,49 @@ const SalesRepresentativeList = () => {
         </div>
       ),
     },
-  ];
+  ], [onEditData]);
 
-  const [open, setOpen] = useState(false);
-  const [editData, setEditData] = useState<SalesRepresentativeItem | null>(null);
+  // Memoize the entire toolbar to prevent re-creation on every render
+  const tableToolbar = useMemo(() => (
+    <div className="mt-2 flex items-center justify-between">
+      <div className="flex w-full items-center gap-2">
+        <Input
+          placeholder="Search by name, email or rep number..."
+          value={filters.search || ''}
+          onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+          onKeyDown={handleKeyDown}
+          className="!max-w-sm"
+        />
+        <FilterActionButtons
+          onApplyFilters={handleApplyFilters}
+          onClearClick={handleClearSearch}
+          showClearButton={showClearButton}
+        />
+      </div>
 
-  const onAddData = () => {
-    setEditData(null);
-    setOpen(true);
-  };
-
-  const onEditData = (data: SalesRepresentativeItem) => {
-    setEditData(data);
-    setOpen(true);
-  };
-
-  const onClose = () => {
-    setEditData(null);
-    setOpen(false);
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') handleApplyFilters();
-  };
-
-  const handleClearSearch = () => clearFilters();
-  const handleApplyFilters = () => handleFilters(filters);
-
-  const { mutate: deleteRep } = useDeleteSalesRepresentative();
-
-  const handleDelete = () => {
-    if (selectedItem?.id) {
-      deleteRep(selectedItem.id, {
-        onSuccess: () => {
-          setSelectedItem(null);
-          toast.success('Sales Representative deleted successfully');
-        },
-        onError: (error: any) => {
-          toast.error(error?.response?.data?.message || 'Internal Server Error!');
-        },
-      });
-    }
-  };
+      <Button
+        onClick={onAddData}
+        type="button"
+        className="flex items-center gap-2"
+      >
+        <Plus className="h-4 w-4" />
+        Add Representative
+      </Button>
+    </div>
+  ), [filters, setFilters, handleKeyDown, handleApplyFilters, handleClearSearch, showClearButton, onAddData]);
 
   return (
     <PageLoader isLoading={isLoading}>
       <div className="space-y-2 p-4">
         <DataTable
           query={query}
-          data={repsData?.data?.rows || []}
+          data={rows}
           columns={columns}
           pagination={pagination}
           setPagination={setPagination}
           totalRowCount={totalRowCount}
         >
-          <div className="mt-2 flex items-center justify-between">
-            <div className="flex w-full items-center gap-2">
-              <Input
-                placeholder="Search by name, email or rep number..."
-                value={filters.search || ''}
-                onChange={(e) => setFilters({ ...filters, search: e.target.value })}
-                onKeyDown={handleKeyDown}
-                className="!max-w-sm"
-              />
-              <FilterActionButtons
-                onApplyFilters={handleApplyFilters}
-                onClearClick={handleClearSearch}
-                showClearButton={showClearButton}
-              />
-            </div>
-
-            <Button onClick={onAddData} className="flex items-center gap-2">
-              <Plus className="h-4 w-4" />
-              Add Representative
-            </Button>
-          </div>
+          {tableToolbar}
         </DataTable>
 
         <SalesRepresentativeForm
