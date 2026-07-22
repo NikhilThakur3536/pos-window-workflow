@@ -45,7 +45,7 @@ const DebtorSourceDocumentList = () => {
 
   const { data: docsData, isLoading } = query;
   const totalRowCount = docsData?.data?.count || 0;
-
+  console.log('source document',docsData)
   const columns: ColumnDef<DebtorSourceDocumentItem>[] = [
     {
       accessorKey: 'name',
@@ -146,7 +146,7 @@ const DebtorSourceDocumentList = () => {
       <div className="space-y-2 p-4">
         <DataTable
           query={query}
-          data={docsData?.data?.rows || []}
+          data={docsData?.data || []}
           columns={columns}
           pagination={pagination}
           setPagination={setPagination}

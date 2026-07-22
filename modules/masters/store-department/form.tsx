@@ -17,7 +17,14 @@ import {
     useUpdateDebtorStoreDepartment,
     DebtorStoreDepartmentItem,
 } from '@/api-queries/store-department';
-
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { useDebtorList,FilterProps } from '@/api-queries/debtor';
 import z from 'zod';
 
 type FormValues = z.infer<typeof debtorStoreDepartmentSchema>;
@@ -30,6 +37,11 @@ interface DebtorStoreDepartmentFormProps {
 
 const DebtorStoreDepartmentForm = ({ open, editData, onClose }: DebtorStoreDepartmentFormProps) => {
     const isEditing = !!editData;
+
+    const { data: debtorsData, isLoading: isDebtorsLoading } = useDebtorList({
+    page: 1,
+    limit: 100,
+  } as FilterProps);
 
     const createMutation = useCreateDebtorStoreDepartment();
     const updateMutation = useUpdateDebtorStoreDepartment();
@@ -136,7 +148,7 @@ const DebtorStoreDepartmentForm = ({ open, editData, onClose }: DebtorStoreDepar
 
                             <div className="flex items-start gap-4">
                                 <Label htmlFor="companyDebtorId" className="min-w-[140px] text-sm font-medium">
-                                    Company Debtor ID <MandatoryField />
+                                    Company Debtor
                                 </Label>
                                 <div className="flex-1">
                                     <FormField
@@ -144,13 +156,34 @@ const DebtorStoreDepartmentForm = ({ open, editData, onClose }: DebtorStoreDepar
                                         name="companyDebtorId"
                                         render={({ field }) => (
                                             <FormItem>
+                                            <Select
+                                                onValueChange={field.onChange}
+                                                value={field.value || undefined}
+                                                defaultValue={field.value || undefined}
+                                            >
                                                 <FormControl>
-                                                    <Input placeholder="Enter Company Debtor ID" {...field} />
+                                                <SelectTrigger>
+                                                    <SelectValue placeholder="Select Company Debtor" />
+                                                </SelectTrigger>
                                                 </FormControl>
-                                                <FormMessage className="!-mt-1 !text-xs" />
+
+                                                <SelectContent>
+                                                {isDebtorsLoading ? (
+                                                    <SelectItem value="" disabled>Loading debtors...</SelectItem>
+                                                ) : (
+                                                    debtorsData?.data?.rows.map((debtor: any) => (
+                                                    <SelectItem key={debtor.id} value={debtor.id}>
+                                                        {debtor.name || debtor.companyName || debtor.id}
+                                                    </SelectItem>
+                                                    ))
+                                                )}
+                                                </SelectContent>
+                                            </Select>
+
+                                            <FormMessage />
                                             </FormItem>
                                         )}
-                                    />
+                                        />
                                 </div>
                             </div>
 

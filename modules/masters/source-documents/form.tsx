@@ -10,7 +10,13 @@ import { Form, FormItem, FormField, FormControl, FormMessage } from '@/component
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
-
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   debtorSourceDocumentSchema,
   useCreateDebtorSourceDocument,
@@ -39,7 +45,7 @@ const DebtorSourceDocumentForm = ({ open, editData, onClose }: DebtorSourceDocum
       name: editData?.name || '',
       description: editData?.description || '',
       timezone: editData?.timezone || 'Asia/Kolkata',
-      status: editData?.status || 'active',
+      status: editData?.status || 'ACTIVE',
     },
   });
 
@@ -162,9 +168,24 @@ const DebtorSourceDocumentForm = ({ open, editData, onClose }: DebtorSourceDocum
                     name="status"
                     render={({ field }) => (
                       <FormItem>
-                        <FormControl>
-                          <Input placeholder="active / inactive" {...field} />
-                        </FormControl>
+                        <Select
+                          onValueChange={field.onChange}
+                          value={field.value}
+                          defaultValue={field.value}
+                        >
+                          <FormControl>
+                            <SelectTrigger>
+                              <SelectValue placeholder="Select Status" />
+                            </SelectTrigger>
+                          </FormControl>
+
+                          <SelectContent>
+                            <SelectItem value="ACTIVE">ACTIVE</SelectItem>
+                            <SelectItem value="INACTIVE">INACTIVE</SelectItem>
+                            <SelectItem value="DELETED">DELETED</SelectItem>
+                          </SelectContent>
+                        </Select>
+
                         <FormMessage className="!-mt-1 !text-xs" />
                       </FormItem>
                     )}
