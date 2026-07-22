@@ -56,10 +56,7 @@ const SalesRepresentativeList = () => {
   const { data: repsData, isLoading } = query;
   const totalRowCount = repsData?.data?.count || 0;
 
-  // Memoize the rows themselves - `repsData?.data?.rows || []` would create
-  // a brand-new array every render whenever rows is falsy, which kept
-  // DataTable's tableConfig useMemo from ever stabilizing.
-  const rows = useMemo(() => repsData?.data?.rows ?? EMPTY_ROWS, [repsData]);
+  const rows = useMemo(() => repsData?.data ?? EMPTY_ROWS, [repsData]);
 
   const { mutate: deleteRep } = useDeleteSalesRepresentative();
 

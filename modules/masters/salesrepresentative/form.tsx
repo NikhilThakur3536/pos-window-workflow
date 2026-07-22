@@ -11,7 +11,13 @@ import { toast } from 'sonner';
 import { Plus, Trash2 } from 'lucide-react';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { Switch } from '@/components/ui/switch';
-
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   salesRepresentativeSchema,
   useCreateSalesRepresentative,
@@ -45,7 +51,7 @@ const SalesRepresentativeForm = ({ open, editData, onClose }: SalesRepresentativ
       comPercent: editData?.comPercent || 0,
       onHold: editData?.onHold || false,
       allowEmails: editData?.allowEmails || false,
-      status: editData?.status || 'active',
+      status: editData?.status || 'ACTIVE',
       targets: editData?.targets ?? [{ targetLevel: 1, targetValue: 0, commissionPercent: 0 }],
     },
   });
@@ -223,9 +229,24 @@ const SalesRepresentativeForm = ({ open, editData, onClose }: SalesRepresentativ
                   name="status"
                   render={({ field }) => (
                     <FormItem>
-                      <FormControl>
-                        <Input placeholder="active / inactive" {...field} />
-                      </FormControl>
+                      <Select
+                        onValueChange={field.onChange}
+                        value={field.value}
+                        defaultValue={field.value}
+                      >
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="Select Status" />
+                          </SelectTrigger>
+                        </FormControl>
+
+                        <SelectContent>
+                          <SelectItem value="ACTIVE">ACTIVE</SelectItem>
+                          <SelectItem value="INACTIVE">INACTIVE</SelectItem>
+                          <SelectItem value="DELETED">DELETED</SelectItem>
+                        </SelectContent>
+                      </Select>
+
                       <FormMessage />
                     </FormItem>
                   )}
