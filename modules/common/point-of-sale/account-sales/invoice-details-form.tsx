@@ -672,12 +672,12 @@ const sourceDocuments: DebtorSourceDocumentItem[] = debtorSourceDocumentData?.da
                     </div>
 
                     <div className="flex items-center gap-2">
-    <Label htmlFor="sourceDocument" className="w-28 shrink-0 text-xs">
+    <Label htmlFor="sourceDocumentId" className="w-28 shrink-0 text-xs">
         Source Document
     </Label>
     <FormField
         control={control}
-        name="sourceDocument"
+        name="sourceDocumentId"
         render={({ field }) => (
             <FormItem className="flex-grow">
                 <FormControl>

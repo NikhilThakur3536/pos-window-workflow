@@ -197,7 +197,7 @@ export const quotationBaseSchema = z.object({
 
     // Additional Details
     storeDepartmentId: z.string().optional(),
-    sourceDocument: z.string().optional(),
+    sourceDocumentId: z.string().optional(),
     warehouseId: z.string().optional(),
     documentGpPercentage: z.number().min(0, 'Document GP cannot be negative'),
 
