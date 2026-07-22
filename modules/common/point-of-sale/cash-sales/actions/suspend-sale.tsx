@@ -33,7 +33,7 @@ interface SuspendSaleProps {
 
 const SuspendSale = ({ onClick, isCartEmpty }: SuspendSaleProps) => {
     const [open, setOpen] = useState(false);
-    const initialState = { customerName: '', customerPhoneNumber: '' };
+    const initialState = { customerName: '', customerPhoneNumber: '', representativeId:'' };
     const [customerData, setCustomerData] = useState<SuspendedSaleCustomerSchema>(initialState);
     const [errors, setErrors] = useState<SuspendedSaleCustomerSchema>(initialState);
 
@@ -94,12 +94,17 @@ const SuspendSale = ({ onClick, isCartEmpty }: SuspendSaleProps) => {
             return;
         }
 
-        onClick(customerData, selectedSalesRep || undefined);
+        const payload: SuspendedSaleCustomerSchema = {
+        ...customerData,
+        representativeId: selectedSalesRep?.id || '',
+    };
+
+        onClick(payload, selectedSalesRep || undefined);
 
         setOpen(false);
         setCustomerData(initialState);
         setErrors(initialState);
-        setSelectedSalesRep(null); // Reset sales rep
+        setSelectedSalesRep(null);
     };
 
     const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {

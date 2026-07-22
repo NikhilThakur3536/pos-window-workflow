@@ -124,6 +124,7 @@ export const useGetSuspendedSaleById = (id: string) => {
 export const suspendedSaleCustomerSchema = z.object({
     customerName: z.string().min(1, 'Name is required'),
     customerPhoneNumber: z.string().min(1, 'Telephone number is required'),
+    representativeId:z.string()
 });
 
 export type SuspendedSaleCustomerSchema = z.infer<typeof suspendedSaleCustomerSchema>;

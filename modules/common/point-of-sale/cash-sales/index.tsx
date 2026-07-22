@@ -1398,9 +1398,10 @@ const handleConfirmQuickAdd = useCallback(() => {
                 })),
                 customerName: customer.customerName,
                 customerPhoneNumber: customer.customerPhoneNumber,
+                representativeId:customer.representativeId
             };
 
-            createSuspendedSale.mutate(payload, {
+            createSuspendedSale.mutate(payload, {                
                 onSuccess: (data) => {
                     if (data.success) {
                         toast.success(`Cart Suspended Successfully for ${customer.customerName}!`);
