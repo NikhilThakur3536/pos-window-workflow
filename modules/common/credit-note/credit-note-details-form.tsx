@@ -9,10 +9,9 @@ import { Control } from 'react-hook-form';
 import { FormField, FormItem, FormControl, FormMessage } from '@/components/ui/form';
 import { CreditNoteCreateSchema } from '@/api-queries/credit-note';
 import {
-    useGetStoreDepartments,
-    StoreDepartmentDetails,
-    useGetStoreDepartmentsOffline,
-} from '@/api-queries/store-departments';
+    useGetDebtorStoreDepartmentList,
+    DebtorStoreDepartmentItem,
+} from '@/api-queries/store-department';
 import { DebtorDialog } from '../hoc/debtor-dialog';
 import { RepDialog } from '../hoc/rep-dialog';
 import { CompanyCreditor } from '@/types';
@@ -52,9 +51,11 @@ const CreditNoteDetailsForm = ({
     const warehouses = isOnline
         ? useGetWarehouses({ limit: 1000, offset: 0 })?.data?.data
         : useGetWarehousesOffline(false)?.data?.data;
-    const storeDepartments = isOnline
-        ? useGetStoreDepartments({ limit: 1000, offset: 0 })?.data?.data
-        : useGetStoreDepartmentsOffline(false)?.data?.data;
+    const storeDepartments = useGetDebtorStoreDepartmentList({
+        companyDebtorId: selectedDebtor?.id,
+        limit: 1000,
+        offset: 0,
+    })?.data?.data;
 
     const [isDebtorDialogOpen, setIsDebtorDialogOpen] = useState(false);
     const [isRepDialogOpen, setIsRepDialogOpen] = useState(false);
@@ -456,9 +457,9 @@ const CreditNoteDetailsForm = ({
                                             </SelectTrigger>
                                             <SelectContent>
                                                 {storeDepartments &&
-                                                    storeDepartments.map((store: StoreDepartmentDetails) => (
+                                                    storeDepartments.map((store: DebtorStoreDepartmentItem) => (
                                                         <SelectItem key={store.id} value={store.id}>
-                                                            {store.name} {store.code ? `(${store.code})` : ''}
+                                                            {store.name}
                                                         </SelectItem>
                                                     ))}
                                             </SelectContent>

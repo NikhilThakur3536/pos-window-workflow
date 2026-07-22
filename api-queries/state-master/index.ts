@@ -15,6 +15,9 @@ export interface StateMasterDetails {
     status: string;
     timezone: string;
     createdAt: string;
+    country:{
+        name:string
+    }
     updatedAt: string;
 }
 
