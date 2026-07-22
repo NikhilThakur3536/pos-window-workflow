@@ -53,7 +53,7 @@ const DebtorStoreDepartmentForm = ({ open, editData, onClose }: DebtorStoreDepar
             description: editData?.description || '',
             companyDebtorId: editData?.companyDebtorId || '',
             timezone: editData?.timezone || 'Asia/Kolkata',
-            status: editData?.status || 'active',
+            status: editData?.status || 'ACTIVE',
         },
     });
 
@@ -212,18 +212,33 @@ const DebtorStoreDepartmentForm = ({ open, editData, onClose }: DebtorStoreDepar
                                     Status <MandatoryField />
                                 </Label>
                                 <div className="flex-1">
-                                    <FormField
-                                        control={control}
-                                        name="status"
-                                        render={({ field }) => (
-                                            <FormItem>
-                                                <FormControl>
-                                                    <Input placeholder="active / inactive" {...field} />
-                                                </FormControl>
-                                                <FormMessage className="!-mt-1 !text-xs" />
-                                            </FormItem>
-                                        )}
-                                    />
+                                     <FormField
+                    control={control}
+                    name="status"
+                    render={({ field }) => (
+                            <FormItem>
+                                <Select
+                                onValueChange={field.onChange}
+                                value={field.value}
+                                defaultValue={field.value}
+                                >
+                                <FormControl>
+                                    <SelectTrigger>
+                                    <SelectValue placeholder="Select Status" />
+                                    </SelectTrigger>
+                                </FormControl>
+
+                                <SelectContent>
+                                    <SelectItem value="ACTIVE">ACTIVE</SelectItem>
+                                    <SelectItem value="INACTIVE">INACTIVE</SelectItem>
+                                    <SelectItem value="DELETED">DELETED</SelectItem>
+                                </SelectContent>
+                                </Select>
+
+                                <FormMessage className="!-mt-1 !text-xs" />
+                            </FormItem>
+                            )}
+                        />
                                 </div>
                             </div>
                         </div>

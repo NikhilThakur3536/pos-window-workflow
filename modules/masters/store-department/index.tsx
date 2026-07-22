@@ -45,7 +45,7 @@ const DebtorStoreDepartmentList = () => {
 
   const { data: deptData, isLoading } = query;
   const totalRowCount = deptData?.data?.count || 0;
-
+  console.log("dep data",deptData)
   const columns: ColumnDef<DebtorStoreDepartmentItem>[] = [
     {
       accessorKey: 'name',
@@ -151,7 +151,7 @@ const DebtorStoreDepartmentList = () => {
       <div className="space-y-2 p-4">
         <DataTable
           query={query}
-          data={deptData?.data?.rows || []}
+          data={deptData?.data || []}
           columns={columns}
           pagination={pagination}
           setPagination={setPagination}
