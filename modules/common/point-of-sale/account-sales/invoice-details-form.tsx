@@ -76,7 +76,7 @@ const { data: debtorStoreDepartmentData, isLoading: isStoreDepartmentsLoading } 
         offset: 0,
     });
 
-const storeDepartments: DebtorStoreDepartmentItem[] = debtorStoreDepartmentData?.data?.rows ?? [];
+const storeDepartments: DebtorStoreDepartmentItem[] = debtorStoreDepartmentData?.data ?? [];
 
 const { data: debtorSourceDocumentData, isLoading: isSourceDocumentsLoading } =
     useGetDebtorSourceDocumentList({
@@ -84,7 +84,7 @@ const { data: debtorSourceDocumentData, isLoading: isSourceDocumentsLoading } =
         offset: 0,
     });
 
-const sourceDocuments: DebtorSourceDocumentItem[] = debtorSourceDocumentData?.data?.rows ?? [];
+const sourceDocuments: DebtorSourceDocumentItem[] = debtorSourceDocumentData?.data ?? [];
 
     const warehouses = isOnline
         ? useGetWarehouses({ limit: 1000, offset: 0 })?.data?.data

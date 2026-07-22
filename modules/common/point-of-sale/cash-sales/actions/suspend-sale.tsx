@@ -13,9 +13,21 @@ import { Label } from '@/components/ui/label';
 import React, { useState } from 'react';
 import { toast } from 'sonner';
 import { SuspendedSaleCustomerSchema } from '@/api-queries/point-of-sale/suspended-sales';
+import {
+    useGetSalesRepresentativeList,
+    SalesRepresentativeItem,
+} from '@/api-queries/sales-rep'; 
+
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 
 interface SuspendSaleProps {
-    onClick: (customerData: SuspendedSaleCustomerSchema) => void;
+    onClick: (customerData: SuspendedSaleCustomerSchema, salesRep?: SalesRepresentativeItem) => void;
     isCartEmpty: number;
 }
 
@@ -24,6 +36,14 @@ const SuspendSale = ({ onClick, isCartEmpty }: SuspendSaleProps) => {
     const initialState = { customerName: '', customerPhoneNumber: '' };
     const [customerData, setCustomerData] = useState<SuspendedSaleCustomerSchema>(initialState);
     const [errors, setErrors] = useState<SuspendedSaleCustomerSchema>(initialState);
+
+    // New state for Sales Representative
+    const [selectedSalesRep, setSelectedSalesRep] = useState<SalesRepresentativeItem | null>(null);
+
+    // Fetch Sales Representatives
+    const { data: repsData, isLoading: repsLoading } = useGetSalesRepresentativeList({});
+
+    const salesReps = repsData?.data || [];
 
     const validatePhoneNumber = (customerPhoneNumber: string): boolean => {
         const cleanPhone = customerPhoneNumber.replace(/\D/g, '');
@@ -74,11 +94,12 @@ const SuspendSale = ({ onClick, isCartEmpty }: SuspendSaleProps) => {
             return;
         }
 
-        onClick(customerData);
+        onClick(customerData, selectedSalesRep || undefined);
 
         setOpen(false);
         setCustomerData(initialState);
         setErrors(initialState);
+        setSelectedSalesRep(null); // Reset sales rep
     };
 
     const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -154,7 +175,45 @@ const SuspendSale = ({ onClick, isCartEmpty }: SuspendSaleProps) => {
                             )}
                         </div>
                     </div>
+
+                    {/* Sales Representative Dropdown */}
+                    <div className="flex items-start gap-4">
+                        <Label htmlFor="salesRep" className="mt-2 min-w-[120px] text-sm font-medium">
+                            Sales Representative:
+                        </Label>
+                        <div className="flex-1">
+                            <Select
+                                value={selectedSalesRep?.id || ''}
+                                onValueChange={(value) => {
+                                    const rep = salesReps.find((r: SalesRepresentativeItem) => r.id === value);
+                                    setSelectedSalesRep(rep || null);
+                                }}
+                            >
+                                <SelectTrigger>
+                                    <SelectValue placeholder="Select sales representative (optional)" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {repsLoading ? (
+                                        <SelectItem value="all" disabled>
+                                            Loading representatives...
+                                        </SelectItem>
+                                    ) : salesReps.length === 0 ? (
+                                        <SelectItem value="no" disabled>
+                                            No sales representatives available
+                                        </SelectItem>
+                                    ) : (
+                                        salesReps.map((rep: SalesRepresentativeItem) => (
+                                            <SelectItem key={rep.id} value={rep.id}>
+                                                {rep.name} {rep.repNumber ? `(#${rep.repNumber})` : ''}
+                                            </SelectItem>
+                                        ))
+                                    )}
+                                </SelectContent>
+                            </Select>
+                        </div>
+                    </div>
                 </div>
+
                 <DialogFooter>
                     <Button type="button" variant="outline" onClick={() => setOpen(false)}>
                         Cancel

@@ -20,9 +20,6 @@ import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { Input } from '@/components/ui/input';
 
-// Stable module-level constant. Never mutate this - it exists purely so
-// "no rows yet" always resolves to the exact same array reference instead
-// of a fresh `[]` literal on every render.
 const EMPTY_ROWS: SalesRepresentativeItem[] = [];
 
 const initialFilters = { search: '' };
