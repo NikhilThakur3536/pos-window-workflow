@@ -65,7 +65,14 @@ const StateMasterList = () => {
     {
       accessorKey: 'countryId',
       header: (data) => <TableHeaderToggle {...data}>Country</TableHeaderToggle>,
-      cell: ({ row }) => <div>{row.getValue('countryId')}</div>,
+      cell: ({ row }) => {
+        const country = row.original?.country;
+        return (
+          <div className="font-medium">
+            {country?.name || 'N/A'}
+          </div>
+        );
+      },
     },
     {
       accessorKey: 'timezone',

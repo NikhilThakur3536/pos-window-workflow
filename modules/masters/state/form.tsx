@@ -12,6 +12,14 @@ import { toast } from 'sonner';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+
+import {
   stateMasterCreateSchema,
   stateMasterUpdateSchema,
   useCreateStateMaster,
@@ -20,6 +28,8 @@ import {
   StateMasterUpdateSchema,
   StateMasterDetails,
 } from '@/api-queries/state-master';
+
+import { useGetCompanyCountries,FilterProps } from '@/api-queries/locations/country';
 
 interface StateMasterFormProps {
   open: boolean;
@@ -31,6 +41,14 @@ const StateMasterForm = ({ open, editData, onClose }: StateMasterFormProps) => {
   const isEditing = !!editData;
   const createMutation = useCreateStateMaster();
   const updateMutation = useUpdateStateMaster();
+
+  // Fetch Company Countries for dropdown
+  const { data: countriesData, isLoading: isCountriesLoading } = useGetCompanyCountries({
+    page: 1,
+    limit: 100,
+  } as FilterProps);
+
+  const countries = countriesData?.data || [];
 
   const form = useForm<StateMasterCreateSchema | StateMasterUpdateSchema>({
     resolver: zodResolver(isEditing ? stateMasterUpdateSchema : stateMasterCreateSchema),
@@ -129,9 +147,10 @@ const StateMasterForm = ({ open, editData, onClose }: StateMasterFormProps) => {
                 </div>
               </div>
 
+              {/* Updated Country Dropdown */}
               <div className="flex items-start gap-4">
                 <Label htmlFor="countryId" className="min-w-[120px] text-sm font-medium">
-                  Country ID <MandatoryField />
+                  Country <MandatoryField />
                 </Label>
                 <div className="flex-1">
                   <FormField
@@ -139,9 +158,30 @@ const StateMasterForm = ({ open, editData, onClose }: StateMasterFormProps) => {
                     name="countryId"
                     render={({ field }) => (
                       <FormItem>
-                        <FormControl>
-                          <Input placeholder="Enter Country ID" {...field} />
-                        </FormControl>
+                        <Select
+                          onValueChange={field.onChange}
+                          value={field.value}
+                          defaultValue={field.value}
+                        >
+                          <FormControl>
+                            <SelectTrigger>
+                              <SelectValue placeholder="Select Country" />
+                            </SelectTrigger>
+                          </FormControl>
+
+                          <SelectContent>
+                            {isCountriesLoading ? (
+                              <SelectItem value="" disabled>Loading countries...</SelectItem>
+                            ) : (
+                              countries?.rows.map((country: any) => (
+                                <SelectItem key={country.id} value={country.id}>
+                                  {country.name} ({country.code || country.isoCode})
+                                </SelectItem>
+                              ))
+                            )}
+                          </SelectContent>
+                        </Select>
+
                         <FormMessage className="!-mt-1 !text-xs" />
                       </FormItem>
                     )}
