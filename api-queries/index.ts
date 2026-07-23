@@ -1739,6 +1739,149 @@ export const apiUrls = {
             method: 'post',
         },
     },
+    location:{
+
+        country: {
+        list: {
+            url: '/api/company/location/country/list',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/location/country/add',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/location/country/get',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/location/country/edit',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/location/country/remove',
+            method: 'post',
+        },
+    },
+ 
+    state: {
+        list: {
+            url: '/api/company/location/state/list',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/location/state/add',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/location/state/get',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/location/state/edit',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/location/state/remove',
+            method: 'post',
+        },
+    },
+ 
+    district: {
+        list: {
+            url: '/api/company/location/district/list',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/location/district/add',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/location/district/get',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/location/district/edit',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/location/district/remove',
+            method: 'post',
+        },
+    },
+ 
+    city: {
+        list: {
+            url: '/api/company/location/city/list',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/location/city/add',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/location/city/get',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/location/city/edit',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/location/city/remove',
+            method: 'post',
+        },
+    },
+ 
+    area: {
+        list: {
+            url: '/api/company/location/area/list',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/location/area/add',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/location/area/get',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/location/area/edit',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/location/area/remove',
+            method: 'post',
+        },
+    },
+ 
+
+    region: {
+        list: {
+            url: '/api/company/location/region/list',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/location/region/add',
+            method: 'post',
+        },
+    },
+ 
+    subRegion: {
+        list: {
+            url: '/api/company/location/subRegion/list',
+            method: 'post',
+        },
+    },
+ 
+    locationConfigurations: {
+        list: {
+            url: '/api/company/locationConfiguration/list',
+            method: 'post',
+        },
+    },
+    },
 
     suspendedSales: {
         list: {
@@ -1758,6 +1901,7 @@ export const apiUrls = {
             method: 'post',
         },
     },
+    
 
     stockDefaultPrice: {
         list: {
