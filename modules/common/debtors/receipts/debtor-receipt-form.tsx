@@ -443,7 +443,7 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
 
                                 <div className="flex items-center gap-2">
                                     <Label htmlFor="salesRepresentativeId" className="w-28 shrink-0 text-xs">
-                                        Rep
+                                        Rep Number
                                     </Label>
 
                                     <div className="flex-grow">
