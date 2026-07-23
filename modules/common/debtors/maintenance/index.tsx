@@ -14,11 +14,25 @@ import DeleteConfirmation from '@/components/custom-components/DeleteConfirmatio
 import { toast } from 'sonner';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { Input } from '@/components/ui/input';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import ImportModule from '@/components/import-sheets/import-module';
 import ExportSheets from '@/components/export-sheets';
 import { getLabelFromEnumValue } from '@/utils/helpers';
+
+const COMPANY_DEBTOR_TYPE_OPTIONS = [
+    { value: 'COMPANY-OWNED', label: 'Company-Owned' },
+    { value: 'EXTERNAL', label: 'External' },
+] as const;
+
+type CompanyDebtorTypeValue = 'COMPANY-OWNED' | 'EXTERNAL' | '';
 
 const Maintenance = () => {
     const copyToClipboard = (value: string, type: string) => {
@@ -29,8 +43,9 @@ const Maintenance = () => {
     const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
-    const initialFilters = {
+    const initialFilters: FilterProps = {
         search: '',
+        companyDebtorType: undefined,
     };
 
     const {
@@ -50,6 +65,7 @@ const Maintenance = () => {
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        ...(appliedFilters?.companyDebtorType ? { companyDebtorType: appliedFilters?.companyDebtorType } : {}),
     });
     const data = query?.data?.data?.rows || [];
     const totalRowCount = query?.data?.data?.count || 0;
@@ -141,46 +157,46 @@ const Maintenance = () => {
             },
         },
         {
-    accessorKey: "BillingCompany.companyName",
-    header: (data) => (
-        <TableHeaderToggle {...data}>
-            Billing Company
-        </TableHeaderToggle>
-    ),
-    cell: ({ row }) => {
-        const billing = row.original.BillingCompany;
+            accessorKey: "BillingCompany.companyName",
+            header: (data) => (
+                <TableHeaderToggle {...data}>
+                    Billing Company
+                </TableHeaderToggle>
+            ),
+            cell: ({ row }) => {
+                const billing = row.original.BillingCompany;
 
-        if (!billing) {
-            return (
-                <span className="text-xs italic text-orange-600">
-                    Not Company Owned
-                </span>
-            );
-        }
+                if (!billing) {
+                    return (
+                        <span className="text-xs italic text-orange-600">
+                            External
+                        </span>
+                    );
+                }
 
-        return (
-            <div className="space-y-1 text-xs">
-                <div className="font-semibold text-foreground">
-                    {billing.companyName}
-                </div>
+                return (
+                    <div className="space-y-1 text-xs">
+                        <div className="font-semibold text-foreground">
+                            {billing.companyName}
+                        </div>
 
-                {billing.emailAddress && (
-                    <div className="flex items-center gap-1 text-muted-foreground">
-                        <Mail className="h-3.5 w-3.5" />
-                        {billing.emailAddress}
+                        {billing.emailAddress && (
+                            <div className="flex items-center gap-1 text-muted-foreground">
+                                <Mail className="h-3.5 w-3.5" />
+                                {billing.emailAddress}
+                            </div>
+                        )}
+
+                        {billing.taxNumber && (
+                            <div className="text-muted-foreground">
+                                <span className="font-medium">Tax:</span>{" "}
+                                {billing.taxNumber}
+                            </div>
+                        )}
                     </div>
-                )}
-
-                {billing.taxNumber && (
-                    <div className="text-muted-foreground">
-                        <span className="font-medium">Tax:</span>{" "}
-                        {billing.taxNumber}
-                    </div>
-                )}
-            </div>
-        );
-    },
-},
+                );
+            },
+        },
         {
             id: 'actions',
             header: () => <div className="text-center">Actions</div>,
@@ -244,6 +260,16 @@ const Maintenance = () => {
         handleFilters(filters);
     };
 
+    const handleDebtorTypeChange = (value: string) => {
+        const nextValue = value === 'ALL' ? undefined : (value as "EXTERNAL" | "COMPANY_OWNED");
+        const nextFilters: FilterProps = { 
+            ...filters, 
+            companyDebtorType: nextValue 
+        };
+        setFilters(nextFilters);
+        handleFilters(nextFilters);
+    };
+
     const handleRowClick = (row: any) => {
         if (row.original?.id) {
             setSelectedDebtor(row.original.id);
@@ -283,6 +309,7 @@ const Maintenance = () => {
             isCsv: true,
             csvLabel: 'Debtors',
             ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+            ...(appliedFilters?.companyDebtorType ? { companyDebtorType: appliedFilters?.companyDebtorType } : {}),
         });
     }
 
@@ -306,6 +333,24 @@ const Maintenance = () => {
                                 onKeyDown={handleKeyDown}
                                 className="!max-w-sm"
                             />
+
+                            <Select
+                                value={filters.companyDebtorType || 'ALL'}
+                                onValueChange={handleDebtorTypeChange}
+                            >
+                                <SelectTrigger className="w-[180px]">
+                                    <SelectValue placeholder="Debtor Type" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="ALL">All Debtor Types</SelectItem>
+                                    {COMPANY_DEBTOR_TYPE_OPTIONS.map((option) => (
+                                        <SelectItem key={option.value} value={option.value}>
+                                            {option.label}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+
                             <FilterActionButtons
                                 onApplyFilters={handleApplyFilters}
                                 onClearClick={handleClearSearch}
