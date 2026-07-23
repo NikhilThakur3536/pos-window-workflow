@@ -46,6 +46,10 @@ export type FilterProps = {
     fromDate?: string;
     toDate?: string;
     sortBy?: 'asc' | 'desc';
+    // Multi-select array filters (new)
+    companyIds?: string[];
+    companyDebtorIds?: string[];
+    warehouseIds?: string[];
 };
 
 export interface GetReportsResponse {
@@ -66,40 +70,6 @@ export interface GetReportsPayload {
     label: ReportsType;
     payload: FilterProps;
 }
-
-// export async function getReports({ label, payload }: GetReportsPayload): Promise<GetReportsResponse | void> {
-//     if (payload?.isCsv) {
-//         const response = await axiosInstance({
-//             url: apiUrls?.reports?.[label],
-//             method: 'post',
-//             data: payload,
-//             responseType: 'blob',
-//             headers: {
-//                 Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-//             },
-//         });
-
-//         const blob = new Blob([response?.data], {
-//             type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-//         });
-//         const url = window.URL.createObjectURL(blob);
-//         const a = document.createElement('a');
-//         a.style.display = 'none';
-//         a.href = url;
-//         a.download = `${label?.replace('WiseSales', '')?.toUpperCase()}-WISE SALES REPORT`;
-//         document.body.appendChild(a);
-//         a.click();
-//         window.URL.revokeObjectURL(url);
-//     } else {
-//         return (
-//             await axiosInstance({
-//                 url: apiUrls?.reports?.[label],
-//                 method: 'post',
-//                 data: payload,
-//             })
-//         ).data;
-//     }
-// }
 
 export async function getReports({
     label,
@@ -154,6 +124,7 @@ export async function downloadCsvReport({
 
     window.URL.revokeObjectURL(url);
 }
+
 export async function getPdfReport({
     label,
     payload,
