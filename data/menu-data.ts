@@ -83,7 +83,8 @@ export const getMenuData = (
 } => {
     const isMenuPermission = (key: string) =>
         hasPermission(userGroupPermissions, key, [SYSTEM_PERMISSIONS.SHOW_IN_MENU]);
-
+    console.log("user permissions",userGroupPermissions)
+    console.log("auth user type",authUserType)
     return {
         topMenuItems:
             authUserType === 'COMPANY-DEBTOR-USER'
@@ -92,6 +93,9 @@ export const getMenuData = (
                           ? [{ id: 'processing', label: 'Processing' }]
                           : []),
                       ...(isMenuPermission(SYSTEM_MODULES.STOCK.code) ? [{ id: 'stock', label: 'Stock' }] : []),
+                      ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.code)
+                          ? [{ id: 'utilities', label: 'Utilities' }]
+                          : []),
                       ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.code)
                           ? [{ id: 'point-of-sale', label: 'Point of Sale' }]
                           : []),
@@ -106,9 +110,10 @@ export const getMenuData = (
                           : []),
                       ...(isMenuPermission(SYSTEM_MODULES.STOCK.code) ? [{ id: 'stock', label: 'Stock' }] : []),
                       //   { id: 'ledger', label: 'Ledger' },
-                      ...(authUserType === 'COMPANY-USER' && isMenuPermission(SYSTEM_MODULES.UTILITIES.code)
-                          ? [{ id: 'utilities', label: 'Utilities' }]
-                          : []),
+                      ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.code) &&
+                        (authUserType === 'COMPANY-USER' || authUserType !== 'WAREHOUSE-USER')
+                        ? [{ id: 'utilities', label: 'Utilities' }]
+                        : []),
                       ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.code)
                           ? [{ id: 'point-of-sale', label: 'Point of Sale' }]
                           : []),
@@ -117,6 +122,7 @@ export const getMenuData = (
                       //   { id: 'help', label: 'Help' },
                       //   { id: 'shortcuts', label: 'Shortcuts', href: '/' },
                   ],
+                  //@ts-ignore    
         actionsByTabId:
             authUserType === 'COMPANY-DEBTOR-USER'
                 ? // ------ COMPANY DEBTOR USER ---------
@@ -164,6 +170,107 @@ export const getMenuData = (
                               ? [{ label: 'Inventory Summary', href: "/inventory-summary", icon: File }]
                               : []),
                       ],
+                      
+                                'utilities': [
+                                    ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.SETUP.code)
+                                        ? [
+                                              {
+                                                  label: 'Set Up',
+                                                  icon: Settings,
+                                                  subMenuItems: [
+                                                      {
+                                                          label: 'User Group & Maintenance',
+                                                          href: '/utilities/set-up/user-group-maintenance',
+                                                          icon: Users,
+                                                      },
+                                                      ...(isMenuPermission(
+                                                          SYSTEM_MODULES.UTILITIES.SETUP.COMPANY_DETAILS.code,
+                                                      )
+                                                          ? [
+                                                                {
+                                                                    label: 'Company Details',
+                                                                    href: '/utilities/set-up/company-details',
+                                                                    icon: BuildingIcon,
+                                                                },
+                                                            ]
+                                                          : []),
+                                                      ...(isMenuPermission(
+                                                          SYSTEM_MODULES.UTILITIES.SETUP.DEFAULT_TABLES.code,
+                                                      )
+                                                          ? [
+                                                                {
+                                                                    label: 'Default Tables',
+                                                                    href: '/utilities/set-up/masters',
+                                                                    icon: Table,
+                                                                },
+                                                            ]
+                                                          : []),
+                                                  ],
+                                              },
+                                          ]
+                                        : []),
+                                    // ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.code)
+                                    //     ? [
+                                    //           {
+                                    //               label: 'Data Import Center',
+                                    //               href: '/utilities/data-import-center',
+                                    //               icon: Database,
+                                    //           },
+                                    //           {
+                                    //               label: 'File Drive',
+                                    //               href: '/utilities/file-drive',
+                                    //               icon: Database,
+                                    //           },
+                                    //           {
+                                    //               label: 'Settings',
+                                    //               href: '/utilities/settings',
+                                    //               icon: Settings2,
+                                    //           },
+                                    //       ]
+                                    //     : []),
+                                    ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.LABELS.code)
+                                        ? [
+                                            {
+                                                label: 'Labels',
+                                                href: '/utilities/labels',
+                                                icon: Barcode,
+                                            },
+                                        ]
+                                        : []),
+                                    ...(isMenuPermission(
+                                        SYSTEM_MODULES.UTILITIES.SETUP.MODULE_PARAMETERS.USER_GROUP_AND_MAINTENANCE
+                                            .USERS.code,
+                                    )
+                                        ? [
+                                              {
+                                                  label: 'Tills Report',
+                                                  href: '/utilities/set-up/users-till-report',
+                                                  icon: Notebook,
+                                              },
+                                              {
+                                                  label: 'Company Safes',
+                                                  icon: Vault,
+                                                  subMenuItems: [
+                                                      {
+                                                          label: 'Safes',
+                                                          href: '/utilities/safes/company-safes',
+                                                          icon: Vault,
+                                                      },
+                                                      {
+                                                          label: 'Vendors',
+                                                          href: '/utilities/safes/vendors',
+                                                          icon: User,
+                                                      },
+                                                      {
+                                                          label: 'Transactions',
+                                                          href: '/utilities/safes/transactions',
+                                                          icon: ArrowLeftRight,
+                                                      },
+                                                  ],
+                                              },
+                                          ]
+                                        : []),
+                                ],
 
                       'point-of-sale': [
                           ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_SALE.code)
