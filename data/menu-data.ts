@@ -143,15 +143,15 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_DISCOUNT.code)
                               ? [{ label: 'Goods Discount', href: '/processing/goods-discount', icon: Percent }]
                               : []),
-                              ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_RECEIVING.code)
-                              ? [
-                                    {
-                                        label: 'Good Receivings Claim',
-                                        href: '/processing/claim',
-                                        icon: TruckElectricIcon,
-                                    },
-                                ]
-                              : []),
+                            //   ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_RECEIVING.code)
+                            //   ? [
+                            //         {
+                            //             label: 'Good Receivings Claim',
+                            //             href: '/processing/claim',
+                            //             icon: TruckElectricIcon,
+                            //         },
+                            //     ]
+                            //   : []),
                       ],
                       'stock': [
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.code)
