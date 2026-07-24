@@ -128,6 +128,9 @@ export const SYSTEM_MODULES = {
                 },
             },
         },
+        LABELS:{
+            code:'11030'
+        }
     },
     STOCK: {
         code: '30000',
