@@ -28,11 +28,11 @@ import ExportSheets from '@/components/export-sheets';
 import { getLabelFromEnumValue } from '@/utils/helpers';
 
 const COMPANY_DEBTOR_TYPE_OPTIONS = [
-    { value: 'COMPANY-OWNED', label: 'Company-Owned' },
+    { value: 'COMPANY_OWNED', label: 'Company-Owned' },
     { value: 'EXTERNAL', label: 'External' },
 ] as const;
 
-type CompanyDebtorTypeValue = 'COMPANY-OWNED' | 'EXTERNAL' | '';
+type CompanyDebtorTypeValue = 'COMPANY_OWNED' | 'EXTERNAL' | '';
 
 const Maintenance = () => {
     const copyToClipboard = (value: string, type: string) => {
