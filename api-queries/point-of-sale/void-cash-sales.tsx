@@ -30,6 +30,13 @@ export interface VoidedSalesDetails extends VoidSaleCreateSchema {
     updatedAt: string;
     PosVoidSaleItems: VoidSaleInvoiceCartItem;
     PosDebtor: CompanyCreditor;
+    SalesRepresentative:{
+        id:string;
+        name:string;
+        email:string;
+        cellNumber:string;
+        repNumber?:number
+    }
 }
 
 // Invoice

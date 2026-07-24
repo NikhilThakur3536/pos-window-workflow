@@ -35,7 +35,7 @@ export interface SuspendedSalesDetails extends SuspendedSaleCreateSchema {
     PosDebtor: CompanyCreditor;
     isPlaced: boolean;
     representativeId: string;
-    representative: SalesRepresentativeDetails;
+    SalesRepresentative: SalesRepresentativeDetails;
 }
 
 // Invoice

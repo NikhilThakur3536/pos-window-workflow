@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { CheckIcon, Eye, X } from 'lucide-react';
+import { CheckIcon, Eye, X,User, Mail, Phone } from 'lucide-react';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -57,6 +57,30 @@ const ViewSuspendedSales = () => {
                 return <div>#VOID_{id?.slice(0, 8)?.toUpperCase() || 'N/A'}</div>;
             },
         },
+        {
+                    accessorKey: 'SalesRepresentative',
+                    header: 'Representative',
+                    cell: ({ row }) => {
+                        const salesRepresentative = row?.original?.SalesRepresentative;
+        
+                        return salesRepresentative ? (
+                            <div className="space-y-1">
+                                <div className="flex items-center gap-2">
+                                    <User className="!h-4 !w-4" />
+                                    {salesRepresentative?.name || 'N/A'}
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <Mail className="!h-4 !w-4" /> {salesRepresentative?.email || 'N/A'}
+                                </div>
+                                <div className="flex items-center gap-2">
+                                    <Phone className="!h-4 !w-4" /> {salesRepresentative?.cellNumber || 'N/A'}
+                                </div>
+                            </div>
+                        ) : (
+                            'N/A'
+                        );
+                    },
+                },
         {
             accessorKey: 'isPlaced',
             header: 'Is Placed?',
