@@ -26,6 +26,9 @@ export type FilterProps = {
     isCsv?: boolean;
     csvLabel?: string;
     companyDebtorId?: string;
+    filters?:{
+        status:string | undefined;
+    }
 };
 
 export interface DiscountType {
@@ -45,6 +48,7 @@ export interface CashSalesDetails extends CashSaleCreateSchema, DiscountType {
     SalesRepresentative?: SalesRepresentativeDetails;
     notSynced?: boolean;
     invoiceDate: string;
+    status:string
 }
 
 // Invoice
