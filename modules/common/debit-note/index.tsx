@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Eye, Mail, Phone, Pin, User } from 'lucide-react';
+import { Eye, Mail, Phone, Pin, Printer, User } from 'lucide-react';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -11,9 +11,16 @@ import FilterActionButtons from '@/components/custom-components/filter-action-bu
 import { useAuthUser } from '@/stores/auth-user.store';
 import moment from 'moment';
 import { Separator } from '@/components/ui/separator';
-
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { FilterProps, useGetDebitNotes, DebitNotesDetails, DebitNoteInvoiceType } from '@/api-queries/debit-note';
 import DebitNoteInvoiceDialog from './invoice/invoice-dialog';
+
+import { documentPrintPayload, useDocumentPrint, DocumentType } from '@/api-queries/print';
 
 const DebitNote = () => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
@@ -27,6 +34,8 @@ const DebitNote = () => {
         pageIndex: 0,
         pageSize: 10,
     });
+
+     const invoicePrint= useDocumentPrint()
 
     const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton } =
         useTableFilters<FilterProps>(initialFilters);
@@ -166,6 +175,51 @@ const DebitNote = () => {
 >
     <Eye className="h-4 w-4" />
 </Button>
+
+ <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0 text-blue-600 hover:bg-blue-50 hover:text-blue-700"
+                                title="Print Credit Note"
+                            >
+                                <Printer className="h-4 w-4" />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                            {(['ORIGINAL', 'DUPLICATE'] as const).map((item) => (
+                                <DropdownMenuItem
+                                    key={item}
+                                    onClick={async() => {
+                                       
+                                        const payloadData: documentPrintPayload = {
+                                            documentType: DocumentType.DEBIT_NOTE,
+                                            invoiceId: row?.original?.id,
+                                            printType: item,
+                                        };
+                                      const blob=await  invoicePrint.mutateAsync(payloadData);
+                                      console.log(blob,"see blob")
+                                        const url = URL.createObjectURL(blob);
+                                           const iframe =
+            document.createElement('iframe');
+
+          iframe.style.display = 'none';
+          iframe.src = url;
+
+          document.body.appendChild(iframe);
+
+          iframe.onload = () => {
+            iframe.contentWindow?.focus();
+            iframe.contentWindow?.print();
+          };
+                                    }}
+                                >
+                                    {item}
+                                </DropdownMenuItem>
+                            ))}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
                 </div>
             ),
         },

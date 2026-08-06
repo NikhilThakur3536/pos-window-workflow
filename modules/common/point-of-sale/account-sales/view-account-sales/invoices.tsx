@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Cloud, CloudAlert, CreditCard, Eye, Mail, Phone, User } from 'lucide-react';
+import { Cloud, CloudAlert, CreditCard, Eye, Mail, Phone, Printer, User } from 'lucide-react';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -12,6 +12,12 @@ import {
     useGetAccountSalesOffline,
     getAccountSales,
 } from '@/api-queries/point-of-sale/account-sales/account-sales';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { Input } from '@/components/ui/input';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
@@ -22,6 +28,7 @@ import AccountSalesInvoiceDialog from '../invoice/invoice-dialog';
 import { AccountSaleInvoiceType } from '@/api-queries/point-of-sale/account-sales/account-sales';
 import { useNetworkStore } from '@/stores/network.store';
 import ExportSheets from '@/components/export-sheets';
+import { documentPrintPayload, useDocumentPrint, DocumentType } from '@/api-queries/print';
 
 const ViewAccountSalesInvoice = () => {
     const isOnline = useNetworkStore((state) => state.online);
@@ -50,6 +57,8 @@ const ViewAccountSalesInvoice = () => {
 
     const { data: invoices, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
+
+     const invoicePrint= useDocumentPrint()
 
     const columns: ColumnDef<AccountSalesDetails>[] = [
         {
@@ -250,6 +259,50 @@ const ViewAccountSalesInvoice = () => {
                     >
                         <Eye className="h-4 w-4" />
                     </Button>
+                   <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0 text-blue-600 hover:bg-blue-50 hover:text-blue-700"
+                                title="Print Credit Note"
+                            >
+                                <Printer className="h-4 w-4" />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                            {(['ORIGINAL', 'DUPLICATE'] as const).map((item) => (
+                                <DropdownMenuItem
+                                    key={item}
+                                    onClick={async() => {
+                                       
+                                        const payloadData: documentPrintPayload = {
+                                            documentType: DocumentType.DEBTOR_INVOICE,
+                                            invoiceId: row?.original?.id,
+                                            printType: item,
+                                        };
+                                      const blob=await  invoicePrint.mutateAsync(payloadData);
+                                      console.log(blob,"see blob")
+                                        const url = URL.createObjectURL(blob);
+                                           const iframe =
+            document.createElement('iframe');
+
+          iframe.style.display = 'none';
+          iframe.src = url;
+
+          document.body.appendChild(iframe);
+
+          iframe.onload = () => {
+            iframe.contentWindow?.focus();
+            iframe.contentWindow?.print();
+          };
+                                    }}
+                                >
+                                    {item}
+                                </DropdownMenuItem>
+                            ))}
+                        </DropdownMenuContent>
+                    </DropdownMenu>    
                 </div>
             ),
         },

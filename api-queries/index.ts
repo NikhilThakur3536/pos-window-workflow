@@ -107,6 +107,10 @@ export const apiUrls = {
             },
         },
     },
+    DocumentPrint:{
+ url: "api/company/documentPrint/print",
+        method: "POST",
+    },
 
     // Locations
     locationConfigurations: {
