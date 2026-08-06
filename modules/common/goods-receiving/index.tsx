@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Eye, Mail, Phone, Pin, Plus, User } from 'lucide-react';
+import { Eye, Mail, Phone, Pin, Plus, Printer, User } from 'lucide-react';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -21,11 +21,18 @@ import {
     GoodsReceivingDetails,
     getGoodsReceivingList,
 } from '@/api-queries/goods-receiving';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import GRVInvoiceDialog from './invoice/invoice-dialog';
 import DynamicInvoice from '../hoc/DynamicInvoice';
 import ImportModule from '@/components/import-sheets/import-module';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import ExportSheets from '@/components/export-sheets';
+import { documentPrintPayload, useDocumentPrint, DocumentType } from '@/api-queries/print';
 
 const GoodsReceiving = () => {
     const userGroupPermissions = useUsersPermissions();
@@ -44,6 +51,12 @@ const GoodsReceiving = () => {
         pageIndex: 0,
         pageSize: 10,
     });
+
+  const {user}  =useAuthUser()
+
+
+
+     const invoicePrint= useDocumentPrint()
 
     const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton } =
         useTableFilters<GoodsReceivingFilter>(initialFilters);
@@ -197,6 +210,53 @@ const GoodsReceiving = () => {
             >
                 <Eye className="h-4 w-4" />
             </Button>
+
+             <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0 text-blue-600 hover:bg-blue-50 hover:text-blue-700"
+                                title="Print Credit Note"
+                            >
+                                <Printer className="h-4 w-4" />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                            {(['ORIGINAL', 'DUPLICATE'] as const).map((item) => (
+                                <DropdownMenuItem
+                                    key={item}
+                                    onClick={async() => {
+
+                                        const currentUser=user?.userType
+                                       
+                                        const payloadData: documentPrintPayload = {
+                                            documentType: currentUser === "COMPANY-DEBTOR-USER"?DocumentType?.DEBTOR_GRV:DocumentType.CREDITOR_GRV,
+                                            invoiceId: row?.original?.id,
+                                            printType: item,
+                                        };
+                                      const blob=await  invoicePrint.mutateAsync(payloadData);
+                                      console.log(blob,"see blob")
+                                        const url = URL.createObjectURL(blob);
+                                           const iframe =
+            document.createElement('iframe');
+
+          iframe.style.display = 'none';
+          iframe.src = url;
+
+          document.body.appendChild(iframe);
+
+          iframe.onload = () => {
+            iframe.contentWindow?.focus();
+            iframe.contentWindow?.print();
+          };
+                                    }}
+                                >
+                                    {item}
+                                </DropdownMenuItem>
+                            ))}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
         </div>
     ),
 },

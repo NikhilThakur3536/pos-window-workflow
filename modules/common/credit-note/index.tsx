@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Eye, Mail, Phone, Plus, User, FileSymlink, Pin } from 'lucide-react';
+import { Eye, Mail, Phone, Plus, User, FileSymlink, Pin, Printer } from 'lucide-react';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -20,6 +26,7 @@ import { useDebtorList } from '@/api-queries/debtor';
 import SelectPopover from '@/components/select-popover';
 import DebtorAllocationForm from '../debtors/allocations/debtor-allocation-form';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
+import { documentPrintPayload, useDocumentPrint, DocumentType } from '@/api-queries/print';
 
 const CreditNote = () => {
     const userGroupPermissions = useUsersPermissions();
@@ -38,6 +45,8 @@ const CreditNote = () => {
         pageIndex: 0,
         pageSize: 10,
     });
+
+   const invoicePrint= useDocumentPrint()
 
     const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton } =
         useTableFilters<FilterProps>(initialFilters);
@@ -184,77 +193,104 @@ const CreditNote = () => {
         //     ),
         // },
         {
-    id: 'view',
-    header: () => <div className="text-center">View</div>,
-    cell: ({ row }) => (
-        <div className="flex items-center justify-center gap-1">
-            {/* <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                    if (row.original.pdfUrl) {
-                        window.open(
-                            row.original.pdfUrl,
-                            "_blank",
-                            "noopener,noreferrer"
-                        );
-                    }
-                }}
-                className="h-8 w-8 p-0"
-                title="View Invoice"
-                disabled={!row.original.pdfUrl}
-            >
-                <Eye className="h-4 w-4" />
-            </Button> */}
-            <Button
-    variant="ghost"
-    size="sm"
-    onClick={() => {
-        if (systemMode === "offline") {
-            onViewInvoice(row.original);
-        } else if (row.original.pdfUrl) {
-            window.open(
-                row.original.pdfUrl,
-                "_blank",
-                "noopener,noreferrer"
-            );
-        }
-    }}
-    className="h-8 w-8 p-0"
-    title="View Invoice"
-    disabled={systemMode !== "offline" && !row.original.pdfUrl}
->
-    <Eye className="h-4 w-4" />
-</Button>
+            id: 'view',
+            header: () => <div className="text-center">View</div>,
+            cell: ({ row }) => (
+                <div className="flex items-center justify-center gap-1">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                            if (systemMode === "offline") {
+                                onViewInvoice(row.original);
+                            } else if (row.original.pdfUrl) {
+                                window.open(
+                                    row.original.pdfUrl,
+                                    "_blank",
+                                    "noopener,noreferrer"
+                                );
+                            }
+                        }}
+                        className="h-8 w-8 p-0"
+                        title="View Invoice"
+                        disabled={systemMode !== "offline" && !row.original.pdfUrl}
+                    >
+                        <Eye className="h-4 w-4" />
+                    </Button>
 
-            {row.original.unallocatedAmount > 0 && (
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={(e) => {
-                        if (
-                            hasPermission(
-                                userGroupPermissions,
-                                SYSTEM_MODULES.DEBTORS.ALLOCATIONS.code,
-                                [SYSTEM_PERMISSIONS.CREATE]
-                            )
-                        ) {
-                            e.preventDefault();
-                            setSelectedItem(row.original);
-                            setIsDebtorAllocationOpen(true);
-                        } else {
-                            setIsPermissionDeniedOpen(true);
-                        }
-                    }}
-                    title="Allocate Receipt"
-                    className="h-8 w-8 p-0 text-green-700 hover:bg-green-50 hover:text-green-500"
-                >
-                    <FileSymlink className="h-4 w-4" />
-                </Button>
-            )}
-        </div>
-    ),
-},
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0 text-blue-600 hover:bg-blue-50 hover:text-blue-700"
+                                title="Print Credit Note"
+                            >
+                                <Printer className="h-4 w-4" />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                            {(['ORIGINAL', 'DUPLICATE'] as const).map((item) => (
+                                <DropdownMenuItem
+                                    key={item}
+                                    onClick={async() => {
+                                       
+                                        const payloadData: documentPrintPayload = {
+                                            documentType: DocumentType.CREDIT_NOTE,
+                                            invoiceId: row?.original?.id,
+                                            printType: item,
+                                        };
+                                      const blob=await  invoicePrint.mutateAsync(payloadData);
+                                      console.log(blob,"see blob")
+                                        const url = URL.createObjectURL(blob);
+                                           const iframe =
+            document.createElement('iframe');
+
+          iframe.style.display = 'none';
+          iframe.src = url;
+
+          document.body.appendChild(iframe);
+
+          iframe.onload = () => {
+            iframe.contentWindow?.focus();
+            iframe.contentWindow?.print();
+          };
+                                    }}
+                                >
+                                    {item}
+                                </DropdownMenuItem>
+                            ))}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+
+                    {row.original.unallocatedAmount > 0 && (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={(e) => {
+                                if (
+                                    hasPermission(
+                                        userGroupPermissions,
+                                        SYSTEM_MODULES.DEBTORS.ALLOCATIONS.code,
+                                        [SYSTEM_PERMISSIONS.CREATE]
+                                    )
+                                ) {
+                                    e.preventDefault();
+                                    setSelectedItem(row.original);
+                                    setIsDebtorAllocationOpen(true);
+                                } else {
+                                    setIsPermissionDeniedOpen(true);
+                                }
+                            }}
+                            title="Allocate Receipt"
+                            className="h-8 w-8 p-0 text-green-700 hover:bg-green-50 hover:text-green-500"
+                        >
+                            <FileSymlink className="h-4 w-4" />
+                        </Button>
+                    )}
+                </div>
+            ),
+        },
     ];
 
     const [printData, setPrintData] = useState<CreditNoteInvoiceType | null>(null);
@@ -264,6 +300,7 @@ const CreditNote = () => {
             creditNote: data,
             cartItems: data.creditNoteItems,
             accountNumber: data.CompanyDebtor.accountNumber,
+         
         });
     };
 
@@ -360,7 +397,7 @@ const CreditNote = () => {
                                 className="flex items-center gap-2"
                             >
                                 <Plus className="h-4 w-4" />
-                                Create Credit Note
+                             Create Credit Note   
                             </Button>
                         </div>
                     </DataTable>

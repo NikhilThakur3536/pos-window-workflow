@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Cloud, CloudAlert, Eye, Mail, Phone, User } from 'lucide-react';
+import { Cloud, CloudAlert, Eye, Mail, Phone, Printer, User } from 'lucide-react';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -20,10 +20,17 @@ import {
     useGetCashSalesOffline,
     getCashSales,
 } from '@/api-queries/point-of-sale/cash-sales';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { useNetworkStore } from '@/stores/network.store';
 import ExportSheets from '@/components/export-sheets';
 import { useDebtorList } from '@/api-queries/debtor';
 import SelectPopover from '@/components/select-popover';
+import { documentPrintPayload, useDocumentPrint, DocumentType } from '@/api-queries/print';
 
 const ViewCashSales = () => {
     const isOnline = useNetworkStore((state) => state.online);
@@ -43,6 +50,8 @@ const ViewCashSales = () => {
 
     const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton } =
         useTableFilters<FilterProps>(initialFilters);
+
+        const invoicePrint= useDocumentPrint()
 
     const query = isOnline
         ? useGetCashSales({
@@ -215,6 +224,50 @@ const ViewCashSales = () => {
                     >
                         <Eye className="h-4 w-4" />
                     </Button>
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0 text-blue-600 hover:bg-blue-50 hover:text-blue-700"
+                                title="Print Credit Note"
+                            >
+                                <Printer className="h-4 w-4" />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                            {(['ORIGINAL', 'DUPLICATE'] as const).map((item) => (
+                                <DropdownMenuItem
+                                    key={item}
+                                    onClick={async() => {
+                                       
+                                        const payloadData: documentPrintPayload = {
+                                            documentType: DocumentType.CASH_SALE,
+                                            invoiceId: row?.original?.id,
+                                            printType: item,
+                                        };
+                                      const blob=await  invoicePrint.mutateAsync(payloadData);
+                                      console.log(blob,"see blob")
+                                        const url = URL.createObjectURL(blob);
+                                           const iframe =
+            document.createElement('iframe');
+
+          iframe.style.display = 'none';
+          iframe.src = url;
+
+          document.body.appendChild(iframe);
+
+          iframe.onload = () => {
+            iframe.contentWindow?.focus();
+            iframe.contentWindow?.print();
+          };
+                                    }}
+                                >
+                                    {item}
+                                </DropdownMenuItem>
+                            ))}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
                 </div>
             ),
         },
