@@ -179,6 +179,13 @@ export const cartItemSchema = z.object({
     lineTotal: z.number().nonnegative(),
 });
 
+export const paymentSchema = z.object({
+    tenderTypeId: z.string().min(1, 'Tender type is required'),
+    tenderType: z.string().min(1, 'Tender type is required'),
+    amount: z.number().min(0.01, 'Amount must be greater than 0'),
+    remarks: z.string().optional(),
+});
+
 export const accountSaleBaseSchema = z.object({
     // Document Details
     companyDebtorId: z.string().min(1, 'Account selection is required'),
@@ -221,6 +228,7 @@ export const accountSaleBaseSchema = z.object({
     totalQuantity: z.number().min(0, 'Total quantity cannot be negative'),
     totalFreeQuantity: z.number().min(0, 'Total quantity cannot be negative'),
     items: z.array(cartItemSchema).min(1, 'At least one product must be selected'),
+    payments: z.array(paymentSchema).optional(),
 });
 
 export const accountSaleCreateSchema = accountSaleBaseSchema
