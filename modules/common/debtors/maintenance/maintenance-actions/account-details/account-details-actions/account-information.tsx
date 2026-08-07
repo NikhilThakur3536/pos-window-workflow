@@ -11,7 +11,7 @@ import { useCreateDebtorFn, useUpdateDebtorFn } from '@/api-queries/debtor';
 import { toast } from 'sonner';
 import moment from 'moment-timezone';
 import { cleanDataPayload } from '@/utils/helpers';
-import { getCompanies,Company } from '@/api-queries/company-details';
+import { getCompanies, Company } from '@/api-queries/company-details';
 
 interface AccountInformationFormData {
     accountNumber: string;
@@ -43,6 +43,8 @@ interface AccountInformationFormData {
     companyDebtorType: CompanyDebtorType;
     useAlternateBillingCompany?: boolean;
     billingCompanyId?: string | null;
+    terms: string;
+    requireTenderOnAccountSale: boolean;
 }
 
 const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCreditor | null; onClose: () => void }) => {
@@ -66,8 +68,6 @@ const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCredito
     const companyData = getCompanyData();
     const [companies, setCompanies] = useState<Company[]>([]);
     const [loadingCompanies, setLoadingCompanies] = useState(false);
-
-   
 
     const { register, handleSubmit, control, watch, reset, setValue } = useForm<AccountInformationFormData>({
         defaultValues: {
@@ -99,6 +99,8 @@ const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCredito
             companyDebtorType: debtor?.companyDebtorType || 'EXTERNAL',
             useAlternateBillingCompany: (debtor as any)?.useAlternateBillingCompany ?? false,
             billingCompanyId: (debtor as any)?.billingCompanyId || companyData.id,
+            terms: (debtor as any)?.paymentTerms || 'COD',
+            requireTenderOnAccountSale: (debtor as any)?.requireTenderOnAccountSale ?? true,
         },
     });
 
@@ -108,7 +110,7 @@ const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCredito
     const companyDebtorType = watch('companyDebtorType');
     const showAlternateBilling = companyDebtorType === 'COMPANY_OWNED';
 
-     useEffect(() => {
+    useEffect(() => {
         const fetchCompanies = async () => {
             if (!showAlternateBilling) return;
             
@@ -265,55 +267,55 @@ const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCredito
                             </div>
 
                             {showAlternateBilling && (
-                        <>
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label className="text-sm">Use Alternate Billing Company</Label>
-                                <div className="col-span-2">
-                                    <Controller
-                                        name="useAlternateBillingCompany"
-                                        control={control}
-                                        render={({ field }) => (
-                                            <Checkbox
-                                                checked={!!field.value}
-                                                onCheckedChange={field.onChange}
+                                <>
+                                    <div className="grid grid-cols-3 items-center gap-2">
+                                        <Label className="text-sm">Use Alternate Billing Company</Label>
+                                        <div className="col-span-2">
+                                            <Controller
+                                                name="useAlternateBillingCompany"
+                                                control={control}
+                                                render={({ field }) => (
+                                                    <Checkbox
+                                                        checked={!!field.value}
+                                                        onCheckedChange={field.onChange}
+                                                    />
+                                                )}
                                             />
-                                        )}
-                                    />
-                                </div>
-                            </div>
+                                        </div>
+                                    </div>
 
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label className="text-sm">Billing Company</Label>
-                                <Controller
-                                    name="billingCompanyId"
-                                    control={control}
-                                    render={({ field }) => (
-                                        <Select onValueChange={field.onChange} value={field.value || undefined}>
-                                            <SelectTrigger className="col-span-2 h-8 w-full">
-                                                <SelectValue placeholder="Select billing company" />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                {loadingCompanies ? (
-                                                    <SelectItem value="any" disabled>Loading companies...</SelectItem>
-                                                ) : (
-                                                    companies.map((company) => (
-                                                        <SelectItem key={company.id} value={company.id}>
-                                                            {company.companyName || company.companyName}
-                                                        </SelectItem>
-                                                    ))
-                                                )}
-                                                {companyData.id && !companies.some(c => c.id === companyData.id) && (
-                                                    <SelectItem value={companyData.id}>
-                                                        {companyData.name} (Current)
-                                                    </SelectItem>
-                                                )}
-                                            </SelectContent>
-                                        </Select>
-                                    )}
-                                />
-                            </div>
-                        </>
-                    )}
+                                    <div className="grid grid-cols-3 items-center gap-2">
+                                        <Label className="text-sm">Billing Company</Label>
+                                        <Controller
+                                            name="billingCompanyId"
+                                            control={control}
+                                            render={({ field }) => (
+                                                <Select onValueChange={field.onChange} value={field.value || undefined}>
+                                                    <SelectTrigger className="col-span-2 h-8 w-full">
+                                                        <SelectValue placeholder="Select billing company" />
+                                                    </SelectTrigger>
+                                                    <SelectContent>
+                                                        {loadingCompanies ? (
+                                                            <SelectItem value="any" disabled>Loading companies...</SelectItem>
+                                                        ) : (
+                                                            companies.map((company) => (
+                                                                <SelectItem key={company.id} value={company.id}>
+                                                                    {company.companyName || company.companyName}
+                                                                </SelectItem>
+                                                            ))
+                                                        )}
+                                                        {companyData.id && !companies.some(c => c.id === companyData.id) && (
+                                                            <SelectItem value={companyData.id}>
+                                                                {companyData.name} (Current)
+                                                            </SelectItem>
+                                                        )}
+                                                    </SelectContent>
+                                                </Select>
+                                            )}
+                                        />
+                                    </div>
+                                </>
+                            )}
 
                             <div className="grid grid-cols-3 items-center gap-2">
                                 <Label htmlFor="companyRegistrationNumber" className="text-sm">
@@ -370,6 +372,38 @@ const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCredito
                                     </Select>
                                 </div>
                             </div>
+
+                            {/* ========== NEW FIELD: Payment Terms ========== */}
+                            <div className="grid grid-cols-3 items-center gap-2">
+                                <Label className="text-sm">Payment Terms</Label>
+                                <Controller
+                                    name="terms"
+                                    control={control}
+                                    render={({ field }) => (
+                                        <Select
+                                            onValueChange={(value) => {
+                                                field.onChange(value);
+                                                setValue('requireTenderOnAccountSale', value === 'COD');
+                                            }}
+                                            value={field.value}
+                                        >
+                                            <SelectTrigger className="col-span-2 h-8 w-full">
+                                                <SelectValue placeholder="Select payment terms" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="COD">COD</SelectItem>
+                                                <SelectItem value="7 Days">7 Days</SelectItem>
+                                                <SelectItem value="15 Days">15 Days</SelectItem>
+                                                <SelectItem value="30 Days">30 Days</SelectItem>
+                                                <SelectItem value="45 Days">45 Days</SelectItem>
+                                                <SelectItem value="60 Days">60 Days</SelectItem>
+                                                <SelectItem value="90 Days">90 Days</SelectItem>
+                                            </SelectContent>
+                                        </Select>
+                                    )}
+                                />
+                            </div>
+                            {/* ============================================== */}
                         </CardContent>
                     </Card>
 

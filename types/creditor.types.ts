@@ -38,6 +38,7 @@ export interface CompanyCreditor {
     birthday?: string | null;
     cellphoneNumber: string;
     faxNumber?: string | null;
+    terms?:string;
     emailAddress?: string | null;
     telephoneNumberOne?: string | null;
     telephoneNumberTwo?: string | null;
