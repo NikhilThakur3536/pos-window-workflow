@@ -177,9 +177,10 @@ export const cashRefundBaseSchema = z.object({
     posCashSaleOrderId: z.string().optional(),
 
     // Payment Methods
-    tenderTypeId: z.string(),
-    tenderType: z.string(),
-    tenderValue: z.number(),
+    // tenderTypeId: z.string(),
+    // tenderType: z.string(),
+    // tenderValue: z.number(),
+    totalPrice:z.number().optional(),
     refundReason: z.string().min(1, 'RETURN REASON IS REQUIRED'),
 
     // For Cash

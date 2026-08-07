@@ -12,7 +12,7 @@ import { Calendar } from '@/components/ui/calendar';
 import { CouponVoucherSelection } from './coupon-voucher-selection';
 import { TenderDetails, useGetTenders, useGetTendersOffline } from '@/api-queries/point-of-sale/tenders';
 import { DISCOUNT_TYPES, TENDER_TYPES } from '@/lib/constant';
-import { PaymentSuccessType } from '../..';
+import { PaymentSuccessType, SplitPaymentEntry } from '../..';
 import moment from 'moment';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { AppliedDiscountType, CashSaleCartItem } from '@/api-queries/point-of-sale/cash-sales';
@@ -70,6 +70,11 @@ export default function PaymentScreen({
     const [cardNumber, setCardNumber] = useState<string>('');
     const [cardExpiryDate, setExpiryDate] = useState<Date | undefined>(undefined);
     const [cardExpiryInput, setCardExpiryInput] = useState<string>('');
+
+    const [isSplitPayment, setIsSplitPayment] = useState<boolean>(false);
+    const [splitPayments, setSplitPayments] = useState<SplitPaymentEntry[]>([]);
+    const [splitSelectedTenderId, setSplitSelectedTenderId] = useState<string>('');
+    const [splitAmountInput, setSplitAmountInput] = useState<string>('');
 
     function handleApplyPromotion(appliedPromo: AppliedPromotionDetails) {
         onApplyPromotion(appliedPromo);
@@ -189,6 +194,78 @@ const handleExpiryInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const netAmountToPay = useMemo(() => {
         return Math.max(0, cartTotal - totalAppliedDiscount);
     }, [cartTotal, totalAppliedDiscount]);
+
+    const totalSplitPaid = useMemo(() => {
+        const rawTotal = splitPayments.reduce((sum, payment) => sum + payment.amount, 0);
+        return Math.round(rawTotal * 100) / 100;
+    }, [splitPayments]);
+
+    const splitRemainingBalance = useMemo(() => {
+        const rawRemaining = netAmountToPay - totalSplitPaid;
+        return Math.max(0, Math.round(rawRemaining * 100) / 100);
+    }, [netAmountToPay, totalSplitPaid]);
+
+    const handleToggleSplitPayment = useCallback(() => {
+        setIsSplitPayment((prev) => !prev);
+        setSelectedPaymentMethod(null);
+        setSplitPayments([]);
+        setSplitSelectedTenderId('');
+        setSplitAmountInput('');
+        setCashAmountTendered('');
+        setBankAccountNumber('');
+        setReference('');
+        setCardNumber('');
+        setExpiryDate(undefined);
+        setCardExpiryInput('');
+    }, []);
+
+    const handleAddSplitPayment = useCallback(() => {
+        if (!splitSelectedTenderId) {
+            toast.error('Please select a payment method to add.');
+            return;
+        }
+
+        const tender = tenders?.find((t) => t.id === splitSelectedTenderId);
+        if (!tender) {
+            toast.error('Please select a valid payment method.');
+            return;
+        }
+
+        let amount = parseFloat(splitAmountInput);
+        if (isNaN(amount) || amount <= 0) {
+            toast.error('Please enter a valid amount.');
+            return;
+        }
+
+        amount = Math.round(amount * 100) / 100;
+
+        if (amount > splitRemainingBalance + 0.001) {
+            toast.error(`Amount cannot exceed the remaining balance of ${currencySymbol} ${splitRemainingBalance.toFixed(2)}.`);
+            return;
+        }
+
+        if (amount > splitRemainingBalance) {
+            amount = splitRemainingBalance;
+        }
+
+        setSplitPayments((prev) => [
+            ...prev,
+            {
+                tenderTypeId: tender.id,
+                tenderType: tender.type,
+                description: tender.description,
+                amount,
+                remarks: `${tender.description} payment`,
+            },
+        ]);
+
+        setSplitSelectedTenderId('');
+        setSplitAmountInput('');
+    }, [splitSelectedTenderId, splitAmountInput, splitRemainingBalance, tenders, currencySymbol]);
+
+    const handleRemoveSplitPayment = useCallback((index: number) => {
+        setSplitPayments((prev) => prev.filter((_, i) => i !== index));
+    }, []);
 
     const [isCouponSelectionModalOpen, setIsCouponSelectionModalOpen] = useState(false);
 
@@ -342,6 +419,40 @@ const handleExpiryInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     // ]);
 
     const handleCheckout = useCallback(() => {
+    if (isSplitPayment) {
+        if (splitPayments.length === 0) {
+            toast.error('Please add at least one payment method for split payment.');
+            return;
+        }
+
+        if (splitRemainingBalance > 0) {
+            toast.error(`Remaining amount of ${currencySymbol} ${splitRemainingBalance.toFixed(2)} is still due.`);
+            return;
+        }
+
+        const changeDueForSplit = Math.max(0, totalSplitPaid - netAmountToPay);
+
+        onPaymentSuccess({
+            netAmountToPay,
+            selectedPaymentMethod: {
+                id: splitPayments[0].tenderTypeId,
+                type: splitPayments[0].tenderType,
+                description: splitPayments[0].description,
+            } as TenderDetails,
+            bankAccountNumber: bankAccountNumber?.trim() || '',
+            chequeReference: chequeReference?.trim() || '',
+            cardNumber: cardNumber?.trim() || '',
+            cardExpiryDate: '',
+            changeDue: changeDueForSplit,
+            manualDiscount,
+            appliedDiscount: appliedDiscounts?.[0] || null,
+            ...(loyaltyPointRes ? { loyaltyPointRes } : {}),
+            isSplitPayment: true,
+            payments: splitPayments,
+        });
+        return;
+    }
+
     if (!selectedPaymentMethod) {
         toast.error('Please select a payment method.');
         return;
@@ -413,13 +524,102 @@ const handleExpiryInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     isCardPayment,
     currencySymbol,
     onPaymentSuccess,
+    isSplitPayment,
+    splitPayments,
+    splitRemainingBalance,
+    totalSplitPaid,
 ]);
 
     return (
         <div className={`flex ${screenHeight} w-full flex-col rounded-lg bg-white shadow-md`}>
-            <div className="flex h-[calc(100%-73px)] flex-1">
-                <div className="flex w-1/2 flex-col overflow-hidden border-r p-4 pb-0">
-                    {!selectedPaymentMethod ? (
+            <div className="flex h-[calc(100%-73px)] min-h-0 flex-1">
+                <div className="flex w-1/2 min-h-0 flex-col overflow-y-auto border-r p-4 pb-0">
+                    <div className="flex items-center justify-end pb-2">
+                        <Button
+                            type="button"
+                            variant={isSplitPayment ? 'default' : 'outline'}
+                            onClick={handleToggleSplitPayment}
+                        >
+                            {isSplitPayment ? 'Cancel Split Payment' : 'Split Payment'}
+                        </Button>
+                    </div>
+
+                    {isSplitPayment ? (
+                        <div className="border-b pb-4">
+                            <h2 className="text-xl font-semibold">Split Payment</h2>
+
+                            <div className="my-4 flex items-center gap-2">
+                                <Label htmlFor="splitTenderSelect" className="w-32">Payment Method</Label>
+                                <select
+                                    id="splitTenderSelect"
+                                    value={splitSelectedTenderId}
+                                    onChange={(e) => setSplitSelectedTenderId(e.target.value)}
+                                    className="h-10 flex-1 rounded-md border px-2 text-sm"
+                                >
+                                    <option value="">Select payment method</option>
+                                    {tenders
+                                        ?.filter((t) => t.status === 'ACTIVE')
+                                        .map((tender) => (
+                                            <option key={tender.id} value={tender.id}>
+                                                {tender.description}
+                                            </option>
+                                        ))}
+                                </select>
+                            </div>
+
+                            <div className="mb-4 flex items-center gap-2">
+                                <Label htmlFor="splitAmountInput" className="w-32">Amount</Label>
+                                <Input
+                                    id="splitAmountInput"
+                                    type="number"
+                                    placeholder="Enter amount"
+                                    value={splitAmountInput}
+                                    onChange={(e) => setSplitAmountInput(e.target.value)}
+                                    className="h-10 flex-1"
+                                />
+                                <Button type="button" onClick={handleAddSplitPayment}>
+                                    Add
+                                </Button>
+                            </div>
+
+                            <div className="mb-2 flex items-center justify-between text-sm font-medium">
+                                <span>Total Paid:</span>
+                                <span>{currencySymbol} {totalSplitPaid.toFixed(2)}</span>
+                            </div>
+
+                            <div className="mb-2 flex items-center justify-between text-sm font-medium">
+                                <span>Remaining Balance:</span>
+                                <span>{currencySymbol} {splitRemainingBalance.toFixed(2)}</span>
+                            </div>
+
+                            <ScrollArea className="h-32 w-full rounded-md border p-2">
+                                {splitPayments.length === 0 ? (
+                                    <p className="text-muted-foreground text-sm">No payments added yet.</p>
+                                ) : (
+                                    <ul className="space-y-1">
+                                        {splitPayments.map((payment, index) => (
+                                            <li key={`${payment.tenderTypeId}-${index}`} className="flex items-center justify-between text-xs">
+                                                <span className="max-w-[65%] font-semibold whitespace-normal">
+                                                    {payment.description}
+                                                </span>
+                                                <span className="flex items-center gap-1">
+                                                    {currencySymbol} {payment.amount.toFixed(2)}
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        className="h-6 w-6 text-red-500 hover:text-red-700"
+                                                        onClick={() => handleRemoveSplitPayment(index)}
+                                                    >
+                                                        <Trash2Icon className="h-3 w-3" />
+                                                    </Button>
+                                                </span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                )}
+                            </ScrollArea>
+                        </div>
+                    ) : !selectedPaymentMethod ? (
                         <div className="border-b">
                             <h2 className="text-xl font-semibold">Select Payment Method</h2>
                             <RadioGroup
@@ -559,7 +759,7 @@ const handleExpiryInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
                     {isOnline && (
                         <>
                             <Separator className="my-2" />
-                            <div className="flex h-full flex-1 overflow-hidden">
+                            <div className="flex min-h-[200px] flex-1 flex-col">
                                 {netAmountToPay !== 0 && cartItems?.length !== 0 && (
                                     <EligiblePromotionsList
                                         onApplyPromotion={handleApplyPromotion}
@@ -578,7 +778,7 @@ const handleExpiryInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
                     )}
                 </div>
 
-                <div className="flex w-1/2 flex-col overflow-y-auto p-4">
+                <div className="flex w-1/2 min-h-0 flex-col overflow-y-auto p-4">
                     <div className="grid flex-none gap-2">
                         <div className="space-y-1">
                             <Label htmlFor="amountToPay" className="text-lg font-medium">Amount to Pay</Label>
@@ -593,7 +793,7 @@ const handleExpiryInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
                             <Label htmlFor="changeDue" className="text-lg font-medium">Change Due</Label>
                             <Input
                                 id="changeDue"
-                                value={`${currencySymbol} ${changeDue.toFixed(2)}`}
+                                value={`${currencySymbol} ${(isSplitPayment ? Math.max(0, totalSplitPaid - netAmountToPay) : changeDue).toFixed(2)}`}
                                 readOnly
                                 className="h-auto p-2 text-right text-2xl font-bold"
                             />

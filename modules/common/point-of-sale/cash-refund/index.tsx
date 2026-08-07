@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { Label } from '@/components/ui/label';
 import { TooltipProvider, Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import CustomerInfo from '../cash-sales/actions/customer-info';
-import PaymentScreen from './actions/payment-screen';
+import PaymentScreen, { SplitPaymentEntry } from './actions/payment-screen';
 import { RepSelection } from '../../hoc/rep-selection';
 import { CompanyStockDetailsListResponse, StockDetails } from '@/api-queries/company/stock-details';
 import { CartItemPricingType } from '@/api-queries/point-of-sale';
@@ -38,6 +38,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { CashSaleDialog } from '../../hoc/cash-sale-dialog';
 import { CashSalesDetails } from '@/api-queries/point-of-sale/cash-sales';
 
+
 export interface PaymentSuccessType {
     netAmountToPay: number;
     selectedPaymentMethod: TenderDetails;
@@ -47,6 +48,8 @@ export interface PaymentSuccessType {
     cardNumber: string;
     cardExpiryDate: string;
     refundReason: string;
+    isSplitPayment?: boolean;
+    payments?: SplitPaymentEntry[];
 }
 
 export default function CashRefundScreen() {
@@ -301,37 +304,52 @@ export default function CashRefundScreen() {
             cardNumber,
             cardExpiryDate,
             refundReason,
+            isSplitPayment,
+            payments,
         }: PaymentSuccessType) => {
             const payload: CashRefundCreateSchema = {
-                tenderTypeId: selectedPaymentMethod?.id,
-                tenderType: selectedPaymentMethod?.type,
-                tenderValue: netAmountToPay,
+                // tenderTypeId: selectedPaymentMethod?.id,
+                // tenderType: selectedPaymentMethod?.type,
+                totalPrice: netAmountToPay,
                 timezone: moment.tz.guess(),
                 refundReason,
-                ...(selectedPaymentMethod?.type === TENDER_TYPES?.CASH
+    
+                ...(isSplitPayment
                     ? {
+                          isSplitPayment: true,
+                          payments: (payments || []).map((p) => ({
+                              tenderTypeId: p.tenderTypeId,
+                              tenderType: p.tenderType,
+                              amount: p.amount,
+                              remarks: p.remarks,
+                          })),
                           ...(changeDue ? { changeDue } : {}),
                       }
-                    : selectedPaymentMethod?.type === TENDER_TYPES?.CHEQUE
+                    : selectedPaymentMethod?.type === TENDER_TYPES?.CASH
                       ? {
-                            bankAccountNumber,
-                            reference: chequeReference,
+                            ...(changeDue ? { changeDue } : {}),
                         }
-                      : selectedPaymentMethod?.type === TENDER_TYPES?.CREDIT_CARD
+                      : selectedPaymentMethod?.type === TENDER_TYPES?.CHEQUE
                         ? {
-                              cardNumber,
-                              cardExpiryDate,
+                              bankAccountNumber,
+                              reference: chequeReference,
                           }
-                        : {}),
+                        : selectedPaymentMethod?.type === TENDER_TYPES?.CREDIT_CARD
+                          ? {
+                                cardNumber,
+                                cardExpiryDate,
+                            }
+                          : {}),
                 items: cartItems.map((item) => ({
                     companyStockDetailId: item.id,
                     companyStockPricingId: item.selectedPricing.id,
-                    companyTaxRateId:item.companyTaxRateId,
+                    companyTaxRateId: item.companyTaxRateId,
                     quantity: item.quantity,
                     unitPrice: item.unitPrice,
                     lineTotal: item.lineTotal,
                     comment: item.comment,
                     lineComment: item.lineComment,
+                    isRestocked: item.isRestocked,
                 })),
                 ...(customerData ? { customer: customerData } : {}),
                 ...(selectedCashSale ? { posCashSaleOrderId: selectedCashSale?.id } : {}),
@@ -348,6 +366,7 @@ export default function CashRefundScreen() {
                                 cartItems: resData.PosCashRefundItems,
                                 paymentMethod: resData?.PosTenderType || '',
                                 invoiceDate: resData?.createdAt,
+                                ...(isSplitPayment ? { payments } : {}),
                             });
                         } else {
                             setPrintData({
@@ -378,6 +397,7 @@ export default function CashRefundScreen() {
                                 }),
                                 paymentMethod: selectedPaymentMethod,
                                 invoiceDate: new Date().toISOString(),
+                                ...(isSplitPayment ? { payments } : {}),
                             });
 
                             // Saving data to indexedDB
