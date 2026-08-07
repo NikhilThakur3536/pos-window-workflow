@@ -803,7 +803,7 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
             return;
         }
 
-        const latestCost = product?.companySupplierDeal?.dealUnit || product?.costTypes?.latestCost || 0;
+        const latestCost = product?.costTypes?.latestCost || 0;
         // if (!latestCost) {
         //     toast.error('Invalid pricing! Please choose another product.');
         //     return;
@@ -1081,7 +1081,7 @@ function ProductList({
 }) {
     const [showSellingPrice, setShowSellingPrice] = useState(!!item.companyStockPricingTypeId);
     const companyStockPricingTypes = useCompanyStockPricingTypeList({})?.data?.data?.rows;
-
+    console.log("item",item)
     const handleSellingPriceToggle = (checked: boolean) => {
         setShowSellingPrice(checked);
         if (!checked) {
