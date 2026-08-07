@@ -21,6 +21,7 @@ import { FilterProps, useGetDebitNotes, DebitNotesDetails, DebitNoteInvoiceType 
 import DebitNoteInvoiceDialog from './invoice/invoice-dialog';
 
 import { documentPrintPayload, useDocumentPrint, DocumentType } from '@/api-queries/print';
+import ConfirmDialog from '@/components/confirm-dialog';
 
 const DebitNote = () => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
@@ -36,6 +37,9 @@ const DebitNote = () => {
     });
 
      const invoicePrint= useDocumentPrint()
+
+    const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+    const [selectedPrintPayload, setSelectedPrintPayload] = useState<documentPrintPayload | null>(null);
 
     const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton } =
         useTableFilters<FilterProps>(initialFilters);
@@ -191,28 +195,13 @@ const DebitNote = () => {
                             {(['ORIGINAL', 'DUPLICATE'] as const).map((item) => (
                                 <DropdownMenuItem
                                     key={item}
-                                    onClick={async() => {
-                                       
-                                        const payloadData: documentPrintPayload = {
+                                    onClick={() => {
+                                        setSelectedPrintPayload({
                                             documentType: DocumentType.DEBIT_NOTE,
                                             invoiceId: row?.original?.id,
                                             printType: item,
-                                        };
-                                      const blob=await  invoicePrint.mutateAsync(payloadData);
-                                      console.log(blob,"see blob")
-                                        const url = URL.createObjectURL(blob);
-                                           const iframe =
-            document.createElement('iframe');
-
-          iframe.style.display = 'none';
-          iframe.src = url;
-
-          document.body.appendChild(iframe);
-
-          iframe.onload = () => {
-            iframe.contentWindow?.focus();
-            iframe.contentWindow?.print();
-          };
+                                        });
+                                        setIsConfirmOpen(true);
                                     }}
                                 >
                                     {item}
@@ -237,6 +226,28 @@ const DebitNote = () => {
 
     const onClose = () => {
         setPrintData(null);
+    };
+
+    const handleConfirmPrint = async () => {
+        if (!selectedPrintPayload) return;
+        try {
+            const blob = await invoicePrint.mutateAsync(selectedPrintPayload);
+            console.log(blob, "see blob");
+            const url = URL.createObjectURL(blob);
+            const iframe = document.createElement('iframe');
+
+            iframe.style.display = 'none';
+            iframe.src = url;
+
+            document.body.appendChild(iframe);
+
+            iframe.onload = () => {
+                iframe.contentWindow?.focus();
+                iframe.contentWindow?.print();
+            };
+        } catch (error) {
+            console.error("Print error:", error);
+        }
     };
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -288,6 +299,14 @@ const DebitNote = () => {
                 </DataTable>
 
                 {printData && <DebitNoteInvoiceDialog printData={printData} onClose={onClose} />}
+
+                <ConfirmDialog
+                    open={isConfirmOpen}
+                    setOpen={setIsConfirmOpen}
+                    title={`Are you sure you want to print ${selectedPrintPayload?.printType} Document`}
+                    description="This action will print the selected debit note document."
+                    onConfirm={handleConfirmPrint}
+                />
             </div>
         </PageLoader>
     );

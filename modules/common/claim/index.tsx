@@ -17,6 +17,7 @@ import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import { documentPrintPayload, useDocumentPrint, DocumentType } from '@/api-queries/print';
+import ConfirmDialog from '@/components/confirm-dialog';
 
 import {
     GoodsReceivingClaimFilterProps,
@@ -41,6 +42,9 @@ const GoodsReceivingClaims = () => {
     const [openForm, setOpenForm] = useState(false);
         const systemMode = localStorage.getItem("systemMode");
            const invoicePrint= useDocumentPrint()
+
+               const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+    const [selectedPrintPayload, setSelectedPrintPayload] = useState<documentPrintPayload | null>(null);
 
 
     const initialFilters = {
@@ -153,27 +157,15 @@ const GoodsReceivingClaims = () => {
                                 <DropdownMenuItem
                                     key={item}
                                     onClick={async() => {
-                                       
-                                        const payloadData: documentPrintPayload = {
+
+                                            setSelectedPrintPayload({
                                             documentType: DocumentType.GOODS_RECEIVING_CLAIM,
                                             invoiceId: row?.original?.id,
                                             printType: item,
-                                        };
-                                      const blob=await  invoicePrint.mutateAsync(payloadData);
-                                      console.log(blob,"see blob")
-                                        const url = URL.createObjectURL(blob);
-                                           const iframe =
-            document.createElement('iframe');
+                                        });
+                                        setIsConfirmOpen(true);
 
-          iframe.style.display = 'none';
-          iframe.src = url;
-
-          document.body.appendChild(iframe);
-
-          iframe.onload = () => {
-            iframe.contentWindow?.focus();
-            iframe.contentWindow?.print();
-          };
+     
                                     }}
                                 >
                                     {item}
@@ -195,6 +187,29 @@ const GoodsReceivingClaims = () => {
     };
 
     const onCloseForm = () => setOpenForm(false);
+
+     const handleConfirmPrint = async () => {
+        if (!selectedPrintPayload) return;
+        try {
+            const blob = await invoicePrint.mutateAsync(selectedPrintPayload);
+            console.log(blob, "see blob");
+            const url = URL.createObjectURL(blob);
+            const iframe = document.createElement('iframe');
+
+            iframe.style.display = 'none';
+            iframe.src = url;
+
+            document.body.appendChild(iframe);
+
+            iframe.onload = () => {
+                iframe.contentWindow?.focus();
+                iframe.contentWindow?.print();
+            };
+        } catch (error) {
+            console.error("Print error:", error);
+        }
+    };
+
 
     return (
         <PageLoader isLoading={isLoading}>
@@ -256,6 +271,14 @@ const GoodsReceivingClaims = () => {
                             onClose={() => setSelectedClaim(null)}
                         />
                     )}
+
+                        <ConfirmDialog
+                                        open={isConfirmOpen}
+                                        setOpen={setIsConfirmOpen}
+                                        title={`Are you sure you want to print ${selectedPrintPayload?.printType} Document`}
+                                        description="This action will print the selected debit note document."
+                                        onConfirm={handleConfirmPrint}
+                                    />
                 </div>
             )}
         </PageLoader>
