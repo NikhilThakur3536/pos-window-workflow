@@ -31,6 +31,7 @@ import ExportSheets from '@/components/export-sheets';
 import { useDebtorList } from '@/api-queries/debtor';
 import SelectPopover from '@/components/select-popover';
 import { documentPrintPayload, useDocumentPrint, DocumentType } from '@/api-queries/print';
+import ConfirmDialog from '@/components/confirm-dialog';
 
 const ViewCashSales = () => {
     const isOnline = useNetworkStore((state) => state.online);
@@ -52,6 +53,10 @@ const ViewCashSales = () => {
         useTableFilters<FilterProps>(initialFilters);
 
         const invoicePrint= useDocumentPrint()
+
+
+    const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+    const [selectedPrintPayload, setSelectedPrintPayload] = useState<documentPrintPayload | null>(null);
 
     const query = isOnline
         ? useGetCashSales({
@@ -241,26 +246,12 @@ const ViewCashSales = () => {
                                     key={item}
                                     onClick={async() => {
                                        
-                                        const payloadData: documentPrintPayload = {
+                                               setSelectedPrintPayload({
                                             documentType: DocumentType.CASH_SALE,
                                             invoiceId: row?.original?.id,
                                             printType: item,
-                                        };
-                                      const blob=await  invoicePrint.mutateAsync(payloadData);
-                                      console.log(blob,"see blob")
-                                        const url = URL.createObjectURL(blob);
-                                           const iframe =
-            document.createElement('iframe');
-
-          iframe.style.display = 'none';
-          iframe.src = url;
-
-          document.body.appendChild(iframe);
-
-          iframe.onload = () => {
-            iframe.contentWindow?.focus();
-            iframe.contentWindow?.print();
-          };
+                                        });
+                                        setIsConfirmOpen(true);
                                     }}
                                 >
                                     {item}
@@ -293,6 +284,28 @@ const ViewCashSales = () => {
 
     const onClose = () => {
         setPrintData(null);
+    };
+
+      const handleConfirmPrint = async () => {
+        if (!selectedPrintPayload) return;
+        try {
+            const blob = await invoicePrint.mutateAsync(selectedPrintPayload);
+            console.log(blob, "see blob");
+            const url = URL.createObjectURL(blob);
+            const iframe = document.createElement('iframe');
+
+            iframe.style.display = 'none';
+            iframe.src = url;
+
+            document.body.appendChild(iframe);
+
+            iframe.onload = () => {
+                iframe.contentWindow?.focus();
+                iframe.contentWindow?.print();
+            };
+        } catch (error) {
+            console.error("Print error:", error);
+        }
     };
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -375,6 +388,14 @@ const ViewCashSales = () => {
                 />
 
                 {printData && <CashSaleInvoiceDialog printData={printData} onClose={onClose} />}
+
+                <ConfirmDialog
+                                    open={isConfirmOpen}
+                                    setOpen={setIsConfirmOpen}
+                                    title={`Are you sure you want to print ${selectedPrintPayload?.printType} Document`}
+                                    description="This action will print the selected debit note document."
+                                    onConfirm={handleConfirmPrint}
+                                />
             </div>
         </PageLoader>
     );

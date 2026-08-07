@@ -33,6 +33,7 @@ import ImportModule from '@/components/import-sheets/import-module';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import ExportSheets from '@/components/export-sheets';
 import { documentPrintPayload, useDocumentPrint, DocumentType } from '@/api-queries/print';
+import ConfirmDialog from '@/components/confirm-dialog';
 
 const GoodsReceiving = () => {
     const userGroupPermissions = useUsersPermissions();
@@ -57,6 +58,10 @@ const GoodsReceiving = () => {
 
 
      const invoicePrint= useDocumentPrint()
+
+
+    const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+    const [selectedPrintPayload, setSelectedPrintPayload] = useState<documentPrintPayload | null>(null);
 
     const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton } =
         useTableFilters<GoodsReceivingFilter>(initialFilters);
@@ -229,27 +234,16 @@ const GoodsReceiving = () => {
                                     onClick={async() => {
 
                                         const currentUser=user?.userType
-                                       
-                                        const payloadData: documentPrintPayload = {
+
+                                          setSelectedPrintPayload({
                                             documentType: currentUser === "COMPANY-DEBTOR-USER"?DocumentType?.DEBTOR_GRV:DocumentType.CREDITOR_GRV,
                                             invoiceId: row?.original?.id,
                                             printType: item,
-                                        };
-                                      const blob=await  invoicePrint.mutateAsync(payloadData);
-                                      console.log(blob,"see blob")
-                                        const url = URL.createObjectURL(blob);
-                                           const iframe =
-            document.createElement('iframe');
+                                        });
+                                        setIsConfirmOpen(true);
+                                       
 
-          iframe.style.display = 'none';
-          iframe.src = url;
-
-          document.body.appendChild(iframe);
-
-          iframe.onload = () => {
-            iframe.contentWindow?.focus();
-            iframe.contentWindow?.print();
-          };
+     
                                     }}
                                 >
                                     {item}
@@ -270,6 +264,28 @@ const GoodsReceiving = () => {
 
     const onClose = () => {
         setPrintData(null);
+    };
+
+      const handleConfirmPrint = async () => {
+        if (!selectedPrintPayload) return;
+        try {
+            const blob = await invoicePrint.mutateAsync(selectedPrintPayload);
+            console.log(blob, "see blob");
+            const url = URL.createObjectURL(blob);
+            const iframe = document.createElement('iframe');
+
+            iframe.style.display = 'none';
+            iframe.src = url;
+
+            document.body.appendChild(iframe);
+
+            iframe.onload = () => {
+                iframe.contentWindow?.focus();
+                iframe.contentWindow?.print();
+            };
+        } catch (error) {
+            console.error("Print error:", error);
+        }
     };
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -396,6 +412,14 @@ const GoodsReceiving = () => {
                             </DialogContent>
                         </Dialog>
                     )} */}
+
+                      <ConfirmDialog
+                                        open={isConfirmOpen}
+                                        setOpen={setIsConfirmOpen}
+                                        title={`Are you sure you want to print ${selectedPrintPayload?.printType} Document`}
+                                        description="This action will print the selected debit note document."
+                                        onConfirm={handleConfirmPrint}
+                                    />
                 </div>
             )}
         </PageLoader>

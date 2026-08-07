@@ -29,6 +29,7 @@ import AccountSalesInvoiceDialog from '../invoice/invoice-dialog';
 import { useNetworkStore } from '@/stores/network.store';
 import ExportSheets from '@/components/export-sheets';
 import { documentPrintPayload, useDocumentPrint, DocumentType } from '@/api-queries/print';
+import ConfirmDialog from '@/components/confirm-dialog';
 
 const ViewAccountSalesSaleOrder = () => {
     const isOnline = useNetworkStore((state) => state.online);
@@ -58,6 +59,9 @@ const ViewAccountSalesSaleOrder = () => {
     const totalRowCount = query?.data?.data?.count || 0;
 
     const invoicePrint= useDocumentPrint()
+
+        const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+    const [selectedPrintPayload, setSelectedPrintPayload] = useState<documentPrintPayload | null>(null);
 
     const columns: ColumnDef<SaleOrdersDetails>[] = [
         {
@@ -264,27 +268,15 @@ const ViewAccountSalesSaleOrder = () => {
                                 <DropdownMenuItem
                                     key={item}
                                     onClick={async() => {
-                                       
-                                        const payloadData: documentPrintPayload = {
+
+                                         setSelectedPrintPayload({
                                             documentType: DocumentType.SALE_ORDER,
                                             invoiceId: row?.original?.id,
                                             printType: item,
-                                        };
-                                      const blob=await  invoicePrint.mutateAsync(payloadData);
-                                      console.log(blob,"see blob")
-                                        const url = URL.createObjectURL(blob);
-                                           const iframe =
-            document.createElement('iframe');
-
-          iframe.style.display = 'none';
-          iframe.src = url;
-
-          document.body.appendChild(iframe);
-
-          iframe.onload = () => {
-            iframe.contentWindow?.focus();
-            iframe.contentWindow?.print();
-          };
+                                        });
+                                        setIsConfirmOpen(true);
+                                
+              
                                     }}
                                 >
                                     {item}
@@ -309,6 +301,28 @@ const ViewAccountSalesSaleOrder = () => {
 
     const onClose = () => {
         setPrintData(null);
+    };
+
+       const handleConfirmPrint = async () => {
+        if (!selectedPrintPayload) return;
+        try {
+            const blob = await invoicePrint.mutateAsync(selectedPrintPayload);
+            console.log(blob, "see blob");
+            const url = URL.createObjectURL(blob);
+            const iframe = document.createElement('iframe');
+
+            iframe.style.display = 'none';
+            iframe.src = url;
+
+            document.body.appendChild(iframe);
+
+            iframe.onload = () => {
+                iframe.contentWindow?.focus();
+                iframe.contentWindow?.print();
+            };
+        } catch (error) {
+            console.error("Print error:", error);
+        }
     };
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -370,6 +384,14 @@ const ViewAccountSalesSaleOrder = () => {
                 />
 
                 {printData && <AccountSalesInvoiceDialog printData={printData} onClose={onClose} />}
+
+                 <ConfirmDialog
+                                    open={isConfirmOpen}
+                                    setOpen={setIsConfirmOpen}
+                                    title={`Are you sure you want to print ${selectedPrintPayload?.printType} Document`}
+                                    description="This action will print the selected debit note document."
+                                    onConfirm={handleConfirmPrint}
+                                />
             </div>
         </PageLoader>
     );
