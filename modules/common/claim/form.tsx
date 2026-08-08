@@ -35,6 +35,7 @@ import FilterActionButtons from '@/components/custom-components/filter-action-bu
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { ListOnlyTable } from '@/components/list-only-table';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 const claimColumns = [
     { key: 'itemCode', label: 'Item Code' },
@@ -45,6 +46,8 @@ const claimColumns = [
     { key: 'taxPercent', label: 'Tax %' },
     { key: 'delete', label: 'Delete' },
 ];
+
+const CLAIM_REASON_OPTIONS = ['EXPIRED', 'DAMAGED', 'PRICE CLAIM'];
 
 export default function GoodsReceivingClaimForm({ onClose }: { onClose: () => void }) {
     const createClaim = useCreateGoodsReceivingClaim();
@@ -112,16 +115,12 @@ export default function GoodsReceivingClaimForm({ onClose }: { onClose: () => vo
         });
     };
 
-    // UPDATED: guard against double submission (e.g. rapid double-click) firing the
-    // create-claim mutation twice. Combined with removing the form's native onSubmit
-    // handler below, this is now the single, sole entry point that triggers the API call.
     const handleAccept = () => {
         if (createClaim.isPending) return;
         handleSubmit(onSubmit)();
     };
 
     const handleSelectProduct = async (product: StockDetails) => {
-        // ... (unchanged - keeping original logic)
         const currentItems = form.getValues('items') || [];
 
         const existingItemIndex = currentItems.findIndex((item: any) => item.companyStockDetailId === product.id);
@@ -200,10 +199,6 @@ export default function GoodsReceivingClaimForm({ onClose }: { onClose: () => vo
             item.unitClaimExclusive = (item.unitCost || 0) * (1 - discountPercentage / 100);
         }
 
-        // NOTE: when `updates` contains `unitClaimExclusive` directly (manual edit from the
-        // now-editable Claim Amount (excl.) input), it is applied via the spread above and
-        // is NOT overwritten here, since the recalculation block only runs for `quantity` updates.
-
         updatedItems[index] = item;
         form.setValue('items', updatedItems);
     };
@@ -228,12 +223,6 @@ export default function GoodsReceivingClaimForm({ onClose }: { onClose: () => vo
             <h1 className="px-4 py-3 text-2xl font-bold border-b">Goods Receiving Claim</h1>
 
             <Form {...form}>
-                {/* UPDATED: removed form.handleSubmit(onSubmit) from the native onSubmit handler.
-                    Previously both this native submit AND handleAccept (wired to AcceptHintActions'
-                    onAccept) triggered handleSubmit(onSubmit), causing the create-claim API to be
-                    hit twice on a single click (native submit event + manual call). Now the form
-                    simply prevents default browser submission and handleAccept is the single,
-                    exclusive trigger for the mutation. */}
                 <form onSubmit={(e) => e.preventDefault()}>
                     <div className="grid grid-cols-1 gap-6 p-4 lg:grid-cols-3">
                         <ClaimHeaderForm 
@@ -466,7 +455,6 @@ function ClaimHeaderForm({
         <div className="space-y-4">
             <h3 className="font-semibold">Claim Header</h3>
 
-            {/* Creditor Field - Original Style */}
             <div className="flex items-center gap-2">
                 <FormLabel className="w-28 shrink-0 text-xs">Name</FormLabel>
                 <TooltipProvider>
@@ -509,7 +497,6 @@ function ClaimHeaderForm({
                 </TooltipProvider>
             </div>
 
-            {/* Goods Receiving ID - Same Style as Name Field */}
             <div className="flex items-center gap-2">
                 <FormLabel className="w-28 shrink-0 text-xs">GR Order</FormLabel>
                 <TooltipProvider>
@@ -589,7 +576,20 @@ function ClaimDetailsForm() {
                 <FormField control={form.control} name="claimReason" render={({ field }) => (
                     <FormItem>
                         <FormLabel>Claim Reason</FormLabel>
-                        <FormControl><Input {...field} placeholder="e.g. Shortage, Damage, Wrong Item" /></FormControl>
+                        <Select onValueChange={field.onChange} value={field.value}>
+                            <FormControl>
+                                <SelectTrigger>
+                                    <SelectValue placeholder="Select Claim Reason" />
+                                </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                                {CLAIM_REASON_OPTIONS.map((option) => (
+                                    <SelectItem key={option} value={option}>
+                                        {option}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
                         <FormMessage />
                     </FormItem>
                 )} />
@@ -600,13 +600,6 @@ function ClaimDetailsForm() {
                         <FormMessage />
                     </FormItem>
                 )} />
-                {/* <FormField control={form.control} name="sourceDocumentId" render={({ field }) => (
-                    <FormItem>
-                        <FormLabel>Source Document ID</FormLabel>
-                        <FormControl><Input {...field} value={seletecGrname}/></FormControl>
-                        <FormMessage />
-                    </FormItem>
-                )} /> */}
                 <FormField control={form.control} name="notes" render={({ field }) => (
                     <FormItem>
                         <FormLabel>Notes</FormLabel>
