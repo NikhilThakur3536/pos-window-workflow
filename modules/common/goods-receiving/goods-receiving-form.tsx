@@ -3,6 +3,7 @@ import {
     GoodsReceivingDetails,
     GoodsReceivingSchema,
     goodsReceivingSchema,
+    getGoodsReceivingById,
     useCreateGoodsReceiving,
 } from '@/api-queries/goods-receiving';
 import { Button } from '@/components/ui/button';
@@ -42,6 +43,7 @@ import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { COLOR_CODES_FOR_INVOICE_FORMS } from '@/lib/constant';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 const columns = [
     {
@@ -138,15 +140,33 @@ export default function GoodsReceivingForm({ onClose }: { onClose: () => void })
 
     const [printData, setPrintData] = useState<GoodsReceivingDetails | null>(null);
 
-    const onSubmit = (data: GoodsReceivingSchema) => {
-        const payload = cleanDataPayload(data);
+    const [includeClaimInPrint, setIncludeClaimInPrint] = useState(false);
 
-        createGRV.mutate(payload as GoodsReceivingSchema, {
-            onSuccess: (data) => {
+    const [pendingSubmitPayload, setPendingSubmitPayload] = useState<any>(null);
+    const [showClaimPrintPrompt, setShowClaimPrintPrompt] = useState(false);
+
+    const submitGRV = (payload: any, isClaimCreate?: boolean) => {
+        const finalPayload = isClaimCreate ? { ...payload, isClaimCreate: true } : payload;
+
+        createGRV.mutate(finalPayload as GoodsReceivingSchema, {
+            onSuccess: async (data) => {
                 if (data.success) {
                     toast.success('GRV created successfully');
-                    setPrintData(data.data);
                     reset();
+
+                    const responseData = data.data as any;
+
+                    console.log('GRV create response', responseData);
+
+                    if (isClaimCreate) {
+                        const refreshed = await getGoodsReceivingById(responseData.id, true);
+
+                        setIncludeClaimInPrint(true);
+                        setPrintData(refreshed?.data || responseData);
+                    } else {
+                        setIncludeClaimInPrint(false);
+                        setPrintData(responseData);
+                    }
                 }
             },
             onError: (error) => {
@@ -156,12 +176,48 @@ export default function GoodsReceivingForm({ onClose }: { onClose: () => void })
         });
     };
 
+    const onSubmit = (data: GoodsReceivingSchema) => {
+        const payload = cleanDataPayload(data);
+
+        const rawItems = form.getValues('items') || [];
+
+        const hasActiveSupplierDeal = rawItems.some((item: any) => {
+            const deal = item?.companySupplierDeal;
+            if (!deal) return false;
+            if (!deal.dealUnit) return false;
+
+            const now = moment();
+            const startDate = deal.startDate ? moment(deal.startDate) : null;
+            const endDate = deal.endDate ? moment(deal.endDate) : null;
+
+            if (startDate && now.isBefore(startDate, 'day')) return false;
+            if (endDate && now.isAfter(endDate, 'day')) return false;
+
+            return true;
+        });
+
+        if (hasActiveSupplierDeal) {
+            setPendingSubmitPayload(payload);
+            setShowClaimPrintPrompt(true);
+        } else {
+            submitGRV(payload);
+        }
+    };
+
     const handleShowHints = () => {
         console.log('Show Hints clicked for grv');
     };
 
     const handleAccept = () => {
         handleSubmit(onSubmit)();
+    };
+
+    const handleClaimPrintPromptAnswer = (shouldRaiseClaim: boolean) => {
+        if (pendingSubmitPayload) {
+            submitGRV(pendingSubmitPayload, shouldRaiseClaim);
+        }
+        setShowClaimPrintPrompt(false);
+        setPendingSubmitPayload(null);
     };
 
     return (
@@ -189,11 +245,46 @@ export default function GoodsReceivingForm({ onClose }: { onClose: () => void })
                 </div>
             </Form>
 
+            {showClaimPrintPrompt && (
+                <Dialog open={showClaimPrintPrompt} onOpenChange={(open) => !open && handleClaimPrintPromptAnswer(false)}>
+                    <DialogContent className="max-w-md">
+                        <DialogHeader>
+                            <DialogTitle>Supplier Deal Detected</DialogTitle>
+                        </DialogHeader>
+
+                        <div className="py-2 text-sm text-gray-700">
+                            An active supplier deal was found on the selected items. Do you want to raise this as a claim?
+                        </div>
+
+                        <DialogFooter className="flex justify-end gap-2">
+                            <Button variant="outline" onClick={() => handleClaimPrintPromptAnswer(false)}>
+                                No
+                            </Button>
+                            <Button onClick={() => handleClaimPrintPromptAnswer(true)}>
+                                Yes, Raise Claim
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+            )}
+
             {printData && (
                 <GRVInvoiceDialog
                     printData={printData}
+                    includeClaimPage={includeClaimInPrint}
+                    onRefreshClaimPrint={async (claimId) => {
+                        if (!printData?.id) return null;
+                        const refreshed = await getGoodsReceivingById(printData.id, true);
+                        const row = refreshed?.data;
+                        return (
+                            row?.claimPrintDocuments?.find((d) => d.claimId === claimId) ||
+                            row?.claimPrintDocuments?.[0] ||
+                            null
+                        );
+                    }}
                     onClose={() => {
                         setPrintData(null);
+                        setIncludeClaimInPrint(false);
                         onClose();
                     }}
                 />
@@ -847,6 +938,8 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
             discount: discountAmount,
             isPriceLocked: false,
         };
+
+        (newItem as any).companySupplierDeal = (product as any)?.companySupplierDeal || null;
 
         form.setValue('items', [...currentItems, newItem]);
         setIsItemDialogOpen(false);

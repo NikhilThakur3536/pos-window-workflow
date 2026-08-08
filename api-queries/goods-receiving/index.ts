@@ -107,6 +107,7 @@ export interface GoodsReceivingFilter {
     csvLabel?: string;
     isReturned?: boolean;
     companyCreditorId?: string;
+    isClaimCreate?: boolean;
 }
 
 export interface GoodsReceivingCartItem {
@@ -140,6 +141,43 @@ export interface GoodsReceivingCartItem {
 
 export interface GoodsReceivingItem extends GoodsReceivingCartItem {
     CompanyStockDetail: StockDetails;
+}
+
+export interface GoodsReceivingClaimItem {
+    id: string;
+    companyStockDetailId?: string;
+    itemCode?: string;
+    description?: string;
+    CompanyStockDetail?: StockDetails;
+    quantity: number;
+    unitCost: number;
+    unitClaimExclusive: number;
+    dealAmount: number;
+    totalClaimExclusive: number;
+    totalClaimInclusive: number;
+    dealDateFrom?: string;
+    dealDateTo?: string;
+}
+
+export interface GoodsReceivingClaim {
+    id: string;
+    invoiceNumber?: string;
+    claimNumber?: string;
+    claimDate?: string;
+    claimReason?: string;
+    sourceType?: string;
+    status?: string;
+    totalClaimExclusive: number;
+    taxAmount: number;
+    totalClaimInclusive: number;
+    GoodsReceivingClaimItems: GoodsReceivingClaimItem[];
+}
+
+export interface ClaimPrintDocument {
+    claimId?: string;
+    claimNumber: string;
+    total: number;
+    pdfUrl: string | null;
 }
 
 export interface GoodsReceivingDetails {
@@ -176,6 +214,9 @@ export interface GoodsReceivingDetails {
     CreditorGoodsReceivingOrderItems: GoodsReceivingItem[];
     DebtorGoodsReceivingOrderItems: GoodsReceivingItem[];
     isReturned: boolean;
+    isClaimCreate?: boolean;
+    GoodsReceivingClaims?: GoodsReceivingClaim[];
+    claimPrintDocuments?: ClaimPrintDocument[];
 }
 
 export interface GetGoodsReceivingListResponse {
@@ -235,7 +276,10 @@ export const useGetGoodsReceivingList = (props: GoodsReceivingFilter) => {
     });
 };
 
-export async function getGoodsReceivingById(orderId: string): Promise<GetGoodsReceivingByIdResponse> {
+export async function getGoodsReceivingById(
+    orderId: string,
+    isClaimCreate?: boolean,
+): Promise<GetGoodsReceivingByIdResponse> {
     const userType = useAuthUser.getState().user?.userType;
     return (
         await axiosInstance({
@@ -243,7 +287,7 @@ export async function getGoodsReceivingById(orderId: string): Promise<GetGoodsRe
                 .url,
             method: apiUrls?.[userType === 'COMPANY-DEBTOR-USER' ? 'debtorGoodsReceiving' : 'creditorGoodsReceiving']
                 .get.method,
-            data: { orderId },
+            data: isClaimCreate === undefined ? { orderId } : { orderId, isClaimCreate },
         })
     ).data;
 }
