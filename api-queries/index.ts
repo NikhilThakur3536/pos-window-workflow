@@ -2189,6 +2189,10 @@ export const apiUrls = {
             method: 'post',
         },
     },
+    companyContext: {
+        url: '/api/company/users/company-context',
+        method: 'GET',
+    },
 } as const;
 
 // Download CSV

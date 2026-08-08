@@ -29,6 +29,18 @@ import { UpdateStockDetailsSchema } from '@/schema/company/stock-details';
 import { Badge } from '@/components/ui/badge';
 import { useAuthUser } from '@/stores/auth-user.store';
 
+const COMPANY_CONTEXT_KEY = 'companyContext';
+
+const getStoredCompanyContext = (): { isChildCompany?: boolean; [key: string]: any } | null => {
+    if (typeof window === 'undefined') return null;
+    try {
+        const raw = localStorage.getItem(COMPANY_CONTEXT_KEY);
+        return raw ? JSON.parse(raw) : null;
+    } catch {
+        return null;
+    }
+};
+
 export default function StocksList() {
     const authUserType = useAuthUser((state) => state.user?.userType);
 
@@ -36,6 +48,9 @@ export default function StocksList() {
 
     const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
+
+    const companyContext = getStoredCompanyContext();
+    const isChildCompany = companyContext?.isChildCompany === true;
 
     const initialFilters = {
         search: '',
@@ -299,8 +314,6 @@ export default function StocksList() {
         setIsPermissionDeniedOpen(false);
     };
 
-    // Export
-
     async function downloadCSV() {
         companyStockDetailsList({
             isCsv: true,
@@ -343,7 +356,7 @@ export default function StocksList() {
                                 <div className="flex items-center gap-2">
                                     <ExportSheets downloadCSV={downloadCSV} />
 
-                                    {authUserType === 'COMPANY-DEBTOR-USER' ? null : (
+                                    {authUserType === 'COMPANY-DEBTOR-USER' || isChildCompany ? null : (
                                         <>
                                             <ImportModule
                                                 module="Company_Stock_Details"

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { useGetCompanies } from '@/api-queries/company-details';
+import { useGetUserGroups } from '@/api-queries/user-groups';
 import { toast } from 'sonner';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
@@ -15,11 +16,10 @@ interface Props {
     onClose: () => void;
     sourceCompanyId: string;
     sourceCompanyName?: string;
-    // Full list of mappings for this source company (from useListInterCompanyMappings)
     mappings?: InterCompanyTransfer[];
     isMappingsLoading?: boolean;
-    onCreate?: (data: { sourceCompanyId: string; destinationCompanyId: string; status: 'ACTIVE' | 'INACTIVE' }) => void;
-    onUpdate?: (data: { id: string; destinationCompanyId: string; status: 'ACTIVE' | 'INACTIVE' }) => void;
+    onCreate?: (data: { sourceCompanyId: string; destinationCompanyId: string; status: 'ACTIVE' | 'INACTIVE'; childPermissionGroupId: string }) => void;
+    onUpdate?: (data: { id: string; destinationCompanyId: string; status: 'ACTIVE' | 'INACTIVE'; childPermissionGroupId: string }) => void;
     onDelete?: (id: string) => void;
     isCreating?: boolean;
     isUpdating?: boolean;
@@ -40,17 +40,20 @@ const InterCompanyMappingForm = ({
     isUpdating = false,
     isDeleting = false,
 }: Props) => {
-    // 'list' shows all mappings for this source company; 'form' adds or edits one
     console.log("mappings",mappings)
     const [view, setView] = useState<'list' | 'form'>('list');
     const [editingMapping, setEditingMapping] = useState<InterCompanyTransfer | null>(null);
     const [destinationCompanyId, setDestinationCompanyId] = useState('');
     const [status, setStatus] = useState<'ACTIVE' | 'INACTIVE'>('ACTIVE');
+    const [groupId, setGroupId] = useState('');
     const [deleteTarget, setDeleteTarget] = useState<InterCompanyTransfer | null>(null);
 
     const { data: companiesRes } = useGetCompanies({ limit: 100 });
+    const { data: userGroupsRes, isLoading: isGroupsLoading } = useGetUserGroups({
+        limit: 100,
+        companyId: destinationCompanyId || undefined,
+    });
 
-    // Reset to the list view every time the dialog opens for a (possibly different) source company
     useEffect(() => {
         if (open) {
             setView('list');
@@ -58,15 +61,20 @@ const InterCompanyMappingForm = ({
         }
     }, [open, sourceCompanyId]);
 
+    useEffect(() => {
+        setGroupId('');
+    }, [destinationCompanyId]);
+
     const companyNameById = (id: string) =>
         companiesRes?.data?.find((c: any) => c.id === id)?.companyName || 'Unknown company';
 
-    // Source/destination cannot match and duplicate mappings are rejected server-side (same-domain
-    // and ACTIVE-company checks are also enforced there) — filter the picker so invalid choices
-    // aren't offered in the first place. The company currently being edited stays selectable.
+    const groupNameById = (id?: string) =>
+        userGroupsRes?.data?.find((g) => g.id === id)?.name || 'Unknown group';
+
     const availableDestinations =
         companiesRes?.data?.filter((c: any) => {
             if (c.id === sourceCompanyId) return false;
+            //@ts-ignore
             const alreadyMapped = mappings?.rows?.some(
                 (m:any) => m.destinationCompanyId === c.id && m.id !== editingMapping?.id
             );
@@ -77,6 +85,7 @@ const InterCompanyMappingForm = ({
         setEditingMapping(null);
         setDestinationCompanyId('');
         setStatus('ACTIVE');
+        setGroupId('');
         setView('form');
     };
 
@@ -84,6 +93,7 @@ const InterCompanyMappingForm = ({
         setEditingMapping(mapping);
         setDestinationCompanyId(mapping.destinationCompanyId);
         setStatus(mapping.status);
+        setGroupId((mapping as any).groupId || '');
         setView('form');
     };
 
@@ -92,11 +102,14 @@ const InterCompanyMappingForm = ({
             toast.error('Please select a destination company');
             return;
         }
-
+        if (!groupId) {
+            toast.error('Please select a user group');
+            return;
+        }
         if (editingMapping) {
-            onUpdate?.({ id: editingMapping.id, destinationCompanyId, status });
+            onUpdate?.({ id: editingMapping.id, destinationCompanyId, status, childPermissionGroupId:groupId });
         } else {
-            onCreate?.({ sourceCompanyId, destinationCompanyId, status });
+            onCreate?.({ sourceCompanyId, destinationCompanyId, status, childPermissionGroupId:groupId });
         }
         setView('list');
     };
@@ -150,6 +163,9 @@ const InterCompanyMappingForm = ({
                                                 <Building2 className="h-4 w-4 text-muted-foreground shrink-0" />
                                                 <span className="text-sm font-medium">
                                                     {companyNameById(mapping.destinationCompanyId)}
+                                                </span>
+                                                <span className="text-xs text-muted-foreground">
+                                                    ({groupNameById((mapping as any).groupId)})
                                                 </span>
                                                 <Badge variant={mapping.status === 'ACTIVE' ? 'default' : 'secondary'}>
                                                     {mapping.status === 'ACTIVE' ? 'Active' : 'Inactive'}
@@ -220,6 +236,36 @@ const InterCompanyMappingForm = ({
                                                 {comp.companyName}
                                             </SelectItem>
                                         ))}
+                                    </SelectContent>
+                                </Select>
+                            </div>
+
+                            <div>
+                                <Label>User Group</Label>
+                                <Select
+                                    value={groupId}
+                                    onValueChange={setGroupId}
+                                    disabled={!destinationCompanyId || isGroupsLoading}
+                                >
+                                    <SelectTrigger>
+                                        <SelectValue
+                                            placeholder={
+                                                !destinationCompanyId
+                                                    ? 'Select destination company first'
+                                                    : isGroupsLoading
+                                                      ? 'Loading groups...'
+                                                      : 'Select user group'
+                                            }
+                                        />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                        {userGroupsRes?.data
+                                            ?.filter((g) => g.status === 'ACTIVE')
+                                            .map((group) => (
+                                                <SelectItem key={group.id} value={group.id}>
+                                                    {group.name}
+                                                </SelectItem>
+                                            ))}
                                     </SelectContent>
                                 </Select>
                             </div>

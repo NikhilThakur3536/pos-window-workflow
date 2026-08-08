@@ -1840,6 +1840,7 @@ const sourceDocuments: DebtorSourceDocumentItem[] = debtorSourceDocumentData?.da
                                             </SelectTrigger>
                                             <SelectContent>
                                                 {warehouses &&
+                                                //@ts-ignore
                                                     warehouses?.rows?.map((ws: WarehouseDetails) => (
                                                         <SelectItem key={ws.id} value={ws.id}>
                                                             {ws.warehouse}
