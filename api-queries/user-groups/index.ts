@@ -16,6 +16,7 @@ export type FilterProps = {
     searchKey?: string;
     status?: string;
     companyId?:string;
+    sortBy?:'asc'|'desc'
 };
 
 export interface UserGroupDetails {

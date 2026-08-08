@@ -378,6 +378,16 @@ export const apiUrls = {
                 url: '/api/company/reports/inventory-summary',
                 method: 'POST' as const,
             },
+             xReport: {
+    url: "/api/company/reports/x-report",
+    method: "POST",
+  },
+    posReports: {
+    url: "/api/company/reports/pos-reports",
+    method: "POST",
+  },
+
+
         },
     } as const,
     vendors: {

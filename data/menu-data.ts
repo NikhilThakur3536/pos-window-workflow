@@ -1290,6 +1290,20 @@ export const getMenuData = (
                                                       },
                                                   ],
                                               },
+                                              {
+                                                label:"Report",
+                                                icon:Notebook,
+                                                subMenuItems:[
+                                                    {
+                                                       label:'X-Report',
+                                                       href:'/utilities/reports/x-report',
+                                                    },
+                                                    {
+                                                        label:'Pos-Report',
+                                                        href:'/utilties/reports/pos-report'
+                                                    }
+                                                ]
+                                              }
                                           ]
                                         : []),
                                 ],
