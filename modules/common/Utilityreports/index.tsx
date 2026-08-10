@@ -48,7 +48,7 @@ const sourceTypeOptions = [
   { label: 'Debtor Receipt', value: 'DEBTOR_RECEIPT' },
 ];
 
-const UtlilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => {
+const UtilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => {
   const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
   const initialFilters: UtilityFilterProps = {
@@ -75,7 +75,10 @@ const UtlilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => 
   const { data: tendersData } = useGetTenders({ limit: 1000 });
   const { data: tillsData } = useGetTills({ limit: 1000 });
 
+  // Only X-Report still requires dates. POS listing is available without any filters.
   const hasDates = Boolean(appliedFilters?.fromDate && appliedFilters?.toDate);
+  const canShowXReport = type === 'x-report' && hasDates;
+  const canShowPOSReport = type === 'pos-report'; // always available
 
   const xPayload: XReportPayload = {
     companyIds: appliedFilters?.companyIds || [],
@@ -94,9 +97,9 @@ const UtlilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => 
     offset: pagination.pageIndex * pagination.pageSize,
   };
 
-  // Queries for X-Report and POS-Report - only enabled when dates are selected & applied
-  const xReportQuery = useGetXReport(xPayload, type === 'x-report' && hasDates);
-  const posReportQuery = useGetPOSReport(posPayload, type === 'pos-report' && hasDates);
+  // X-Report only when dates applied. POS report always enabled (even with empty filters)
+  const xReportQuery = useGetXReport(xPayload, canShowXReport);
+  const posReportQuery = useGetPOSReport(posPayload, canShowPOSReport);
 
   const isLoading = type === 'x-report' ? xReportQuery.isLoading : posReportQuery.isLoading;
 
@@ -240,7 +243,8 @@ const UtlilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => 
         showClearButton={showClearButton}
       />
 
-      {hasDates && (
+      {/* CSV download available for POS always, for X-Report only when dates present */}
+      {(type === 'pos-report' || hasDates) && (
         <div className="ml-auto flex gap-2">
           <Button onClick={downloadCSV} variant="outline">
             <Download className="mr-2 h-4 w-4" />
@@ -276,7 +280,6 @@ const UtlilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => 
 
     return (
       <div className="space-y-4">
-      
         <Card className="border border-gray-200 bg-white p-4 shadow-sm">
           <div className="space-y-3">
             <h2 className="text-xl font-bold tracking-tight text-gray-900">X-Report Summary</h2>
@@ -284,7 +287,6 @@ const UtlilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => 
           </div>
         </Card>
 
-        {/* Reconciliation Warnings Alert */}
         {warnings.length > 0 && (
           <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-amber-800">
             <div className="flex items-center gap-2 font-semibold">
@@ -301,7 +303,6 @@ const UtlilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => 
           </div>
         )}
 
-        {/* Stat Cards Grid */}
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
           <Card className="border border-gray-200 bg-white shadow-sm">
             <CardHeader className="flex flex-row items-center justify-between pb-2">
@@ -356,9 +357,7 @@ const UtlilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => 
           </Card>
         </div>
 
-        {/* Detailed Breakdown Sections */}
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-          {/* Bankable & Tenders Breakdown */}
           <Card className="border border-gray-200 bg-white shadow-sm">
             <CardHeader className="border-b pb-3">
               <CardTitle className="flex items-center gap-2 text-base font-semibold text-gray-800">
@@ -394,7 +393,6 @@ const UtlilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => 
             </CardContent>
           </Card>
 
-          {/* Tax & Margin Breakdown */}
           <Card className="border border-gray-200 bg-white shadow-sm">
             <CardHeader className="border-b pb-3">
               <CardTitle className="flex items-center gap-2 text-base font-semibold text-gray-800">
@@ -455,8 +453,12 @@ const UtlilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => 
             <div>
               <h2 className="text-xl font-bold tracking-tight text-gray-900">POS Detailed Tender Report</h2>
               <div className="mt-1 flex items-center gap-4 text-xs text-gray-500">
-                <span>Total Records: <strong className="text-gray-800">{totalRowCount}</strong></span>
-                <span>Transactions: <strong className="text-gray-800">{transactionCount}</strong></span>
+                <span>
+                  Total Records: <strong className="text-gray-800">{totalRowCount}</strong>
+                </span>
+                <span>
+                  Transactions: <strong className="text-gray-800">{transactionCount}</strong>
+                </span>
                 <span>
                   Total Amount:{' '}
                   <strong className="text-green-600">
@@ -477,9 +479,7 @@ const UtlilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => 
     <div className="space-y-4">
       <Card className="border border-gray-200 bg-white p-4 shadow-sm">
         <div className="space-y-3">
-          <h2 className="text-xl font-bold tracking-tight text-gray-900">
-            {type === 'x-report' ? 'X-Report Summary' : 'POS Detailed Tender Report'}
-          </h2>
+          <h2 className="text-xl font-bold tracking-tight text-gray-900">X-Report Summary</h2>
           {renderFilterBar()}
         </div>
       </Card>
@@ -488,7 +488,8 @@ const UtlilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => 
         <Calendar className="mb-3 h-10 w-10 text-blue-500" />
         <h3 className="text-lg font-semibold text-gray-900">Please Select Date Range</h3>
         <p className="mt-1 text-sm text-gray-500">
-          Select <strong>From Date</strong> and <strong>To Date</strong> in the filters above, then click <strong>Apply Filters</strong> to generate the {type === 'x-report' ? 'X-Report' : 'POS Report'}.
+          Select <strong>From Date</strong> and <strong>To Date</strong> in the filters above, then
+          click <strong>Apply Filters</strong> to generate the X-Report.
         </p>
       </Card>
     </div>
@@ -497,14 +498,14 @@ const UtlilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => 
   return (
     <PageLoader isLoading={isLoading}>
       <div className="space-y-4 p-3">
-        {!hasDates
-          ? renderPromptSelectDates()
-          : type === 'x-report'
-          ? renderXReportContent()
-          : renderPOSReportContent()}
+        {type === 'pos-report'
+          ? renderPOSReportContent()
+          : !hasDates
+            ? renderPromptSelectDates()
+            : renderXReportContent()}
       </div>
     </PageLoader>
   );
 };
 
-export default UtlilityReport;
+export default UtilityReport;
