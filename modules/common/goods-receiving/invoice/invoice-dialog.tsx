@@ -40,6 +40,7 @@ export default function GRVInvoiceDialog({ printData, includeClaimPage = false, 
     );
 
     const claim = claimHeader;
+    // console.log("claim",claim)
     const claimItems = claimHeader?.GoodsReceivingClaimItems?.length ? claimHeader.GoodsReceivingClaimItems : claimLineItems;
 
     const showClaimPage = includeClaimPage && claimItems.length > 0;
@@ -82,7 +83,7 @@ export default function GRVInvoiceDialog({ printData, includeClaimPage = false, 
     const supplierAccount = data?.CompanyCreditor?.accountNumber || 'N/A';
     const supplierInvoice = data?.supplierInvoiceNumber || 'N/A';
 
-    const grvNumber = data?.invoiceNumber || 'N/A';
+    const grvNumber = data?.invoiceNumber?.slice(0,10) || 'N/A';
     const orderNumber = data?.orderNumber || data?.purchaseOrderNumber || 'N/A';
     const representative = data?.createdByName || 'N/A';
 
@@ -390,7 +391,7 @@ export default function GRVInvoiceDialog({ printData, includeClaimPage = false, 
                                 <div><div className="meta-label">Reason</div><div>{claim?.claimReason || 'Supplier Deal'}</div></div>
                                 <div><div className="meta-label">Source</div><div>{claim?.sourceType || 'GRV'}</div></div>
                                 <div><div className="meta-label">Reference</div><div>{orderNumber}</div></div>
-                                <div><div className="meta-label">Claim Number</div><div>{claim?.invoiceNumber || claim?.claimNumber || grvNumber}</div></div>
+                                <div><div className="meta-label">Claim Number</div><div>{ claim?.claimNumber || grvNumber}</div></div>
                                 <div><div className="meta-label">Page</div><div>2 of {totalPages}</div></div>
                             </div>
 
