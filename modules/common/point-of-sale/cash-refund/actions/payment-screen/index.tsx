@@ -119,6 +119,13 @@ export default function PaymentScreen({
             return;
         }
 
+        const isAlreadyAdded = splitPayments.some((payment) => payment.tenderTypeId === splitSelectedTenderId);
+
+        if (isAlreadyAdded) {
+            toast.error(`${tender?.description || 'This tender type'} has already been added. Each payment method can only be used once.`);
+            return;
+        }
+
         let amount = parseFloat(splitAmountInput);
         if (isNaN(amount) || amount <= 0) {
             toast.error('Please enter a valid amount.');
@@ -149,7 +156,7 @@ export default function PaymentScreen({
 
         setSplitSelectedTenderId('');
         setSplitAmountInput('');
-    }, [splitSelectedTenderId, splitAmountInput, splitRemainingBalance, tenders, currencySymbol]);
+    }, [splitSelectedTenderId, splitAmountInput, splitRemainingBalance, tenders, currencySymbol, splitPayments]);
 
     const handleRemoveSplitPayment = useCallback((index: number) => {
         setSplitPayments((prev) => prev.filter((_, i) => i !== index));
@@ -361,6 +368,11 @@ export default function PaymentScreen({
                                     <option value="">Select payment method</option>
                                     {tenders
                                         ?.filter((t) => t.status === 'ACTIVE')
+                                        .filter(
+                                            (t) =>
+                                                t.id === splitSelectedTenderId ||
+                                                !splitPayments.some((p) => p.tenderTypeId === t.id),
+                                        )
                                         .map((tender) => (
                                             <option key={tender.id} value={tender.id}>
                                                 {tender.description}

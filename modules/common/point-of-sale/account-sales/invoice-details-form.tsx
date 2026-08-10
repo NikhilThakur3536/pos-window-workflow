@@ -1055,6 +1055,7 @@ import { Button } from '@/components/ui/button';
 import { TenderDetails, useGetTenders, useGetTendersOffline } from '@/api-queries/point-of-sale/tenders';
 import { TENDER_TYPES } from '@/lib/constant';
 import { useAuthUser } from '@/stores/auth-user.store';
+import { toast } from 'sonner';
 
 interface InvoiceDetailsFormProps {
     control: Control<AccountSaleCreateSchema | SaleOrderCreateSchema | QuotationCreateSchema>;
@@ -1181,6 +1182,16 @@ const sourceDocuments: DebtorSourceDocumentItem[] = debtorSourceDocumentData?.da
 
     const handlePaymentTenderChange = (rowId: string, tenderTypeId: string) => {
         const tender = tenders?.find((t) => t.id === tenderTypeId);
+
+        const isAlreadyAdded = paymentSplits.some(
+            (row) => row.rowId !== rowId && row.tenderTypeId === tenderTypeId,
+        );
+
+        if (isAlreadyAdded) {
+            toast.error(`${tender?.description || 'This tender type'} has already been added. Each payment method can only be used once.`);
+            return;
+        }
+
         setPaymentSplits((prev) =>
             prev.map((row) =>
                 row.rowId === rowId
@@ -1910,6 +1921,11 @@ const sourceDocuments: DebtorSourceDocumentItem[] = debtorSourceDocumentData?.da
                                             <SelectContent>
                                                 {tenders
                                                     ?.filter((t) => t.status === 'ACTIVE')
+                                                    .filter(
+                                                        (t) =>
+                                                            t.id === row.tenderTypeId ||
+                                                            !paymentSplits.some((r) => r.tenderTypeId === t.id),
+                                                    )
                                                     .map((tender: TenderDetails) => (
                                                         <SelectItem key={tender.id} value={tender.id}>
                                                             {tender.description}
