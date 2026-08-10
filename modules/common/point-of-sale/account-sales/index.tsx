@@ -1586,6 +1586,7 @@ import BarcodeScanner from '../../hoc/bar-code-scanner';
 import LoyaltyPointsRedemption from '../../hoc/loyalty-points-redemption';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { Badge } from '@/components/ui/badge';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 import {
     AccountSaleCartItem,
@@ -1739,6 +1740,8 @@ const AccountSales = () => {
     const [isLoyaltyRedemptionOpen, setIsLoyaltyRedemptionOpen] = useState(false);
 
     const [printData, setPrintData] = useState<AnyInvoiceType | null>(null);
+    const [pendingPrintData, setPendingPrintData] = useState<AnyInvoiceType | null>(null);
+    const [showPrintPrompt, setShowPrintPrompt] = useState(false);
     // ----------------- Modals End -----------------
 
     const companyDebtorId = watch('companyDebtorId');
@@ -2526,6 +2529,14 @@ const AccountSales = () => {
         setAppliedPromotionDiscount(0);
     };
 
+    const handlePrintPromptAnswer = (shouldPrint: boolean) => {
+        if (shouldPrint && pendingPrintData) {
+            setPrintData(pendingPrintData);
+        }
+        setShowPrintPrompt(false);
+        setPendingPrintData(null);
+    };
+
     function onSubmit(values: AnyAccountSale) {
         if (!selectedDebtor) return;
 
@@ -2590,13 +2601,14 @@ const AccountSales = () => {
                         if (data.success) {
                             toast.success('Account Sale created successfully');
                             if (isOnline) {
-                                setPrintData({
+                                setPendingPrintData({
                                     accountSales: data.data,
                                     cartItems: data.data.DebtorInvoicingOrderItems,
                                     accountNumber: data.data.CompanyDebtor.accountNumber,
                                 });
+                                setShowPrintPrompt(true);
                             } else {
-                                setPrintData({
+                                setPendingPrintData({
                                     accountSales: asValues,
                                     cartItems: cartItems.map((item) => {
                                         const {
@@ -2625,6 +2637,7 @@ const AccountSales = () => {
                                     }),
                                     accountNumber: selectedDebtor?.accountNumber,
                                 });
+                                setShowPrintPrompt(true);
 
                                 const offlineAccountSalesData = (await getDBData(
                                     getIDBKey(apiUrls.accountSales),
@@ -2732,11 +2745,12 @@ const AccountSales = () => {
                     onSuccess: async (data) => {
                         if (data.success) {
                             toast.success('Sale order created successfully');
-                            setPrintData({
+                            setPendingPrintData({
                                 accountSales: data.data,
                                 cartItems: data.data.salesOrderItems,
                                 accountNumber: data.data.CompanyDebtor.accountNumber,
                             });
+                            setShowPrintPrompt(true);
                             resetFormAndStatesAfterSubmission(form);
                         } else {
                             toast.error('Sale order creation failed');
@@ -2763,11 +2777,12 @@ const AccountSales = () => {
                     onSuccess: async (data) => {
                         if (data.success) {
                             toast.success('Price Quotations created successfully');
-                            setPrintData({
+                            setPendingPrintData({
                                 accountSales: data.data,
                                 cartItems: data.data.priceQuotationItems,
                                 accountNumber: data.data.CompanyDebtor.accountNumber,
                             });
+                            setShowPrintPrompt(true);
                             resetFormAndStatesAfterSubmission(form);
                         } else {
                             toast.error('Price Quotations creation failed');
@@ -3003,6 +3018,29 @@ const AccountSales = () => {
                 
 
                 {printData && <AccountSalesInvoiceDialog printData={printData} onClose={() => setPrintData(null)} />}
+
+                {showPrintPrompt && (
+                    <Dialog open={showPrintPrompt} onOpenChange={(open) => !open && handlePrintPromptAnswer(false)}>
+                        <DialogContent className="max-w-md">
+                            <DialogHeader>
+                                <DialogTitle>Print Invoice</DialogTitle>
+                            </DialogHeader>
+
+                            <div className="py-2 text-sm text-gray-700">
+                                Do you want to print the invoice?
+                            </div>
+
+                            <DialogFooter className="flex justify-end gap-2">
+                                <Button variant="outline" onClick={() => handlePrintPromptAnswer(false)}>
+                                    No
+                                </Button>
+                                <Button onClick={() => handlePrintPromptAnswer(true)}>
+                                    Yes, Print
+                                </Button>
+                            </DialogFooter>
+                        </DialogContent>
+                    </Dialog>
+                )}
 
                 {isPriceLevelSelectionOpen && editingPriceLevelItem && (
                     <PriceLevelDialog
