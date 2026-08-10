@@ -83,7 +83,7 @@ export default function GRVInvoiceDialog({ printData, includeClaimPage = false, 
     const supplierAccount = data?.CompanyCreditor?.accountNumber || 'N/A';
     const supplierInvoice = data?.supplierInvoiceNumber || 'N/A';
 
-    const grvNumber = data?.invoiceNumber?.slice(0,10) || 'N/A';
+    const grvNumber = data?.invoiceNumber || 'N/A';
     const orderNumber = data?.orderNumber || data?.purchaseOrderNumber || 'N/A';
     const representative = data?.createdByName || 'N/A';
 
@@ -275,7 +275,13 @@ export default function GRVInvoiceDialog({ printData, includeClaimPage = false, 
                             <div><div className="meta-label">Rec. Date</div><div>{fmtDate(data?.receivedDate || data?.grvDate)}</div></div>
                             <div><div className="meta-label">Order Number</div><div>{orderNumber}</div></div>
                             <div><div className="meta-label">Representative</div><div>{representative}</div></div>
-                            <div><div className="meta-label">GRV Number</div><div>{grvNumber}</div></div>
+                            {/* <div><div className="meta-label">GRV Number</div><div>{grvNumber}</div></div> */}
+                            <div>
+                                <div className="meta-label">GRV Number</div>
+                                <div className="w-[100px] line-clamp-3 break-all">
+                                    {grvNumber}
+                                </div>
+                            </div>
                             <div><div className="meta-label">Page</div><div>1 of {totalPages}</div></div>
                         </div>
 
