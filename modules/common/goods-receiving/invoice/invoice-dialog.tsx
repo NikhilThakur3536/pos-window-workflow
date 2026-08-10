@@ -315,11 +315,11 @@ export default function GRVInvoiceDialog({ printData, includeClaimPage = false, 
                             </tbody>
                         </table>
 
-                        {claimItems.length > 0 && (
+                        {/* {claimItems.length > 0 && (
                             <div className="claim-notice">
                                 A claim has been raised on this GRV. Do you want to print the claim?
                             </div>
-                        )}
+                        )} */}
 
                         <div className="footer-wrap">
                             <div className="extra-box">
