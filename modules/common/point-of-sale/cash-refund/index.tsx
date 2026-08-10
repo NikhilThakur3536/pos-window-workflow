@@ -307,39 +307,48 @@ export default function CashRefundScreen() {
             isSplitPayment,
             payments,
         }: PaymentSuccessType) => {
+            const isCardTender =
+                selectedPaymentMethod?.type === TENDER_TYPES?.CREDIT_CARD ||
+                selectedPaymentMethod?.type === TENDER_TYPES?.DEBIT_CARD;
+
             const payload: CashRefundCreateSchema = {
                 // tenderTypeId: selectedPaymentMethod?.id,
                 // tenderType: selectedPaymentMethod?.type,
                 totalPrice: netAmountToPay,
                 timezone: moment.tz.guess(),
                 refundReason,
-    
-                ...(isSplitPayment
+                changeDue: changeDue || 0,
+                //@ts-ignore
+                payments: isSplitPayment
+                    ? (payments || []).map((p) => ({
+                          tenderTypeId: p.tenderTypeId,
+                          tenderType: p.tenderType,
+                          amount: p.amount,
+                      }))
+                    : selectedPaymentMethod
+                      ? [
+                            {
+                                tenderTypeId: selectedPaymentMethod.id,
+                                tenderType: selectedPaymentMethod.type,
+                                amount: netAmountToPay,
+                            },
+                        ]
+                      : [],
+
+                ...(isSplitPayment ? { isSplitPayment: true } : {}),
+
+                ...(!isSplitPayment && selectedPaymentMethod?.type === TENDER_TYPES?.CHEQUE
                     ? {
-                          isSplitPayment: true,
-                          payments: (payments || []).map((p) => ({
-                              tenderTypeId: p.tenderTypeId,
-                              tenderType: p.tenderType,
-                              amount: p.amount,
-                              remarks: p.remarks,
-                          })),
-                          ...(changeDue ? { changeDue } : {}),
+                          bankAccountNumber,
+                          reference: chequeReference,
                       }
-                    : selectedPaymentMethod?.type === TENDER_TYPES?.CASH
-                      ? {
-                            ...(changeDue ? { changeDue } : {}),
-                        }
-                      : selectedPaymentMethod?.type === TENDER_TYPES?.CHEQUE
-                        ? {
-                              bankAccountNumber,
-                              reference: chequeReference,
-                          }
-                        : selectedPaymentMethod?.type === TENDER_TYPES?.CREDIT_CARD
-                          ? {
-                                cardNumber,
-                                cardExpiryDate,
-                            }
-                          : {}),
+                    : {}),
+                ...(!isSplitPayment && isCardTender
+                    ? {
+                          cardNumber,
+                          cardExpiryDate,
+                      }
+                    : {}),
                 items: cartItems.map((item) => ({
                     companyStockDetailId: item.id,
                     companyStockPricingId: item.selectedPricing.id,

@@ -258,7 +258,7 @@ const ViewAccountSalesSaleOrder = () => {
                                 variant="ghost"
                                 size="sm"
                                 className="h-8 w-8 p-0 text-blue-600 hover:bg-blue-50 hover:text-blue-700"
-                                title="Print Credit Note"
+                                title="Print"
                             >
                                 <Printer className="h-4 w-4" />
                             </Button>

@@ -1300,7 +1300,7 @@ export const getMenuData = (
                                                     },
                                                     {
                                                         label:'Pos-Report',
-                                                        href:'/utilties/reports/pos-report'
+                                                        href:'/utilities/reports/pos-report'
                                                     }
                                                 ]
                                               }

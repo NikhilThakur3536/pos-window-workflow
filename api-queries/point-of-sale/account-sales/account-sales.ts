@@ -196,6 +196,7 @@ export const accountSaleBaseSchema = z.object({
     taxNumber: z.number().optional(),
     approvedById: z.string().optional(),
     companyTaxRateId: z.string().optional().nullable(),
+    changeDue: z.number().optional(),
 
     // Invoice Details
     invoiceDiscountPercentage: z.number().min(0, 'Invoice discount cannot be negative'),

@@ -1026,18 +1026,17 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { ChevronDown } from 'lucide-react';
-import { Plus, Trash2 } from 'lucide-react';
 import { Dispatch, ReactNode, SetStateAction, useEffect, useState,useMemo } from 'react';
 import { Control } from 'react-hook-form';
 import { FormField, FormItem, FormControl, FormMessage } from '@/components/ui/form';
 import { AccountSaleCreateSchema } from '@/api-queries/point-of-sale/account-sales/account-sales';
 import { useGetDebtorStoreDepartmentList, DebtorStoreDepartmentItem } from '@/api-queries/store-department';
 import { useGetDebtorSourceDocumentList, DebtorSourceDocumentItem } from '@/api-queries/source-document';
-import {
-    useGetStoreDepartments,
-    StoreDepartmentDetails,
-    useGetStoreDepartmentsOffline,
-} from '@/api-queries/store-departments';
+// import {
+//     useGetStoreDepartments,
+//     StoreDepartmentDetails,
+//     useGetStoreDepartmentsOffline,
+// } from '@/api-queries/store-departments';
 import { DebtorDialog } from '../../hoc/debtor-dialog';
 import { RepDialog } from '../../hoc/rep-dialog';
 import { CompanyCreditor } from '@/types';
@@ -1052,8 +1051,6 @@ import { QuotationCreateSchema } from '@/api-queries/point-of-sale/account-sales
 import moment from 'moment';
 import { useDebtorList, useGetDebtorsOffline } from '@/api-queries/debtor';
 import { Button } from '@/components/ui/button';
-import { TenderDetails, useGetTenders, useGetTendersOffline } from '@/api-queries/point-of-sale/tenders';
-import { TENDER_TYPES } from '@/lib/constant';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { toast } from 'sonner';
 
@@ -1081,15 +1078,6 @@ export const ACCOUNT_SALES_TYPES: { label: string; value: AccountSalesType }[] =
     { label: 'Sale Order', value: 'SALES_ORDER' },
     { label: 'Quotation', value: 'QUOTATION' },
 ];
-
-interface PaymentSplitRow {
-    rowId: string;
-    tenderTypeId: string;
-    tenderType: string;
-    description: string;
-    amount: string;
-    remarks: string;
-}
 
 const InvoiceDetailsForm = ({
     control,
@@ -1137,101 +1125,6 @@ const sourceDocuments: DebtorSourceDocumentItem[] = debtorSourceDocumentData?.da
     const [showDropdown, setShowDropdown] = useState(false);
 
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
-
-    const isCodDebtor = useMemo(() => {
-        return `${(selectedDebtor as any)?.terms || ''}`.trim().toUpperCase() === 'COD';
-    }, [selectedDebtor]);
-
-    const tenders = isOnline
-        ? useGetTenders({ isParentNull: true, isDiscountParent: false })?.data?.data?.rows
-        : useGetTendersOffline(isOnline)?.data?.data?.rows?.filter(
-              (tender) => !tender?.parentTenderId && !tender?.isDiscountParent,
-          );
-
-    const [paymentSplits, setPaymentSplits] = useState<PaymentSplitRow[]>([]);
-
-    const payableAmount = useMemo(() => {
-        return Number(control._formValues?.goodsTotal) || 0;
-    }, [control._formValues?.goodsTotal]);
-
-    const totalPaid = useMemo(() => {
-        return paymentSplits.reduce((sum, row) => sum + (parseFloat(row.amount) || 0), 0);
-    }, [paymentSplits]);
-
-    const remainingAmount = useMemo(() => {
-        return Math.max(0, payableAmount - totalPaid);
-    }, [payableAmount, totalPaid]);
-
-    const handleAddPaymentSplit = () => {
-        setPaymentSplits((prev) => [
-            ...prev,
-            {
-                rowId: `${Date.now()}-${prev.length}`,
-                tenderTypeId: '',
-                tenderType: '',
-                description: '',
-                amount: remainingAmount > 0 ? remainingAmount.toFixed(2) : '',
-                remarks: '',
-            },
-        ]);
-    };
-
-    const handleRemovePaymentSplit = (rowId: string) => {
-        setPaymentSplits((prev) => prev.filter((row) => row.rowId !== rowId));
-    };
-
-    const handlePaymentTenderChange = (rowId: string, tenderTypeId: string) => {
-        const tender = tenders?.find((t) => t.id === tenderTypeId);
-
-        const isAlreadyAdded = paymentSplits.some(
-            (row) => row.rowId !== rowId && row.tenderTypeId === tenderTypeId,
-        );
-
-        if (isAlreadyAdded) {
-            toast.error(`${tender?.description || 'This tender type'} has already been added. Each payment method can only be used once.`);
-            return;
-        }
-
-        setPaymentSplits((prev) =>
-            prev.map((row) =>
-                row.rowId === rowId
-                    ? {
-                          ...row,
-                          tenderTypeId: tenderTypeId,
-                          tenderType: tender?.type || '',
-                          description: tender?.description || '',
-                      }
-                    : row,
-            ),
-        );
-    };
-
-    const handlePaymentAmountChange = (rowId: string, amount: string) => {
-        setPaymentSplits((prev) => prev.map((row) => (row.rowId === rowId ? { ...row, amount } : row)));
-    };
-
-    const handlePaymentRemarksChange = (rowId: string, remarks: string) => {
-        setPaymentSplits((prev) => prev.map((row) => (row.rowId === rowId ? { ...row, remarks } : row)));
-    };
-
-    useEffect(() => {
-        if (isCodDebtor) {
-            const formattedPayments = paymentSplits
-                .filter((row) => row.tenderTypeId && parseFloat(row.amount) > 0)
-                .map((row) => ({
-                    tenderTypeId: row.tenderTypeId,
-                    tenderType: row.tenderType,
-                    amount: parseFloat(row.amount) || 0,
-                    remarks: row.remarks || 'COD payment',
-                }));
-            setValue('payments' as any, formattedPayments);
-        } else {
-            setValue('payments' as any, []);
-            if (paymentSplits.length) {
-                setPaymentSplits([]);
-            }
-        }
-    }, [paymentSplits, isCodDebtor]);
 
     useEffect(() => {
         const timer = setTimeout(() => {
@@ -1806,34 +1699,34 @@ const sourceDocuments: DebtorSourceDocumentItem[] = debtorSourceDocumentData?.da
                     </div>
 
                     <div className="flex items-center gap-2">
-    <Label htmlFor="sourceDocumentId" className="w-28 shrink-0 text-xs">
-        Source Document
-    </Label>
-    <FormField
-        control={control}
-        name="sourceDocumentId"
-        render={({ field }) => (
-            <FormItem className="flex-grow">
-                <FormControl>
-                    <Select onValueChange={field.onChange} value={field.value}>
-                        <SelectTrigger className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs">
-                            <SelectValue placeholder="Select a source document" />
-                        </SelectTrigger>
-                        <SelectContent>
-                            {sourceDocuments &&
-                                sourceDocuments.map((doc: DebtorSourceDocumentItem) => (
-                                    <SelectItem key={doc.id} value={doc.id}>
-                                        {doc.name}
-                                    </SelectItem>
-                                ))}
-                        </SelectContent>
-                    </Select>
-                </FormControl>
-                <FormMessage className="!-mt-2 !text-xs" />
-            </FormItem>
-        )}
-    />
-</div>
+                        <Label htmlFor="sourceDocumentId" className="w-28 shrink-0 text-xs">
+                            Source Document
+                        </Label>
+                        <FormField
+                            control={control}
+                            name="sourceDocumentId"
+                            render={({ field }) => (
+                                <FormItem className="flex-grow">
+                                    <FormControl>
+                                        <Select onValueChange={field.onChange} value={field.value}>
+                                            <SelectTrigger className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs">
+                                                <SelectValue placeholder="Select a source document" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {sourceDocuments &&
+                                                    sourceDocuments.map((doc: DebtorSourceDocumentItem) => (
+                                                        <SelectItem key={doc.id} value={doc.id}>
+                                                            {doc.name}
+                                                        </SelectItem>
+                                                    ))}
+                                            </SelectContent>
+                                        </Select>
+                                    </FormControl>
+                                    <FormMessage className="!-mt-2 !text-xs" />
+                                </FormItem>
+                            )}
+                        />
+                    </div>
 
                     <div className="flex items-center gap-2">
                         <Label htmlFor="warehouseId" className="w-28 shrink-0 text-xs">
@@ -1889,88 +1782,6 @@ const sourceDocuments: DebtorSourceDocumentItem[] = debtorSourceDocumentData?.da
                             )}
                         />
                     </div>
-
-                    {isCodDebtor && (
-                        <div className="mt-2 space-y-2 rounded-md border border-gray-200 bg-gray-50 p-2">
-                            <div className="flex items-center justify-between">
-                                <h4 className="text-xs font-semibold text-gray-700">COD Tender Types</h4>
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    className="h-6 px-2 text-xs"
-                                    onClick={handleAddPaymentSplit}
-                                >
-                                    <Plus className="mr-1 h-3 w-3" />
-                                    Add Tender
-                                </Button>
-                            </div>
-
-                            {paymentSplits.length === 0 ? (
-                                <div className="text-[10px] text-gray-500">No tender types added yet</div>
-                            ) : (
-                                paymentSplits.map((row) => (
-                                    <div key={row.rowId} className="flex items-center gap-1">
-                                        <Select
-                                            onValueChange={(val) => handlePaymentTenderChange(row.rowId, val)}
-                                            value={row.tenderTypeId}
-                                        >
-                                            <SelectTrigger className="border-input h-7 flex-1 rounded-md border bg-white px-2 py-1 text-xs">
-                                                <SelectValue placeholder="Select tender" />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                {tenders
-                                                    ?.filter((t) => t.status === 'ACTIVE')
-                                                    .filter(
-                                                        (t) =>
-                                                            t.id === row.tenderTypeId ||
-                                                            !paymentSplits.some((r) => r.tenderTypeId === t.id),
-                                                    )
-                                                    .map((tender: TenderDetails) => (
-                                                        <SelectItem key={tender.id} value={tender.id}>
-                                                            {tender.description}
-                                                        </SelectItem>
-                                                    ))}
-                                            </SelectContent>
-                                        </Select>
-
-                                        <Input
-                                            type="number"
-                                            step="0.01"
-                                            placeholder="Amount"
-                                            value={row.amount}
-                                            onChange={(e) => handlePaymentAmountChange(row.rowId, e.target.value)}
-                                            className="border-input h-7 w-20 rounded-md border bg-white px-2 py-1 text-right text-xs"
-                                        />
-
-                                        <Input
-                                            placeholder="Remarks"
-                                            value={row.remarks}
-                                            onChange={(e) => handlePaymentRemarksChange(row.rowId, e.target.value)}
-                                            className="border-input h-7 w-20 rounded-md border bg-white px-2 py-1 text-xs"
-                                        />
-
-                                        <button
-                                            type="button"
-                                            onClick={() => handleRemovePaymentSplit(row.rowId)}
-                                            className="shrink-0"
-                                        >
-                                            <Trash2 className="h-4 w-4 text-red-500" />
-                                        </button>
-                                    </div>
-                                ))
-                            )}
-
-                            <div className="flex items-center justify-between pt-1 text-[10px] text-gray-600">
-                                <span>
-                                    Paid: {currencySymbol} {totalPaid.toFixed(2)}
-                                </span>
-                                <span className={remainingAmount > 0 ? 'text-red-500' : 'text-green-600'}>
-                                    Remaining: {currencySymbol} {remainingAmount.toFixed(2)}
-                                </span>
-                            </div>
-                        </div>
-                    )}
                 </div>
 
                 <div className="space-y-1">

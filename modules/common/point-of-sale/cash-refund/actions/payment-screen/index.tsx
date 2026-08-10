@@ -23,6 +23,8 @@ export interface SplitPaymentEntry {
     description: string;
     amount: number;
     remarks: string;
+    tenderedAmount?: number;
+    changeGiven?: number;
 }
 
 interface PaymentScreenProps {
@@ -84,6 +86,28 @@ export default function PaymentScreen({
         return Math.max(0, Math.round(rawRemaining * 100) / 100);
     }, [netAmountToPay, totalSplitPaid]);
 
+    // Total change due accumulated from any CASH tenders added to the split payment
+    // (e.g. remaining balance is 287.50 but the customer hands over 1000 cash tendered ->
+    // 287.50 is applied to the sale, 712.50 is recorded here as change due).
+    const splitTotalChangeDue = useMemo(() => {
+        const rawChange = splitPayments.reduce((sum, payment) => sum + (payment.changeGiven || 0), 0);
+        return Math.round(rawChange * 100) / 100;
+    }, [splitPayments]);
+
+    const splitSelectedTender = useMemo(() => {
+        return tenders?.find((t) => t.id === splitSelectedTenderId) || null;
+    }, [tenders, splitSelectedTenderId]);
+
+    // Live preview of change due for the amount currently being typed into the split
+    // amount field, before it's actually added to the split payments list.
+    const splitLiveChangeDue = useMemo(() => {
+        if (!splitSelectedTender || splitSelectedTender.type !== TENDER_TYPES?.CASH) return 0;
+        const amt = parseFloat(splitAmountInput);
+        if (isNaN(amt)) return 0;
+        const change = amt - splitRemainingBalance;
+        return change > 0 ? Math.round(change * 100) / 100 : 0;
+    }, [splitSelectedTender, splitAmountInput, splitRemainingBalance]);
+
     const changeDue = useMemo(() => {
         const cashPaid = parseFloat(cashAmountTendered);
         if (selectedPaymentMethod?.type === TENDER_TYPES?.CASH && !isNaN(cashPaid)) {
@@ -134,13 +158,33 @@ export default function PaymentScreen({
 
         amount = Math.round(amount * 100) / 100;
 
-        if (amount > splitRemainingBalance + 0.001) {
-            toast.error(`Amount cannot exceed the remaining balance of ${currencySymbol} ${splitRemainingBalance.toFixed(2)}.`);
-            return;
+        const isCashTender = tender?.type === TENDER_TYPES?.CASH;
+
+        let appliedAmount = amount;
+        let changeForThisEntry = 0;
+
+        if (isCashTender) {
+            // Cash tenders are allowed to exceed the remaining balance - only the
+            // amount actually owed is applied to the sale, the rest is change due back
+            // to the customer.
+            if (amount > splitRemainingBalance) {
+                appliedAmount = splitRemainingBalance;
+                changeForThisEntry = Math.round((amount - splitRemainingBalance) * 100) / 100;
+            }
+        } else {
+            if (amount > splitRemainingBalance + 0.001) {
+                toast.error(`Amount cannot exceed the remaining balance of ${currencySymbol} ${splitRemainingBalance.toFixed(2)}.`);
+                return;
+            }
+
+            if (amount > splitRemainingBalance) {
+                appliedAmount = splitRemainingBalance;
+            }
         }
 
-        if (amount > splitRemainingBalance) {
-            amount = splitRemainingBalance;
+        if (appliedAmount <= 0) {
+            toast.error('The remaining balance is already fully paid.');
+            return;
         }
 
         setSplitPayments((prev) => [
@@ -149,7 +193,9 @@ export default function PaymentScreen({
                 tenderTypeId: tender.id,
                 tenderType: tender.type,
                 description: tender.description,
-                amount,
+                amount: appliedAmount,
+                tenderedAmount: amount,
+                changeGiven: changeForThisEntry,
                 remarks: `${tender.description} payment`,
             },
         ]);
@@ -254,7 +300,7 @@ export default function PaymentScreen({
                 return;
             }
 
-            const changeDueForSplit = Math.max(0, totalSplitPaid - netAmountToPay);
+            const changeDueForSplit = splitTotalChangeDue;
 
             onPaymentSuccess({
                 netAmountToPay,
@@ -337,6 +383,7 @@ export default function PaymentScreen({
         splitPayments,
         splitRemainingBalance,
         totalSplitPaid,
+        splitTotalChangeDue,
     ]);
 
     return (
@@ -396,6 +443,13 @@ export default function PaymentScreen({
                                 </Button>
                             </div>
 
+                            {splitSelectedTender?.type === TENDER_TYPES?.CASH && splitLiveChangeDue > 0 ? (
+                                <div className="mb-2 flex items-center justify-between text-sm font-medium text-green-600">
+                                    <span>Change Due (this payment):</span>
+                                    <span>{currencySymbol} {splitLiveChangeDue.toFixed(2)}</span>
+                                </div>
+                            ) : null}
+
                             <div className="mb-2 flex items-center justify-between text-sm font-medium">
                                 <span>Total Paid:</span>
                                 <span>{currencySymbol} {totalSplitPaid.toFixed(2)}</span>
@@ -404,6 +458,11 @@ export default function PaymentScreen({
                             <div className="mb-2 flex items-center justify-between text-sm font-medium">
                                 <span>Remaining Balance:</span>
                                 <span>{currencySymbol} {splitRemainingBalance.toFixed(2)}</span>
+                            </div>
+
+                            <div className="mb-2 flex items-center justify-between text-sm font-medium">
+                                <span>Change Due:</span>
+                                <span>{currencySymbol} {splitTotalChangeDue.toFixed(2)}</span>
                             </div>
 
                             <ScrollArea className="h-32 w-full rounded-md border p-2">
@@ -415,6 +474,11 @@ export default function PaymentScreen({
                                             <li key={`${payment.tenderTypeId}-${index}`} className="flex items-center justify-between text-xs">
                                                 <span className="max-w-[65%] font-semibold whitespace-normal">
                                                     {payment.description}
+                                                    {payment.changeGiven ? (
+                                                        <span className="block font-normal text-green-600">
+                                                            Tendered {currencySymbol} {(payment.tenderedAmount ?? payment.amount).toFixed(2)} · Change {currencySymbol} {payment.changeGiven.toFixed(2)}
+                                                        </span>
+                                                    ) : null}
                                                 </span>
                                                 <span className="flex items-center gap-1">
                                                     {currencySymbol} {payment.amount.toFixed(2)}
@@ -615,7 +679,7 @@ export default function PaymentScreen({
                             </Label>
                             <Input
                                 id="changeDue"
-                                value={`${currencySymbol} ${(isSplitPayment ? Math.max(0, totalSplitPaid - netAmountToPay) : changeDue).toFixed(2)}`}
+                                value={`${currencySymbol} ${(isSplitPayment ? splitTotalChangeDue : changeDue).toFixed(2)}`}
                                 readOnly
                                 className="h-auto p-2 text-right text-2xl font-bold"
                             />

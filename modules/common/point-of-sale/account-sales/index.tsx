@@ -1587,6 +1587,10 @@ import LoyaltyPointsRedemption from '../../hoc/loyalty-points-redemption';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+// ADDED: needed to render the COD tender-type popup that now lives in this component
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { TenderDetails, useGetTenders, useGetTendersOffline } from '@/api-queries/point-of-sale/tenders';
+import { TENDER_TYPES } from '@/lib/constant';
 
 import {
     AccountSaleCartItem,
@@ -1624,6 +1628,16 @@ import { PromotionDialog } from '../../hoc/promotion-dialog';
 import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
 import { COLOR_CODES_FOR_INVOICE_FORMS } from '@/lib/constant';
 
+// ADDED: mirrors the shape used by the (now removed) inline COD block in InvoiceDetailsForm
+interface PaymentSplitRow {
+    rowId: string;
+    tenderTypeId: string;
+    tenderType: string;
+    description: string;
+    amount: string;
+    remarks: string;
+}
+
 const AccountSales = () => {
     const [asType, setASType] = useState<AccountSalesType>('INVOICE');
     const queryClient = useQueryClient();
@@ -1634,6 +1648,8 @@ const AccountSales = () => {
     const [loadingRowId, setLoadingRowId] = useState<string | null>(null);
 
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
+
+    const terminalId = useAuthUser((state) => (state as any)?.terminalId);
 
     const { mutate: createAccountSale, isPending: isAccountSalePending } = useCreateAccountSale(isOnline);
     const { mutate: createSaleOrder, isPending: isSaleOrderPending } = useCreateSaleOrder(isOnline);
@@ -1742,6 +1758,9 @@ const AccountSales = () => {
     const [printData, setPrintData] = useState<AnyInvoiceType | null>(null);
     const [pendingPrintData, setPendingPrintData] = useState<AnyInvoiceType | null>(null);
     const [showPrintPrompt, setShowPrintPrompt] = useState(false);
+
+    // ADDED: controls the new "COD Payment" popup that intercepts submission for COD debtors
+    const [isCodPaymentDialogOpen, setIsCodPaymentDialogOpen] = useState(false);
     // ----------------- Modals End -----------------
 
     const companyDebtorId = watch('companyDebtorId');
@@ -1749,6 +1768,10 @@ const AccountSales = () => {
     useEffect(() => {
         setIsDebtorSelected(!!companyDebtorId);
     }, [companyDebtorId]);
+
+    const isCodDebtor = useMemo(() => {
+        return `${(selectedDebtor as any)?.terms || ''}`.trim().toUpperCase() === 'COD';
+    }, [selectedDebtor]);
 
     const [editingPriceLevelItem, setEditingPriceLevelItem] = useState<string>('');
 
@@ -2189,6 +2212,154 @@ const AccountSales = () => {
         setValue('promotionDiscountAmount', appliedPromotionDiscount);
     }, [appliedPromotionDiscount]);
 
+    const tenders = isOnline
+        ? useGetTenders({ isParentNull: true, isDiscountParent: false })?.data?.data?.rows
+        : useGetTendersOffline(isOnline)?.data?.data?.rows?.filter(
+              (tender) => !tender?.parentTenderId && !tender?.isDiscountParent,
+          );
+
+    const [paymentSplits, setPaymentSplits] = useState<PaymentSplitRow[]>([]);
+
+    const payableAmount = useMemo(() => Number(watch('goodsTotal')) || 0, [watch('goodsTotal')]);
+
+    const nonCashPaid = useMemo(() => {
+        return paymentSplits
+            .filter((row) => row.tenderType !== TENDER_TYPES?.CASH)
+            .reduce((sum, row) => sum + (parseFloat(row.amount) || 0), 0);
+    }, [paymentSplits]);
+
+    const cashSplitRow = useMemo(
+        () => paymentSplits.find((row) => row.tenderType === TENDER_TYPES?.CASH),
+        [paymentSplits],
+    );
+
+    const cashEntered = useMemo(() => parseFloat(cashSplitRow?.amount || '') || 0, [cashSplitRow]);
+
+    const remainingBeforeCash = useMemo(() => {
+        return Math.max(0, Math.round((payableAmount - nonCashPaid) * 100) / 100);
+    }, [payableAmount, nonCashPaid]);
+
+    const cashApplied = useMemo(() => {
+        return Math.min(cashEntered, remainingBeforeCash);
+    }, [cashEntered, remainingBeforeCash]);
+
+    const codChangeDue = useMemo(() => {
+        const change = cashEntered - remainingBeforeCash;
+        return change > 0 ? Math.round(change * 100) / 100 : 0;
+    }, [cashEntered, remainingBeforeCash]);
+
+    const totalPaid = useMemo(() => {
+        return Math.round((nonCashPaid + cashApplied) * 100) / 100;
+    }, [nonCashPaid, cashApplied]);
+
+    const remainingAmount = useMemo(() => {
+        return Math.max(0, Math.round((payableAmount - totalPaid) * 100) / 100);
+    }, [payableAmount, totalPaid]);
+
+    const handleAddPaymentSplit = () => {
+        setPaymentSplits((prev) => [
+            ...prev,
+            {
+                rowId: `${Date.now()}-${prev.length}`,
+                tenderTypeId: '',
+                tenderType: '',
+                description: '',
+                amount: remainingAmount > 0 ? remainingAmount.toFixed(2) : '',
+                remarks: '',
+            },
+        ]);
+    };
+
+    const handleRemovePaymentSplit = (rowId: string) => {
+        setPaymentSplits((prev) => prev.filter((row) => row.rowId !== rowId));
+    };
+
+    const handlePaymentTenderChange = (rowId: string, tenderTypeId: string) => {
+        const tender = tenders?.find((t) => t.id === tenderTypeId);
+
+        const isAlreadyAdded = paymentSplits.some(
+            (row) => row.rowId !== rowId && row.tenderTypeId === tenderTypeId,
+        );
+
+        if (isAlreadyAdded) {
+            toast.error(`${tender?.description || 'This tender type'} has already been added. Each payment method can only be used once.`);
+            return;
+        }
+
+        setPaymentSplits((prev) =>
+            prev.map((row) =>
+                row.rowId === rowId
+                    ? {
+                          ...row,
+                          tenderTypeId: tenderTypeId,
+                          tenderType: tender?.type || '',
+                          description: tender?.description || '',
+                      }
+                    : row,
+            ),
+        );
+    };
+
+    const handlePaymentAmountChange = (rowId: string, amount: string) => {
+        setPaymentSplits((prev) => {
+            const row = prev.find((r) => r.rowId === rowId);
+            const isCashRow = row?.tenderType === TENDER_TYPES?.CASH;
+
+            if (!isCashRow) {
+                const otherNonCashTotal = prev
+                    .filter((r) => r.rowId !== rowId && r.tenderType !== TENDER_TYPES?.CASH)
+                    .reduce((sum, r) => sum + (parseFloat(r.amount) || 0), 0);
+
+                const maxAllowed = Math.max(0, Math.round((payableAmount - otherNonCashTotal) * 100) / 100);
+                const entered = parseFloat(amount) || 0;
+
+                if (entered > maxAllowed) {
+                    toast.error(
+                        `Amount cannot exceed the remaining payable balance of ${currencySymbol} ${maxAllowed.toFixed(2)} for this tender type.`,
+                    );
+                    return prev.map((r) => (r.rowId === rowId ? { ...r, amount: maxAllowed.toFixed(2) } : r));
+                }
+            }
+
+            return prev.map((r) => (r.rowId === rowId ? { ...r, amount } : r));
+        });
+    };
+
+    const handlePaymentRemarksChange = (rowId: string, remarks: string) => {
+        setPaymentSplits((prev) => prev.map((row) => (row.rowId === rowId ? { ...row, remarks } : row)));
+    };
+
+    useEffect(() => {
+        if (isCodDebtor) {
+            const formattedPayments = paymentSplits
+                .filter((row) => row.tenderTypeId && parseFloat(row.amount) > 0)
+                .map((row) => {
+                    const isCashRow = row.tenderType === TENDER_TYPES?.CASH;
+                    const enteredAmount = parseFloat(row.amount) || 0;
+                    const appliedAmount = isCashRow ? cashApplied : enteredAmount;
+
+                    return {
+                        tenderTypeId: row.tenderTypeId,
+                        tenderType: row.tenderType,
+                        amount: appliedAmount,
+                        remarks: row.remarks || 'COD payment',
+                    };
+                });
+            setValue('payments' as any, formattedPayments);
+            setValue('changeDue' as any, codChangeDue);
+        } else {
+            setValue('payments' as any, []);
+            setValue('changeDue' as any, 0);
+            if (paymentSplits.length) {
+                setPaymentSplits([]);
+            }
+        }
+    }, [paymentSplits, isCodDebtor, cashApplied, codChangeDue]);
+
+    useEffect(() => {
+        setPaymentSplits([]);
+    }, [companyDebtorId]);
+
     const cartColumns = useMemo(() => {
         const selectedPromotion = appliedPromotion?.promotion;
         const selectedPromotionType = appliedPromotion?.promotion?.CompanyStockPromotionType?.code;
@@ -2214,7 +2385,6 @@ const AccountSales = () => {
                                 className="h-6 w-full justify-start px-2 text-xs"
                                 onClick={(e) => {
                                     e.preventDefault();
-                                    // ✅ Manual open only sets isProductSelectionOpen
                                     setIsProductSelectionOpen(true);
                                 }}
                             >
@@ -2527,6 +2697,8 @@ const AccountSales = () => {
         setLoyaltyPointRes(null);
         setAppliedPromotion(null);
         setAppliedPromotionDiscount(0);
+        setPaymentSplits([]); 
+        setIsCodPaymentDialogOpen(false);
     };
 
     const handlePrintPromptAnswer = (shouldPrint: boolean) => {
@@ -2541,6 +2713,8 @@ const AccountSales = () => {
         if (!selectedDebtor) return;
 
         const cleanedPayload: Partial<AnyAccountSale> = cleanDataPayload(values);
+        delete (cleanedPayload as any).terminalId;
+
         const selectedPromotion = appliedPromotion?.promotion;
 
         const selectedPromotionPayload = selectedPromotion
@@ -2802,6 +2976,27 @@ const AccountSales = () => {
     };
 
     const handleAccept = () => {
+        if (isCodDebtor) {
+            if (!selectedDebtor) {
+                toast.error('Please select a debtor first.');
+                return;
+            }
+            if (cartItems.length === 0) {
+                toast.error('Cart is empty.');
+                return;
+            }
+            setIsCodPaymentDialogOpen(true);
+            return;
+        }
+        handleSubmit(onSubmit)();
+    };
+
+    const handleConfirmCodPayment = () => {
+        if (remainingAmount > 0) {
+            toast.error(`Payment incomplete. Remaining amount: ${currencySymbol} ${remainingAmount.toFixed(2)}`);
+            return;
+        }
+        setIsCodPaymentDialogOpen(false);
         handleSubmit(onSubmit)();
     };
 
@@ -2887,7 +3082,10 @@ const AccountSales = () => {
                     {asType?.toLowerCase()?.replaceAll('_', ' ')}
                 </h1>
                 <Form {...form}>
-                    <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col">
+                        <form onSubmit={(e) => {
+                                e.preventDefault();
+                            }}
+                            className="flex flex-col">
                         <InvoiceDetailsForm
                             control={control}
                             setValue={setValue}
@@ -3036,6 +3234,134 @@ const AccountSales = () => {
                                 </Button>
                                 <Button onClick={() => handlePrintPromptAnswer(true)}>
                                     Yes, Print
+                                </Button>
+                            </DialogFooter>
+                        </DialogContent>
+                    </Dialog>
+                )}
+
+                {isCodPaymentDialogOpen && (
+                    <Dialog
+                        open={isCodPaymentDialogOpen}
+                        onOpenChange={(open) => !open && setIsCodPaymentDialogOpen(false)}
+                    >
+                        <DialogContent className="max-w-lg">
+                            <DialogHeader>
+                                <DialogTitle>COD Payment — Select Tender Type(s)</DialogTitle>
+                            </DialogHeader>
+
+                            <div className="space-y-2 rounded-md border border-gray-200 bg-gray-50 p-2">
+                                <div className="flex items-center justify-between">
+                                    <h4 className="text-xs font-semibold text-gray-700">COD Tender Types</h4>
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-6 px-2 text-xs"
+                                        onClick={handleAddPaymentSplit}
+                                    >
+                                        <PlusIcon className="mr-1 h-3 w-3" />
+                                        Add Tender
+                                    </Button>
+                                </div>
+
+                                {paymentSplits.length === 0 ? (
+                                    <div className="text-[10px] text-gray-500">No tender types added yet</div>
+                                ) : (
+                                    paymentSplits.map((row) => {
+                                        const isCashRow = row.tenderType === TENDER_TYPES?.CASH;
+                                        return (
+                                            <div key={row.rowId}>
+                                                <div className="flex items-center gap-1">
+                                                    <Select
+                                                        onValueChange={(val) => handlePaymentTenderChange(row.rowId, val)}
+                                                        value={row.tenderTypeId}
+                                                    >
+                                                        <SelectTrigger className="border-input h-7 flex-1 rounded-md border bg-white px-2 py-1 text-xs">
+                                                            <SelectValue placeholder="Select tender" />
+                                                        </SelectTrigger>
+                                                        <SelectContent>
+                                                            {tenders
+                                                                ?.filter((t) => t.status === 'ACTIVE')
+                                                                .filter(
+                                                                    (t) =>
+                                                                        t.id === row.tenderTypeId ||
+                                                                        !paymentSplits.some((r) => r.tenderTypeId === t.id),
+                                                                )
+                                                                .map((tender: TenderDetails) => (
+                                                                    <SelectItem key={tender.id} value={tender.id}>
+                                                                        {tender.description}
+                                                                    </SelectItem>
+                                                                ))}
+                                                        </SelectContent>
+                                                    </Select>
+
+                                                    <Input
+                                                        type="number"
+                                                        step="0.01"
+                                                        placeholder="Amount"
+                                                        value={row.amount}
+                                                        onChange={(e) => handlePaymentAmountChange(row.rowId, e.target.value)}
+                                                        className="border-input h-7 w-20 rounded-md border bg-white px-2 py-1 text-right text-xs"
+                                                    />
+
+                                                    <Input
+                                                        placeholder="Remarks"
+                                                        value={row.remarks}
+                                                        onChange={(e) => handlePaymentRemarksChange(row.rowId, e.target.value)}
+                                                        className="border-input h-7 w-20 rounded-md border bg-white px-2 py-1 text-xs"
+                                                    />
+
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        onClick={() => handleRemovePaymentSplit(row.rowId)}
+                                                        className="h-6 w-6 shrink-0 text-red-500 hover:text-red-700"
+                                                    >
+                                                        <Trash2Icon className="h-4 w-4" />
+                                                        <span className="sr-only">Remove tender</span>
+                                                    </Button>
+                                                </div>
+
+                                                {isCashRow && codChangeDue > 0 ? (
+                                                    <div className="pt-0.5 pr-6 text-right text-[10px] font-semibold text-green-600">
+                                                        Change Due: {currencySymbol} {codChangeDue.toFixed(2)}
+                                                    </div>
+                                                ) : null}
+                                            </div>
+                                        );
+                                    })
+                                )}
+
+                                <div className="flex flex-wrap items-center justify-between gap-1 pt-1 text-[10px] text-gray-600">
+                                    <span>
+                                        Payable: {currencySymbol} {payableAmount.toFixed(2)}
+                                    </span>
+                                    <span>
+                                        Paid: {currencySymbol} {totalPaid.toFixed(2)}
+                                    </span>
+                                    <span className={remainingAmount > 0 ? 'text-red-500' : 'text-green-600'}>
+                                        Remaining: {currencySymbol} {remainingAmount.toFixed(2)}
+                                    </span>
+                                </div>
+
+                                {codChangeDue > 0 ? (
+                                    <div className="flex items-center justify-between pt-1 text-[10px] font-semibold text-green-600">
+                                        <span>Change Due:</span>
+                                        <span>
+                                            {currencySymbol} {codChangeDue.toFixed(2)}
+                                        </span>
+                                    </div>
+                                ) : null}
+                            </div>
+
+                            <DialogFooter className="flex justify-end gap-2">
+                                <Button variant="outline" onClick={() => setIsCodPaymentDialogOpen(false)}>
+                                    Cancel
+                                </Button>
+                                <Button onClick={handleConfirmCodPayment} disabled={remainingAmount > 0}>
+                                    Confirm &amp; Create
                                 </Button>
                             </DialogFooter>
                         </DialogContent>

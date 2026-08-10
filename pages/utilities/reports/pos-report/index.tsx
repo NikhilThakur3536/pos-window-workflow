@@ -1,8 +1,9 @@
 import React from 'react';
 import type { NextPageWithLayout } from '@/types/next-page.types';
-import UtlilityReport from '@/modules/common/Utilityreports';
+// import UtlilityReport from '@/modules/common/Utilityreports';
+import UtlilityReport from '@/modules/common/Utilityreports'
 
-const PosReport = () => {
+const MastersPage: NextPageWithLayout = () => {
   return (
 
       <UtlilityReport type="pos-report"/>
@@ -10,4 +11,6 @@ const PosReport = () => {
   )
 }
 
-export default PosReport
+MastersPage.layoutType = 'dashboard';
+
+export default MastersPage;

@@ -235,7 +235,7 @@ const ViewCashSales = () => {
                                 variant="ghost"
                                 size="sm"
                                 className="h-8 w-8 p-0 text-blue-600 hover:bg-blue-50 hover:text-blue-700"
-                                title="Print Credit Note"
+                                title="Print"
                             >
                                 <Printer className="h-4 w-4" />
                             </Button>
@@ -390,12 +390,12 @@ const ViewCashSales = () => {
                 {printData && <CashSaleInvoiceDialog printData={printData} onClose={onClose} />}
 
                 <ConfirmDialog
-                                    open={isConfirmOpen}
-                                    setOpen={setIsConfirmOpen}
-                                    title={`Are you sure you want to print ${selectedPrintPayload?.printType} Document`}
-                                    description="This action will print the selected debit note document."
-                                    onConfirm={handleConfirmPrint}
-                                />
+                    open={isConfirmOpen}
+                    setOpen={setIsConfirmOpen}
+                    title={`Are you sure you want to print ${selectedPrintPayload?.printType} Document`}
+                    description="This action will print the selected debit note document."
+                    onConfirm={handleConfirmPrint}
+                />
             </div>
         </PageLoader>
     );

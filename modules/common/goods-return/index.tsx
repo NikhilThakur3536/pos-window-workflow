@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Eye, Mail, Phone, Pin, Plus, User } from 'lucide-react';
+import { Eye, Mail, Phone, Pin, Plus, Printer, User } from 'lucide-react';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -22,6 +22,14 @@ import {
 } from '@/api-queries/goods-return';
 import DebitNoteInvoiceDialog from './invoice/invoice-dialog';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { documentPrintPayload, useDocumentPrint, DocumentType } from '@/api-queries/print';
+import ConfirmDialog from '@/components/confirm-dialog';
 
 const DebitNote = () => {
     const userGroupPermissions = useUsersPermissions();
@@ -38,6 +46,11 @@ const DebitNote = () => {
         pageIndex: 0,
         pageSize: 10,
     });
+
+    const invoicePrint = useDocumentPrint();
+
+    const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+    const [selectedPrintPayload, setSelectedPrintPayload] = useState<documentPrintPayload | null>(null);
 
     const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton } =
         useTableFilters<FilterProps>(initialFilters);
@@ -138,51 +151,64 @@ const DebitNote = () => {
                 );
             },
         },
-        // {
-        //     id: 'view',
-        //     header: () => <div className="text-center">View</div>,
-        //     cell: ({ row }) => (
-        //         <div className="flex items-center justify-center gap-1">
-        //             <Button
-        //                 variant="ghost"
-        //                 size="sm"
-        //                 onClick={(e) => onViewInvoice(row.original)}
-        //                 className="h-8 w-8 p-0"
-        //                 title="View Invoice"
-        //             >
-        //                 <Eye className="h-4 w-4" />
-        //             </Button>
-        //         </div>
-        //     ),
-        // },
         {
-    id: 'view',
-    header: () => <div className="text-center">View</div>,
-    cell: ({ row }) => (
-        <div className="flex items-center justify-center gap-1">
-            <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                    if (systemMode === "offline") {
-                        onViewInvoice(row.original);
-                    } else if (row.original.pdfUrl) {
-                        window.open(
-                            row.original.pdfUrl,
-                            "_blank",
-                            "noopener,noreferrer"
-                        );
-                    }
-                }}
-                className="h-8 w-8 p-0"
-                title="View Invoice"
-                disabled={systemMode !== "offline" && !row.original.pdfUrl}
-            >
-                <Eye className="h-4 w-4" />
-            </Button>
-        </div>
-    ),
-},
+            id: 'view',
+            header: () => <div className="text-center">View</div>,
+            cell: ({ row }) => (
+                <div className="flex items-center justify-center gap-1">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                            if (systemMode === "offline") {
+                                onViewInvoice(row.original);
+                            } else if (row.original.pdfUrl) {
+                                window.open(
+                                    row.original.pdfUrl,
+                                    "_blank",
+                                    "noopener,noreferrer"
+                                );
+                            }
+                        }}
+                        className="h-8 w-8 p-0"
+                        title="View Invoice"
+                        disabled={systemMode !== "offline" && !row.original.pdfUrl}
+                    >
+                        <Eye className="h-4 w-4" />
+                    </Button>
+
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0 text-blue-600 hover:bg-blue-50 hover:text-blue-700"
+                                title="Print"
+                            >
+                                <Printer className="h-4 w-4" />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                            {(['ORIGINAL', 'DUPLICATE'] as const).map((item) => (
+                                <DropdownMenuItem
+                                    key={item}
+                                    onClick={() => {
+                                        setSelectedPrintPayload({
+                                            documentType: DocumentType.DEBIT_NOTE, // change to DocumentType.GOODS_RETURN if available
+                                            invoiceId: row?.original?.id,
+                                            printType: item,
+                                        });
+                                        setIsConfirmOpen(true);
+                                    }}
+                                >
+                                    {item}
+                                </DropdownMenuItem>
+                            ))}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
+                </div>
+            ),
+        },
     ];
 
     const [printData, setPrintData] = useState<GoodsReturnInvoiceType | null>(null);
@@ -197,6 +223,28 @@ const DebitNote = () => {
 
     const onClose = () => {
         setPrintData(null);
+    };
+
+    const handleConfirmPrint = async () => {
+        if (!selectedPrintPayload) return;
+        try {
+            const blob = await invoicePrint.mutateAsync(selectedPrintPayload);
+            console.log(blob, "see blob");
+            const url = URL.createObjectURL(blob);
+            const iframe = document.createElement('iframe');
+
+            iframe.style.display = 'none';
+            iframe.src = url;
+
+            document.body.appendChild(iframe);
+
+            iframe.onload = () => {
+                iframe.contentWindow?.focus();
+                iframe.contentWindow?.print();
+            };
+        } catch (error) {
+            console.error("Print error:", error);
+        }
     };
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -288,6 +336,14 @@ const DebitNote = () => {
                     />
 
                     {printData && <DebitNoteInvoiceDialog printData={printData} onClose={onClose} />}
+
+                    <ConfirmDialog
+                        open={isConfirmOpen}
+                        setOpen={setIsConfirmOpen}
+                        title={`Are you sure you want to print ${selectedPrintPayload?.printType} Document`}
+                        description="This action will print the selected goods return document."
+                        onConfirm={handleConfirmPrint}
+                    />
                 </div>
             )}
         </PageLoader>
