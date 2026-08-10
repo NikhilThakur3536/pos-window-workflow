@@ -393,7 +393,13 @@ export default function GRVInvoiceDialog({ printData, includeClaimPage = false, 
                             <div className="meta-grid">
                                 <div><div className="meta-label">Account No</div><div>{supplierAccount}</div></div>
                                 <div><div className="meta-label">Claim Date</div><div>{fmtDate(claim?.claimDate || data?.grvDate)}</div></div>
-                                <div><div className="meta-label">Orig. Inv. No</div><div>{grvNumber}</div></div>
+                                {/* <div><div className="meta-label">Orig. Inv. No</div><div>{grvNumber}</div></div> */}
+                                <div>
+                                <div className="meta-label">Orig. Inv. No</div>
+                                <div className="w-[100px] line-clamp-3 break-all">
+                                    {grvNumber}
+                                </div>
+                                </div>
                                 <div><div className="meta-label">Reason</div><div>{claim?.claimReason || 'Supplier Deal'}</div></div>
                                 <div><div className="meta-label">Source</div><div>{claim?.sourceType || 'GRV'}</div></div>
                                 <div><div className="meta-label">Reference</div><div>{orderNumber}</div></div>
