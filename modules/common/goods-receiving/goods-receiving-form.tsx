@@ -145,6 +145,10 @@ export default function GoodsReceivingForm({ onClose }: { onClose: () => void })
     const [pendingSubmitPayload, setPendingSubmitPayload] = useState<any>(null);
     const [showClaimPrintPrompt, setShowClaimPrintPrompt] = useState(false);
 
+    const [pendingPrintData, setPendingPrintData] = useState<GoodsReceivingDetails | null>(null);
+    const [pendingIncludeClaimInPrint, setPendingIncludeClaimInPrint] = useState(false);
+    const [showPrintPrompt, setShowPrintPrompt] = useState(false);
+
     const submitGRV = (payload: any, isClaimCreate?: boolean) => {
         const finalPayload = isClaimCreate ? { ...payload, isClaimCreate: true } : payload;
 
@@ -161,12 +165,14 @@ export default function GoodsReceivingForm({ onClose }: { onClose: () => void })
                     if (isClaimCreate) {
                         const refreshed = await getGoodsReceivingById(responseData.id, true);
 
-                        setIncludeClaimInPrint(true);
-                        setPrintData(refreshed?.data || responseData);
+                        setPendingIncludeClaimInPrint(true);
+                        setPendingPrintData(refreshed?.data || responseData);
                     } else {
-                        setIncludeClaimInPrint(false);
-                        setPrintData(responseData);
+                        setPendingIncludeClaimInPrint(false);
+                        setPendingPrintData(responseData);
                     }
+
+                    setShowPrintPrompt(true);
                 }
             },
             onError: (error) => {
@@ -220,6 +226,18 @@ export default function GoodsReceivingForm({ onClose }: { onClose: () => void })
         setPendingSubmitPayload(null);
     };
 
+    const handlePrintPromptAnswer = (shouldPrint: boolean) => {
+        if (shouldPrint && pendingPrintData) {
+            setIncludeClaimInPrint(pendingIncludeClaimInPrint);
+            setPrintData(pendingPrintData);
+        } else {
+            onClose();
+        }
+        setShowPrintPrompt(false);
+        setPendingPrintData(null);
+        setPendingIncludeClaimInPrint(false);
+    };
+
     return (
         <div className={COLOR_CODES_FOR_INVOICE_FORMS?.GRV}>
             <h1 className="px-4 py-2 text-2xl font-bold">Goods Received Voucher</h1>
@@ -262,6 +280,29 @@ export default function GoodsReceivingForm({ onClose }: { onClose: () => void })
                             </Button>
                             <Button onClick={() => handleClaimPrintPromptAnswer(true)}>
                                 Yes, Raise Claim
+                            </Button>
+                        </DialogFooter>
+                    </DialogContent>
+                </Dialog>
+            )}
+
+            {showPrintPrompt && (
+                <Dialog open={showPrintPrompt} onOpenChange={(open) => !open && handlePrintPromptAnswer(false)}>
+                    <DialogContent className="max-w-md">
+                        <DialogHeader>
+                            <DialogTitle>Print Invoice</DialogTitle>
+                        </DialogHeader>
+
+                        <div className="py-2 text-sm text-gray-700">
+                            Do you want to print the invoice?
+                        </div>
+
+                        <DialogFooter className="flex justify-end gap-2">
+                            <Button variant="outline" onClick={() => handlePrintPromptAnswer(false)}>
+                                No
+                            </Button>
+                            <Button onClick={() => handlePrintPromptAnswer(true)}>
+                                Yes, Print
                             </Button>
                         </DialogFooter>
                     </DialogContent>
