@@ -75,6 +75,7 @@ export default function PaymentScreen({
     const [splitPayments, setSplitPayments] = useState<SplitPaymentEntry[]>([]);
     const [splitSelectedTenderId, setSplitSelectedTenderId] = useState<string>('');
     const [splitAmountInput, setSplitAmountInput] = useState<string>('');
+    const [splitChangeDue, setSplitChangeDue] = useState<number>(0);
 
     function handleApplyPromotion(appliedPromo: AppliedPromotionDetails) {
         onApplyPromotion(appliedPromo);
@@ -209,6 +210,7 @@ const handleExpiryInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         setIsSplitPayment((prev) => !prev);
         setSelectedPaymentMethod(null);
         setSplitPayments([]);
+        setSplitChangeDue(0);
         setSplitSelectedTenderId('');
         setSplitAmountInput('');
         setCashAmountTendered('');
@@ -245,12 +247,16 @@ const handleExpiryInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
 
         amount = Math.round(amount * 100) / 100;
 
-        if (amount > splitRemainingBalance + 0.001) {
+        const isCashTender = tender.type === TENDER_TYPES?.CASH;
+
+        if (!isCashTender && amount > splitRemainingBalance + 0.001) {
             toast.error(`Amount cannot exceed the remaining balance of ${currencySymbol} ${splitRemainingBalance.toFixed(2)}.`);
             return;
         }
 
+        let changeFromThisEntry = 0;
         if (amount > splitRemainingBalance) {
+            changeFromThisEntry = Math.round((amount - splitRemainingBalance) * 100) / 100;
             amount = splitRemainingBalance;
         }
 
@@ -262,15 +268,28 @@ const handleExpiryInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
                 description: tender.description,
                 amount,
                 remarks: `${tender.description} payment`,
+                changeGiven: changeFromThisEntry,
             },
         ]);
+
+        if (changeFromThisEntry > 0) {
+            setSplitChangeDue((prev) => Math.round((prev + changeFromThisEntry) * 100) / 100);
+        }
 
         setSplitSelectedTenderId('');
         setSplitAmountInput('');
     }, [splitSelectedTenderId, splitAmountInput, splitRemainingBalance, tenders, currencySymbol, splitPayments]);
 
     const handleRemoveSplitPayment = useCallback((index: number) => {
-        setSplitPayments((prev) => prev.filter((_, i) => i !== index));
+        setSplitPayments((prev) => {
+            const removed = prev[index];
+            //@ts-ignore
+            if (removed?.changeGiven) {
+                //@ts-ignore
+                setSplitChangeDue((c) => Math.max(0, Math.round((c - removed.changeGiven) * 100) / 100));
+            }
+            return prev.filter((_, i) => i !== index);
+        });
     }, []);
 
     const [isCouponSelectionModalOpen, setIsCouponSelectionModalOpen] = useState(false);
@@ -436,7 +455,7 @@ const handleExpiryInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
             return;
         }
 
-        const changeDueForSplit = Math.max(0, totalSplitPaid - netAmountToPay);
+        const changeDueForSplit = splitChangeDue;
 
         onPaymentSuccess({
             netAmountToPay,
@@ -534,6 +553,7 @@ const handleExpiryInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     splitPayments,
     splitRemainingBalance,
     totalSplitPaid,
+    splitChangeDue,
 ]);
 
     return (
@@ -800,7 +820,7 @@ const handleExpiryInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
                             <Label htmlFor="changeDue" className="text-lg font-medium">Change Due</Label>
                             <Input
                                 id="changeDue"
-                                value={`${currencySymbol} ${(isSplitPayment ? Math.max(0, totalSplitPaid - netAmountToPay) : changeDue).toFixed(2)}`}
+                                value={`${currencySymbol} ${(isSplitPayment ? splitChangeDue : changeDue).toFixed(2)}`}
                                 readOnly
                                 className="h-auto p-2 text-right text-2xl font-bold"
                             />
