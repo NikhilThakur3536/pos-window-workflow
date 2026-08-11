@@ -99,39 +99,8 @@ export default function PaymentScreen({
         appliedPromotionDiscount,
     ]);
 
-    // Auto format DD/MM/YYYY while typing (no need to type slashes)
-    // const handleExpiryInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    //     let value = e.target.value.replace(/\D/g, ''); // Remove non-digits
-
-    //     if (value.length > 8) value = value.slice(0, 8);
-
-    //     let formatted = value;
-    //     if (value.length >= 2) {
-    //         formatted = value.slice(0, 2) + '/' + value.slice(2);
-    //     }
-    //     if (value.length >= 4) {
-    //         formatted = value.slice(0, 2) + '/' + value.slice(2, 4) + '/' + value.slice(4);
-    //     }
-
-    //     setCardExpiryInput(formatted);
-
-    //     // Parse when full 8 digits are entered
-    //     if (value.length === 8) {
-    //         const day = parseInt(value.slice(0, 2), 10);
-    //         const month = parseInt(value.slice(2, 4), 10);
-    //         const year = parseInt(value.slice(4, 8), 10);
-
-    //         const parsedDate = new Date(year, month - 1, day);
-
-    //         if (isValid(parsedDate) && parsedDate.getFullYear() === year) {
-    //             setExpiryDate(parsedDate);
-    //         }
-    //     } else {
-    //         setExpiryDate(undefined);
-    //     }
-    // };
-const handleExpiryInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    let value = e.target.value.replace(/\D/g, ''); // Remove non-digits
+    const handleExpiryInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    let value = e.target.value.replace(/\D/g, '');
 
     if (value.length > 8) value = value.slice(0, 8);
 
@@ -388,61 +357,6 @@ const handleExpiryInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         appliedPromotionDiscount,
     ]);
 
-    // const handleCheckout = useCallback(() => {
-    //     if (selectedPaymentMethod) {
-    //         let paymentValid = true;
-    //         console.log("card number",cardNumber,"Card expiry",cardExpiryDate)
-    //         if (selectedPaymentMethod?.type === TENDER_TYPES?.CASH) {
-    //             const cashPaid = parseFloat(cashAmountTendered);
-    //             if (isNaN(cashPaid) || cashPaid < netAmountToPay) {
-    //                 toast.error(
-    //                     `Remaining amount of ${currencySymbol} ${(netAmountToPay - (isNaN(cashPaid) ? 0 : cashPaid)).toFixed(2)} is still due.`,
-    //                 );
-    //                 paymentValid = false;
-    //             }
-    //         } else if (selectedPaymentMethod?.type === TENDER_TYPES?.CHEQUE) {
-    //             if (!bankAccountNumber || !chequeReference) {
-    //                 toast.error('Please enter Bank Account Number and chequeReference for Cheque payment.');
-    //                 paymentValid = false;
-    //             }
-    //         } else if (isCardPayment) {
-    //             if (!cardNumber || !cardExpiryDate) {
-    //                 toast.error(`Please enter Card Number and Expiry Date for ${selectedPaymentMethod.description || 'Card'} payment.`);
-    //                 paymentValid = false;
-    //             }
-    //         } else {
-    //             toast.error('Please select a payment method.');
-    //             paymentValid = false;
-    //         }
-
-    //         if (!paymentValid) return;
-
-    //         onPaymentSuccess({
-    //             netAmountToPay,
-    //             selectedPaymentMethod,
-    //             bankAccountNumber,
-    //             chequeReference,
-    //             cardNumber,
-    //             cardExpiryDate: moment(cardExpiryDate).format('DD/MM/YYYY'),
-    //             changeDue,
-    //             manualDiscount,
-    //             appliedDiscount: appliedDiscounts?.[0],
-    //             ...(loyaltyPointRes ? { loyaltyPointRes } : {}),
-    //         });
-    //     }
-    // }, [
-    //     selectedPaymentMethod,
-    //     cashAmountTendered,
-    //     bankAccountNumber,
-    //     chequeReference,
-    //     cardNumber,
-    //     cardExpiryDate,
-    //     netAmountToPay,
-    //     onPaymentSuccess,
-    //     loyaltyPointRes?.redeemableValue,
-    //     isCardPayment,
-    // ]);
-
     const handleCheckout = useCallback(() => {
     if (isSplitPayment) {
         if (splitPayments.length === 0) {
@@ -511,7 +425,6 @@ const handleExpiryInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
 
     if (!paymentValid) return;
 
-    // ✅ Safe formatting
     const formattedExpiryDate = cardExpiryDate 
         ? moment(cardExpiryDate).format('DD/MM/YYYY') 
         : null;
@@ -533,6 +446,18 @@ const handleExpiryInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         manualDiscount,
         appliedDiscount: appliedDiscounts?.[0] || null,
         ...(loyaltyPointRes ? { loyaltyPointRes } : {}),
+        isSplitPayment: false,
+        payments: [
+            {
+                tenderTypeId: selectedPaymentMethod.id,
+                tenderType: selectedPaymentMethod.type,
+                description: selectedPaymentMethod.description,
+                amount: netAmountToPay,
+                remarks: `${selectedPaymentMethod.description} payment`,
+                //@ts-ignore
+                changeGiven: changeDue,
+            },
+        ],
     });
 }, [
     selectedPaymentMethod,

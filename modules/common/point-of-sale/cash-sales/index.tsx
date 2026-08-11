@@ -2993,7 +2993,7 @@ const handleConfirmQuickAdd = useCallback(() => {
                 ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
                 ...(suspendedSaleId ? { suspendedSaleId } : {}),
                 totalPrice: total,
-                ...(isSplitPayment && payments && payments.length > 0
+                ...( payments && payments.length > 0
                     ? {
                           payments: payments.map((payment) => ({
                               tenderTypeId: payment.tenderTypeId,
