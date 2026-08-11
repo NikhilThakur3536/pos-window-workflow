@@ -8,9 +8,10 @@ import { Download, Mail, Printer } from 'lucide-react';
 
 export type CashSaleInvoiceDialogProps = {
     onClose: () => void;
+    isDuplicate?:boolean
 } & InvoiceProps;
 
-const CashSaleInvoiceDialog = ({ onClose, printData, type = 'CASH' }: CashSaleInvoiceDialogProps) => {
+const CashSaleInvoiceDialog = ({ onClose, printData, type = 'CASH', isDuplicate = false }: CashSaleInvoiceDialogProps) => {
     if (!printData) return null;
     const contentRef = useRef<HTMLDivElement>(null);
     const handlePrint = useReactToPrint({ contentRef });
@@ -35,7 +36,7 @@ const CashSaleInvoiceDialog = ({ onClose, printData, type = 'CASH' }: CashSaleIn
                 </DialogHeader>
 
                 <div ref={contentRef} className="!my-4 overflow-y-auto py-1">
-                    <CashSaleInvoice {...({ printData, type } as InvoiceProps)} />
+                    <CashSaleInvoice {...({ printData, type, isDuplicate } as InvoiceProps)} />
                 </div>
             </DialogContent>
         </Dialog>

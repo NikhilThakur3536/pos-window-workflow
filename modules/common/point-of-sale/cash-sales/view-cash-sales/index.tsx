@@ -30,8 +30,8 @@ import { useNetworkStore } from '@/stores/network.store';
 import ExportSheets from '@/components/export-sheets';
 import { useDebtorList } from '@/api-queries/debtor';
 import SelectPopover from '@/components/select-popover';
-import { documentPrintPayload, useDocumentPrint, DocumentType } from '@/api-queries/print';
-import ConfirmDialog from '@/components/confirm-dialog';
+
+type PrintDataState = CashSaleInvoiceType & { isDuplicate?: boolean };
 
 const ViewCashSales = () => {
     const isOnline = useNetworkStore((state) => state.online);
@@ -52,12 +52,6 @@ const ViewCashSales = () => {
     const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton } =
         useTableFilters<FilterProps>(initialFilters);
 
-        const invoicePrint= useDocumentPrint()
-
-
-    const [isConfirmOpen, setIsConfirmOpen] = useState(false);
-    const [selectedPrintPayload, setSelectedPrintPayload] = useState<documentPrintPayload | null>(null);
-
     const query = isOnline
         ? useGetCashSales({
               limit: pagination.pageSize,
@@ -69,6 +63,31 @@ const ViewCashSales = () => {
 
     const { data: cashSales, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
+
+    const [printData, setPrintData] = useState<PrintDataState | null>(null);
+
+    const onViewInvoice = (data: CashSalesDetails, printType?: 'ORIGINAL' | 'DUPLICATE') => {
+        setPrintData({
+            cashSales: data,
+            cartItems: data.PosCashSaleOrderItems,
+            paymentMethod: data?.PosTenderType || '',
+            debtor: data?.PosDebtor || null,
+            appliedDiscount: {
+                id: data.voucherId ? data.voucherId : data.couponId ? data.couponId : '',
+                type: data.voucherId ? data.Voucher?.type : data.couponId ? data.Coupon?.type : '',
+                value: data?.voucherId ? data.voucherAmount || 0 : data?.couponId ? data?.couponAmount || 0 : 0,
+                description: data.voucherId ? data.Voucher?.description : data.couponId ? data.Coupon?.description : '',
+            },
+            invoiceDate: data?.createdAt,
+            // only true when the DUPLICATE dropdown option was explicitly chosen —
+            // plain Eye-button view and ORIGINAL both stay false
+            isDuplicate: printType === 'DUPLICATE',
+        });
+    };
+
+    const onClose = () => {
+        setPrintData(null);
+    };
 
     const columns: ColumnDef<CashSalesDetails>[] = [
         {
@@ -223,7 +242,7 @@ const ViewCashSales = () => {
                     <Button
                         variant="ghost"
                         size="sm"
-                        onClick={(e) => onViewInvoice(row.original)}
+                        onClick={() => onViewInvoice(row.original)}
                         className="h-8 w-8 p-0"
                         title="View Invoice"
                     >
@@ -242,18 +261,7 @@ const ViewCashSales = () => {
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                             {(['ORIGINAL', 'DUPLICATE'] as const).map((item) => (
-                                <DropdownMenuItem
-                                    key={item}
-                                    onClick={async() => {
-                                       
-                                               setSelectedPrintPayload({
-                                            documentType: DocumentType.CASH_SALE,
-                                            invoiceId: row?.original?.id,
-                                            printType: item,
-                                        });
-                                        setIsConfirmOpen(true);
-                                    }}
-                                >
+                                <DropdownMenuItem key={item} onClick={() => onViewInvoice(row.original, item)}>
                                     {item}
                                 </DropdownMenuItem>
                             ))}
@@ -263,50 +271,6 @@ const ViewCashSales = () => {
             ),
         },
     ];
-
-    const [printData, setPrintData] = useState<CashSaleInvoiceType | null>(null);
-
-    const onViewInvoice = (data: CashSalesDetails) => {
-        setPrintData({
-            cashSales: data,
-            cartItems: data.PosCashSaleOrderItems,
-            paymentMethod: data?.PosTenderType || '',
-            debtor: data?.PosDebtor || null,
-            appliedDiscount: {
-                id: data.voucherId ? data.voucherId : data.couponId ? data.couponId : '',
-                type: data.voucherId ? data.Voucher?.type : data.couponId ? data.Coupon?.type : '',
-                value: data?.voucherId ? data.voucherAmount || 0 : data?.couponId ? data?.couponAmount || 0 : 0,
-                description: data.voucherId ? data.Voucher?.description : data.couponId ? data.Coupon?.description : '',
-            },
-            invoiceDate: data?.createdAt,
-        });
-    };
-
-    const onClose = () => {
-        setPrintData(null);
-    };
-
-      const handleConfirmPrint = async () => {
-        if (!selectedPrintPayload) return;
-        try {
-            const blob = await invoicePrint.mutateAsync(selectedPrintPayload);
-            console.log(blob, "see blob");
-            const url = URL.createObjectURL(blob);
-            const iframe = document.createElement('iframe');
-
-            iframe.style.display = 'none';
-            iframe.src = url;
-
-            document.body.appendChild(iframe);
-
-            iframe.onload = () => {
-                iframe.contentWindow?.focus();
-                iframe.contentWindow?.print();
-            };
-        } catch (error) {
-            console.error("Print error:", error);
-        }
-    };
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Enter') handleApplyFilters();
@@ -387,15 +351,13 @@ const ViewCashSales = () => {
                     totalRowCount={totalRowCount}
                 />
 
-                {printData && <CashSaleInvoiceDialog printData={printData} onClose={onClose} />}
-
-                <ConfirmDialog
-                    open={isConfirmOpen}
-                    setOpen={setIsConfirmOpen}
-                    title={`Are you sure you want to print ${selectedPrintPayload?.printType} Document`}
-                    description="This action will print the selected debit note document."
-                    onConfirm={handleConfirmPrint}
-                />
+                {printData && (
+                    <CashSaleInvoiceDialog
+                        printData={printData}
+                        isDuplicate={printData.isDuplicate}
+                        onClose={onClose}
+                    />
+                )}
             </div>
         </PageLoader>
     );

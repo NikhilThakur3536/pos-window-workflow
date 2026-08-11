@@ -433,21 +433,24 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 export interface CashSaleInvoiceTypeProp {
     type?: 'CASH';
     printData: CashSaleInvoiceType;
+    isDuplicate?: boolean;
 }
 
 export interface VoidSaleInvoiceTypeProp {
     type?: 'VOID';
     printData: VoidSaleInvoiceType;
+    isDuplicate?: boolean;
 }
 
 export interface SuspendedSaleInvoiceTypeProp {
     type?: 'SUSPENDED';
     printData: SuspendedSaleInvoiceType;
+    isDuplicate?: boolean;
 }
 
 export type InvoiceProps = CashSaleInvoiceTypeProp | VoidSaleInvoiceTypeProp | SuspendedSaleInvoiceTypeProp;
 
-const CashSaleInvoice = ({ printData, type = 'CASH' }: InvoiceProps) => {
+const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: InvoiceProps) => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
     let customerData:
@@ -464,7 +467,6 @@ const CashSaleInvoice = ({ printData, type = 'CASH' }: InvoiceProps) => {
     }
 
     const { cartItems, debtor, invoiceDate } = printData;
-    // console.log("cart items",cartItems)
 
     let loyaltyDiscountAmount = 0;
     if ((printData as CashSaleInvoiceType).cashSales) {
@@ -512,6 +514,19 @@ const CashSaleInvoice = ({ printData, type = 'CASH' }: InvoiceProps) => {
         >
             <div className="w-full">
                 <div className="text-center">
+                    {isDuplicate && (
+                        <div
+                            style={{
+                                fontSize: '13px',
+                                fontWeight: 'bold',
+                                color: 'red',
+                                marginBottom: '6px',
+                            }}
+                        >
+                            ***** Copy of Original *****
+                        </div>
+                    )}
+
                     <div style={{ fontSize: '14px', fontWeight: 'bold', marginBottom: '8px' }}>
                         ***** {getHeaderTitle()} *****
                     </div>
@@ -851,7 +866,7 @@ const CashSaleInvoice = ({ printData, type = 'CASH' }: InvoiceProps) => {
                                                     <span>Change Due:</span>
                                                     <span>{formatCurrency(cashSales.changeDue)}</span>
                                                 </div>
-                                            )}  
+                                            )}
                                         </>
                                     )}
 
