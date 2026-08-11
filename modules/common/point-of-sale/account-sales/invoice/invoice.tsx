@@ -435,6 +435,8 @@ import { QuotationInvoiceType } from '@/api-queries/point-of-sale/account-sales/
 import { SaleOrderInvoiceType } from '@/api-queries/point-of-sale/account-sales/sale-order';
 
 export interface AccountSalesInvoiceProps {
+    // Pass the `data` object from the API response (i.e. response.data),
+    // not the raw { success, message, data } envelope.
     printData: AccountSaleInvoiceType | SaleOrderInvoiceType | QuotationInvoiceType;
 }
 
@@ -498,11 +500,15 @@ const getStoredCompanyDetails = (): any => {
 
 const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
     // The three invoice payload shapes (account sale / sale order / quotation) all
-    // wrap their core record under a differently-named top-level key. Normalise here.
+    // wrap their core record under a differently-named top-level key in some call
+    // sites, but the API response in this app returns the record directly under
+    // `data` (see the sample payload: { success, message, data: {...} }). Handle
+    // both: if the caller passed the full envelope by mistake, unwrap `data` too.
     const data: any =
         (printData as any)?.accountSales ??
         (printData as any)?.saleOrder ??
         (printData as any)?.quotation ??
+        (printData as any)?.data ??
         printData ??
         {};
 
@@ -520,6 +526,8 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
 
     const accountNumber = data?.accountNumber ?? debtor?.accountNumber ?? (printData as any)?.accountNumber ?? '';
 
+    const customerVatNumber = debtor?.taxNumber ?? data?.vatNumber ?? data?.customerDetails?.vatNumber ?? '';
+
     // Sales representative surfaced on the document so it's visible across
     // account sale / sale order / quotation invoices alike.
     const representative = data?.SalesRepresentative ?? data?.representative ?? {};
@@ -535,6 +543,20 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
 
     const totalQuantity =
         data?.totalQuantity ?? items.reduce((sum, it) => sum + toNumber(it?.quantity), 0);
+
+    // Payment / tender breakdown. The API returns a `paymentSummary` object plus
+    // a `payments` array (one entry per tender used) — e.g.:
+    //   paymentSummary: { paymentTotal, amountTendered, changeDue, isSplitPayment, tenderType, tenderTypes }
+    //   payments: [{ tenderType: 'CASH', amount: 287.5, referenceNumber, ... }, ...]
+    const paymentSummary = data?.paymentSummary ?? {};
+    const payments: any[] = data?.payments ?? [];
+
+    const amountTendered = toNumber(paymentSummary?.amountTendered ?? data?.amountTendered ?? grandTotal);
+    const changeDue = toNumber(paymentSummary?.changeDue ?? data?.changeDue ?? data?.change ?? 0);
+    const tenderTypeDisplay =
+        paymentSummary?.isSplitPayment
+            ? 'MIXED'
+            : paymentSummary?.tenderType ?? payments?.[0]?.tenderType ?? '';
 
     return (
         <div className="invoice-print-root">
@@ -702,6 +724,13 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
           gap: 16px;
           margin-bottom: 10px;
         }
+        .invoice-print-root .payment-row {
+          display: flex;
+          justify-content: space-between;
+          gap: 16px;
+          margin-bottom: 6px;
+          font-size: 10.4px;
+        }
         .invoice-print-root .total-row strong {
           font-size: 12px;
         }
@@ -750,7 +779,7 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
               <div>{debtor?.name ?? data?.name ?? ''}</div>
               <div>{debtor?.deliveryAddress ?? debtor?.postalAddress ?? data?.address ?? ''}</div>
             </div>
-            <div>Customer Vat No.: {debtor?.taxNumber ?? ''}</div>
+            <div>Customer Vat No.: {customerVatNumber}</div>
           </div>
 
           <div className="box">
@@ -775,10 +804,12 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
               <span className="label">Invoice Number</span>
               <span className="value">{data?.invoiceNumber ?? ''}</span>
             </div>
-            <div className="details-row">
-              <span className="label">Representative</span>
-              <span className="value">{representativeDisplay}</span>
-            </div>
+            {representativeDisplay ? (
+              <div className="details-row">
+                <span className="label">Representative</span>
+                <span className="value">{representativeDisplay}</span>
+              </div>
+            ) : null}
             <div className="details-row">
               <span className="label">Page</span>
               <span className="value">1 of 1</span>
@@ -805,7 +836,9 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
               const stock = it?.CompanyStockDetail ?? {};
               const qty = toNumber(it?.quantity);
               const priceExcl = it?.selectedPricing?.priceExclusive ?? (qty ? toNumber(it?.taxableAmount) / qty : toNumber(it?.price));
-              const packLabel = stock?.packSize ? `${stock.packSize} x` : qty ? `${formatNumber(qty, 0)} x` : '';
+              const packLabel =
+                stock?.packDescription ||
+                (stock?.packSize ? `${stock.packSize} x` : qty ? `${formatNumber(qty, 0)} x` : '');
 
               return (
                 <tr key={it?.id ?? idx}>
@@ -863,13 +896,28 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
               <span>Total</span>
               <strong>{formatMoney(grandTotal)}</strong>
             </div>
+            {tenderTypeDisplay ? (
+              <div className="total-row">
+                <span>Tender Type:</span>
+                <strong>{tenderTypeDisplay}</strong>
+              </div>
+            ) : null}
+            {payments.map((p: any, idx: number) => (
+              <div className="payment-row" key={p?.id ?? idx}>
+                <span>
+                  {p?.tenderType ?? ''}
+                  {p?.referenceNumber ? ` (${p.referenceNumber})` : ''}
+                </span>
+                <strong>{formatMoney(p?.amount)}</strong>
+              </div>
+            ))}
             <div className="total-row">
               <span>Amt Tendered:</span>
-              <strong>{formatMoney(data?.amountTendered ?? grandTotal)}</strong>
+              <strong>{formatMoney(amountTendered)}</strong>
             </div>
             <div className="total-row">
               <span>Change</span>
-              <strong>{formatMoney(data?.change ?? 0)}</strong>
+              <strong>{formatMoney(changeDue)}</strong>
             </div>
           </div>
 
