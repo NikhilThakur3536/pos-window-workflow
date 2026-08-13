@@ -1,13 +1,13 @@
-import { useState, useMemo, useCallback, useEffect, SetStateAction, Dispatch } from 'react';
+import { useState, useMemo, useCallback, useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Checkbox } from '@/components/ui/checkbox';
 import { toast } from 'sonner';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { CalendarIcon, Trash2Icon } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { parse, isValid, format } from 'date-fns';
+import { isValid, format } from 'date-fns';
 import { Calendar } from '@/components/ui/calendar';
 import { CouponVoucherSelection } from './coupon-voucher-selection';
 import { TenderDetails, useGetTenders, useGetTendersOffline } from '@/api-queries/point-of-sale/tenders';
@@ -31,9 +31,27 @@ interface PaymentScreenProps {
     isOnline: boolean;
     cartItems: CashSaleCartItem[];
     appliedPromotion: AppliedPromotionDetails | null;
-    setAppliedPromotion: Dispatch<SetStateAction<AppliedPromotionDetails | null>>;
+    setAppliedPromotion: (val: AppliedPromotionDetails | null) => void;
     appliedPromotionDiscount: number;
 }
+
+interface PaymentEntryState {
+    amount: string;
+    cardNumber: string;
+    cardExpiryInput: string;
+    cardExpiryDate: Date | undefined;
+    bankAccountNumber: string;
+    chequeReference: string;
+}
+
+const defaultEntry: PaymentEntryState = {
+    amount: '',
+    cardNumber: '',
+    cardExpiryInput: '',
+    cardExpiryDate: undefined,
+    bankAccountNumber: '',
+    chequeReference: '',
+};
 
 export default function PaymentScreen({
     cartTotal,
@@ -61,25 +79,10 @@ export default function PaymentScreen({
               (tender) => !tender?.parentTenderId && tender?.isDiscountParent,
           );
 
-    const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<TenderDetails | null>(null);
-    console.log("selected payment method", selectedPaymentMethod?.type);
+    const [checkedTenderIds, setCheckedTenderIds] = useState<string[]>([]);
+    const [paymentEntries, setPaymentEntries] = useState<Record<string, PaymentEntryState>>({});
 
-    const [cashAmountTendered, setCashAmountTendered] = useState<string>('');
-    const [bankAccountNumber, setBankAccountNumber] = useState<string>('');
-    const [chequeReference, setReference] = useState<string>('');
-    const [cardNumber, setCardNumber] = useState<string>('');
-    const [cardExpiryDate, setExpiryDate] = useState<Date | undefined>(undefined);
-    const [cardExpiryInput, setCardExpiryInput] = useState<string>('');
-
-    const [isSplitPayment, setIsSplitPayment] = useState<boolean>(false);
-    const [splitPayments, setSplitPayments] = useState<SplitPaymentEntry[]>([]);
-    const [splitSelectedTenderId, setSplitSelectedTenderId] = useState<string>('');
-    const [splitAmountInput, setSplitAmountInput] = useState<string>('');
-    const [splitChangeDue, setSplitChangeDue] = useState<number>(0);
-
-    function handleApplyPromotion(appliedPromo: AppliedPromotionDetails) {
-        onApplyPromotion(appliedPromo);
-    }
+    const isMultiPayment = checkedTenderIds.length > 1;
 
     const [manualDiscount, setManualDiscount] = useState<number>(0);
     const [appliedDiscounts, setAppliedDiscounts] = useState<AppliedDiscountType[]>([]);
@@ -99,47 +102,9 @@ export default function PaymentScreen({
         appliedPromotionDiscount,
     ]);
 
-    const handleExpiryInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    let value = e.target.value.replace(/\D/g, '');
-
-    if (value.length > 8) value = value.slice(0, 8);
-
-    let formatted = '';
-    if (value.length > 0) {
-        formatted = value.slice(0, 2);
-        
-        if (value.length >= 3) {
-            formatted += '/' + value.slice(2, 4);
-        }
-        
-        if (value.length >= 5) {
-            formatted += '/' + value.slice(4, 8);
-        }
-    }
-
-    setCardExpiryInput(formatted);
-
-    if (value.length === 8) {
-        const day = parseInt(value.slice(0, 2), 10);
-        const month = parseInt(value.slice(2, 4), 10);
-        const year = parseInt(value.slice(4, 8), 10);
-
-        const parsedDate = new Date(year, month - 1, day);
-
-        if (isValid(parsedDate) && parsedDate.getFullYear() === year) {
-            setExpiryDate(parsedDate);
-        } else {
-            setExpiryDate(undefined);
-        }
-    } else {
-        setExpiryDate(undefined);
-    }
-};
-
-    const isCardPayment = useMemo(() => {
-        return selectedPaymentMethod?.type === TENDER_TYPES?.CREDIT_CARD || 
-               selectedPaymentMethod?.type === TENDER_TYPES?.DEBIT_CARD;
-    }, [selectedPaymentMethod]);
+    const netAmountToPay = useMemo(() => {
+        return Math.max(0, cartTotal - totalAppliedDiscount);
+    }, [cartTotal, totalAppliedDiscount]);
 
     const handleManualDiscountChange = useCallback(
         (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -161,105 +126,166 @@ export default function PaymentScreen({
         [cartTotal, appliedDiscounts],
     );
 
-    const netAmountToPay = useMemo(() => {
-        return Math.max(0, cartTotal - totalAppliedDiscount);
-    }, [cartTotal, totalAppliedDiscount]);
+    // ----- Cash-covers-full-amount guard -----
+    // Once the cash amount entered is >= netAmountToPay, no other payment
+    // method can be selected (existing unchecked ones become disabled).
+    const isCashCoveringFull = useMemo(() => {
+        const cashTender = tenders?.find((t) => t.type === TENDER_TYPES?.CASH);
+        if (!cashTender) return false;
+        if (!checkedTenderIds.includes(cashTender.id)) return false;
 
-    const totalSplitPaid = useMemo(() => {
-        const rawTotal = splitPayments.reduce((sum, payment) => sum + payment.amount, 0);
-        return Math.round(rawTotal * 100) / 100;
-    }, [splitPayments]);
+        const amt = parseFloat(paymentEntries[cashTender.id]?.amount || '0');
+        if (isNaN(amt)) return false;
 
-    const splitRemainingBalance = useMemo(() => {
-        const rawRemaining = netAmountToPay - totalSplitPaid;
-        return Math.max(0, Math.round(rawRemaining * 100) / 100);
-    }, [netAmountToPay, totalSplitPaid]);
+        return netAmountToPay > 0 && amt >= netAmountToPay;
+    }, [tenders, checkedTenderIds, paymentEntries, netAmountToPay]);
 
-    const handleToggleSplitPayment = useCallback(() => {
-        setIsSplitPayment((prev) => !prev);
-        setSelectedPaymentMethod(null);
-        setSplitPayments([]);
-        setSplitChangeDue(0);
-        setSplitSelectedTenderId('');
-        setSplitAmountInput('');
-        setCashAmountTendered('');
-        setBankAccountNumber('');
-        setReference('');
-        setCardNumber('');
-        setExpiryDate(undefined);
-        setCardExpiryInput('');
-    }, []);
+    const toggleTender = useCallback(
+        (tenderId: string) => {
+            const cashTender = tenders?.find((t) => t.type === TENDER_TYPES?.CASH);
+            const isTargetCash = cashTender?.id === tenderId;
 
-    const handleAddSplitPayment = useCallback(() => {
-        if (!splitSelectedTenderId) {
-            toast.error('Please select a payment method to add.');
-            return;
-        }
+            setCheckedTenderIds((prev) => {
+                const isCurrentlyChecked = prev.includes(tenderId);
 
-        const tender = tenders?.find((t) => t.id === splitSelectedTenderId);
-        if (!tender) {
-            toast.error('Please select a valid payment method.');
-            return;
-        }
+                // Block selecting a new (non-cash) method while cash already
+                // covers the full amount due.
+                if (!isCurrentlyChecked && !isTargetCash && cashTender && prev.includes(cashTender.id)) {
+                    const cashAmt = parseFloat(paymentEntries[cashTender.id]?.amount || '0');
+                    if (!isNaN(cashAmt) && netAmountToPay > 0 && cashAmt >= netAmountToPay) {
+                        toast.error(
+                            'Cash already covers the full amount due. Reduce the cash amount to add another payment method.',
+                        );
+                        return prev;
+                    }
+                }
 
-        const isAlreadyAdded = splitPayments.some((payment) => payment.tenderTypeId === tender.id);
-        if (isAlreadyAdded) {
-            toast.error(`${tender.description} has already been added. Each payment method can only be used once.`);
-            return;
-        }
+                if (isCurrentlyChecked) {
+                    setPaymentEntries((entries) => {
+                        const next = { ...entries };
+                        delete next[tenderId];
+                        return next;
+                    });
+                    return prev.filter((id) => id !== tenderId);
+                }
 
-        let amount = parseFloat(splitAmountInput);
-        if (isNaN(amount) || amount <= 0) {
-            toast.error('Please enter a valid amount.');
-            return;
-        }
+                setPaymentEntries((entries) => ({
+                    ...entries,
+                    [tenderId]: { ...defaultEntry },
+                }));
+                return [...prev, tenderId];
+            });
+        },
+        [tenders, paymentEntries, netAmountToPay],
+    );
 
-        amount = Math.round(amount * 100) / 100;
+    const handleEntryChange = useCallback(
+        (tenderId: string, field: keyof PaymentEntryState, value: string | Date | undefined) => {
+            setPaymentEntries((prev) => ({
+                ...prev,
+                [tenderId]: {
+                    ...defaultEntry,
+                    ...prev[tenderId],
+                    [field]: value,
+                },
+            }));
+        },
+        [],
+    );
 
-        const isCashTender = tender.type === TENDER_TYPES?.CASH;
+    const handleExpiryInputChange = (tenderId: string, e: React.ChangeEvent<HTMLInputElement>) => {
+        let value = e.target.value.replace(/\D/g, '');
 
-        if (!isCashTender && amount > splitRemainingBalance + 0.001) {
-            toast.error(`Amount cannot exceed the remaining balance of ${currencySymbol} ${splitRemainingBalance.toFixed(2)}.`);
-            return;
-        }
+        if (value.length > 8) value = value.slice(0, 8);
 
-        let changeFromThisEntry = 0;
-        if (amount > splitRemainingBalance) {
-            changeFromThisEntry = Math.round((amount - splitRemainingBalance) * 100) / 100;
-            amount = splitRemainingBalance;
-        }
-
-        setSplitPayments((prev) => [
-            ...prev,
-            {
-                tenderTypeId: tender.id,
-                tenderType: tender.type,
-                description: tender.description,
-                amount,
-                remarks: `${tender.description} payment`,
-                changeGiven: changeFromThisEntry,
-            },
-        ]);
-
-        if (changeFromThisEntry > 0) {
-            setSplitChangeDue((prev) => Math.round((prev + changeFromThisEntry) * 100) / 100);
-        }
-
-        setSplitSelectedTenderId('');
-        setSplitAmountInput('');
-    }, [splitSelectedTenderId, splitAmountInput, splitRemainingBalance, tenders, currencySymbol, splitPayments]);
-
-    const handleRemoveSplitPayment = useCallback((index: number) => {
-        setSplitPayments((prev) => {
-            const removed = prev[index];
-            //@ts-ignore
-            if (removed?.changeGiven) {
-                //@ts-ignore
-                setSplitChangeDue((c) => Math.max(0, Math.round((c - removed.changeGiven) * 100) / 100));
+        let formatted = '';
+        if (value.length > 0) {
+            formatted = value.slice(0, 2);
+            if (value.length >= 3) {
+                formatted += '/' + value.slice(2, 4);
             }
-            return prev.filter((_, i) => i !== index);
+            if (value.length >= 5) {
+                formatted += '/' + value.slice(4, 8);
+            }
+        }
+
+        handleEntryChange(tenderId, 'cardExpiryInput', formatted);
+
+        if (value.length === 8) {
+            const day = parseInt(value.slice(0, 2), 10);
+            const month = parseInt(value.slice(2, 4), 10);
+            const year = parseInt(value.slice(4, 8), 10);
+
+            const parsedDate = new Date(year, month - 1, day);
+
+            if (isValid(parsedDate) && parsedDate.getFullYear() === year) {
+                handleEntryChange(tenderId, 'cardExpiryDate', parsedDate);
+            } else {
+                handleEntryChange(tenderId, 'cardExpiryDate', undefined);
+            }
+        } else {
+            handleEntryChange(tenderId, 'cardExpiryDate', undefined);
+        }
+    };
+
+    function handleApplyPromotion(appliedPromo: AppliedPromotionDetails) {
+        onApplyPromotion(appliedPromo);
+    }
+
+    // ----- Live payment breakdown across all checked methods -----
+    // Rule: with exactly one method checked, a non-cash method implicitly
+    // covers the full remaining balance (no amount field shown for it).
+    // Cash always uses its own amount field (tendered amount), and with 2+
+    // methods checked every method uses its own amount field.
+    const paymentBreakdown = useMemo(() => {
+        let remaining = netAmountToPay;
+        let totalApplied = 0;
+        let totalChangeDue = 0;
+        const details: Record<string, { appliedAmount: number; changeGiven: number; rawAmount: number }> = {};
+
+        checkedTenderIds.forEach((id) => {
+            const tender = tenders?.find((t) => t.id === id);
+            const entry = paymentEntries[id];
+            if (!tender) return;
+
+            const isCash = tender.type === TENDER_TYPES?.CASH;
+            const isSingle = checkedTenderIds.length === 1;
+
+            let rawAmount: number;
+            if (isSingle && !isCash) {
+                rawAmount = remaining;
+            } else {
+                rawAmount = parseFloat(entry?.amount || '0');
+                if (isNaN(rawAmount) || rawAmount < 0) rawAmount = 0;
+            }
+
+            let appliedAmount = rawAmount;
+            let changeGiven = 0;
+
+            if (rawAmount > remaining) {
+                if (isCash) {
+                    changeGiven = Math.round((rawAmount - remaining) * 100) / 100;
+                    appliedAmount = remaining;
+                } else {
+                    appliedAmount = remaining;
+                }
+            }
+
+            appliedAmount = Math.round(appliedAmount * 100) / 100;
+            remaining = Math.max(0, Math.round((remaining - appliedAmount) * 100) / 100);
+            totalApplied = Math.round((totalApplied + appliedAmount) * 100) / 100;
+            totalChangeDue = Math.round((totalChangeDue + changeGiven) * 100) / 100;
+
+            details[id] = { appliedAmount, changeGiven, rawAmount };
         });
-    }, []);
+
+        return {
+            details,
+            totalApplied,
+            remainingBalance: Math.max(0, Math.round((netAmountToPay - totalApplied) * 100) / 100),
+            totalChangeDue,
+        };
+    }, [checkedTenderIds, paymentEntries, netAmountToPay, tenders]);
 
     const [isCouponSelectionModalOpen, setIsCouponSelectionModalOpen] = useState(false);
 
@@ -342,357 +368,317 @@ export default function PaymentScreen({
         toast.info('Discount removed.');
     }, []);
 
-    const changeDue = useMemo(() => {
-        const cashPaid = parseFloat(cashAmountTendered);
-        if (selectedPaymentMethod?.type === TENDER_TYPES?.CASH && !isNaN(cashPaid)) {
-            const calculatedChange = cashPaid - netAmountToPay;
-            return Math.max(0, calculatedChange);
-        }
-        return 0;
-    }, [
-        selectedPaymentMethod,
-        cashAmountTendered,
-        netAmountToPay,
-        loyaltyPointRes?.redeemableValue,
-        appliedPromotionDiscount,
-    ]);
-
     const handleCheckout = useCallback(() => {
-    if (isSplitPayment) {
-        if (splitPayments.length === 0) {
-            toast.error('Please add at least one payment method for split payment.');
+        if (checkedTenderIds.length === 0) {
+            toast.error('Please select a payment method.');
             return;
         }
 
-        if (splitRemainingBalance > 0) {
-            toast.error(`Remaining amount of ${currencySymbol} ${splitRemainingBalance.toFixed(2)} is still due.`);
+        for (const id of checkedTenderIds) {
+            const tender = tenders?.find((t) => t.id === id);
+            const entry = paymentEntries[id];
+            if (!tender) continue;
+
+            if (tender.type === TENDER_TYPES.CHEQUE) {
+                if (!entry?.bankAccountNumber?.trim() || !entry?.chequeReference?.trim()) {
+                    toast.error(`Please enter Bank Account Number and Reference for ${tender.description}.`);
+                    return;
+                }
+            } else if (tender.type === TENDER_TYPES.CREDIT_CARD || tender.type === TENDER_TYPES.DEBIT_CARD) {
+                if (!entry?.cardNumber?.trim()) {
+                    toast.error(`Please enter Card Number for ${tender.description}.`);
+                    return;
+                }
+                if (!entry?.cardExpiryDate) {
+                    toast.error(`Please enter Card Expiry Date for ${tender.description}.`);
+                    return;
+                }
+            }
+
+            if (isMultiPayment || tender.type === TENDER_TYPES.CASH) {
+                const rawAmount = paymentBreakdown.details[id]?.rawAmount ?? 0;
+                if (!rawAmount || rawAmount <= 0) {
+                    toast.error(`Please enter a valid amount for ${tender.description}.`);
+                    return;
+                }
+            }
+        }
+
+        if (paymentBreakdown.remainingBalance > 0) {
+            toast.error(
+                `Remaining amount of ${currencySymbol} ${paymentBreakdown.remainingBalance.toFixed(2)} is still due.`,
+            );
             return;
         }
 
-        const changeDueForSplit = splitChangeDue;
+        const payments: SplitPaymentEntry[] = checkedTenderIds.map((id) => {
+            const tender = tenders?.find((t) => t.id === id) as TenderDetails;
+            const detail = paymentBreakdown.details[id];
+            return {
+                tenderTypeId: tender.id,
+                tenderType: tender.type,
+                description: tender.description,
+                amount: detail?.appliedAmount || 0,
+                remarks: `${tender.description} payment`,
+                //@ts-ignore
+                changeGiven: detail?.changeGiven || 0,
+            };
+        });
+
+        const primaryTenderId = checkedTenderIds[0];
+        const primaryTender = tenders?.find((t) => t.id === primaryTenderId) as TenderDetails;
+
+        const chequeMatch = checkedTenderIds
+            .map((id) => ({ id, tender: tenders?.find((t) => t.id === id) }))
+            .find((x) => x.tender?.type === TENDER_TYPES.CHEQUE);
+        const cardMatch = checkedTenderIds
+            .map((id) => ({ id, tender: tenders?.find((t) => t.id === id) }))
+            .find((x) => x.tender?.type === TENDER_TYPES.CREDIT_CARD || x.tender?.type === TENDER_TYPES.DEBIT_CARD);
+
+        const chequeData = chequeMatch ? paymentEntries[chequeMatch.id] : undefined;
+        const cardData = cardMatch ? paymentEntries[cardMatch.id] : undefined;
+
+        const formattedExpiryDate = cardData?.cardExpiryDate ? moment(cardData.cardExpiryDate).format('DD/MM/YYYY') : null;
 
         onPaymentSuccess({
             netAmountToPay,
-            selectedPaymentMethod: {
-                id: splitPayments[0].tenderTypeId,
-                type: splitPayments[0].tenderType,
-                description: splitPayments[0].description,
-            } as TenderDetails,
-            bankAccountNumber: bankAccountNumber?.trim() || '',
-            chequeReference: chequeReference?.trim() || '',
-            cardNumber: cardNumber?.trim() || '',
-            cardExpiryDate: '',
-            changeDue: changeDueForSplit,
+            selectedPaymentMethod: primaryTender,
+            bankAccountNumber: chequeData?.bankAccountNumber?.trim() || '',
+            chequeReference: chequeData?.chequeReference?.trim() || '',
+            cardNumber: cardData?.cardNumber?.trim() || '',
+            cardExpiryDate: formattedExpiryDate || '',
+            changeDue: paymentBreakdown.totalChangeDue,
             manualDiscount,
             appliedDiscount: appliedDiscounts?.[0] || null,
             ...(loyaltyPointRes ? { loyaltyPointRes } : {}),
-            isSplitPayment: true,
-            payments: splitPayments,
+            isSplitPayment: isMultiPayment,
+            payments,
         });
-        return;
-    }
-
-    if (!selectedPaymentMethod) {
-        toast.error('Please select a payment method.');
-        return;
-    }
-
-    let paymentValid = true;
-
-    if (selectedPaymentMethod.type === TENDER_TYPES.CASH) {
-        const cashPaid = parseFloat(cashAmountTendered || '0');
-        if (isNaN(cashPaid) || cashPaid < netAmountToPay) {
-            toast.error(`Remaining amount of ${currencySymbol} ${(netAmountToPay - cashPaid).toFixed(2)} is still due.`);
-            paymentValid = false;
-        }
-    } 
-    else if (selectedPaymentMethod.type === TENDER_TYPES.CHEQUE) {
-        if (!bankAccountNumber?.trim() || !chequeReference?.trim()) {
-            toast.error('Please enter Bank Account Number and Reference for Cheque payment.');
-            paymentValid = false;
-        }
-    } 
-    else if (isCardPayment) {
-        if (!cardNumber?.trim()) {
-            toast.error('Please enter Card Number');
-            paymentValid = false;
-        }
-        if (!cardExpiryDate) {
-            toast.error('Please enter Card Expiry Date');
-            paymentValid = false;
-        }
-    }
-
-    if (!paymentValid) return;
-
-    const formattedExpiryDate = cardExpiryDate 
-        ? moment(cardExpiryDate).format('DD/MM/YYYY') 
-        : null;
-
-    console.log("✅ Final Payload before sending:", {
-        cardNumber,
-        cardExpiryDate: formattedExpiryDate,
-        selectedPaymentMethod: selectedPaymentMethod.type
-    });
-
-    onPaymentSuccess({
+    }, [
+        checkedTenderIds,
+        paymentEntries,
+        paymentBreakdown,
+        tenders,
+        currencySymbol,
         netAmountToPay,
-        selectedPaymentMethod,
-        bankAccountNumber: bankAccountNumber?.trim() || '',
-        chequeReference: chequeReference?.trim() || '',
-        cardNumber: cardNumber?.trim() || '',
-        cardExpiryDate: formattedExpiryDate ||'' ,
-        changeDue,
         manualDiscount,
-        appliedDiscount: appliedDiscounts?.[0] || null,
-        ...(loyaltyPointRes ? { loyaltyPointRes } : {}),
-        isSplitPayment: false,
-        payments: [
-            {
-                tenderTypeId: selectedPaymentMethod.id,
-                tenderType: selectedPaymentMethod.type,
-                description: selectedPaymentMethod.description,
-                amount: netAmountToPay,
-                remarks: `${selectedPaymentMethod.description} payment`,
-                //@ts-ignore
-                changeGiven: changeDue,
-            },
-        ],
-    });
-}, [
-    selectedPaymentMethod,
-    cashAmountTendered,
-    bankAccountNumber,
-    chequeReference,
-    cardNumber,
-    cardExpiryDate,
-    netAmountToPay,
-    changeDue,
-    manualDiscount,
-    appliedDiscounts,
-    loyaltyPointRes,
-    isCardPayment,
-    currencySymbol,
-    onPaymentSuccess,
-    isSplitPayment,
-    splitPayments,
-    splitRemainingBalance,
-    totalSplitPaid,
-    splitChangeDue,
-]);
+        appliedDiscounts,
+        loyaltyPointRes,
+        isMultiPayment,
+        onPaymentSuccess,
+    ]);
 
     return (
         <div className={`flex ${screenHeight} w-full flex-col rounded-lg bg-white shadow-md`}>
             <div className="flex h-[calc(100%-73px)] min-h-0 flex-1">
                 <div className="flex w-1/2 min-h-0 flex-col overflow-y-auto border-r p-4 pb-0">
-                    <div className="flex items-center justify-end pb-2">
-                        <Button
-                            type="button"
-                            variant={isSplitPayment ? 'default' : 'outline'}
-                            onClick={handleToggleSplitPayment}
-                        >
-                            {isSplitPayment ? 'Cancel Split Payment' : 'Split Payment'}
-                        </Button>
-                    </div>
+                    <div className="border-b pb-4">
+                        <h2 className="text-xl font-semibold">
+                            Payment Method{checkedTenderIds.length > 1 ? 's' : ''}
+                        </h2>
 
-                    {isSplitPayment ? (
-                        <div className="border-b pb-4">
-                            <h2 className="text-xl font-semibold">Split Payment</h2>
-
-                            <div className="my-4 flex items-center gap-2">
-                                <Label htmlFor="splitTenderSelect" className="w-32">Payment Method</Label>
-                                <select
-                                    id="splitTenderSelect"
-                                    value={splitSelectedTenderId}
-                                    onChange={(e) => setSplitSelectedTenderId(e.target.value)}
-                                    className="h-10 flex-1 rounded-md border px-2 text-sm"
-                                >
-                                    <option value="">Select payment method</option>
-                                    {tenders
-                                        ?.filter((t) => t.status === 'ACTIVE')
-                                        .filter((t) => !splitPayments.some((payment) => payment.tenderTypeId === t.id))
-                                        .map((tender) => (
-                                            <option key={tender.id} value={tender.id}>
-                                                {tender.description}
-                                            </option>
-                                        ))}
-                                </select>
-                            </div>
-
-                            <div className="mb-4 flex items-center gap-2">
-                                <Label htmlFor="splitAmountInput" className="w-32">Amount</Label>
-                                <Input
-                                    id="splitAmountInput"
-                                    type="number"
-                                    placeholder="Enter amount"
-                                    value={splitAmountInput}
-                                    onChange={(e) => setSplitAmountInput(e.target.value)}
-                                    className="h-10 flex-1"
-                                />
-                                <Button type="button" onClick={handleAddSplitPayment}>
-                                    Add
-                                </Button>
-                            </div>
-
-                            <div className="mb-2 flex items-center justify-between text-sm font-medium">
-                                <span>Total Paid:</span>
-                                <span>{currencySymbol} {totalSplitPaid.toFixed(2)}</span>
-                            </div>
-
-                            <div className="mb-2 flex items-center justify-between text-sm font-medium">
-                                <span>Remaining Balance:</span>
-                                <span>{currencySymbol} {splitRemainingBalance.toFixed(2)}</span>
-                            </div>
-
-                            <ScrollArea className="h-32 w-full rounded-md border p-2">
-                                {splitPayments.length === 0 ? (
-                                    <p className="text-muted-foreground text-sm">No payments added yet.</p>
-                                ) : (
-                                    <ul className="space-y-1">
-                                        {splitPayments.map((payment, index) => (
-                                            <li key={`${payment.tenderTypeId}-${index}`} className="flex items-center justify-between text-xs">
-                                                <span className="max-w-[65%] font-semibold whitespace-normal">
-                                                    {payment.description}
-                                                </span>
-                                                <span className="flex items-center gap-1">
-                                                    {currencySymbol} {payment.amount.toFixed(2)}
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="icon"
-                                                        className="h-6 w-6 text-red-500 hover:text-red-700"
-                                                        onClick={() => handleRemoveSplitPayment(index)}
-                                                    >
-                                                        <Trash2Icon className="h-3 w-3" />
-                                                    </Button>
-                                                </span>
-                                            </li>
-                                        ))}
-                                    </ul>
-                                )}
-                            </ScrollArea>
-                        </div>
-                    ) : !selectedPaymentMethod ? (
-                        <div className="border-b">
-                            <h2 className="text-xl font-semibold">Select Payment Method</h2>
-                            <RadioGroup
-                                value={selectedPaymentMethod || ''}
-                                onValueChange={(value) => {
-                                    const tender = tenders?.find((t) => t.id === value) || null;
-                                    setSelectedPaymentMethod(tender);
-                                }}
-                                className="grid gap-4 py-4"
-                            >
+                        <ScrollArea className="h-72 w-full pr-2">
+                            <div className="grid gap-4 py-4">
                                 {tenders
                                     ?.filter((t) => t.status === 'ACTIVE')
-                                    .map((tender) => (
-                                        <div key={tender.id} className="flex items-center space-x-2">
-                                            <RadioGroupItem value={tender.id} id={tender.id} />
-                                            <Label htmlFor={tender.id}>{tender.description}</Label>
-                                        </div>
-                                    ))}
-                            </RadioGroup>
-                        </div>
-                    ) : (
-                        <>
-                            <h2 className="mb-4 text-xl font-semibold">
-                                {selectedPaymentMethod?.type === TENDER_TYPES?.CASH && 'Cash Payment'}
-                                {selectedPaymentMethod?.type === TENDER_TYPES?.CREDIT_CARD && 'Card Payment'}
-                                {selectedPaymentMethod?.type === TENDER_TYPES?.DEBIT_CARD && 'Debit Card Payment'}
-                                {selectedPaymentMethod?.type === TENDER_TYPES?.CHEQUE && 'Cheque Payment'}
-                            </h2>
+                                    .map((tender) => {
+                                        const isChecked = checkedTenderIds.includes(tender.id);
+                                        const entry = paymentEntries[tender.id];
+                                        const isCash = tender.type === TENDER_TYPES?.CASH;
+                                        const isCard =
+                                            tender.type === TENDER_TYPES?.CREDIT_CARD ||
+                                            tender.type === TENDER_TYPES?.DEBIT_CARD;
+                                        const isCheque = tender.type === TENDER_TYPES?.CHEQUE;
 
-                            <div className="grid gap-2">
-                                {selectedPaymentMethod?.type === TENDER_TYPES?.CASH && (
-                                    <>
-                                        <Label htmlFor="cashAmount" className="sr-only">Cash Amount</Label>
-                                        <Input
-                                            id="cashAmount"
-                                            type="number"
-                                            placeholder="Enter cash amount tendered"
-                                            value={cashAmountTendered}
-                                            onChange={(e) => setCashAmountTendered(e.target.value)}
-                                            className="h-12 p-3 text-xl"
-                                        />
-                                    </>
-                                )}
+                                        // Disable selecting any other (unchecked) method
+                                        // once cash already covers the full amount due.
+                                        const isDisabledByCash = isCashCoveringFull && !isChecked && !isCash;
 
-                                {isCardPayment && (
-                                    <>
-                                        <Label htmlFor="cardNumber" className="sr-only">Card Number</Label>
-                                        <Input
-                                            id="cardNumber"
-                                            placeholder="Card Number"
-                                            value={cardNumber}
-                                            onChange={(e) => setCardNumber(e.target.value)}
-                                            className="h-8 text-base"
-                                        />
-
-                                        <Label htmlFor="cardExpiryDate" className="sr-only">Expiry Date</Label>
-                                        <div className="flex gap-2">
-                                            <Input
-                                                id="cardExpiryDate"
-                                                placeholder="DD/MM/YYYY"
-                                                value={cardExpiryInput}
-                                                onChange={handleExpiryInputChange}
-                                                maxLength={10}
-                                                className="h-8 text-base"
-                                            />
-
-                                            <Popover>
-                                                <PopoverTrigger asChild>
-                                                    <Button variant="outline" size="icon" className="h-8 w-8">
-                                                        <CalendarIcon className="h-4 w-4" />
-                                                    </Button>
-                                                </PopoverTrigger>
-                                                <PopoverContent className="w-auto p-0">
-                                                    <Calendar
-                                                        mode="single"
-                                                        selected={cardExpiryDate}
-                                                        onSelect={(date) => {
-                                                            setExpiryDate(date);
-                                                            if (date) {
-                                                                setCardExpiryInput(format(date, 'dd/MM/yyyy'));
-                                                            }
-                                                        }}
-                                                        disabled={(date) => date < new Date(new Date().setHours(0, 0, 0, 0))}
+                                        return (
+                                            <div key={tender.id} className={isDisabledByCash ? 'opacity-50' : ''}>
+                                                <div className="flex items-center space-x-2">
+                                                    <Checkbox
+                                                        id={tender.id}
+                                                        checked={isChecked}
+                                                        disabled={isDisabledByCash}
+                                                        onCheckedChange={() => toggleTender(tender.id)}
                                                     />
-                                                </PopoverContent>
-                                            </Popover>
-                                        </div>
-                                    </>
-                                )}
+                                                    <Label htmlFor={tender.id}>{tender.description}</Label>
+                                                </div>
 
-                                {selectedPaymentMethod?.type === TENDER_TYPES?.CHEQUE && (
-                                    <>
-                                        <Label htmlFor="bankAccountNumber" className="sr-only">Bank Account Number</Label>
-                                        <Input
-                                            id="bankAccountNumber"
-                                            placeholder="Bank Account Number"
-                                            value={bankAccountNumber}
-                                            onChange={(e) => setBankAccountNumber(e.target.value)}
-                                            className="h-8 text-base"
-                                        />
-                                        <Label htmlFor="chequeReference" className="sr-only">Reference</Label>
-                                        <Input
-                                            id="chequeReference"
-                                            placeholder="chequeReference"
-                                            value={chequeReference}
-                                            onChange={(e) => setReference(e.target.value)}
-                                            className="h-8 text-base"
-                                        />
-                                    </>
-                                )}
+                                                {isChecked && (
+                                                    <div className="mt-2 grid gap-2 pl-6">
+                                                        {isCash && (
+                                                            <>
+                                                                <Label htmlFor={`cashAmount-${tender.id}`} className="sr-only">
+                                                                    Cash Amount
+                                                                </Label>
+                                                                <Input
+                                                                    id={`cashAmount-${tender.id}`}
+                                                                    type="number"
+                                                                    placeholder="Enter cash amount tendered"
+                                                                    value={entry?.amount || ''}
+                                                                    onChange={(e) =>
+                                                                        handleEntryChange(tender.id, 'amount', e.target.value)
+                                                                    }
+                                                                    className="h-12 p-3 text-xl"
+                                                                />
+                                                                {/* {isCashCoveringFull && (
+                                                                    <p className="text-xs font-medium text-amber-600">
+                                                                        Cash covers the full amount due. Other payment
+                                                                        methods are disabled.
+                                                                    </p>
+                                                                )} */}
+                                                            </>
+                                                        )}
+
+                                                        {isCard && (
+                                                            <>
+                                                                <Label htmlFor={`cardNumber-${tender.id}`} className="sr-only">
+                                                                    Card Number
+                                                                </Label>
+                                                                <Input
+                                                                    id={`cardNumber-${tender.id}`}
+                                                                    placeholder="Card Number"
+                                                                    value={entry?.cardNumber || ''}
+                                                                    onChange={(e) =>
+                                                                        handleEntryChange(tender.id, 'cardNumber', e.target.value)
+                                                                    }
+                                                                    className="h-8 text-base"
+                                                                />
+
+                                                                <Label htmlFor={`cardExpiry-${tender.id}`} className="sr-only">
+                                                                    Expiry Date
+                                                                </Label>
+                                                                <div className="flex gap-2">
+                                                                    <Input
+                                                                        id={`cardExpiry-${tender.id}`}
+                                                                        placeholder="DD/MM/YYYY"
+                                                                        value={entry?.cardExpiryInput || ''}
+                                                                        onChange={(e) => handleExpiryInputChange(tender.id, e)}
+                                                                        maxLength={10}
+                                                                        className="h-8 text-base"
+                                                                    />
+
+                                                                    <Popover>
+                                                                        <PopoverTrigger asChild>
+                                                                            <Button variant="outline" size="icon" className="h-8 w-8">
+                                                                                <CalendarIcon className="h-4 w-4" />
+                                                                            </Button>
+                                                                        </PopoverTrigger>
+                                                                        <PopoverContent className="w-auto p-0">
+                                                                            <Calendar
+                                                                                mode="single"
+                                                                                selected={entry?.cardExpiryDate}
+                                                                                onSelect={(date) => {
+                                                                                    handleEntryChange(tender.id, 'cardExpiryDate', date);
+                                                                                    if (date) {
+                                                                                        handleEntryChange(
+                                                                                            tender.id,
+                                                                                            'cardExpiryInput',
+                                                                                            format(date, 'dd/MM/yyyy'),
+                                                                                        );
+                                                                                    }
+                                                                                }}
+                                                                                disabled={(date) =>
+                                                                                    date < new Date(new Date().setHours(0, 0, 0, 0))
+                                                                                }
+                                                                            />
+                                                                        </PopoverContent>
+                                                                    </Popover>
+                                                                </div>
+
+                                                                {isMultiPayment && (
+                                                                    <>
+                                                                        <Label htmlFor={`cardAmount-${tender.id}`} className="sr-only">
+                                                                            Amount
+                                                                        </Label>
+                                                                        <Input
+                                                                            id={`cardAmount-${tender.id}`}
+                                                                            type="number"
+                                                                            placeholder="Amount for this card"
+                                                                            value={entry?.amount || ''}
+                                                                            onChange={(e) =>
+                                                                                handleEntryChange(tender.id, 'amount', e.target.value)
+                                                                            }
+                                                                            className="h-8 text-base"
+                                                                        />
+                                                                    </>
+                                                                )}
+                                                            </>
+                                                        )}
+
+                                                        {isCheque && (
+                                                            <>
+                                                                <Label htmlFor={`bankAccountNumber-${tender.id}`} className="sr-only">
+                                                                    Bank Account Number
+                                                                </Label>
+                                                                <Input
+                                                                    id={`bankAccountNumber-${tender.id}`}
+                                                                    placeholder="Bank Account Number"
+                                                                    value={entry?.bankAccountNumber || ''}
+                                                                    onChange={(e) =>
+                                                                        handleEntryChange(tender.id, 'bankAccountNumber', e.target.value)
+                                                                    }
+                                                                    className="h-8 text-base"
+                                                                />
+                                                                <Label htmlFor={`chequeReference-${tender.id}`} className="sr-only">
+                                                                    Reference
+                                                                </Label>
+                                                                <Input
+                                                                    id={`chequeReference-${tender.id}`}
+                                                                    placeholder="Reference"
+                                                                    value={entry?.chequeReference || ''}
+                                                                    onChange={(e) =>
+                                                                        handleEntryChange(tender.id, 'chequeReference', e.target.value)
+                                                                    }
+                                                                    className="h-8 text-base"
+                                                                />
+
+                                                                {isMultiPayment && (
+                                                                    <>
+                                                                        <Label htmlFor={`chequeAmount-${tender.id}`} className="sr-only">
+                                                                            Amount
+                                                                        </Label>
+                                                                        <Input
+                                                                            id={`chequeAmount-${tender.id}`}
+                                                                            type="number"
+                                                                            placeholder="Amount for this cheque"
+                                                                            value={entry?.amount || ''}
+                                                                            onChange={(e) =>
+                                                                                handleEntryChange(tender.id, 'amount', e.target.value)
+                                                                            }
+                                                                            className="h-8 text-base"
+                                                                        />
+                                                                    </>
+                                                                )}
+                                                            </>
+                                                        )}
+                                                    </div>
+                                                )}
+                                            </div>
+                                        );
+                                    })}
                             </div>
+                        </ScrollArea>
 
-                            <Button
-                                variant="outline"
-                                className="mt-4 w-full"
-                                onClick={() => setSelectedPaymentMethod(null)}
-                            >
-                                Change Method
-                            </Button>
-                        </>
-                    )}
+                        {isMultiPayment && (
+                            <div className="mt-2 space-y-1 text-sm font-medium">
+                                <div className="flex items-center justify-between">
+                                    <span>Total Applied:</span>
+                                    <span>
+                                        {currencySymbol} {paymentBreakdown.totalApplied.toFixed(2)}
+                                    </span>
+                                </div>
+                                <div className="flex items-center justify-between">
+                                    <span>Remaining Balance:</span>
+                                    <span>
+                                        {currencySymbol} {paymentBreakdown.remainingBalance.toFixed(2)}
+                                    </span>
+                                </div>
+                            </div>
+                        )}
+                    </div>
 
                     <div className="pt-2">
                         {isOnline && netAmountToPay !== 0 && (
@@ -745,7 +731,7 @@ export default function PaymentScreen({
                             <Label htmlFor="changeDue" className="text-lg font-medium">Change Due</Label>
                             <Input
                                 id="changeDue"
-                                value={`${currencySymbol} ${(isSplitPayment ? splitChangeDue : changeDue).toFixed(2)}`}
+                                value={`${currencySymbol} ${paymentBreakdown.totalChangeDue.toFixed(2)}`}
                                 readOnly
                                 className="h-auto p-2 text-right text-2xl font-bold"
                             />

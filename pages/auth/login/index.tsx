@@ -337,6 +337,7 @@ import { LoginSchema, loginSchema } from '@/schema/auth';
 import { useAuthUser } from '@/stores/auth-user.store';
 import type { NextPageWithLayout } from '@/types/next-page.types';
 import { zodResolver } from '@hookform/resolvers/zod';
+import { clearDB } from '@/offline/db';
 import { Loader2 } from 'lucide-react';
 // import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -356,25 +357,35 @@ const LoginPage: NextPageWithLayout = () => {
     const loginFn = useUserLogin();
     const router = useRouter();
 
-    const [systemMode, setSystemMode] = useState<'online' | 'offline'>('online');
+    const [systemMode, setSystemMode] = useState<'online' | 'offline'>('offline');
     const [isSystemModeDialogOpen, setIsSystemModeDialogOpen] = useState(false);
-
     useEffect(() => {
         const savedMode = localStorage.getItem('systemMode') as 'online' | 'offline' | null;
 
         if (savedMode === 'online' || savedMode === 'offline') {
             setSystemMode(savedMode);
         } else {
-            localStorage.setItem('systemMode', 'online');
+            localStorage.setItem('systemMode', 'offline');
         }
     }, []);
 
+    // const handleSaveSystemMode = () => {
+    //     localStorage.setItem('systemMode', systemMode);
+    //     window.location.reload();
+    //     toast.success(`System mode changed to ${systemMode}`);
+    //     setIsSystemModeDialogOpen(false);
+    // };
     const handleSaveSystemMode = () => {
-        localStorage.setItem('systemMode', systemMode);
-        window.location.reload();
-        toast.success(`System mode changed to ${systemMode}`);
-        setIsSystemModeDialogOpen(false);
-    };
+    localStorage.setItem('systemMode', systemMode);
+    localStorage.removeItem(AUTH_TOKEN_KEY);
+    localStorage.removeItem(COMPANY_CONTEXT_KEY);
+    clearDB();
+
+    toast.success(`System mode changed to ${systemMode}`);
+    setIsSystemModeDialogOpen(false);
+
+    window.location.reload(); 
+};
 
     const form = useForm({
         resolver: zodResolver(loginSchema),
@@ -621,7 +632,7 @@ const LoginPage: NextPageWithLayout = () => {
                 />
             )}
 
-            {/* <Dialog open={isSystemModeDialogOpen} onOpenChange={setIsSystemModeDialogOpen}>
+            <Dialog open={isSystemModeDialogOpen} onOpenChange={setIsSystemModeDialogOpen}>
                 <DialogContent>
                     <DialogHeader>
                         <DialogTitle>Select System Mode</DialogTitle>
@@ -656,7 +667,7 @@ const LoginPage: NextPageWithLayout = () => {
                         </Button>
                     </DialogFooter>
                 </DialogContent>
-            </Dialog> */}
+            </Dialog>
         </>
     );
 };

@@ -1,17 +1,29 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { AUTH_TOKEN_KEY } from '@/lib/constant';
 import ConfirmDialog from '@/components/confirm-dialog';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Button } from '@/components/ui/button';
-import { ArrowLeftRight, Laptop, LogOut } from 'lucide-react';
+import { ArrowLeftRight, Home, Laptop, LogOut, Wifi, WifiOff } from 'lucide-react';
 import { Separator } from '@/components/ui/separator';
 import { CompanySelection } from './company-selection';
 import { Company } from '@/api-queries/company-details';
 import { clearDB } from '@/offline/db';
 import { GetTerminalId } from '@/components/system-settings/terminal-id';
+import {
+    Dialog,
+    DialogContent,
+    DialogHeader,
+    DialogTitle,
+    DialogFooter,
+} from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { toast } from 'sonner';
 
 const UserActions = () => {
+    const router = useRouter();
+
     const [logoutConfirmModal, setLogoutConfirmModal] = useState(false);
     const authStore = useAuthUser();
     const userDetails = useAuthUser((state) => state.user);
@@ -19,6 +31,46 @@ const UserActions = () => {
     const isAdmin = userDetails?.companyUserGroups?.[0]?.group?.name?.toLowerCase() === 'admin';
 
     const [isDialogOpen, setIsDialogOpen] = useState(false);
+
+    const [systemMode, setSystemMode] = useState<'online' | 'offline'>('online');
+    const [isSystemModeDialogOpen, setIsSystemModeDialogOpen] = useState(false);
+
+    // NEW: confirmation step for relogin after switching system mode
+    const [relicoginConfirmOpen, setRelicoginConfirmOpen] = useState(false);
+
+    useEffect(() => {
+        const savedMode = localStorage.getItem('systemMode') as 'online' | 'offline' | null;
+
+        if (savedMode === 'online' || savedMode === 'offline') {
+            setSystemMode(savedMode);
+        } else {
+            localStorage.setItem('systemMode', 'online');
+        }
+    }, []);
+
+    // Step 1: called when user clicks "Save" in the system mode dialog
+    const handleSaveSystemMode = () => {
+        localStorage.setItem('systemMode', systemMode);
+        setIsSystemModeDialogOpen(false);
+        toast.success(`System mode changed to ${systemMode}`);
+
+        // Instead of reloading immediately, ask the user to relogin
+        setRelicoginConfirmOpen(true);
+    };
+
+    // Step 2: called when user confirms they want to relogin
+    const handleConfirmRelogin = () => {
+        setRelicoginConfirmOpen(false);
+        clearDB();
+        localStorage.removeItem(AUTH_TOKEN_KEY);
+        authStore.logout();
+        router.push('/auth/login');
+    };
+
+    const handleGoHome = () => {
+        setIsSystemModeDialogOpen(false);
+        router.push('/');
+    };
 
     const handleSelectedCompany = (company: Company) => {
         if (company) {
@@ -35,7 +87,6 @@ const UserActions = () => {
     }
 
     const firstLetter = userDetails?.firstName?.charAt(0)?.toUpperCase() || 'A';
-    console.log('User Details:', userDetails?.firstName, userDetails?.surname || '');
 
     const [showTerminalId, setShowTerminalId] = useState(false);
 
@@ -44,12 +95,10 @@ const UserActions = () => {
             <Popover>
                 <PopoverTrigger asChild>
                     <div className="flex cursor-pointer items-center gap-3 rounded-full border bg-white px-3 py-1.5 shadow-sm transition-all hover:bg-gray-50">
-                        {/* Avatar */}
                         <div className="flex h-9 w-9 items-center justify-center rounded-full bg-green-300 font-bold text-green-900">
                             {firstLetter}
                         </div>
 
-                        {/* User + Company */}
                         <div className="flex flex-col leading-tight">
                             <span className="text-sm font-semibold text-gray-900 whitespace-nowrap">
                                 {userDetails?.firstName} {userDetails?.surname || ''}
@@ -85,6 +134,15 @@ const UserActions = () => {
                         <Separator />
 
                         <div className="flex flex-col gap-2">
+                            <Button
+                                className="w-full justify-between"
+                                variant="secondary"
+                                onClick={() => setIsSystemModeDialogOpen(true)}
+                            >
+                                System Mode: {systemMode}
+                                {systemMode === 'online' ? <Wifi /> : <WifiOff />}
+                            </Button>
+
                             <Button className="w-full" variant="secondary" onClick={() => setShowTerminalId(true)}>
                                 Get Terminal ID
                                 <Laptop />
@@ -130,6 +188,66 @@ const UserActions = () => {
                     variant="destructive"
                 />
             )}
+
+            {/* NEW: relogin confirmation after switching system mode */}
+            {relicoginConfirmOpen && (
+                <ConfirmDialog
+                    open={relicoginConfirmOpen}
+                    setOpen={setRelicoginConfirmOpen}
+                    description="Switching system mode requires you to relogin. Do you want to continue?"
+                    onConfirm={handleConfirmRelogin}
+                    confirmBtnTitle="Relogin"
+                    variant="destructive"
+                />
+            )}
+
+            <Dialog open={isSystemModeDialogOpen} onOpenChange={setIsSystemModeDialogOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Select System Mode</DialogTitle>
+                    </DialogHeader>
+
+                    <div className="space-y-4 py-4">
+                        <Select
+                            value={systemMode}
+                            onValueChange={(value: 'online' | 'offline') => setSystemMode(value)}
+                        >
+                            <SelectTrigger>
+                                <SelectValue placeholder="Select System Mode" />
+                            </SelectTrigger>
+
+                            <SelectContent>
+                                <SelectItem value="online">Online</SelectItem>
+                                <SelectItem value="offline">Offline</SelectItem>
+                            </SelectContent>
+                        </Select>
+                    </div>
+
+                    <DialogFooter className="flex items-center sm:justify-between">
+                        {/* <Button
+                            variant="ghost"
+                            onClick={handleGoHome}
+                            className="gap-2"
+                        >
+                            <Home className="h-4 w-4" />
+                            Home
+                        </Button> */}
+
+                        <div className="flex gap-2">
+                            <Button
+                                variant="outline"
+                                onClick={() => setIsSystemModeDialogOpen(false)}
+                            >
+                                Cancel
+                            </Button>
+
+                            <Button onClick={handleSaveSystemMode}>
+                                Save
+                            </Button>
+                        </div>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </>
     );
 };

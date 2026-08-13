@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.0.1';
+export const APP_VERSION = '1.0.3';
 // const getApiBaseUrl() = 'https://desktopretail.infoware.xyz';
 // // const getApiBaseUrl() = 'http://localhost:3000';
 
