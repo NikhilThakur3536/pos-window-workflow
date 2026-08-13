@@ -150,7 +150,7 @@ const ViewCashRefunds = () => {
                     <Button
                         variant="ghost"
                         size="sm"
-                        onClick={(e) => onViewInvoice(row.original)}
+                        // onClick={(e) => onViewInvoice(row.original)}
                         className="h-8 w-8 p-0"
                         title="View Invoice"
                     >

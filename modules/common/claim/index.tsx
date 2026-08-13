@@ -122,7 +122,7 @@ const GoodsReceivingClaims = () => {
     header: () => <div className="text-center">View</div>,
     cell: ({ row }) => (
         <div className="flex items-center justify-center">
-            <Button
+            {/* <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => {
@@ -139,7 +139,7 @@ const GoodsReceivingClaims = () => {
                 disabled={systemMode !== 'offline' && !row.original.pdfUrl}
             >
                 <Eye className="h-4 w-4" />
-            </Button>
+            </Button> */}
 
                     <DropdownMenu>
                         <DropdownMenuTrigger asChild>
