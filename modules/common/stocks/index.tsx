@@ -75,6 +75,7 @@ export default function StocksList() {
     const data = query?.data?.data?.rows || [];
     const totalRowCount = query?.data?.data?.count || 0;
     const { mutate: updateStock, isPending } = useUpdateCompanyStockDetail();
+    const deviceType = process.env.NEXT_PUBLIC_APP_TYPE;
 
     const largestPriceListCount = data.reduce((max, item) => Math.max(max, item.CompanyStockPricing?.length || 0), 0);
 
@@ -211,10 +212,12 @@ export default function StocksList() {
               ]
             : []),
         {
-            id: 'actions',
-            header: () => <div className="text-center">Actions</div>,
-            cell: ({ row }) => (
-                <div className="flex items-center justify-center gap-1">
+    id: 'actions',
+    header: () => <div className="text-center">Actions</div>,
+    cell: ({ row }) => (
+        <div className="flex items-center justify-center gap-1">
+            {deviceType === 'WAREHOUSE-USER' && (
+                <>
                     <Button
                         onClick={() => {
                             if (
@@ -249,53 +252,55 @@ export default function StocksList() {
                     >
                         <ClipboardList className="h-4 w-4" />
                     </Button>
+                </>
+            )}
 
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={(e) => {
-                            if (
-                                hasPermission(userGroupPermissions, SYSTEM_MODULES.STOCK.MAINTENANCE.code, [
-                                    SYSTEM_PERMISSIONS.UPDATE,
-                                ])
-                            ) {
-                                e.stopPropagation();
-                                setStockId(row.original.id);
-                                setAction(true);
-                            } else {
-                                setIsPermissionDeniedOpen(true);
-                                return;
-                            }
-                        }}
-                        className="h-8 w-8 p-0"
-                    >
-                        <Edit className="h-4 w-4" />
-                    </Button>
+            <Button
+                variant="ghost"
+                size="sm"
+                onClick={(e) => {
+                    if (
+                        hasPermission(userGroupPermissions, SYSTEM_MODULES.STOCK.MAINTENANCE.code, [
+                            SYSTEM_PERMISSIONS.UPDATE,
+                        ])
+                    ) {
+                        e.stopPropagation();
+                        setStockId(row.original.id);
+                        setAction(true);
+                    } else {
+                        setIsPermissionDeniedOpen(true);
+                        return;
+                    }
+                }}
+                className="h-8 w-8 p-0"
+            >
+                <Edit className="h-4 w-4" />
+            </Button>
 
-                    {/* <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={(e) => {
-                            if (
-                                hasPermission(userGroupPermissions, SYSTEM_MODULES.STOCK.MAINTENANCE.code, [
-                                    SYSTEM_PERMISSIONS.DELETE,
-                                ])
-                            ) {
-                                e.preventDefault();
-                                // setSelectedItem(row.original);
-                                // setIsDeleteOpen(true);
-                            } else {
-                                setIsPermissionDeniedOpen(true);
-                                return;
-                            }
-                        }}
-                        className="h-8 w-8 p-0 text-red-600 hover:bg-red-50 hover:text-red-700"
-                    >
-                        <Trash2 className="h-4 w-4" />
-                    </Button> */}
-                </div>
-            ),
-        },
+            {/* <Button
+                variant="ghost"
+                size="sm"
+                onClick={(e) => {
+                    if (
+                        hasPermission(userGroupPermissions, SYSTEM_MODULES.STOCK.MAINTENANCE.code, [
+                            SYSTEM_PERMISSIONS.DELETE,
+                        ])
+                    ) {
+                        e.preventDefault();
+                        // setSelectedItem(row.original);
+                        // setIsDeleteOpen(true);
+                    } else {
+                        setIsPermissionDeniedOpen(true);
+                        return;
+                    }
+                }}
+                className="h-8 w-8 p-0 text-red-600 hover:bg-red-50 hover:text-red-700"
+            >
+                <Trash2 className="h-4 w-4" />
+            </Button> */}
+        </div>
+    ),
+},
     ];
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
