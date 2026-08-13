@@ -3298,6 +3298,7 @@ const handleConfirmQuickAdd = useCallback(() => {
     }, [cartItems, customerData, voidSaleReason]);
 
     // Cart Columns
+    const deviceType = process.env.NEXT_PUBLIC_APP_TYPE;
 
     const cartColumns = useMemo(() => {
         const selectedPromotion = appliedPromotion?.promotion;
@@ -3726,11 +3727,11 @@ const handleConfirmQuickAdd = useCallback(() => {
 
                     <div className="mt-4 flex items-center justify-between border-t pt-4">
                         <div className="flex items-center gap-2">
-                            <DebtorSelection
+                            {deviceType ==='WAREHOUSE-USER' &&(<DebtorSelection
                                 selectedDebtor={selectedDebtor}
                                 onSelectDebtor={setSelectedDebtor}
                                 isOnline={isOnline}
-                            />
+                            />)}
 
                             {selectedDebtor && (
                                 <CreditCharge

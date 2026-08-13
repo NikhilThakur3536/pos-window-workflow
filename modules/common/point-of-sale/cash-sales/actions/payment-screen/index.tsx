@@ -233,10 +233,9 @@ export default function PaymentScreen({
     }
 
     // ----- Live payment breakdown across all checked methods -----
-    // Rule: with exactly one method checked, a non-cash method implicitly
-    // covers the full remaining balance (no amount field shown for it).
-    // Cash always uses its own amount field (tendered amount), and with 2+
-    // methods checked every method uses its own amount field.
+    // Rule: only cash is allowed to exceed the remaining balance (excess becomes change).
+    // Non-cash methods are always capped to the remaining balance.
+    // With exactly one non-cash method selected and amount left empty, it auto-applies the full remaining balance.
     const paymentBreakdown = useMemo(() => {
         let remaining = netAmountToPay;
         let totalApplied = 0;
@@ -253,7 +252,9 @@ export default function PaymentScreen({
 
             let rawAmount: number;
             if (isSingle && !isCash) {
-                rawAmount = remaining;
+                // Auto-fill full remaining when single non-cash and amount not entered
+                const typed = parseFloat(entry?.amount || '0');
+                rawAmount = isNaN(typed) || typed <= 0 ? remaining : typed;
             } else {
                 rawAmount = parseFloat(entry?.amount || '0');
                 if (isNaN(rawAmount) || rawAmount < 0) rawAmount = 0;
@@ -267,6 +268,7 @@ export default function PaymentScreen({
                     changeGiven = Math.round((rawAmount - remaining) * 100) / 100;
                     appliedAmount = remaining;
                 } else {
+                    // Non-cash cannot exceed remaining – cap it
                     appliedAmount = remaining;
                 }
             }
@@ -379,12 +381,16 @@ export default function PaymentScreen({
             const entry = paymentEntries[id];
             if (!tender) continue;
 
-            if (tender.type === TENDER_TYPES.CHEQUE) {
+            const isCash = tender.type === TENDER_TYPES?.CASH;
+            const isCard = tender.type === TENDER_TYPES?.CREDIT_CARD || tender.type === TENDER_TYPES?.DEBIT_CARD;
+            const isCheque = tender.type === TENDER_TYPES?.CHEQUE;
+
+            if (isCheque) {
                 if (!entry?.bankAccountNumber?.trim() || !entry?.chequeReference?.trim()) {
                     toast.error(`Please enter Bank Account Number and Reference for ${tender.description}.`);
                     return;
                 }
-            } else if (tender.type === TENDER_TYPES.CREDIT_CARD || tender.type === TENDER_TYPES.DEBIT_CARD) {
+            } else if (isCard) {
                 if (!entry?.cardNumber?.trim()) {
                     toast.error(`Please enter Card Number for ${tender.description}.`);
                     return;
@@ -395,12 +401,21 @@ export default function PaymentScreen({
                 }
             }
 
-            if (isMultiPayment || tender.type === TENDER_TYPES.CASH) {
-                const rawAmount = paymentBreakdown.details[id]?.rawAmount ?? 0;
+            const detail = paymentBreakdown.details[id];
+            const rawAmount = detail?.rawAmount ?? 0;
+
+            // Require a positive amount for cash always, and for multi-payment methods
+            if (isCash || isMultiPayment) {
                 if (!rawAmount || rawAmount <= 0) {
                     toast.error(`Please enter a valid amount for ${tender.description}.`);
                     return;
                 }
+            }
+
+            // Non-cash methods can NEVER exceed the remaining balance (single or multi)
+            if (!isCash && detail && detail.rawAmount > detail.appliedAmount + 0.001) {
+                toast.error(`Amount for ${tender.description} cannot exceed the remaining balance.`);
+                return;
             }
         }
 
@@ -588,23 +603,20 @@ export default function PaymentScreen({
                                                                     </Popover>
                                                                 </div>
 
-                                                                {isMultiPayment && (
-                                                                    <>
-                                                                        <Label htmlFor={`cardAmount-${tender.id}`} className="sr-only">
-                                                                            Amount
-                                                                        </Label>
-                                                                        <Input
-                                                                            id={`cardAmount-${tender.id}`}
-                                                                            type="number"
-                                                                            placeholder="Amount for this card"
-                                                                            value={entry?.amount || ''}
-                                                                            onChange={(e) =>
-                                                                                handleEntryChange(tender.id, 'amount', e.target.value)
-                                                                            }
-                                                                            className="h-8 text-base"
-                                                                        />
-                                                                    </>
-                                                                )}
+                                                                {/* Amount field always visible for card */}
+                                                                <Label htmlFor={`cardAmount-${tender.id}`} className="sr-only">
+                                                                    Amount
+                                                                </Label>
+                                                                <Input
+                                                                    id={`cardAmount-${tender.id}`}
+                                                                    type="number"
+                                                                    placeholder="Amount for this card"
+                                                                    value={entry?.amount || ''}
+                                                                    onChange={(e) =>
+                                                                        handleEntryChange(tender.id, 'amount', e.target.value)
+                                                                    }
+                                                                    className="h-8 text-base"
+                                                                />
                                                             </>
                                                         )}
 
@@ -635,23 +647,20 @@ export default function PaymentScreen({
                                                                     className="h-8 text-base"
                                                                 />
 
-                                                                {isMultiPayment && (
-                                                                    <>
-                                                                        <Label htmlFor={`chequeAmount-${tender.id}`} className="sr-only">
-                                                                            Amount
-                                                                        </Label>
-                                                                        <Input
-                                                                            id={`chequeAmount-${tender.id}`}
-                                                                            type="number"
-                                                                            placeholder="Amount for this cheque"
-                                                                            value={entry?.amount || ''}
-                                                                            onChange={(e) =>
-                                                                                handleEntryChange(tender.id, 'amount', e.target.value)
-                                                                            }
-                                                                            className="h-8 text-base"
-                                                                        />
-                                                                    </>
-                                                                )}
+                                                                {/* Amount field always visible for cheque */}
+                                                                <Label htmlFor={`chequeAmount-${tender.id}`} className="sr-only">
+                                                                    Amount
+                                                                </Label>
+                                                                <Input
+                                                                    id={`chequeAmount-${tender.id}`}
+                                                                    type="number"
+                                                                    placeholder="Amount for this cheque"
+                                                                    value={entry?.amount || ''}
+                                                                    onChange={(e) =>
+                                                                        handleEntryChange(tender.id, 'amount', e.target.value)
+                                                                    }
+                                                                    className="h-8 text-base"
+                                                                />
                                                             </>
                                                         )}
                                                     </div>

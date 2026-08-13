@@ -552,12 +552,21 @@ export interface UtilityFilterProps {
   sourceTypes?: (SourceType | POSReportSourceType)[];
 }
 
-const sourceTypeOptions = [
+const deviceType = process.env.NEXT_PUBLIC_APP_TYPE;
+
+const allSourceTypeOptions = [
   { label: 'POS Cash Sale', value: 'POS_CASH_SALE' },
   { label: 'Account Sale', value: 'ACCOUNT_SALE' },
   { label: 'POS Refund', value: 'POS_REFUND' },
   { label: 'Debtor Receipt', value: 'DEBTOR_RECEIPT' },
 ];
+
+const sourceTypeOptions =
+  deviceType === 'WAREHOUSE-USER'
+    ? allSourceTypeOptions
+    : allSourceTypeOptions.filter(
+        (opt) => opt.value === 'POS_CASH_SALE' || opt.value === 'POS_REFUND',
+      );
 
 const UtilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => {
   const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
@@ -586,7 +595,7 @@ const UtilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => {
   } = useTableFilters<UtilityFilterProps>({ ...initialFilters });
 
   const { data: companiesData } = useGetCompanies({ limit: 1000 });
-  const { data: tendersData } = useGetTenders({ limit: 1000 });
+  const { data: tendersData } = useGetTenders({ isParentNull: true, isDiscountParent: false });
   const { data: tillsData } = useGetTills({ limit: 1000 });
 
   const hasDates = Boolean(appliedFilters?.fromDate && appliedFilters?.toDate);
@@ -711,30 +720,33 @@ const UtilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => {
 
       {type === 'x-report' && (
         <>
-          <MultiSelect
-            options={
-              companiesData?.data?.map((c: any) => ({
-                label: c.companyName,
-                value: c.id,
-              })) || []
-            }
-            value={filters.companyIds || []}
-            onChange={(val) => setFilters({ ...filters, companyIds: val })}
-            placeholder="Select Companies"
-          />
+          {deviceType === 'WAREHOUSE-USER' && (
+  <>
+    <MultiSelect
+      options={
+        companiesData?.data?.map((c: any) => ({
+          label: c.companyName,
+          value: c.id,
+        })) || []
+      }
+      value={filters.companyIds || []}
+      onChange={(val) => setFilters({ ...filters, companyIds: val })}
+      placeholder="Select Companies"
+    />
 
-          <MultiSelect
-            options={
-              tillsData?.data?.rows?.map((t: any) => ({
-                label: t.name || `Till ${t.tillNumber}`,
-                value: t.terminalId || t.id,
-              })) || []
-            }
-            value={filters.terminalIds || []}
-            onChange={(val) => setFilters({ ...filters, terminalIds: val })}
-            placeholder="Select Terminals / Tills"
-          />
-
+    <MultiSelect
+      options={
+        tillsData?.data?.rows?.map((t: any) => ({
+          label: t.name || `Till ${t.tillNumber}`,
+          value: t.terminalId || t.id,
+        })) || []
+      }
+      value={filters.terminalIds || []}
+      onChange={(val) => setFilters({ ...filters, terminalIds: val })}
+      placeholder="Select Terminals / Tills"
+    />
+  </>
+)}
           <MultiSelect
             options={
               tendersData?.data?.rows?.map((t: any) => ({

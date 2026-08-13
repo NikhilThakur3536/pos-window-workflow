@@ -901,9 +901,9 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.code)
                               ? [
                                     { label: 'View Stocks', href: '/stocks', icon: ShoppingCart },
-                                    ...(isChildCompany
-                                        ? []
-                                        : [{ label: 'Add Stock Item', href: '/stocks?action=true', icon: ClipboardCheck }]),
+                                    // ...(isChildCompany
+                                    //     ? []
+                                    //     : [{ label: 'Add Stock Item', href: '/stocks?action=true', icon: ClipboardCheck }]),
                                 ]
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code)
@@ -953,6 +953,7 @@ export const getMenuData = (
                                                           : []),
                                                   ],
                                               },
+                                              
                                           ]
                                         : []),
                                     // ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.code)
@@ -1014,8 +1015,23 @@ export const getMenuData = (
                                                       },
                                                   ],
                                               },
+                                              
                                           ]
                                         : []),
+                                        {
+                                                label:"Report",
+                                                icon:Notebook,
+                                                subMenuItems:[
+                                                    {
+                                                       label:'X-Report',
+                                                       href:'/utilities/reports/x-report',
+                                                    },
+                                                    {
+                                                        label:'Pos-Report',
+                                                        href:'/utilities/reports/pos-report'
+                                                    }
+                                                ]
+                                              }
                                 ],
 
                       'point-of-sale': [
