@@ -519,7 +519,7 @@ import { PageLoader } from '@/components/custom-components/PageLoader';
 import TableDateFilter from '@/components/table/table-date-filter';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { MultiSelect } from '@/components/ui/Multi-select';
-import { Download, DollarSign, CreditCard, Wallet, TrendingUp, AlertTriangle, RefreshCw, Calendar } from 'lucide-react';
+import { Download, DollarSign, CreditCard, Wallet, TrendingUp, AlertTriangle, RefreshCw, Calendar, FileText } from 'lucide-react';
 import moment from 'moment-timezone';
 import { type ColumnDef } from '@tanstack/react-table';
 
@@ -644,6 +644,18 @@ const UtilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => {
     }
   }
 
+  async function downloadPDF() {
+    try {
+      if (type === 'x-report') {
+        await downloadXCsvReport({ ...xPayload, isPdf: true });
+      } else {
+        await downloadCsvReport({ ...posPayload, isPdf: true });
+      }
+    } catch (error) {
+      console.error('Error downloading PDF report:', error);
+    }
+  }
+
   const posReportColumns: ColumnDef<POSReportRow>[] = [
     {
       accessorKey: 'sequenceNo',
@@ -721,32 +733,32 @@ const UtilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => {
       {type === 'x-report' && (
         <>
           {deviceType === 'WAREHOUSE-USER' && (
-  <>
-    <MultiSelect
-      options={
-        companiesData?.data?.map((c: any) => ({
-          label: c.companyName,
-          value: c.id,
-        })) || []
-      }
-      value={filters.companyIds || []}
-      onChange={(val) => setFilters({ ...filters, companyIds: val })}
-      placeholder="Select Companies"
-    />
+            <>
+              <MultiSelect
+                options={
+                  companiesData?.data?.map((c: any) => ({
+                    label: c.companyName,
+                    value: c.id,
+                  })) || []
+                }
+                value={filters.companyIds || []}
+                onChange={(val) => setFilters({ ...filters, companyIds: val })}
+                placeholder="Select Companies"
+              />
 
-    <MultiSelect
-      options={
-        tillsData?.data?.rows?.map((t: any) => ({
-          label: t.name || `Till ${t.tillNumber}`,
-          value: t.terminalId || t.id,
-        })) || []
-      }
-      value={filters.terminalIds || []}
-      onChange={(val) => setFilters({ ...filters, terminalIds: val })}
-      placeholder="Select Terminals / Tills"
-    />
-  </>
-)}
+              <MultiSelect
+                options={
+                  tillsData?.data?.rows?.map((t: any) => ({
+                    label: t.name || `Till ${t.tillNumber}`,
+                    value: t.terminalId || t.id,
+                  })) || []
+                }
+                value={filters.terminalIds || []}
+                onChange={(val) => setFilters({ ...filters, terminalIds: val })}
+                placeholder="Select Terminals / Tills"
+              />
+            </>
+          )}
           <MultiSelect
             options={
               tendersData?.data?.rows?.map((t: any) => ({
@@ -771,6 +783,10 @@ const UtilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => {
         <Button onClick={downloadCSV} variant="outline">
           <Download className="mr-2 h-4 w-4" />
           CSV
+        </Button>
+        <Button onClick={downloadPDF} variant="outline">
+          <FileText className="mr-2 h-4 w-4" />
+          PDF
         </Button>
       </div>
     </div>
