@@ -105,13 +105,15 @@ export async function downloadCsvReport(
 ): Promise<void> {
   const isPdf = payload.isPdf === true;
 
+  // Remove isPdf from the rest of the payload so it doesn't get spread
+  const { isPdf: _ignored, ...restPayload } = payload;
+
   const response = await axiosInstance({
     url: apiUrls.company.reports.posReports.url,
     method: apiUrls.company.reports.posReports.method,
     data: {
-      ...payload,
-      isCsv: !isPdf,
-      isPdf: isPdf,
+      ...restPayload,
+      ...(isPdf ? { isPdf: true } : { isCsv: true }),
     },
     responseType: 'blob',
     headers: {
@@ -130,18 +132,14 @@ export async function downloadCsvReport(
   const url = window.URL.createObjectURL(blob);
 
   const a = document.createElement('a');
-
   a.href = url;
-
   a.download = isPdf ? `POS-REPORT.pdf` : `POS-REPORT.xlsx`;
 
   document.body.appendChild(a);
-
   a.click();
-
   window.URL.revokeObjectURL(url);
+  document.body.removeChild(a); // good practice
 }
-
 
 
 
