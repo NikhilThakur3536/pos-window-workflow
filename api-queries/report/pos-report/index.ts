@@ -101,43 +101,45 @@ export const useGetPOSReport = (payload: POSReportPayload, enabled: boolean = tr
 };
 
 export async function downloadCsvReport(
-  payload:POSReportPayload
-):Promise<void>{
+  payload: POSReportPayload & { isPdf?: boolean }
+): Promise<void> {
+  const isPdf = payload.isPdf === true;
+
   const response = await axiosInstance({
     url: apiUrls.company.reports.posReports.url,
-      method: apiUrls.company.reports.posReports.method,
-      data:{
-        ...payload,
-        isCsv:true
-      },
-      responseType: 'blob',
-        headers: {
-            Accept:
-                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        },
+    method: apiUrls.company.reports.posReports.method,
+    data: {
+      ...payload,
+      isCsv: !isPdf,
+      isPdf: isPdf,
+    },
+    responseType: 'blob',
+    headers: {
+      Accept: isPdf
+        ? 'application/pdf'
+        : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    },
+  });
 
-  }
-    
-  )
+  const blob = new Blob([response.data], {
+    type: isPdf
+      ? 'application/pdf'
+      : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
 
+  const url = window.URL.createObjectURL(blob);
 
-    const blob = new Blob([response.data], {
-        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    });
+  const a = document.createElement('a');
 
-    const url = window.URL.createObjectURL(blob);
+  a.href = url;
 
-    const a = document.createElement('a');
+  a.download = isPdf ? `POS-REPORT.pdf` : `POS-REPORT.xlsx`;
 
-    a.href = url;
+  document.body.appendChild(a);
 
-    a.download = `POS REPORT.xlsx`;
+  a.click();
 
-    document.body.appendChild(a);
-
-    a.click();
-
-    window.URL.revokeObjectURL(url);
+  window.URL.revokeObjectURL(url);
 }
 
 
