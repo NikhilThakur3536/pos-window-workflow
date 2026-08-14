@@ -4,12 +4,11 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Separator } from '@/components/ui/separator';
-import { Box, FileSpreadsheet, History, ShoppingCart, Store, Tag, Wifi, WifiOff } from 'lucide-react';
+import { Box, FileSpreadsheet, History, ShoppingCart, Store, Tag } from 'lucide-react';
 import { hasPermission } from '@/components/permission-guards';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import { useRouter } from 'next/router';
-import ConfirmDialog from '@/components/confirm-dialog';
 
 export interface ImportGroup {
     name: string;
@@ -36,8 +35,6 @@ const DataImportCenter = () => {
 
     const [isOfflineMode, setIsOfflineMode] = useState(false);
 
-    const [switchModeConfirmOpen, setSwitchModeConfirmOpen] = useState(false);
-
     useEffect(() => {
         const checkSystemMode = () => {
             const systemMode = localStorage.getItem('systemMode');
@@ -52,16 +49,6 @@ const DataImportCenter = () => {
             window.removeEventListener('storage', checkSystemMode);
         };
     }, []);
-
-    const handleSwitchToOnline = () => {
-        setSwitchModeConfirmOpen(true);
-    };
-
-    const handleConfirmSwitchToOnline = () => {
-        setSwitchModeConfirmOpen(false);
-        localStorage.setItem('systemMode', 'online');
-        router.push('/auth/login');
-    };
 
 
     function hasImportPermission(code: string) {
@@ -232,7 +219,7 @@ const DataImportCenter = () => {
 
     return (
         <div className="relative">
-            <div className={`!bg-white p-4 transition-all duration-500 ${isOfflineMode ? 'pointer-events-none blur-sm select-none' : ''}`}>
+            <div className="!bg-white p-4">
                 <div className="mb-6 flex items-center justify-between">
                     <div>
                         <h1 className="text-xl font-bold tracking-tight">Data Import Center</h1>
@@ -304,7 +291,7 @@ const DataImportCenter = () => {
                                             <ImportModule
                                                 module={sheet.module}
                                                 route={sheet.route}
-                                                hasPermission={sheet.hasImportPermission}
+                                                hasPermission={sheet.hasImportPermission && !isOfflineMode}
                                                 noLabel
                                                 {...(sheet.customRoute && { customRoute: sheet.customRoute })}
                                                 {...(sheet.fileFieldName && { fileFieldName: sheet.fileFieldName })}
@@ -317,76 +304,6 @@ const DataImportCenter = () => {
                     ))}
                 </Tabs>
             </div>
-
-            {isOfflineMode && !switchModeConfirmOpen && (
-                <div className="fixed inset-0 z-[100] flex items-center justify-center">
-                    <style>{`
-                        @keyframes offlineOverlayFadeIn {
-                            0% { opacity: 0; }
-                            100% { opacity: 1; }
-                        }
-                        @keyframes offlineModalIn {
-                            0% { opacity: 0; transform: scale(0.85) translateY(24px); }
-                            60% { opacity: 1; transform: scale(1.03) translateY(-4px); }
-                            100% { opacity: 1; transform: scale(1) translateY(0); }
-                        }
-                        @keyframes offlinePulseRing {
-                            0% { box-shadow: 0 0 0 0 rgba(239,68,68,0.45); }
-                            70% { box-shadow: 0 0 0 18px rgba(239,68,68,0); }
-                            100% { box-shadow: 0 0 0 0 rgba(239,68,68,0); }
-                        }
-                        .offline-overlay-fade-in { animation: offlineOverlayFadeIn 0.4s ease-out forwards; }
-                        .offline-modal-in { animation: offlineModalIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
-                        .offline-pulse-icon { animation: offlinePulseRing 2s infinite; }
-                    `}</style>
-
-                    <div className="offline-overlay-fade-in absolute inset-0 bg-black/50 backdrop-blur-md" />
-
-                    <div className="offline-modal-in relative z-10 w-full max-w-md rounded-2xl bg-white p-8 shadow-2xl">
-                        <div className="flex flex-col items-center gap-4 text-center">
-                            <div className="offline-pulse-icon flex h-16 w-16 items-center justify-center rounded-full bg-red-100">
-                                <WifiOff className="h-8 w-8 text-red-500" />
-                            </div>
-
-                            <h2 className="text-xl font-bold text-gray-900">You're Offline</h2>
-
-                            <p className="text-sm text-muted-foreground">
-                                You need to switch to online mode to perform operations in this module.
-                            </p>
-
-                            <Button
-                                className="mt-2 w-full gap-2 bg-blue-600 transition-transform duration-200 hover:scale-[1.02] hover:bg-blue-700 active:scale-95"
-                                onClick={handleSwitchToOnline}
-                            >
-                                <Wifi className="h-4 w-4" />
-                                Switch to Online Mode
-                            </Button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            {switchModeConfirmOpen && (
-                <>
-                    <style>{`
-                        [data-slot="dialog-overlay"] {
-                            z-index: 200 !important;
-                        }
-                        [data-slot="dialog-content"] {
-                            z-index: 201 !important;
-                        }
-                    `}</style>
-
-                    <ConfirmDialog
-                        open={switchModeConfirmOpen}
-                        setOpen={setSwitchModeConfirmOpen}
-                        description="Switching to online mode requires you to relogin. Do you want to continue?"
-                        onConfirm={handleConfirmSwitchToOnline}
-                        confirmBtnTitle="Yes"
-                        variant="destructive"
-                    />
-                </>
-            )}
         </div>
     );
 };
