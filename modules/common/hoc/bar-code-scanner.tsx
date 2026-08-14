@@ -198,8 +198,8 @@ export default function BarcodeScanner({
                     : 999;
 
             const isScannerInput =
-                barcode.length >= 1 &&
-                averageKeyTime < 30;
+                barcode.length >= 2 &&
+                averageKeyTime < 60;
 
             if (isScannerInput) {
                 console.log(
