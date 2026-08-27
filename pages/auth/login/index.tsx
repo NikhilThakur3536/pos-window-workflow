@@ -357,7 +357,7 @@ const LoginPage: NextPageWithLayout = () => {
     const loginFn = useUserLogin();
     const router = useRouter();
 
-    const [systemMode, setSystemMode] = useState<'online' | 'offline'>('offline');
+    const [systemMode, setSystemMode] = useState<'online' | 'offline'>('online');
     const [isSystemModeDialogOpen, setIsSystemModeDialogOpen] = useState(false);
     useEffect(() => {
         const savedMode = localStorage.getItem('systemMode') as 'online' | 'offline' | null;
@@ -365,7 +365,7 @@ const LoginPage: NextPageWithLayout = () => {
         if (savedMode === 'online' || savedMode === 'offline') {
             setSystemMode(savedMode);
         } else {
-            localStorage.setItem('systemMode', 'offline');
+            localStorage.setItem('systemMode', 'online');
         }
     }, []);
 

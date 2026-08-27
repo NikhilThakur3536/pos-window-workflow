@@ -519,7 +519,19 @@ import { PageLoader } from '@/components/custom-components/PageLoader';
 import TableDateFilter from '@/components/table/table-date-filter';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { MultiSelect } from '@/components/ui/Multi-select';
-import { Download, DollarSign, CreditCard, Wallet, TrendingUp, AlertTriangle, RefreshCw, Calendar, FileText } from 'lucide-react';
+import {
+  Download,
+  DollarSign,
+  CreditCard,
+  Wallet,
+  TrendingUp,
+  AlertTriangle,
+  RefreshCw,
+  Calendar,
+  FileText,
+  Printer,
+  Loader2,
+} from 'lucide-react';
 import moment from 'moment-timezone';
 import { type ColumnDef } from '@tanstack/react-table';
 
@@ -602,6 +614,9 @@ const UtilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => {
   const canShowXReport = type === 'x-report';
   const canShowPOSReport = type === 'pos-report';
 
+  // NEW: tracks whether a PDF is currently being fetched/prepared for printing
+  const [isPreparingPrint, setIsPreparingPrint] = useState(false);
+
   const xPayload: XReportPayload = {
     companyIds: appliedFilters?.companyIds || [],
     terminalIds: appliedFilters?.terminalIds || [],
@@ -644,16 +659,92 @@ const UtilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => {
     }
   }
 
-  async function downloadPDF() {
+  const isElectron =
+    typeof window !== 'undefined' && Boolean((window as any)?.electronAPI?.printLabel);
+
+  async function printPDF() {
+    setIsPreparingPrint(true);
+
     try {
-      if (type === 'x-report') {
-        await downloadXCsvReport({ ...xPayload, isPdf: true });
+      const blob =
+        type === 'x-report'
+        //@ts-ignore
+          ? await downloadXCsvReport({ ...xPayload, isPdf: true, returnBlob: true })
+          //@ts-ignore
+          : await downloadCsvReport({ ...posPayload, isPdf: true, returnBlob: true });
+
+      if (isElectron) {
+        //@ts-ignore
+        await printPDFViaElectron(blob);
       } else {
-        await downloadCsvReport({ ...posPayload, isPdf: true });
+        //@ts-ignore
+        await printPDFViaBrowser(blob);
       }
     } catch (error) {
-      console.error('Error downloading PDF report:', error);
+      console.error('Error preparing PDF for print:', error);
+    } finally {
+      setIsPreparingPrint(false);
     }
+  }
+
+  async function printPDFViaElectron(blob: Blob) {
+    const arrayBuffer = await blob.arrayBuffer();
+
+    const success = await (window as any).electronAPI.printLabel({
+      type: 'pdf-buffer',
+      buffer: arrayBuffer,
+      copies: 1,
+      silent: false,
+    });
+
+    if (!success) {
+      throw new Error('Electron print-label IPC call returned failure');
+    }
+  }
+
+  function printPDFViaBrowser(blob: Blob) {
+    return new Promise<void>((resolve) => {
+      const blobUrl = URL.createObjectURL(blob);
+      const printFrame = document.createElement('iframe');
+
+      const cleanup = () => {
+        if (printFrame.parentNode) {
+          printFrame.parentNode.removeChild(printFrame);
+        }
+        URL.revokeObjectURL(blobUrl);
+      };
+
+      printFrame.style.position = 'fixed';
+      printFrame.style.right = '0';
+      printFrame.style.bottom = '0';
+      printFrame.style.width = '0';
+      printFrame.style.height = '0';
+      printFrame.style.border = '0';
+      printFrame.src = blobUrl;
+
+      printFrame.onload = () => {
+        // PDF is loaded and ready — resolve so the caller can clear the
+        // loading state, then trigger the print dialog.
+        resolve();
+
+        try {
+          printFrame.contentWindow?.focus();
+          printFrame.contentWindow?.print();
+        } catch (err) {
+          console.error('Error opening print dialog:', err);
+        }
+
+        // Clean up once the print dialog has been dismissed (best-effort;
+        // not all browsers fire onafterprint inside an iframe reliably,
+        // so we also fall back to a timeout).
+        if (printFrame.contentWindow) {
+          printFrame.contentWindow.onafterprint = cleanup;
+        }
+        setTimeout(cleanup, 60000);
+      };
+
+      document.body.appendChild(printFrame);
+    });
   }
 
   const posReportColumns: ColumnDef<POSReportRow>[] = [
@@ -784,9 +875,18 @@ const UtilityReport = ({ type = 'x-report' }: { type?: UtilityReportType }) => {
           <Download className="mr-2 h-4 w-4" />
           CSV
         </Button>
-        <Button onClick={downloadPDF} variant="outline">
-          <FileText className="mr-2 h-4 w-4" />
-          PDF
+        <Button onClick={printPDF} variant="outline" disabled={isPreparingPrint}>
+          {isPreparingPrint ? (
+            <>
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              Preparing PDF...
+            </>
+          ) : (
+            <>
+              <Printer className="mr-2 h-4 w-4" />
+              Print PDF
+            </>
+          )}
         </Button>
       </div>
     </div>

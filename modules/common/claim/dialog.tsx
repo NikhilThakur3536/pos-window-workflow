@@ -19,7 +19,7 @@ interface ClaimDetailDialogProps {
 }
 
 export default function ClaimDetailDialog({ claim, open, onClose }: ClaimDetailDialogProps) {
-    const currencySymbol = '$'; // You can pull this from useAuthUser like in other components
+    const currencySymbol = '$'; 
 
     const totalClaimAmount = claim.items.reduce((sum, item) => {
         return sum + (item.quantity * item.unitClaimExclusive);

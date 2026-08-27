@@ -340,9 +340,7 @@ const lineTotal = useMemo(() => calculateLineTotal(), [calculateLineTotal]);
                 ];
             });
 
-            toast.success(
-                `${product.description} added to cart`
-            );
+
         },
         []
     );
@@ -1228,6 +1226,25 @@ const handleConfirmQuickAdd = useCallback(() => {
                                     {item.description}{' '}
                                     {item.selectedSerialNumber ? `(Serial: ${item.selectedSerialNumber})` : ''}
                                 </p>
+                            </TooltipContent>
+                        </Tooltip>
+                    </TooltipProvider>
+                ),
+            },
+            {
+                key: 'description',
+                label: 'Description',
+                className: 'w-[200px]',
+                render: (item: CashSaleCartItem) => (
+                    <TooltipProvider>
+                        <Tooltip>
+                            <TooltipTrigger asChild>
+                                <span className="block truncate">
+                                    {item.description}
+                                </span>
+                            </TooltipTrigger>
+                            <TooltipContent className="max-w-xs">
+                                <p>{item.description}</p>
                             </TooltipContent>
                         </Tooltip>
                     </TooltipProvider>
