@@ -9,7 +9,7 @@ const fs = require('fs').promises
 const fsSync = require('fs');
 const os= require("os")
 const { exec } = require("child_process");
-const { autoUpdater } = requiire('electron-updater')
+const { autoUpdater } = require('electron-updater')
 
 
 app.commandLine.appendSwitch('disable-background-timer-throttling');

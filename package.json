@@ -1,6 +1,6 @@
 {
     "name": "onetouch-pos-retail",
-    "version": "1.0.1",
+    "version": "1.0.3",
     "description": "OneTouch POS Retail",
     "main": "main/main.js",
     "private": true,
@@ -138,7 +138,9 @@
             {
                 "provider": "github",
                 "owner": "hemantreact500",
-                "repo": "infooware-retail-pos"
+                "repo": "infooware-retail-pos",
+                "private": true, 
+                "token": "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" 
             }
         ],
         "files": [
