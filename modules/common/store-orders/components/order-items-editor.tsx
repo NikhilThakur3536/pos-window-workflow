@@ -1,0 +1,178 @@
+'use client';
+
+import { useState } from 'react';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import { Trash2 } from 'lucide-react';
+import { ProductSelection } from '../../hoc/product-selection';
+import { useNetworkStore } from '@/stores/network.store';
+import type { StoreOrderItem } from '@/api-queries/store-orders';
+
+interface OrderItemsEditorProps {
+    items: StoreOrderItem[];
+    onChange: (items: StoreOrderItem[]) => void;
+    companyDebtorId?: string;
+    readonly?: boolean;
+    showRejected?: boolean;
+}
+
+const OrderItemsEditor = ({
+    items,
+    onChange,
+    companyDebtorId,
+    readonly = false,
+    showRejected = false,
+}: OrderItemsEditorProps) => {
+    const isOnline = useNetworkStore((state) => state?.online);
+    const [isItemDialogOpen, setIsItemDialogOpen] = useState(false);
+
+    const updateItem = (index: number, updates: Partial<StoreOrderItem>) => {
+        const next = items.map((item, i) =>
+            i === index
+                ? {
+                      ...item,
+                      ...updates,
+                      lineTotal: (updates.quantity ?? item.quantity) * (updates.unitPrice ?? item.unitPrice),
+                  }
+                : item,
+        );
+        onChange(next);
+    };
+
+    const removeItem = (index: number) => {
+        onChange(items.filter((_, i) => i !== index));
+    };
+
+    return (
+        <div className="space-y-2">
+            <div className="flex justify-end">
+                <Button
+                    variant="outline"
+                    type="button"
+                    disabled={readonly || !companyDebtorId}
+                    onClick={() => setIsItemDialogOpen(true)}
+                >
+                    + Select Product
+                </Button>
+            </div>
+
+            <Table>
+                <TableHeader>
+                    <TableRow>
+                        <TableHead>Product</TableHead>
+                        <TableHead className="text-right">Quantity</TableHead>
+                        <TableHead className="text-right">Unit Price</TableHead>
+                        {showRejected && <TableHead className="text-right">Rejected Qty</TableHead>}
+                        <TableHead className="text-right">Line Total</TableHead>
+                        {!readonly && <TableHead />}
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    {items.length === 0 && (
+                        <TableRow>
+                            <TableCell colSpan={showRejected ? 5 : 4} className="py-8 text-center text-sm text-muted-foreground">
+                                No items added yet.
+                            </TableCell>
+                        </TableRow>
+                    )}
+                    {items.map((item, index) => (
+                        <TableRow key={item.id || `${item.companyStockDetailId}-${index}`}>
+                            <TableCell>
+                                <div>{item.description || item.itemCode || item.companyStockDetailId}</div>
+                                <div className="font-mono text-xs text-muted-foreground">{item.itemCode || item.companyStockDetailId}</div>
+                            </TableCell>
+                            <TableCell className="text-right">
+                                {readonly ? (
+                                    item.quantity
+                                ) : (
+                                    <Input
+                                        type="number"
+                                        min={0}
+                                        className="h-7 w-20 text-right"
+                                        value={item.quantity}
+                                        onChange={(e) => updateItem(index, { quantity: Number(e.target.value) || 0 })}
+                                    />
+                                )}
+                            </TableCell>
+                            <TableCell className="text-right">
+                                {readonly ? (
+                                    Number(item.unitPrice || 0).toFixed(2)
+                                ) : (
+                                    <Input
+                                        type="number"
+                                        min={0}
+                                        step={0.01}
+                                        className="h-7 w-24 text-right"
+                                        value={item.unitPrice}
+                                        onChange={(e) => updateItem(index, { unitPrice: Number(e.target.value) || 0 })}
+                                    />
+                                )}
+                            </TableCell>
+                            {showRejected && (
+                                <TableCell className="text-right">
+                                    {readonly ? (
+                                        item.rejectedQuantity ?? 0
+                                    ) : (
+                                        <Input
+                                            type="number"
+                                            min={0}
+                                            className="h-7 w-20 text-right"
+                                            value={item.rejectedQuantity ?? 0}
+                                            onChange={(e) => updateItem(index, { rejectedQuantity: Number(e.target.value) || 0 })}
+                                        />
+                                    )}
+                                </TableCell>
+                            )}
+                            <TableCell className="text-right font-mono tabular-nums">
+                                {Number(item.lineTotal ?? item.quantity * item.unitPrice).toFixed(2)}
+                            </TableCell>
+                            {!readonly && (
+                                <TableCell className="text-right">
+                                    <Button
+                                        variant="ghost"
+                                        size="sm"
+                                        type="button"
+                                        className="h-7 w-7 p-0 text-red-500 hover:text-red-700"
+                                        onClick={() => removeItem(index)}
+                                    >
+                                        <Trash2 className="h-4 w-4" />
+                                    </Button>
+                                </TableCell>
+                            )}
+                        </TableRow>
+                    ))}
+                </TableBody>
+            </Table>
+
+            <ProductSelection
+                isOpen={isItemDialogOpen}
+                onClose={() => setIsItemDialogOpen(false)}
+                companyDebtorId={companyDebtorId}
+                isOnline={isOnline}
+                onSelectProduct={(product, price) => {
+                    const unitPrice = price ? price.priceInclusive || price.priceExclusive : 0;
+                    const existing = items.findIndex((i) => i.companyStockDetailId === product.id);
+                    if (existing !== -1) {
+                        updateItem(existing, { quantity: items[existing].quantity + 1 });
+                    } else {
+                        onChange([
+                            ...items,
+                            {
+                                companyStockDetailId: product.id,
+                                description: product.description,
+                                itemCode: product.itemCode,
+                                quantity: 1,
+                                unitPrice,
+                                lineTotal: unitPrice,
+                            },
+                        ]);
+                    }
+                    setIsItemDialogOpen(false);
+                }}
+            />
+        </div>
+    );
+};
+
+export default OrderItemsEditor;

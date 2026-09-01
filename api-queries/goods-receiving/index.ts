@@ -40,6 +40,7 @@ export const goodsReceivingBaseSchema = z.object({
     invoiceInclusive: z.boolean(),
     warehouseId: z.string().optional(),
     internalOrderNo: z.string().optional(),
+    purchaseOrderId: z.string().optional(),
     documentGpPercentage: z.number().min(0).max(100).optional(),
     goodsTotal: z.number().min(0),
     discountAmount: z.number().min(0),
@@ -52,6 +53,7 @@ export const goodsReceivingBaseSchema = z.object({
                     companyStockDetailId: z.string(),
                     description: z.string().min(1, 'Description is required'),
                     companyTaxRateId: z.string().optional(),
+                    purchaseOrderItemId: z.string().optional(),
                     originalUnitPrice: z.number().min(0),
                     unitPrice: z.number().min(0),
                     quantity: z
@@ -137,6 +139,8 @@ export interface GoodsReceivingCartItem {
     taxPercent?: number;
     taxAmount?: number;
     taxableAmount?: number;
+
+    purchaseOrderItemId?: string;
 }
 
 export interface GoodsReceivingItem extends GoodsReceivingCartItem {
@@ -215,6 +219,7 @@ export interface GoodsReceivingDetails {
     DebtorGoodsReceivingOrderItems: GoodsReceivingItem[];
     isReturned: boolean;
     isClaimCreate?: boolean;
+    purchaseOrderId?: string;
     GoodsReceivingClaims?: GoodsReceivingClaim[];
     claimPrintDocuments?: ClaimPrintDocument[];
 }

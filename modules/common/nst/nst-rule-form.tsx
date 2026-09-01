@@ -1,0 +1,533 @@
+import { useEffect } from 'react';
+import { useForm, type Resolver } from 'react-hook-form';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Form, FormItem, FormField, FormControl, FormMessage } from '@/components/ui/form';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { toast } from 'sonner';
+import MandatoryField from '@/components/dynamic-form/mandatory-fields';
+import { cleanDataPayload } from '@/utils/helpers';
+import {
+    DispositionRule,
+    DispositionRuleCreateSchema,
+    DispositionRuleUpdateSchema,
+    dispositionRuleCreateSchema,
+    useCreateDispositionRule,
+    useUpdateDispositionRule,
+    NST_DISPOSITION_TYPES,
+    NST_TRIGGER_MODES,
+    NST_ACTION_TYPES,
+    NST_DISCOUNT_TYPES,
+    NST_SCOPE_TYPES,
+    NSTRuleScope,
+} from '@/api-queries/nst';
+
+interface NSTRuleFormProps {
+    open: boolean;
+    onClose: () => void;
+    editData: DispositionRule | null;
+}
+
+const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
+    const isEditing = !!editData;
+    const createRule = useCreateDispositionRule();
+    const updateRule = useUpdateDispositionRule();
+
+    const form = useForm<DispositionRuleCreateSchema>({
+        resolver: zodResolver(dispositionRuleCreateSchema) as Resolver<DispositionRuleCreateSchema>,
+        defaultValues: {
+            code: editData?.code || '',
+            name: editData?.name || '',
+            dispositionType: editData?.dispositionType || 'NEAR_EXPIRY',
+            triggerMode: editData?.triggerMode || 'MANUAL',
+            nearExpiryFromDays: editData?.nearExpiryFromDays ?? 0,
+            nearExpiryToDays: editData?.nearExpiryToDays ?? 30,
+            actionType: editData?.actionType || 'DISCOUNT_SALE',
+            discountType: editData?.discountType || 'PERCENTAGE',
+            discountValue: editData?.discountValue ?? undefined,
+            maximumDiscountPercentage: editData?.maximumDiscountPercentage ?? undefined,
+            minimumMarginPercentage: editData?.minimumMarginPercentage ?? undefined,
+            allowSale: editData?.allowSale ?? true,
+            allowPromotionStacking: editData?.allowPromotionStacking ?? false,
+            requireApproval: editData?.requireApproval ?? false,
+            minimumApproverLevel: editData?.minimumApproverLevel ?? 2,
+            priority: editData?.priority ?? 100,
+            scopes: editData?.scopes?.map((s) => ({ scopeType: s.scopeType, scopeId: s.scopeId })) || [
+                { scopeType: 'ALL' },
+            ],
+        },
+    });
+
+    const { handleSubmit, control, watch, setValue } = form;
+    const actionType = watch('actionType');
+    const scopes = watch('scopes');
+
+    useEffect(() => {
+        if (open) form.reset();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [open]);
+
+    function onSubmit(values: DispositionRuleCreateSchema) {
+        const payload = cleanDataPayload(values);
+
+        if (isEditing && editData) {
+            return updateRule.mutate(
+                { ...(payload as Partial<DispositionRuleUpdateSchema>), id: editData.id },
+                {
+                    onSuccess: (data) => {
+                        if (data?.success) {
+                            toast.success('NST rule updated successfully');
+                            form.reset();
+                            onClose();
+                        } else {
+                            toast.error('NST rule update failed');
+                        }
+                    },
+                    onError: (error) => {
+                        // @ts-ignore
+                        toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                    },
+                },
+            );
+        }
+
+        createRule.mutate(payload as DispositionRuleCreateSchema, {
+            onSuccess: (data) => {
+                if (data?.success) {
+                    toast.success('NST rule created successfully');
+                    form.reset();
+                    onClose();
+                } else {
+                    toast.error('NST rule creation failed');
+                }
+            },
+            onError: (error) => {
+                // @ts-ignore
+                toast.error(error?.response?.data?.message || 'Internal Server Error!');
+            },
+        });
+    }
+
+    const onScopeChange = (index: number, field: 'scopeType' | 'scopeId', value: string) => {
+        const next = [...(scopes || [])];
+        next[index] = { ...next[index], [field]: value };
+        setValue('scopes', next);
+    };
+
+    const addScope = () => {
+        setValue('scopes', [...(scopes || []), { scopeType: 'CATEGORY' }]);
+    };
+
+    const removeScope = (index: number) => {
+        setValue(
+            'scopes',
+            (scopes || []).filter((_: NSTRuleScope, i: number) => i !== index),
+        );
+    };
+
+    return (
+        <Dialog open={open} onOpenChange={onClose}>
+            <DialogContent className="max-h-[90vh] overflow-auto sm:max-w-[820px]" onWheel={(e) => e.stopPropagation()}>
+                <DialogHeader>
+                    <DialogTitle className="font-semibold">
+                        {isEditing ? 'Edit NST Approval Rule' : 'Create NST Approval Rule'}
+                    </DialogTitle>
+                </DialogHeader>
+
+                <Form {...form}>
+                    <form
+                        onSubmit={handleSubmit(onSubmit)}
+                        className="space-y-3 rounded-md border border-blue-500 bg-gray-100 p-3 text-xs"
+                    >
+                        <div className="grid grid-cols-3 items-start gap-3">
+                            <FormField
+                                control={control}
+                                name="code"
+                                render={({ field }) => (
+                                    <FormItem className="gap-1">
+                                        <Label className="gap-1 text-xs">
+                                            Rule Code <MandatoryField parentFontSize />
+                                        </Label>
+                                        <FormControl>
+                                            <Input {...field} className="h-7 text-xs" placeholder="eg. NEAR_EXPIRY_30" />
+                                        </FormControl>
+                                        <FormMessage className="text-[10px]" />
+                                    </FormItem>
+                                )}
+                            />
+
+                            <FormField
+                                control={control}
+                                name="name"
+                                render={({ field }) => (
+                                    <FormItem className="gap-1">
+                                        <Label className="gap-1 text-xs">
+                                            Rule Name <MandatoryField parentFontSize />
+                                        </Label>
+                                        <FormControl>
+                                            <Input {...field} className="h-7 text-xs" placeholder="eg. Near-expiry 30%" />
+                                        </FormControl>
+                                        <FormMessage className="text-[10px]" />
+                                    </FormItem>
+                                )}
+                            />
+
+                            <FormField
+                                control={control}
+                                name="dispositionType"
+                                render={({ field }) => (
+                                    <FormItem className="gap-1">
+                                        <Label className="gap-1 text-xs">
+                                            Disposition Type <MandatoryField parentFontSize />
+                                        </Label>
+                                        <FormControl>
+                                            <Select onValueChange={field.onChange} value={field.value}>
+                                                <SelectTrigger className="!h-7 text-xs">
+                                                    <SelectValue placeholder="Select type" />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    {NST_DISPOSITION_TYPES.map((t) => (
+                                                        <SelectItem key={t} value={t}>
+                                                            {t.replace(/_/g, ' ')}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                        </FormControl>
+                                        <FormMessage className="text-[10px]" />
+                                    </FormItem>
+                                )}
+                            />
+
+                            <FormField
+                                control={control}
+                                name="triggerMode"
+                                render={({ field }) => (
+                                    <FormItem className="gap-1">
+                                        <Label className="gap-1 text-xs">
+                                            Trigger Mode <MandatoryField parentFontSize />
+                                        </Label>
+                                        <FormControl>
+                                            <Select onValueChange={field.onChange} value={field.value}>
+                                                <SelectTrigger className="!h-7 text-xs">
+                                                    <SelectValue placeholder="Select trigger" />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    {NST_TRIGGER_MODES.map((t) => (
+                                                        <SelectItem key={t} value={t}>
+                                                            {t}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                        </FormControl>
+                                        <FormMessage className="text-[10px]" />
+                                    </FormItem>
+                                )}
+                            />
+
+                            <FormField
+                                control={control}
+                                name="nearExpiryFromDays"
+                                render={({ field }) => (
+                                    <FormItem className="gap-1">
+                                        <Label className="gap-1 text-xs">Near-Expiry From (days)</Label>
+                                        <FormControl>
+                                            <Input
+                                                type="number"
+                                                {...field}
+                                                value={field.value ?? ''}
+                                                onChange={(e) => field.onChange(e.target.valueAsNumber || 0)}
+                                                className="h-7 text-xs"
+                                            />
+                                        </FormControl>
+                                        <FormMessage className="text-[10px]" />
+                                    </FormItem>
+                                )}
+                            />
+
+                            <FormField
+                                control={control}
+                                name="nearExpiryToDays"
+                                render={({ field }) => (
+                                    <FormItem className="gap-1">
+                                        <Label className="gap-1 text-xs">Near-Expiry To (days)</Label>
+                                        <FormControl>
+                                            <Input
+                                                type="number"
+                                                {...field}
+                                                value={field.value ?? ''}
+                                                onChange={(e) => field.onChange(e.target.valueAsNumber || 0)}
+                                                className="h-7 text-xs"
+                                            />
+                                        </FormControl>
+                                        <FormMessage className="text-[10px]" />
+                                    </FormItem>
+                                )}
+                            />
+
+                            <FormField
+                                control={control}
+                                name="actionType"
+                                render={({ field }) => (
+                                    <FormItem className="gap-1">
+                                        <Label className="gap-1 text-xs">
+                                            Action Type <MandatoryField parentFontSize />
+                                        </Label>
+                                        <FormControl>
+                                            <Select onValueChange={field.onChange} value={field.value}>
+                                                <SelectTrigger className="!h-7 text-xs">
+                                                    <SelectValue placeholder="Select action" />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    {NST_ACTION_TYPES.map((t) => (
+                                                        <SelectItem key={t} value={t}>
+                                                            {t.replace(/_/g, ' ')}
+                                                        </SelectItem>
+                                                    ))}
+                                                </SelectContent>
+                                            </Select>
+                                        </FormControl>
+                                        <FormMessage className="text-[10px]" />
+                                    </FormItem>
+                                )}
+                            />
+
+                            {actionType === 'DISCOUNT_SALE' ? (
+                                <>
+                                    <FormField
+                                        control={control}
+                                        name="discountType"
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">Discount Type</Label>
+                                                <FormControl>
+                                                    <Select onValueChange={field.onChange} value={field.value}>
+                                                        <SelectTrigger className="!h-7 text-xs">
+                                                            <SelectValue placeholder="Select discount" />
+                                                        </SelectTrigger>
+                                                        <SelectContent>
+                                                            {NST_DISCOUNT_TYPES.map((t) => (
+                                                                <SelectItem key={t} value={t}>
+                                                                    {t}
+                                                                </SelectItem>
+                                                            ))}
+                                                        </SelectContent>
+                                                    </Select>
+                                                </FormControl>
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
+
+                                    <FormField
+                                        control={control}
+                                        name="discountValue"
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">Discount Value</Label>
+                                                <FormControl>
+                                                    <Input
+                                                        type="number"
+                                                        step="0.01"
+                                                        {...field}
+                                                        value={field.value ?? ''}
+                                                        onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
+                                                        className="h-7 text-xs"
+                                                    />
+                                                </FormControl>
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
+
+                                    <FormField
+                                        control={control}
+                                        name="maximumDiscountPercentage"
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">Maximum Discount (%)</Label>
+                                                <FormControl>
+                                                    <Input
+                                                        type="number"
+                                                        step="0.01"
+                                                        {...field}
+                                                        value={field.value ?? ''}
+                                                        onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
+                                                        className="h-7 text-xs"
+                                                    />
+                                                </FormControl>
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
+
+                                    <FormField
+                                        control={control}
+                                        name="minimumMarginPercentage"
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">Minimum Margin (%)</Label>
+                                                <FormControl>
+                                                    <Input
+                                                        type="number"
+                                                        step="0.01"
+                                                        {...field}
+                                                        value={field.value ?? ''}
+                                                        onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
+                                                        className="h-7 text-xs"
+                                                    />
+                                                </FormControl>
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
+                                </>
+                            ) : null}
+
+                            <FormField
+                                control={control}
+                                name="minimumApproverLevel"
+                                render={({ field }) => (
+                                    <FormItem className="gap-1">
+                                        <Label className="gap-1 text-xs">Minimum Approver Level</Label>
+                                        <FormControl>
+                                            <Input
+                                                type="number"
+                                                {...field}
+                                                value={field.value ?? ''}
+                                                onChange={(e) => field.onChange(e.target.valueAsNumber || 1)}
+                                                className="h-7 text-xs"
+                                            />
+                                        </FormControl>
+                                        <FormMessage className="text-[10px]" />
+                                    </FormItem>
+                                )}
+                            />
+
+                            <FormField
+                                control={control}
+                                name="priority"
+                                render={({ field }) => (
+                                    <FormItem className="gap-1">
+                                        <Label className="gap-1 text-xs">Priority</Label>
+                                        <FormControl>
+                                            <Input
+                                                type="number"
+                                                {...field}
+                                                value={field.value ?? ''}
+                                                onChange={(e) => field.onChange(e.target.valueAsNumber || 0)}
+                                                className="h-7 text-xs"
+                                            />
+                                        </FormControl>
+                                        <FormMessage className="text-[10px]" />
+                                    </FormItem>
+                                )}
+                            />
+                        </div>
+
+                        <div className="grid grid-cols-3 items-start gap-3">
+                            <FormField
+                                control={control}
+                                name="allowSale"
+                                render={({ field }) => (
+                                    <FormItem className="flex items-center gap-2">
+                                        <Switch checked={!!field.value} onCheckedChange={field.onChange} />
+                                        <Label className="text-xs">Allow Sale</Label>
+                                    </FormItem>
+                                )}
+                            />
+                            <FormField
+                                control={control}
+                                name="allowPromotionStacking"
+                                render={({ field }) => (
+                                    <FormItem className="flex items-center gap-2">
+                                        <Switch checked={!!field.value} onCheckedChange={field.onChange} />
+                                        <Label className="text-xs">Allow Promotion Stacking</Label>
+                                    </FormItem>
+                                )}
+                            />
+                            <FormField
+                                control={control}
+                                name="requireApproval"
+                                render={({ field }) => (
+                                    <FormItem className="flex items-center gap-2">
+                                        <Switch checked={!!field.value} onCheckedChange={field.onChange} />
+                                        <Label className="text-xs">Require Approval</Label>
+                                    </FormItem>
+                                )}
+                            />
+                        </div>
+
+                        <div className="grid grid-cols-1 gap-3">
+                            <div className="flex items-center justify-between">
+                                <Label className="text-xs font-semibold underline">Scopes</Label>
+                                <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={addScope}>
+                                    + Add Scope
+                                </Button>
+                            </div>
+
+                            {(scopes || []).map((scope, index) => (
+                                <div key={index} className="grid grid-cols-12 items-center gap-2">
+                                    <div className="col-span-4">
+                                        <Select
+                                            value={scope.scopeType}
+                                            onValueChange={(v) => onScopeChange(index, 'scopeType', v)}
+                                        >
+                                            <SelectTrigger className="!h-7 text-xs">
+                                                <SelectValue placeholder="Scope type" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {NST_SCOPE_TYPES.map((t) => (
+                                                    <SelectItem key={t} value={t}>
+                                                        {t}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+                                    {scope.scopeType !== 'ALL' ? (
+                                        <div className="col-span-6">
+                                            <Input
+                                                className="h-7 text-xs"
+                                                placeholder="Scope id"
+                                                value={scope.scopeId || ''}
+                                                onChange={(e) => onScopeChange(index, 'scopeId', e.target.value)}
+                                            />
+                                        </div>
+                                    ) : null}
+                                    <div className={scope.scopeType === 'ALL' ? 'col-span-7' : 'col-span-1'}>
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="sm"
+                                            className="h-7 text-xs text-red-600"
+                                            onClick={() => removeScope(index)}
+                                        >
+                                            Remove
+                                        </Button>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+
+                        <div className="flex justify-end gap-2 pt-2">
+                            <Button type="button" variant="outline" className="px-2 py-1 text-xs" onClick={onClose}>
+                                Cancel
+                            </Button>
+                            <Button type="submit" className="bg-blue-600 px-3 py-1 text-xs hover:bg-blue-700">
+                                {isEditing ? 'Update Rule' : 'Create Rule'}
+                            </Button>
+                        </div>
+                    </form>
+                </Form>
+            </DialogContent>
+        </Dialog>
+    );
+};
+
+export default NSTRuleForm;

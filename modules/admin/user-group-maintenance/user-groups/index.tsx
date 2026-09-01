@@ -97,6 +97,26 @@ const UserGroups = () => {
             },
         },
         {
+            accessorKey: 'approvalLevel',
+            header: () => <div className="text-center">Approval Level</div>,
+            cell: ({ row }) => {
+                const value = row.original.approvalLevel;
+                return <div className="text-center">{value != null ? value : '—'}</div>;
+            },
+        },
+        {
+            accessorKey: 'canSupervisorLogin',
+            header: () => <div className="text-center">Can Supervisor Login?</div>,
+            cell: ({ row }) => {
+                const value = row.original.canSupervisorLogin;
+                return (
+                    <div className="mx-auto w-max text-center">
+                        {value ? <Check className="h-5 w-5 text-green-700" /> : <X className="h-5 w-5 text-red-600" />}
+                    </div>
+                );
+            },
+        },
+        {
             id: 'actions',
             header: ({ column }) => <div className="text-center">Actions</div>,
             cell: ({ row }) => (

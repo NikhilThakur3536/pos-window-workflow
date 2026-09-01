@@ -1,0 +1,330 @@
+import { apiUrls, axiosDownloadCSV, axiosInstance } from '@/api-queries';
+import { getApiKey } from '@/utils/helpers';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import moment from 'moment-timezone';
+import { z } from 'zod';
+import { StockDetails } from '../company/stock-details';
+import { CompanyCreditor } from '@/types';
+
+const validTimezones = moment.tz.names();
+
+// --------------------------------------- PURCHASE ORDERS ---------------------------------------
+
+export const PURCHASE_ORDER_STATUSES = [
+    'DRAFT',
+    'PENDING_APPROVAL',
+    'APPROVED',
+    'CONFIRMED',
+    'COMPLETED',
+    'CANCELLED',
+] as const;
+
+export type PurchaseOrderStatus = (typeof PURCHASE_ORDER_STATUSES)[number];
+
+export const DELIVERY_CYCLES = ['Daily', 'Weekly', 'Monthly', 'Once Off'] as const;
+
+// --------------------------------------- Types ---------------------------------------
+
+export interface PurchaseOrderItem {
+    id?: string;
+    purchaseOrderItemId?: string;
+    companyStockDetailId: string;
+    skuCode?: string;
+    description?: string;
+    companyTaxRateId?: string;
+    uom?: string;
+    orderedQuantity: number;
+    agreedUnitCost: number;
+    discountPercentage?: number;
+    taxPercentage?: number;
+    qualityNotes?: string;
+    CompanyStockDetail?: StockDetails;
+}
+
+export interface PurchaseOrderDetails {
+    id: string;
+    orderNumber?: string;
+    companyId: string;
+    domainId: string;
+    timezone: string;
+    createdAt: string;
+    updatedAt: string;
+    status: PurchaseOrderStatus | string;
+    companyCreditorId: string;
+    CompanyCreditor?: CompanyCreditor;
+    warehouseId?: string;
+    expectedDeliveryDate?: string;
+    deliveryCycle?: string;
+    notes?: string;
+    qualityNotes?: string;
+    cancelReason?: string;
+    confirmationNotes?: string;
+    items?: PurchaseOrderItem[];
+    PurchaseOrderItems?: (PurchaseOrderItem & { id?: string; companyTaxRateId?: string })[];
+    orderItems?: PurchaseOrderItem[];
+}
+
+export interface PurchaseOrderTraceEntry {
+    id: string;
+    action?: string;
+    description?: string;
+    createdAt?: string;
+    status?: string;
+    [key: string]: unknown;
+}
+
+export interface GetPurchaseOrderListResponse {
+    success: boolean;
+    message: string;
+    data: {
+        count: number;
+        rows: PurchaseOrderDetails[];
+    };
+}
+
+export interface GetPurchaseOrderByIdResponse {
+    success: boolean;
+    message: string;
+    data: PurchaseOrderDetails;
+}
+
+export interface MutatePurchaseOrderResponse {
+    success: boolean;
+    message: string;
+    data?: PurchaseOrderDetails;
+}
+
+export interface GetPurchaseOrderTraceResponse {
+    success: boolean;
+    message?: string;
+    data: PurchaseOrderTraceEntry[];
+}
+
+export interface GetPurchaseOrderPdfResponse {
+    success: boolean;
+    message?: string;
+}
+
+export interface PurchaseOrderListFilters {
+    limit?: number;
+    offset?: number;
+    search?: string;
+    status?: string;
+    companyCreditorId?: string;
+    isCsv?: boolean;
+    csvLabel?: string;
+}
+
+export interface PurchaseOrderProductHistoryFilters {
+    productIds: string[];
+}
+
+export interface PurchaseOrderProductHistoryRow {
+    companyStockDetailId: string;
+    description?: string;
+    itemCode?: string;
+    lastOrderedDate?: string;
+    lastOrderedQuantity?: number;
+    lastUnitCost?: number;
+    totalOrdered?: number;
+    averageUnitCost?: number;
+    [key: string]: unknown;
+}
+
+// --------------------------------------- Schemas ---------------------------------------
+
+export const purchaseOrderItemSchema = z.object({
+    purchaseOrderItemId: z.string().optional(),
+    companyStockDetailId: z.string().min(1, 'Stock item is required'),
+    skuCode: z.string().optional(),
+    description: z.string().optional(),
+    companyTaxRateId: z.string().optional(),
+    uom: z.string().optional(),
+    orderedQuantity: z
+        .number()
+        .int('Quantity cannot have decimal values')
+        .min(1, 'Quantity must be at least 1'),
+    agreedUnitCost: z.number().min(0, 'Unit cost must be at least 0'),
+    discountPercentage: z.number().min(0).max(100).optional(),
+    taxPercentage: z.number().min(0).max(100).optional(),
+    qualityNotes: z.string().optional(),
+});
+
+export const purchaseOrderBaseSchema = z.object({
+    companyCreditorId: z.string().min(1, 'Supplier is required'),
+    warehouseId: z.string().min(1, 'Warehouse is required'),
+    expectedDeliveryDate: z.string().min(1, 'Expected delivery date is required'),
+    deliveryCycle: z.string().min(1, 'Delivery cycle is required'),
+    notes: z.string().optional(),
+    qualityNotes: z.string().optional(),
+    items: z.array(purchaseOrderItemSchema).min(1, 'At least one item is required'),
+});
+
+export const purchaseOrderCreateSchema = purchaseOrderBaseSchema
+    .extend({
+        timezone: z.string(),
+    })
+    .refine((data) => validTimezones.includes(data.timezone), {
+        path: ['timezone'],
+        message: 'Invalid timezone',
+    });
+
+export type PurchaseOrderCreateSchema = z.infer<typeof purchaseOrderCreateSchema>;
+
+export const purchaseOrderUpdateSchema = z.object({
+    orderId: z.string().min(1, 'Order ID is required'),
+    status: z.enum(PURCHASE_ORDER_STATUSES),
+    cancelReason: z.string().optional(),
+    confirmationNotes: z.string().optional(),
+});
+
+export type PurchaseOrderUpdateSchema = z.infer<typeof purchaseOrderUpdateSchema>;
+
+// --------------------------------------- List (with CSV export) ---------------------------------------
+
+export async function getPurchaseOrderList(props: PurchaseOrderListFilters): Promise<GetPurchaseOrderListResponse | void> {
+    if (props.isCsv) {
+        axiosDownloadCSV({
+            filters: props,
+            key: 'purchaseOrder',
+            label: props.csvLabel,
+        });
+    } else {
+        return (
+            await axiosInstance({
+                url: apiUrls.purchaseOrder.list.url,
+                method: apiUrls.purchaseOrder.list.method,
+                data: props,
+            })
+        ).data;
+    }
+}
+
+export const useGetPurchaseOrderList = (props: PurchaseOrderListFilters) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.purchaseOrder), props],
+        queryFn: async () => await getPurchaseOrderList(props),
+    });
+};
+
+// --------------------------------------- Get by id ---------------------------------------
+
+export async function getPurchaseOrderById(orderId: string): Promise<GetPurchaseOrderByIdResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.purchaseOrder.get.url,
+            method: apiUrls.purchaseOrder.get.method,
+            data: { orderId },
+        })
+    ).data;
+}
+
+export const useGetPurchaseOrderById = (id: string) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.purchaseOrder), id],
+        queryFn: async () => await getPurchaseOrderById(id),
+        enabled: !!id,
+    });
+};
+
+// --------------------------------------- Create ---------------------------------------
+
+export async function createPurchaseOrder(data: PurchaseOrderCreateSchema): Promise<MutatePurchaseOrderResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.purchaseOrder.create.url,
+            method: apiUrls.purchaseOrder.create.method,
+            data,
+        })
+    ).data;
+}
+
+export const useCreatePurchaseOrder = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: createPurchaseOrder,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.purchaseOrder)] });
+        },
+    });
+};
+
+// --------------------------------------- Update (status transitions) ---------------------------------------
+
+export async function updatePurchaseOrder(data: PurchaseOrderUpdateSchema): Promise<MutatePurchaseOrderResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.purchaseOrder.update.url,
+            method: apiUrls.purchaseOrder.update.method,
+            data,
+        })
+    ).data;
+}
+
+export const useUpdatePurchaseOrder = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: updatePurchaseOrder,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.purchaseOrder)] });
+        },
+    });
+};
+
+// --------------------------------------- Product history ---------------------------------------
+
+export async function getPurchaseOrderProductHistory(
+    props: PurchaseOrderProductHistoryFilters,
+): Promise<{ data?: PurchaseOrderProductHistoryRow[] }> {
+    return (
+        await axiosInstance({
+            url: apiUrls.purchaseOrder.productHistory.url,
+            method: apiUrls.purchaseOrder.productHistory.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useGetPurchaseOrderProductHistory = (props: PurchaseOrderProductHistoryFilters) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.purchaseOrder), props],
+        queryFn: async () => await getPurchaseOrderProductHistory(props),
+    });
+};
+
+// --------------------------------------- Generate PDF ---------------------------------------
+
+export async function generatePurchaseOrderPdf(orderId: string): Promise<Blob> {
+    return (
+        await axiosInstance({
+            url: apiUrls.purchaseOrder.generatePdf.url,
+            method: apiUrls.purchaseOrder.generatePdf.method,
+            data: { orderId },
+            responseType: 'blob',
+        })
+    ).data;
+}
+
+export const useGeneratePurchaseOrderPdf = () => {
+    return useMutation({ mutationFn: generatePurchaseOrderPdf });
+};
+
+// --------------------------------------- Trace ---------------------------------------
+
+export async function getPurchaseOrderTrace(purchaseOrderId: string): Promise<GetPurchaseOrderTraceResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.purchaseOrder.trace.url,
+            method: apiUrls.purchaseOrder.trace.method,
+            data: { purchaseOrderId },
+        })
+    ).data;
+}
+
+export const useGetPurchaseOrderTrace = (purchaseOrderId: string) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.purchaseOrder), 'trace', purchaseOrderId],
+        queryFn: async () => await getPurchaseOrderTrace(purchaseOrderId),
+        enabled: !!purchaseOrderId,
+    });
+};

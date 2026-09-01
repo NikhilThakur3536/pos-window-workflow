@@ -973,6 +973,44 @@ export const apiUrls = {
             method: 'post',
         },
     },
+    debtorStatements: {
+        statement: {
+            url: '/api/company/debtor/statement',
+            method: 'post',
+        },
+        transactions: {
+            url: '/api/company/debtor/statement/transactions',
+            method: 'post',
+        },
+        ageAnalysis: {
+            url: '/api/company/debtor/statement/age-analysis',
+            method: 'post',
+        },
+        accountSummary: {
+            url: '/api/company/debtor/statement/account-summary',
+            method: 'post',
+        },
+        adjustmentCreate: {
+            url: '/api/company/debtor/statement/adjustment/create',
+            method: 'post',
+        },
+        adjustmentUpdate: {
+            url: '/api/company/debtor/statement/adjustment/update',
+            method: 'post',
+        },
+        adjustmentDelete: {
+            url: '/api/company/debtor/statement/adjustment/delete',
+            method: 'post',
+        },
+        adjustmentGet: {
+            url: '/api/company/debtor/statement/adjustment/get',
+            method: 'post',
+        },
+        adjustmentAll: {
+            url: '/api/company/debtor/statement/adjustment/all',
+            method: 'post',
+        },
+    },
 
     userEnquiries: {
         list: {
@@ -1520,6 +1558,66 @@ export const apiUrls = {
             method: 'post',
         },
     },
+    purchaseOrder: {
+        list: {
+            url: '/api/company/purchaseOrder/list',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/purchaseOrder/create',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/purchaseOrder/get',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/purchaseOrder/update',
+            method: 'post',
+        },
+        productHistory: {
+            url: '/api/company/purchaseOrder/productHistory',
+            method: 'post',
+        },
+        generatePdf: {
+            url: '/api/company/purchaseOrder/generatePdf',
+            method: 'post',
+        },
+        trace: {
+            url: '/api/company/purchaseOrder/trace',
+            method: 'post',
+        },
+    },
+    invoiceChecking: {
+        shortageReport: {
+            url: '/api/company/invoiceChecking/shortageReport',
+            method: 'post',
+        },
+        goodsReturnReport: {
+            url: '/api/company/invoiceChecking/goodsReturnReport',
+            method: 'post',
+        },
+        barcodeMismatchReport: {
+            url: '/api/company/invoiceChecking/barcodeMismatchReport',
+            method: 'post',
+        },
+        reasonMasterList: {
+            url: '/api/company/invoiceChecking/reasonMaster/list',
+            method: 'post',
+        },
+        reasonMasterCreate: {
+            url: '/api/company/invoiceChecking/reasonMaster/create',
+            method: 'post',
+        },
+        reasonMasterUpdate: {
+            url: '/api/company/invoiceChecking/reasonMaster/update',
+            method: 'post',
+        },
+        reasonMasterDelete: {
+            url: '/api/company/invoiceChecking/reasonMaster/delete',
+            method: 'post',
+        },
+    },
     debtorGoodsReceiving: {
         list: {
             url: '/api/company/debtorGoodsReceivingOrder/all',
@@ -1752,6 +1850,31 @@ export const apiUrls = {
             method: 'post',
         },
     },
+
+    // Near-Stock / NST (stock disposition)
+
+    stockDisposition: {
+        rules: {
+            create: { url: '/api/company/stockDisposition/rule/create', method: 'post' },
+            update: { url: '/api/company/stockDisposition/rule/update', method: 'post' },
+            get: { url: '/api/company/stockDisposition/rule/get', method: 'post' },
+            list: { url: '/api/company/stockDisposition/rule/list', method: 'post' },
+            delete: { url: '/api/company/stockDisposition/rule/delete', method: 'post' },
+        },
+        candidates: {
+            list: { url: '/api/company/stockDisposition/candidates', method: 'post' },
+        },
+        create: { url: '/api/company/stockDisposition/create', method: 'post' },
+        get: { url: '/api/company/stockDisposition/get', method: 'post' },
+        list: { url: '/api/company/stockDisposition/list', method: 'post' },
+        label: { url: '/api/company/stockDisposition/label', method: 'post' },
+        approve: { url: '/api/company/stockDisposition/approve', method: 'post' },
+        cancel: { url: '/api/company/stockDisposition/cancel', method: 'post' },
+        writeOff: { url: '/api/company/stockDisposition/writeOff', method: 'post' },
+        returnToSupplier: { url: '/api/company/stockDisposition/returnToSupplier', method: 'post' },
+        report: { url: '/api/company/stockDisposition/report', method: 'post' },
+    },
+
     location:{
 
         country: {
@@ -2277,6 +2400,46 @@ export const apiUrls = {
         method: 'POST',
     },
 },
+security: {
+    actions: { url: '/api/company/security/actions', method: 'post' },
+    actionsTree: { url: '/api/company/security/actions/tree', method: 'post' },
+    actionPolicy: { url: '/api/company/security/actions/policy', method: 'post' },
+    groupActions: { url: '/api/company/security/groups/actions', method: 'post' },
+    groupActionsUpdate: { url: '/api/company/security/groups/actions/update', method: 'post' },
+    groupEffectivePermissions: {
+        url: '/api/company/security/groups/effective-permissions',
+        method: 'post',
+    },
+    authorize: { url: '/api/company/security/authorize', method: 'post' },
+    approvalsApprove: { url: '/api/company/security/approvals/approve', method: 'post' },
+    approvalsGet: { url: '/api/company/security/approvals/get', method: 'post' },
+    approvalsReject: { url: '/api/company/security/approvals/reject', method: 'post' },
+    approvalsCancel: { url: '/api/company/security/approvals/cancel', method: 'post' },
+    approvalsList: { url: '/api/company/security/approvals/list', method: 'post' },
+    approvalsSummary: { url: '/api/company/security/approvals/summary', method: 'post' },
+},
+    eftNotification: {
+        all: { url: '/api/company/eftNotification/all', method: 'post' },
+        resolve: { url: '/api/company/eftNotification/resolve', method: 'post' },
+    },
+    storeOrder: {
+        configurationSave: { url: '/api/company/storeOrder/configuration/save', method: 'post' },
+        configurationGet: { url: '/api/company/storeOrder/configuration/get', method: 'post' },
+        configurationAll: { url: '/api/company/storeOrder/configuration/all', method: 'post' },
+        configurationDelete: { url: '/api/company/storeOrder/configuration/delete', method: 'post' },
+        create: { url: '/api/company/storeOrder/create', method: 'post' },
+        update: { url: '/api/company/storeOrder/update', method: 'post' },
+        get: { url: '/api/company/storeOrder/get', method: 'post' },
+        all: { url: '/api/company/storeOrder/all', method: 'post' },
+        report: { url: '/api/company/storeOrder/report', method: 'post' },
+        schedule: { url: '/api/company/storeOrder/schedule', method: 'post' },
+        allocate: { url: '/api/company/storeOrder/allocate', method: 'post' },
+        pick: { url: '/api/company/storeOrder/pick', method: 'post' },
+        checkingTemplate: { url: '/api/company/storeOrder/checking-template', method: 'post' },
+        dispatch: { url: '/api/company/storeOrder/dispatch', method: 'post' },
+        confirmDelivery: { url: '/api/company/storeOrder/confirm-delivery', method: 'post' },
+        cancel: { url: '/api/company/storeOrder/cancel', method: 'post' },
+    },
 } as const;
 
 // Download CSV

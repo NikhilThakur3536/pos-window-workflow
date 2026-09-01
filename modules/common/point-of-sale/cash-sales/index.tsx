@@ -958,6 +958,12 @@ const handleConfirmQuickAdd = useCallback(() => {
                         discount: item.discount,
                         comment: item.comment,
                         lineComment: item.lineComment,
+                        ...(item.stockDispositionId
+                            ? {
+                                  stockDispositionId: item.stockDispositionId,
+                                  stockDispositionVersion: item.stockDispositionVersion,
+                              }
+                            : {}),
                     };
 
                     if (selectedPromotion && promotionType === 'B1G1' && item.freeQuantity) {

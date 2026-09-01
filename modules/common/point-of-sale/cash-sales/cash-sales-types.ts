@@ -10,6 +10,8 @@ export interface CartItem extends StockDetails {
     lineTotal: number;
     comment?: string;
     lineComment?: string;
+    stockDispositionId?: string;
+    stockDispositionVersion?: number;
 }
 
 export interface SerialNumber {

@@ -6,6 +6,7 @@ import {
     getGoodsReceivingById,
     useCreateGoodsReceiving,
 } from '@/api-queries/goods-receiving';
+import { useGetPurchaseOrderList } from '@/api-queries/purchase-orders';
 import { Button } from '@/components/ui/button';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -120,6 +121,7 @@ export default function GoodsReceivingForm({ onClose }: { onClose: () => void })
             invoiceInclusive: true,
             warehouseId: '',
             internalOrderNo: '',
+            purchaseOrderId: '',
             documentGpPercentage: 0,
             goodsTotal: 0,
             discountAmount: 0,
@@ -521,6 +523,7 @@ function AccountDetailsForm() {
 function GRVDetailsForm() {
     const form = useFormContext<GoodsReceivingSchema>();
     const today = new Date().toISOString().split('T')[0];
+    const purchaseOrders = useGetPurchaseOrderList({ limit: 1000, offset: 0 })?.data?.data?.rows || [];
 
     useEffect(() => {
         form.setValue('grvDate', today, { shouldValidate: true });
@@ -628,6 +631,30 @@ function GRVDetailsForm() {
                                 <Input
                                     className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
                                     {...field}
+                                />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+            <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">Purchase Order Ref.</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="purchaseOrderId"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <SelectPopover
+                                    options={purchaseOrders.map((po) => ({
+                                        label: `${po.orderNumber || po.id?.slice(0, 8) || po.id} - ${po.status || ''}`,
+                                        value: po.id,
+                                    }))}
+                                    title="Purchase Order"
+                                    onlyTitle="Select purchase order"
+                                    selectedValue={field.value || ''}
+                                    onSelect={field.onChange}
                                 />
                             </FormControl>
                             <FormMessage className="!-mt-2 !text-xs" />

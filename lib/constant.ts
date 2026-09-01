@@ -1,4 +1,4 @@
-export const APP_VERSION = '1.0.3';
+export const APP_VERSION = '1.0.6';
 // const getApiBaseUrl() = 'https://desktopretail.infoware.xyz';
 // // const getApiBaseUrl() = 'http://localhost:3000';
 
@@ -64,6 +64,26 @@ export const SYSTEM_MODULES = {
         DEBIT_NOTE: { code: '50506' },
         SUPPLIER_DEALS: { code: '50507' },
         SIMPLE_PROMOTION_RETAIL: { code: '50507' },
+        PURCHASE_ORDER: { code: '50508' },
+        INVOICE_CHECKING: {
+            code: '50509',
+            SHORTAGE_REPORT: { code: '50514' },
+            GOODS_RETURN_REPORT: { code: '50515' },
+            BARCODE_MISMATCH_REPORT: { code: '50516' },
+            REASON_MASTER: { code: '50517' },
+        },
+        STORE_ORDERS: { code: '50510' },
+        STORE_ORDER_SETUP: { code: '50511' },
+        DELIVERY_SCHEDULE: { code: '50512' },
+        DISPATCH_AND_RECEIPT: { code: '50513' },
+        NST: {
+            code: '50518',
+            RULES: { code: '50519' },
+            CANDIDATES: { code: '50520' },
+            ALLOCATIONS: { code: '50521' },
+            APPROVAL: { code: '50522' },
+            REPORT: { code: '50523' },
+        },
     },
     POINT_OF_SALE: {
         code: '80000',
@@ -159,6 +179,17 @@ export const SYSTEM_MODULES = {
         ALLOCATIONS: { code: '10300' },
         TRANSACTIONS: { code: '10400' },
         ENQUIRIES: { code: '10500' },
+        STATEMENTS: { code: '10550' },
+    },
+    SECURITY: {
+        code: '40010',
+        GROUP_ACTIONS: { code: '40011' },
+        ACTION_POLICY: { code: '40012' },
+        APPROVALS: { code: '40013' },
+        APPROVAL_REPORT: { code: '40014' },
+    },
+    EFT_NOTIFICATION: {
+        code: '98000',
     },
 } as const;
 

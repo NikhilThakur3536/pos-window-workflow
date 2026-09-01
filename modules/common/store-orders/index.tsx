@@ -1,0 +1,63 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import Orders from './orders';
+import Configuration from './configuration';
+import DeliverySchedule from './delivery-schedule';
+import DispatchReceipt from './dispatch-receipt';
+import { useRouter } from 'next/router';
+
+export type StoreOrdersTab = 'orders' | 'setup' | 'delivery-schedule' | 'dispatch-receipt';
+
+const StoreOrders = ({ initialTab }: { initialTab?: StoreOrdersTab }) => {
+    const router = useRouter();
+    const [tab, setTab] = useState<StoreOrdersTab>(initialTab || 'orders');
+
+    useEffect(() => {
+        if (initialTab) setTab(initialTab);
+    }, [initialTab]);
+
+    const selectTab = (value: string) => {
+        setTab(value as StoreOrdersTab);
+        const base = '/processing/store-orders';
+        router.replace(
+            value === 'setup'
+                ? `${base}/setup`
+                : value === 'delivery-schedule'
+                  ? `${base}/delivery-schedule`
+                  : value === 'dispatch-receipt'
+                    ? `${base}/dispatch-receipt`
+                    : base,
+            undefined,
+            { shallow: true },
+        );
+    };
+
+    return (
+        <div className="m-6 space-y-3">
+            <Tabs value={tab} onValueChange={selectTab}>
+                <TabsList className="flex w-max flex-wrap h-auto">
+                    <TabsTrigger value="orders">Store Orders</TabsTrigger>
+                    <TabsTrigger value="setup">Store Order Setup</TabsTrigger>
+                    <TabsTrigger value="delivery-schedule">Delivery Schedule</TabsTrigger>
+                    <TabsTrigger value="dispatch-receipt">Dispatch & Receipt</TabsTrigger>
+                </TabsList>
+                <TabsContent value="orders">
+                    <Orders />
+                </TabsContent>
+                <TabsContent value="setup">
+                    <Configuration />
+                </TabsContent>
+                <TabsContent value="delivery-schedule">
+                    <DeliverySchedule />
+                </TabsContent>
+                <TabsContent value="dispatch-receipt">
+                    <DispatchReceipt />
+                </TabsContent>
+            </Tabs>
+        </div>
+    );
+};
+
+export default StoreOrders;

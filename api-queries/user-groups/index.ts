@@ -29,6 +29,8 @@ export interface UserGroupDetails {
     description: string;
     isTerminalLock: boolean;
     timezone: string;
+    approvalLevel?: number;
+    canSupervisorLogin?: boolean;
     createdAt: string;
     updatedAt: string;
 }
@@ -86,6 +88,8 @@ export const userGroupBaseSchema = z.object({
     groupCode: z.string().min(1, 'Group code is required'),
     isTerminalLock: z.boolean(),
     description: z.string().optional(),
+    approvalLevel: z.number().min(0).max(99).optional(),
+    canSupervisorLogin: z.boolean().optional(),
 });
 
 export const userGroupCreateSchema = userGroupBaseSchema

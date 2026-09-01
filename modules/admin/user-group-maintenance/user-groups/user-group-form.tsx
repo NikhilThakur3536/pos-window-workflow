@@ -46,6 +46,8 @@ const UserGroupForm = ({ open, editData, onClose }: UserGroupFormProps) => {
             groupCode: editData?.groupCode || '',
             description: editData?.description || '',
             isTerminalLock: editData?.isTerminalLock || false,
+            approvalLevel: editData?.approvalLevel ?? 0,
+            canSupervisorLogin: editData?.canSupervisorLogin ?? false,
             ...(editData ? { id: editData.id } : { timezone: moment.tz.guess(), companyId, domainId }),
         },
     });
@@ -183,6 +185,54 @@ const UserGroupForm = ({ open, editData, onClose }: UserGroupFormProps) => {
                                                 </FormControl>
                                                 <Label className="text-sm" htmlFor="isTerminalLock">
                                                     Terminal Lock?
+                                                </Label>
+                                            </FormItem>
+                                        )}
+                                    />
+                                </div>
+                            )}
+
+                            {isAdmin ? null : (
+                                <div className="flex items-start gap-4">
+                                    <Label htmlFor="approvalLevel" className="mt-2 min-w-[140px] text-sm font-medium">
+                                        Approval Level :
+                                    </Label>
+                                    <div className="flex-1">
+                                        <FormField
+                                            control={control}
+                                            name="approvalLevel"
+                                            render={({ field }) => (
+                                                <FormItem>
+                                                    <FormControl>
+                                                        <Input
+                                                            type="number"
+                                                            min={0}
+                                                            max={99}
+                                                            placeholder="Supervisor level (e.g. 20)"
+                                                            value={field.value ?? ''}
+                                                            onChange={(e) => field.onChange(Number(e.target.value))}
+                                                        />
+                                                    </FormControl>
+                                                    <FormMessage />
+                                                </FormItem>
+                                            )}
+                                        />
+                                    </div>
+                                </div>
+                            )}
+
+                            {isAdmin ? null : (
+                                <div className="flex items-start justify-end gap-4">
+                                    <FormField
+                                        control={control}
+                                        name="canSupervisorLogin"
+                                        render={({ field }) => (
+                                            <FormItem className="flex items-center gap-2">
+                                                <FormControl>
+                                                    <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                                                </FormControl>
+                                                <Label className="text-sm" htmlFor="canSupervisorLogin">
+                                                    Can supervisor login? (groups with this can approve requests)
                                                 </Label>
                                             </FormItem>
                                         )}
