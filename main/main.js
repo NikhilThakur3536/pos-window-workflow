@@ -10,7 +10,11 @@ const fsSync = require('fs');
 const os= require("os")
 const { exec } = require("child_process");
 const { autoUpdater } = require('electron-updater')
+const log = require('electron-log');
 
+
+const fingerprint = require('./fingerprint-addon');
+const API_BASE_URL = process.env.API_BASE_URL || 'https://desktopretail.infoware.xyz';
 
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
@@ -83,12 +87,24 @@ ipcMain.handle('get-printers', async () => {
     }
 });
 
+Object.assign(console, log.functions); 
+autoUpdater.logger = log;
+autoUpdater.logger.transports.file.level = 'info';
+
 autoUpdater.on("update-available", (info) => {
     console.log("Update available:", info.version);
 
     mainWindow?.webContents.send("update-available", {
         version: info.version
     });
+});
+
+autoUpdater.on("checking-for-update", () => {
+    console.log("Checking for update...");
+});
+
+autoUpdater.on("update-not-available", (info) => {
+    console.log("No update available. Current version:", info.version);
 });
 
 autoUpdater.on("update-downloaded", (info) => {
@@ -189,6 +205,165 @@ ipcMain.handle('print-pdf-from-url', async (_, payload) => {
     }
 });
 
+async function callFingerprintApi(pathSuffix, { method = 'GET', body, authToken, extraHeaders } = {}) {
+    const url = `${API_BASE_URL}${pathSuffix}`;
+    const headers = { 'Content-Type': 'application/json', ...extraHeaders };
+    if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+
+    console.log(`[Fingerprint API] -> ${method} ${url}`, body ? { body } : '', authToken ? '(authenticated)' : '(no auth)');
+
+    const response = await fetch(url, {
+        method,
+        headers,
+        body: body ? JSON.stringify(body) : undefined,
+    });
+
+    let data = null;
+    try {
+        data = await response.json();
+    } catch (err) {
+        console.warn(`[Fingerprint API] <- ${method} ${url} returned non-JSON body`);
+    }
+
+    console.log(`[Fingerprint API] <- ${method} ${url} status=${response.status}`, data);
+
+    if (!response.ok) {
+        const message = (data && (data.message || data.error)) || `Request failed with status ${response.status}`;
+        const error = new Error(message);
+        error.status = response.status;
+        error.body = data;
+        throw error;
+    }
+
+    return data;
+}
+
+
+ipcMain.handle('fingerprint-enroll', async (_event, { userId, deviceId, deviceName, authToken } = {}) => {
+    console.log('[Fingerprint] fingerprint-enroll IPC received.', { userId, deviceId, deviceName, hasAuthToken: !!authToken });
+
+    if (!userId || !deviceId || !authToken) {
+        console.error('[Fingerprint] fingerprint-enroll FAILED: missing userId, deviceId, or authToken');
+        return { success: false, error: 'userId, deviceId, and authToken are required' };
+    }
+
+    try {
+        console.log('[Fingerprint] Capturing sample... waiting for finger on reader');
+        const capture = await fingerprint.captureFingerprintSample();
+
+        if (!capture.success) {
+            console.error('[Fingerprint] Capture failed:', capture.error);
+            return { success: false, error: capture.error, rejectDetail: capture.rejectDetail };
+        }
+
+        console.log('[Fingerprint] Capture succeeded. Sending enroll request to backend...');
+
+        const data = await callFingerprintApi('/api/company/users/fingerprint/enroll', {
+            method: 'POST',
+            authToken,
+            body: {
+                userId,
+                deviceId,
+                deviceName,
+                templateReference: capture.templateReference,
+            },
+        });
+
+        console.log('[Fingerprint] Backend enroll SUCCESS for userId:', userId);
+        return { success: true, data };
+    } catch (err) {
+        console.error('[Fingerprint] fingerprint-enroll EXCEPTION:', err.message, err.body || '');
+        return { success: false, error: err.message, status: err.status, body: err.body };
+    }
+});
+
+ipcMain.handle('fingerprint-login', async (_event, { domainId, deviceId, terminalId } = {}) => {
+    console.log('[Fingerprint] fingerprint-login IPC received.', { domainId, deviceId, terminalId });
+
+    if (!domainId || !deviceId) {
+        console.error('[Fingerprint] fingerprint-login FAILED: missing domainId or deviceId');
+        return { success: false, error: 'domainId and deviceId are required' };
+    }
+
+    try {
+        console.log('[Fingerprint] Capturing sample... waiting for finger on reader');
+        const capture = await fingerprint.captureFingerprintSample();
+
+        if (!capture.success) {
+            console.error('[Fingerprint] Capture failed:', capture.error);
+            return { success: false, error: capture.error, rejectDetail: capture.rejectDetail };
+        }
+
+        console.log('[Fingerprint] Capture succeeded. Sending login request to backend...');
+
+        const extraHeaders = {};
+        if (terminalId) {
+            extraHeaders['Terminal-Id'] = terminalId;
+            console.log('[Fingerprint] Attaching Terminal-Id header:', terminalId);
+        }
+
+        // No authToken passed - this endpoint takes no Bearer token.
+        const data = await callFingerprintApi('/api/company/users/fingerprint/login', {
+            method: 'POST',
+            extraHeaders,
+            body: {
+                domainId,
+                deviceId,
+                templateReference: capture.templateReference,
+            },
+        });
+
+        console.log('[Fingerprint] Backend login SUCCESS. Received JWT/user response.');
+        return { success: true, data }; // data is the same JWT/user shape as normal login
+    } catch (err) {
+        console.error('[Fingerprint] fingerprint-login EXCEPTION:', err.message, err.body || '');
+        return { success: false, error: err.message, status: err.status, body: err.body };
+    }
+});
+
+ipcMain.handle('fingerprint-list', async (_event, { userId, authToken } = {}) => {
+    console.log('[Fingerprint] fingerprint-list IPC received.', { userId, hasAuthToken: !!authToken });
+
+    if (!userId || !authToken) {
+        console.error('[Fingerprint] fingerprint-list FAILED: missing userId or authToken');
+        return { success: false, error: 'userId and authToken are required' };
+    }
+
+    try {
+        const data = await callFingerprintApi(`/api/company/users/fingerprint/${encodeURIComponent(userId)}`, {
+            method: 'GET',
+            authToken,
+        });
+
+        console.log('[Fingerprint] fingerprint-list SUCCESS. Count:', Array.isArray(data) ? data.length : 'n/a');
+        return { success: true, data };
+    } catch (err) {
+        console.error('[Fingerprint] fingerprint-list EXCEPTION:', err.message, err.body || '');
+        return { success: false, error: err.message, status: err.status, body: err.body };
+    }
+});
+
+ipcMain.handle('fingerprint-remove', async (_event, { id, authToken } = {}) => {
+    console.log('[Fingerprint] fingerprint-remove IPC received.', { id, hasAuthToken: !!authToken });
+
+    if (!id || !authToken) {
+        console.error('[Fingerprint] fingerprint-remove FAILED: missing id or authToken');
+        return { success: false, error: 'id and authToken are required' };
+    }
+
+    try {
+        const data = await callFingerprintApi(`/api/company/users/fingerprint/${encodeURIComponent(id)}`, {
+            method: 'DELETE',
+            authToken,
+        });
+
+        console.log('[Fingerprint] fingerprint-remove SUCCESS for id:', id);
+        return { success: true, data };
+    } catch (err) {
+        console.error('[Fingerprint] fingerprint-remove EXCEPTION:', err.message, err.body || '');
+        return { success: false, error: err.message, status: err.status, body: err.body };
+    }
+});
 
 const ZPL_PRINTER_SHARE = '\\\\localhost\\ZDesigner ZD421-203dpi ZPL';
 
@@ -544,6 +719,7 @@ if (!gotTheLock) {
         // createTray();
 
          if (app.isPackaged) {
+            console.log('App ready')
         autoUpdater.checkForUpdatesAndNotify();
     }
 
