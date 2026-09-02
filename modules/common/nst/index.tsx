@@ -225,7 +225,7 @@ const NSTIndex = () => {
                         <div className="flex items-center gap-2">
                             <Button
                                 onClick={() => {
-                                    if (hasPermission(userGroupPermissions, SYSTEM_MODULES.PROCESSING.NST.ALLOCATIONS.code, [SYSTEM_PERMISSIONS.CREATE])) {
+                                    if (hasPermission(userGroupPermissions, SYSTEM_MODULES.STOCK.MAINTENANCE.NST_MANAGEMENT.WORKSPACE.code, [SYSTEM_PERMISSIONS.CREATE])) {
                                         onAddData();
                                     } else {
                                         setIsPermissionDeniedOpen(true);

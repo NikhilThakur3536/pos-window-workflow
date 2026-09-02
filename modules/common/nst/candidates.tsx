@@ -116,7 +116,7 @@ const NSTCandidates = () => {
                         size="sm"
                         className="flex h-7 items-center gap-1 text-xs"
                         onClick={() => {
-                            if (hasPermission(userGroupPermissions, SYSTEM_MODULES.PROCESSING.NST.ALLOCATIONS.code, [SYSTEM_PERMISSIONS.CREATE])) {
+                            if (hasPermission(userGroupPermissions, SYSTEM_MODULES.STOCK.MAINTENANCE.NST_MANAGEMENT.WORKSPACE.code, [SYSTEM_PERMISSIONS.CREATE])) {
                                 setSelectedCandidate(row.original);
                                 setOpen(true);
                             } else {

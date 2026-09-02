@@ -231,7 +231,7 @@ const PurchaseOrders = () => {
                                     if (
                                         hasPermission(
                                             userGroupPermissions,
-                                            SYSTEM_MODULES.PROCESSING.PURCHASE_ORDER.code,
+                                            SYSTEM_MODULES.PROCESSING.PURCHASE_ORDERS.code,
                                             [SYSTEM_PERMISSIONS.CREATE],
                                         )
                                     ) {

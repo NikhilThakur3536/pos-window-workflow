@@ -5,7 +5,7 @@ import NSTRules from '@/modules/common/nst/rules';
 
 const NSTRulesPage: NextPageWithLayout = () => (
     <PermissionGuard
-        module={SYSTEM_MODULES.PROCESSING.NST.RULES.code}
+        module={SYSTEM_MODULES.STOCK.MAINTENANCE.NST_MANAGEMENT.RULES.code}
         permission={[SYSTEM_PERMISSIONS.READ]}
     >
         <NSTRules />

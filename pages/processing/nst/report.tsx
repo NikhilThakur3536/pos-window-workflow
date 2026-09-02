@@ -5,7 +5,7 @@ import NSTReport from '@/modules/common/nst/report';
 
 const NSTReportPage: NextPageWithLayout = () => (
     <PermissionGuard
-        module={SYSTEM_MODULES.PROCESSING.NST.REPORT.code}
+        module={SYSTEM_MODULES.STOCK.MAINTENANCE.NST_MANAGEMENT.REPORTS.code}
         permission={[SYSTEM_PERMISSIONS.READ]}
     >
         <NSTReport />

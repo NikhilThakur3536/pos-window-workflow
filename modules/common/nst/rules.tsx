@@ -121,7 +121,7 @@ const NSTRules = () => {
                             if (
                                 hasPermission(
                                     userGroupPermissions,
-                                    SYSTEM_MODULES.PROCESSING.NST.RULES.code,
+                                    SYSTEM_MODULES.STOCK.MAINTENANCE.NST_MANAGEMENT.RULES.code,
                                     [SYSTEM_PERMISSIONS.UPDATE],
                                 )
                             ) {
@@ -142,7 +142,7 @@ const NSTRules = () => {
                             if (
                                 hasPermission(
                                     userGroupPermissions,
-                                    SYSTEM_MODULES.PROCESSING.NST.RULES.code,
+                                    SYSTEM_MODULES.STOCK.MAINTENANCE.NST_MANAGEMENT.RULES.code,
                                     [SYSTEM_PERMISSIONS.DELETE],
                                 )
                             ) {
@@ -206,7 +206,7 @@ const NSTRules = () => {
                                 if (
                                     hasPermission(
                                         userGroupPermissions,
-                                        SYSTEM_MODULES.PROCESSING.NST.RULES.code,
+                                        SYSTEM_MODULES.STOCK.MAINTENANCE.NST_MANAGEMENT.RULES.code,
                                         [SYSTEM_PERMISSIONS.CREATE],
                                     )
                                 ) {

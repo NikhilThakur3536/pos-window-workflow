@@ -5,7 +5,7 @@ import NSTCandidates from '@/modules/common/nst/candidates';
 
 const NSTCandidatesPage: NextPageWithLayout = () => (
     <PermissionGuard
-        module={SYSTEM_MODULES.PROCESSING.NST.CANDIDATES.code}
+        module={SYSTEM_MODULES.STOCK.MAINTENANCE.NST_MANAGEMENT.WORKSPACE.code}
         permission={[SYSTEM_PERMISSIONS.READ]}
     >
         <NSTCandidates />

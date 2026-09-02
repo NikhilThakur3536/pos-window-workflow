@@ -5,7 +5,7 @@ import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 
 const BarcodeMismatchReportPage: NextPageWithLayout = () => (
     <PermissionGuard
-        module={SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.BARCODE_MISMATCH_REPORT.code}
+        module={SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REPORTS.code}
         permission={[SYSTEM_PERMISSIONS.READ]}
     >
         <BarcodeMismatchReport />

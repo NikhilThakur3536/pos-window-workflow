@@ -5,7 +5,7 @@ import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 
 const ShortageReportPage: NextPageWithLayout = () => (
     <PermissionGuard
-        module={SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.SHORTAGE_REPORT.code}
+        module={SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REPORTS.code}
         permission={[SYSTEM_PERMISSIONS.READ]}
     >
         <ShortageReport />

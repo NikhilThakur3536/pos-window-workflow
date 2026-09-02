@@ -99,7 +99,7 @@ const ReasonMaster = () => {
                             if (
                                 hasPermission(
                                     userGroupPermissions,
-                                    SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.REASON_MASTER.code,
+                                    SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REASONS.code,
                                     [SYSTEM_PERMISSIONS.UPDATE],
                                 )
                             ) {
@@ -120,7 +120,7 @@ const ReasonMaster = () => {
                             if (
                                 hasPermission(
                                     userGroupPermissions,
-                                    SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.REASON_MASTER.code,
+                                    SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REASONS.code,
                                     [SYSTEM_PERMISSIONS.DELETE],
                                 )
                             ) {
@@ -206,7 +206,7 @@ const ReasonMaster = () => {
                                     if (
                                         hasPermission(
                                             userGroupPermissions,
-                                            SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.REASON_MASTER.code,
+                                            SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REASONS.code,
                                             [SYSTEM_PERMISSIONS.CREATE],
                                         )
                                     ) {

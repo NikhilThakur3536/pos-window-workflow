@@ -5,7 +5,7 @@ import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 
 const ReasonMasterPage: NextPageWithLayout = () => (
     <PermissionGuard
-        module={SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.REASON_MASTER.code}
+        module={SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REASONS.code}
         permission={[SYSTEM_PERMISSIONS.READ]}
     >
         <ReasonMaster />

@@ -19,7 +19,7 @@ interface FingerprintListProps {
 
 const FingerprintList = ({ userId }: FingerprintListProps) => {
     const queryClient = useQueryClient();
-    const { data, isLoading } = useListFingerprints(userId);
+    const { data, isLoading, isError, error, refetch } = useListFingerprints(userId);
     const credentials = data || [];
 
     const [selectedItem, setSelectedItem] = useState<FingerprintCredential | null>(null);
@@ -48,7 +48,18 @@ const FingerprintList = ({ userId }: FingerprintListProps) => {
 
     return (
         <PageLoader isLoading={isLoading}>
-            {credentials.length === 0 ? (
+            {isError ? (
+                <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed p-10 text-center">
+                    <FingerprintIcon className="h-10 w-10 text-red-500" />
+                    <div className="text-sm font-medium">Could not load fingerprints</div>
+                    <div className="text-xs text-muted-foreground">
+                        {(error as Error)?.message || 'Try again. Fingerprint features require the desktop app.'}
+                    </div>
+                    <Button variant="outline" size="sm" onClick={() => refetch()} className="mt-2">
+                        Retry
+                    </Button>
+                </div>
+            ) : credentials.length === 0 ? (
                 <div className="flex flex-col items-center justify-center gap-2 rounded-lg border border-dashed p-10 text-center">
                     <FingerprintIcon className="h-10 w-10 text-muted-foreground" />
                     <div className="text-sm font-medium">No fingerprints enrolled</div>

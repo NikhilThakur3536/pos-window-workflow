@@ -46,6 +46,26 @@ function getAuthToken(): string | undefined {
     return useAuthUser.getState().user?.token;
 }
 
+const IPC_TIMEOUT_MS = 15000;
+
+function withTimeout<T>(promise: Promise<T>, message: string, timeoutMs: number = IPC_TIMEOUT_MS): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+        const timer = setTimeout(() => {
+            reject(new Error(message));
+        }, timeoutMs);
+        promise.then(
+            (value) => {
+                clearTimeout(timer);
+                resolve(value);
+            },
+            (error) => {
+                clearTimeout(timer);
+                reject(error);
+            },
+        );
+    });
+}
+
 export async function enrollFingerprint(data: EnrollFingerprintPayload): Promise<FingerprintApiResult> {
     const api = getElectronAPI();
     if (!api?.enrollFingerprint) {
@@ -53,13 +73,17 @@ export async function enrollFingerprint(data: EnrollFingerprintPayload): Promise
     }
     const deviceId = api.getDeviceId ? await api.getDeviceId() : undefined;
 
-    return api.enrollFingerprint({
-        userId: data.userId,
-        userName: data.userName,
-        deviceName: data.deviceName,
-        deviceId,
-        authToken: getAuthToken(),
-    });
+    return withTimeout(
+        api.enrollFingerprint({
+            userId: data.userId,
+            userName: data.userName,
+            deviceName: data.deviceName,
+            deviceId,
+            authToken: getAuthToken(),
+        }),
+        'Fingerprint scanner did not respond. Please try again.',
+        30000,
+    );
 }
 
 export const useEnrollFingerprint = () => {
@@ -73,7 +97,10 @@ export async function getFingerprintCredentials(userId: string): Promise<Fingerp
     if (!api?.listFingerprints) {
         throw new Error('Fingerprint is only available in the desktop app.');
     }
-    const result = await api.listFingerprints({ userId, authToken: getAuthToken() });
+    const result = await withTimeout(
+        api.listFingerprints({ userId, authToken: getAuthToken() }),
+        'Timed out while loading fingerprints. Please try again.',
+    );
     if (!result.success) {
         throw new Error(result.error || 'Failed to load fingerprints');
     }
@@ -87,6 +114,7 @@ export const useListFingerprints = (userId?: string) => {
         queryKey: ['fingerprint', 'list', userId],
         enabled: !!userId,
         queryFn: async () => await getFingerprintCredentials(userId as string),
+        retry: false,
     });
 };
 
@@ -95,7 +123,10 @@ export async function removeFingerprint(id: string): Promise<FingerprintApiResul
     if (!api?.removeFingerprint) {
         throw new Error('Fingerprint is only available in the desktop app.');
     }
-    return api.removeFingerprint({ id, authToken: getAuthToken() });
+    return withTimeout(
+        api.removeFingerprint({ id, authToken: getAuthToken() }),
+        'Timed out while removing fingerprint. Please try again.',
+    );
 }
 
 export const useRemoveFingerprint = () => {

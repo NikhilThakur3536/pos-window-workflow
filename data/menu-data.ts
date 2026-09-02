@@ -150,66 +150,39 @@ export const getMenuData = (
                 ? // ------ COMPANY DEBTOR USER ---------
                   {
                       'processing': [
-                          ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_RECEIVING.code)
+                          ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_RECEIVING.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_RECEIVING.GRV_BARCODE_REVIEW.code)
                               ? [
                                     {
-                                        label: 'Good Receivings',
-                                        href: '/processing/goods-receiving',
+                                        label: 'Goods Receiving',
                                         icon: TruckElectricIcon,
+                                        subMenuItems: [
+                                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_RECEIVING.code)
+                                                ? [
+                                                      {
+                                                          label: 'Goods Receiving',
+                                                          href: '/processing/goods-receiving',
+                                                          icon: TruckElectricIcon,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.PROCESSING.GOODS_RECEIVING.GRV_BARCODE_REVIEW.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'GRV Barcode Review',
+                                                          href: '/processing/goods-receiving/grv-barcode-review',
+                                                          icon: QrCode,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
                                     },
                                 ]
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_RETURN.code)
-                              ? [{ label: 'Goods Return', href: '/processing/goods-return', icon: FileDown },
-                           ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.NST.RULES.code) ||
-                           isMenuPermission(SYSTEM_MODULES.PROCESSING.NST.CANDIDATES.code) ||
-                           isMenuPermission(SYSTEM_MODULES.PROCESSING.NST.ALLOCATIONS.code) ||
-                           isMenuPermission(SYSTEM_MODULES.PROCESSING.NST.REPORT.code)
-                               ? [
-                                     {
-                                         label: 'NST',
-                                         icon: Percent,
-                                         subMenuItems: [
-                                             ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.NST.ALLOCATIONS.code)
-                                                 ? [
-                                                       {
-                                                           label: 'Allocations',
-                                                           href: '/processing/nst',
-                                                           icon: ClipboardList,
-                                                       },
-                                                   ]
-                                                 : []),
-                                             ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.NST.CANDIDATES.code)
-                                                 ? [
-                                                       {
-                                                           label: 'Discount Recommendations',
-                                                           href: '/processing/nst/candidates',
-                                                           icon: Percent,
-                                                       },
-                                                   ]
-                                                 : []),
-                                             ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.NST.RULES.code)
-                                                 ? [
-                                                       {
-                                                           label: 'Approval Rules',
-                                                           href: '/processing/nst/rules',
-                                                           icon: ShieldCheck,
-                                                       },
-                                                   ]
-                                                 : []),
-                                             ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.NST.REPORT.code)
-                                                 ? [
-                                                       {
-                                                           label: 'Report',
-                                                           href: '/processing/nst/report',
-                                                           icon: BarChart,
-                                                       },
-                                                   ]
-                                                 : []),
-                                         ],
-                                     },
-                                 ]
-                               : [])]
+                              ? [{ label: 'Goods Return', href: '/processing/goods-return', icon: FileDown }]
                               : []),
                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_DISCOUNT.code)
                               ? [{ label: 'Goods Discount', href: '/processing/goods-discount', icon: Percent }]
@@ -274,64 +247,41 @@ export const getMenuData = (
                             //         },
                             //     ]
                             //   : []),
-                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_ORDER.code)
+                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_ORDERS.code)
                                 ? [
                                       {
-                                          label: 'Supplier Purchase Order',
+                                          label: 'Purchase Orders',
                                           href: '/processing/purchase-orders',
                                           icon: ClipboardList,
                                       },
                                   ]
                                 : []),
-                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.SHORTAGE_REPORT.code) ||
-                            isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.GOODS_RETURN_REPORT.code) ||
-                            isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.BARCODE_MISMATCH_REPORT.code) ||
-                            isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.REASON_MASTER.code)
+                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.code) ||
+                            isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REPORTS.code) ||
+                            isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REASONS.code)
                                 ? [
                                       {
                                           label: 'Invoice Checking',
                                           icon: FileSearch,
                                           subMenuItems: [
                                               ...(isMenuPermission(
-                                                  SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.SHORTAGE_REPORT.code,
+                                                  SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REPORTS.code,
                                               )
                                                   ? [
                                                         {
-                                                            label: 'Shortage Report',
-                                                            href: '/processing/invoice-checking/shortage-report',
+                                                            label: 'Discrepancy Reports',
+                                                            href: '/processing/invoice-checking/discrepancy-reports',
                                                             icon: FileText,
                                                         },
                                                     ]
                                                   : []),
                                               ...(isMenuPermission(
-                                                  SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.GOODS_RETURN_REPORT.code,
+                                                  SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REASONS.code,
                                               )
                                                   ? [
                                                         {
-                                                            label: 'Goods Return Report',
-                                                            href: '/processing/invoice-checking/goods-return-report',
-                                                            icon: Truck,
-                                                        },
-                                                    ]
-                                                  : []),
-                                              ...(isMenuPermission(
-                                                  SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.BARCODE_MISMATCH_REPORT.code,
-                                              )
-                                                  ? [
-                                                        {
-                                                            label: 'Barcode Mismatch Report',
-                                                            href: '/processing/invoice-checking/barcode-mismatch-report',
-                                                            icon: QrCode,
-                                                        },
-                                                    ]
-                                                  : []),
-                                              ...(isMenuPermission(
-                                                  SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.REASON_MASTER.code,
-                                              )
-                                                  ? [
-                                                        {
-                                                            label: 'Shortage/Return Reason Master',
-                                                            href: '/processing/invoice-checking/reason-master',
+                                                            label: 'Discrepancy Reasons',
+                                                            href: '/processing/invoice-checking/discrepancy-reasons',
                                                             icon: ClipboardCheck,
                                                         },
                                                     ]
@@ -342,8 +292,37 @@ export const getMenuData = (
                                 : []),
                       ],
                       'debtors': [
-                          ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.STATEMENTS.code)
-                              ? [{ label: 'Statements', href: '/debtors/statements', icon: ScrollText }]
+                          ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.ENQUIRIES.code) ||
+                          isMenuPermission(SYSTEM_MODULES.DEBTORS.ENQUIRIES.DEBTOR_STATEMENTS.code) ||
+                          isMenuPermission(SYSTEM_MODULES.DEBTORS.STATEMENTS.code)
+                              ? [
+                                    {
+                                        label: 'Enquiries',
+                                        icon: FileSearch,
+                                        subMenuItems: [
+                                            ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.ENQUIRIES.code)
+                                                ? [
+                                                      {
+                                                          label: 'Enquiries',
+                                                          href: '/debtors/enquiries',
+                                                          icon: HelpCircle,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.DEBTORS.ENQUIRIES.DEBTOR_STATEMENTS.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Debtor Statements',
+                                                          href: '/debtors/statements',
+                                                          icon: ScrollText,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
+                                    },
+                                ]
                               : []),
                       ],
                       'stock': [
@@ -355,8 +334,93 @@ export const getMenuData = (
                                     //     : [{ label: 'Add Stock Item', href: '/stocks?action=true', icon: ClipboardCheck }]),
                                 ]
                               : []),
-                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code)
-                              ? [{ label: 'Stock Inventory', href: '/stocks/inventory', icon: Archive }]
+                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code) ||
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.PHYSICAL_STOCK_COUNT.code) ||
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.STOCK_COUNT_VARIANCE_LOG.code)
+                              ? [
+                                    {
+                                        label: 'Stock Inventory',
+                                        icon: Archive,
+                                        subMenuItems: [
+                                            ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code)
+                                                ? [
+                                                      {
+                                                          label: 'Stock Inventory',
+                                                          href: '/stocks/inventory',
+                                                          icon: Archive,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.PHYSICAL_STOCK_COUNT.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Physical Stock Count',
+                                                          href: '/stocks/inventory/physical-stock-count',
+                                                          icon: ClipboardCheck,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.STOCK_COUNT_VARIANCE_LOG.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Stock Count Variance Log',
+                                                          href: '/stocks/inventory/stock-count-variance-log',
+                                                          icon: ClipboardList,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.NST_MANAGEMENT.WORKSPACE.code) ||
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.NST_MANAGEMENT.RULES.code) ||
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.NST_MANAGEMENT.REPORTS.code)
+                              ? [
+                                    {
+                                        label: 'NST Management',
+                                        icon: Percent,
+                                        subMenuItems: [
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.NST_MANAGEMENT.WORKSPACE.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'NST Disposition Workspace',
+                                                          href: '/processing/nst',
+                                                          icon: Percent,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.NST_MANAGEMENT.RULES.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'NST Rules',
+                                                          href: '/processing/nst/rules',
+                                                          icon: ShieldCheck,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.NST_MANAGEMENT.REPORTS.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'NST Reports',
+                                                          href: '/processing/nst/report',
+                                                          icon: BarChart,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
+                                    },
+                                ]
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.CONTRACT_PRICE_MAINTENANCE.code)
                               ? [{ label: 'Contract Price Maintenance', href: '/stocks/contract-prices', icon: File }]
@@ -533,6 +597,16 @@ export const getMenuData = (
                                 ]
                               : []),
 
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_UP.code)
+                              ? [
+                                    {
+                                        label: 'Cash-Up',
+                                        href: '/point-of-sale/cash-up',
+                                        icon: Calculator,
+                                    },
+                                ]
+                              : []),
+
                           ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.LOYALTY_SETUP.code)
                               ? [
                                     {
@@ -579,66 +653,39 @@ export const getMenuData = (
                   }
                 : {
                       'processing': [
-                          ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_RECEIVING.code)
+                          ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_RECEIVING.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_RECEIVING.GRV_BARCODE_REVIEW.code)
                               ? [
                                     {
-                                        label: 'Good Receivings',
-                                        href: '/processing/goods-receiving',
+                                        label: 'Goods Receiving',
                                         icon: TruckElectricIcon,
+                                        subMenuItems: [
+                                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_RECEIVING.code)
+                                                ? [
+                                                      {
+                                                          label: 'Goods Receiving',
+                                                          href: '/processing/goods-receiving',
+                                                          icon: TruckElectricIcon,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.PROCESSING.GOODS_RECEIVING.GRV_BARCODE_REVIEW.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'GRV Barcode Review',
+                                                          href: '/processing/goods-receiving/grv-barcode-review',
+                                                          icon: QrCode,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
                                     },
                                 ]
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_RETURN.code)
-                              ? [{ label: 'Goods Return', href: '/processing/goods-return', icon: FileDown },
-                           ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.NST.RULES.code) ||
-                           isMenuPermission(SYSTEM_MODULES.PROCESSING.NST.CANDIDATES.code) ||
-                           isMenuPermission(SYSTEM_MODULES.PROCESSING.NST.ALLOCATIONS.code) ||
-                           isMenuPermission(SYSTEM_MODULES.PROCESSING.NST.REPORT.code)
-                               ? [
-                                     {
-                                         label: 'NST',
-                                         icon: Percent,
-                                         subMenuItems: [
-                                             ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.NST.ALLOCATIONS.code)
-                                                 ? [
-                                                       {
-                                                           label: 'Allocations',
-                                                           href: '/processing/nst',
-                                                           icon: ClipboardList,
-                                                       },
-                                                   ]
-                                                 : []),
-                                             ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.NST.CANDIDATES.code)
-                                                 ? [
-                                                       {
-                                                           label: 'Discount Recommendations',
-                                                           href: '/processing/nst/candidates',
-                                                           icon: Percent,
-                                                       },
-                                                   ]
-                                                 : []),
-                                             ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.NST.RULES.code)
-                                                 ? [
-                                                       {
-                                                           label: 'Approval Rules',
-                                                           href: '/processing/nst/rules',
-                                                           icon: ShieldCheck,
-                                                       },
-                                                   ]
-                                                 : []),
-                                             ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.NST.REPORT.code)
-                                                 ? [
-                                                       {
-                                                           label: 'Report',
-                                                           href: '/processing/nst/report',
-                                                           icon: BarChart,
-                                                       },
-                                                   ]
-                                                 : []),
-                                         ],
-                                     },
-                                 ]
-                               : [])]
+                              ? [{ label: 'Goods Return', href: '/processing/goods-return', icon: FileDown }]
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.DEBIT_NOTE.code)
                               ? [{ label: 'Debit Note', href: '/processing/debit-note', icon: FileDown }]
@@ -703,64 +750,41 @@ export const getMenuData = (
                                       },
                                   ]
                                 : []),
-                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_ORDER.code)
+                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_ORDERS.code)
                                 ? [
                                       {
-                                          label: 'Supplier Purchase Order',
+                                          label: 'Purchase Orders',
                                           href: '/processing/purchase-orders',
                                           icon: ClipboardList,
                                       },
                                   ]
                                 : []),
-                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.SHORTAGE_REPORT.code) ||
-                            isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.GOODS_RETURN_REPORT.code) ||
-                            isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.BARCODE_MISMATCH_REPORT.code) ||
-                            isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.REASON_MASTER.code)
+                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.code) ||
+                            isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REPORTS.code) ||
+                            isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REASONS.code)
                                 ? [
                                       {
                                           label: 'Invoice Checking',
                                           icon: FileSearch,
                                           subMenuItems: [
                                               ...(isMenuPermission(
-                                                  SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.SHORTAGE_REPORT.code,
+                                                  SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REPORTS.code,
                                               )
                                                   ? [
                                                         {
-                                                            label: 'Shortage Report',
-                                                            href: '/processing/invoice-checking/shortage-report',
+                                                            label: 'Discrepancy Reports',
+                                                            href: '/processing/invoice-checking/discrepancy-reports',
                                                             icon: FileText,
                                                         },
                                                     ]
                                                   : []),
                                               ...(isMenuPermission(
-                                                  SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.GOODS_RETURN_REPORT.code,
+                                                  SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REASONS.code,
                                               )
                                                   ? [
                                                         {
-                                                            label: 'Goods Return Report',
-                                                            href: '/processing/invoice-checking/goods-return-report',
-                                                            icon: Truck,
-                                                        },
-                                                    ]
-                                                  : []),
-                                              ...(isMenuPermission(
-                                                  SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.BARCODE_MISMATCH_REPORT.code,
-                                              )
-                                                  ? [
-                                                        {
-                                                            label: 'Barcode Mismatch Report',
-                                                            href: '/processing/invoice-checking/barcode-mismatch-report',
-                                                            icon: QrCode,
-                                                        },
-                                                    ]
-                                                  : []),
-                                              ...(isMenuPermission(
-                                                  SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.REASON_MASTER.code,
-                                              )
-                                                  ? [
-                                                        {
-                                                            label: 'Shortage/Return Reason Master',
-                                                            href: '/processing/invoice-checking/reason-master',
+                                                            label: 'Discrepancy Reasons',
+                                                            href: '/processing/invoice-checking/discrepancy-reasons',
                                                             icon: ClipboardCheck,
                                                         },
                                                     ]
@@ -786,8 +810,36 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.TRANSACTIONS.code)
                               ? [{ label: 'Transactions', href: '/debtors/transactions', icon: CreditCard }]
                               : []),
-                          ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.ENQUIRIES.code)
-                              ? [{ label: 'Enquiries', href: '/debtors/enquiries', icon: HelpCircle }]
+                          ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.ENQUIRIES.code) ||
+                          isMenuPermission(SYSTEM_MODULES.DEBTORS.ENQUIRIES.DEBTOR_STATEMENTS.code)
+                              ? [
+                                    {
+                                        label: 'Enquiries',
+                                        icon: FileSearch,
+                                        subMenuItems: [
+                                            ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.ENQUIRIES.code)
+                                                ? [
+                                                      {
+                                                          label: 'Enquiries',
+                                                          href: '/debtors/enquiries',
+                                                          icon: HelpCircle,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.DEBTORS.ENQUIRIES.DEBTOR_STATEMENTS.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Debtor Statements',
+                                                          href: '/debtors/statements',
+                                                          icon: ScrollText,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
+                                    },
+                                ]
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.STATEMENTS.code)
                               ? [{ label: 'Statements', href: '/debtors/statements', icon: ScrollText }]
@@ -836,8 +888,93 @@ export const getMenuData = (
                                         : [{ label: 'Add Stock Item', href: '/stocks?action=true', icon: ClipboardCheck }]),
                                 ]
                               : []),
-                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code)
-                              ? [{ label: 'Stock Inventory', href: '/stocks/inventory', icon: Archive }]
+                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code) ||
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.PHYSICAL_STOCK_COUNT.code) ||
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.STOCK_COUNT_VARIANCE_LOG.code)
+                              ? [
+                                    {
+                                        label: 'Stock Inventory',
+                                        icon: Archive,
+                                        subMenuItems: [
+                                            ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code)
+                                                ? [
+                                                      {
+                                                          label: 'Stock Inventory',
+                                                          href: '/stocks/inventory',
+                                                          icon: Archive,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.PHYSICAL_STOCK_COUNT.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Physical Stock Count',
+                                                          href: '/stocks/inventory/physical-stock-count',
+                                                          icon: ClipboardCheck,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.STOCK_COUNT_VARIANCE_LOG.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Stock Count Variance Log',
+                                                          href: '/stocks/inventory/stock-count-variance-log',
+                                                          icon: ClipboardList,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.NST_MANAGEMENT.WORKSPACE.code) ||
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.NST_MANAGEMENT.RULES.code) ||
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.NST_MANAGEMENT.REPORTS.code)
+                              ? [
+                                    {
+                                        label: 'NST Management',
+                                        icon: Percent,
+                                        subMenuItems: [
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.NST_MANAGEMENT.WORKSPACE.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'NST Disposition Workspace',
+                                                          href: '/processing/nst',
+                                                          icon: Percent,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.NST_MANAGEMENT.RULES.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'NST Rules',
+                                                          href: '/processing/nst/rules',
+                                                          icon: ShieldCheck,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.NST_MANAGEMENT.REPORTS.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'NST Reports',
+                                                          href: '/processing/nst/report',
+                                                          icon: BarChart,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
+                                    },
+                                ]
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code)
                               ? [{ label: 'Inventory Summary', href: '/inventory-summary', icon: Archive }]
@@ -1101,6 +1238,16 @@ export const getMenuData = (
                                     },
                                 ]
                               : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_UP.code)
+                              ? [
+                                    {
+                                        label: 'Cash-Up',
+                                        href: '/point-of-sale/cash-up',
+                                        icon: Calculator,
+                                    },
+                                ]
+                              : []),
+
                           ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.LOYALTY_SETUP.code)
                               ? [
                                     {

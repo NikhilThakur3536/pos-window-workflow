@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -19,6 +20,7 @@ const DEFAULT_DEVICE_NAME = 'Mantra MFS100';
 const EnrollFingerprintDialog = ({ open, onClose, userId, userName }: EnrollFingerprintDialogProps) => {
     const [deviceName, setDeviceName] = useState(DEFAULT_DEVICE_NAME);
     const [scanning, setScanning] = useState(false);
+    const queryClient = useQueryClient();
 
     const { mutate: enroll, isPending } = useEnrollFingerprint();
 
@@ -34,10 +36,11 @@ const EnrollFingerprintDialog = ({ open, onClose, userId, userName }: EnrollFing
         enroll(
             { userId, userName, deviceName: deviceName.trim() || DEFAULT_DEVICE_NAME },
             {
-                onSuccess: (res) => {
+                onSuccess: async (res) => {
                     if (res?.success) {
                         toast.success('Fingerprint enrolled successfully');
                         setScanning(false);
+                        await queryClient.invalidateQueries({ queryKey: ['fingerprint', 'list'] });
                         onClose();
                     } else {
                         toast.error(res?.error || 'Fingerprint enrollment failed');

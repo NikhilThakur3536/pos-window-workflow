@@ -5,7 +5,7 @@ import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 
 const GoodsReturnReportPage: NextPageWithLayout = () => (
     <PermissionGuard
-        module={SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.GOODS_RETURN_REPORT.code}
+        module={SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REPORTS.code}
         permission={[SYSTEM_PERMISSIONS.READ]}
     >
         <GoodsReturnReport />

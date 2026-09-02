@@ -4,7 +4,7 @@ import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import PurchaseOrders from '@/modules/common/purchase-orders';
 
 const Page: NextPageWithLayout = () => (
-    <PermissionGuard module={SYSTEM_MODULES?.PROCESSING.PURCHASE_ORDER.code} permission={[SYSTEM_PERMISSIONS?.READ]}>
+    <PermissionGuard module={SYSTEM_MODULES?.PROCESSING.PURCHASE_ORDERS.code} permission={[SYSTEM_PERMISSIONS?.READ]}>
         <PurchaseOrders />
     </PermissionGuard>
 );

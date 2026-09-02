@@ -5,7 +5,7 @@ import NSTIndex from '@/modules/common/nst';
 
 const NSTAllocationsPage: NextPageWithLayout = () => (
     <PermissionGuard
-        module={SYSTEM_MODULES.PROCESSING.NST.ALLOCATIONS.code}
+        module={SYSTEM_MODULES.STOCK.MAINTENANCE.NST_MANAGEMENT.WORKSPACE.code}
         permission={[SYSTEM_PERMISSIONS.READ]}
     >
         <NSTIndex />
