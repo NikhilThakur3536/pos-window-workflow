@@ -1230,20 +1230,16 @@ export const getMenuData = (
                                               },
                                           ]
                                         : []),
-                                    ...(isMenuPermission(SYSTEM_MODULES.SECURITY.code)
-                                        ? [
-                                              {
-                                                  label: 'Group / Supervisor Security',
-                                                  href: '/security',
-                                                  icon: ShieldCheck,
-                                              },
-                                              {
-                                                  label: 'Fingerprint Enrollment',
-                                                  href: '/security/fingerprint',
-                                                  icon: Fingerprint,
-                                              },
-                                          ]
-                                        : []),
+                                    {
+                                        label: 'Group / Supervisor Security',
+                                        href: '/security',
+                                        icon: ShieldCheck,
+                                    },
+                                    {
+                                        label: 'Fingerprint Enrollment',
+                                        href: '/security/fingerprint',
+                                        icon: Fingerprint,
+                                    },
                                     // ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.code)
                                     //     ? [
                                     //           {
