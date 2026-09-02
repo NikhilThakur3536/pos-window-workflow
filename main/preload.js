@@ -6,6 +6,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
         return await ipcRenderer.invoke('get-device-id');
     },
 
+    // Fingerprint
+    enrollFingerprint: (payload) => ipcRenderer.invoke('fingerprint-enroll', payload),
+    listFingerprints: (payload) => ipcRenderer.invoke('fingerprint-list', payload),
+    removeFingerprint: (payload) => ipcRenderer.invoke('fingerprint-remove', payload),
+    fingerprintLogin: (payload) => ipcRenderer.invoke('fingerprint-login', payload),
+
     
 
     // Internet Connection

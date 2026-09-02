@@ -844,6 +844,7 @@ import {
     CreditCard,
     FileSearch,
     FileText,
+    Fingerprint,
     HandCoins,
     LifeBuoy,
     Megaphone,
@@ -1235,6 +1236,11 @@ export const getMenuData = (
                                                   label: 'Group / Supervisor Security',
                                                   href: '/security',
                                                   icon: ShieldCheck,
+                                              },
+                                              {
+                                                  label: 'Fingerprint Enrollment',
+                                                  href: '/security/fingerprint',
+                                                  icon: Fingerprint,
                                               },
                                           ]
                                         : []),
