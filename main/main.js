@@ -239,8 +239,8 @@ async function callFingerprintApi(pathSuffix, { method = 'GET', body, authToken,
 }
 
 
-ipcMain.handle('fingerprint-enroll', async (_event, { userId, deviceId, deviceName, authToken } = {}) => {
-    console.log('[Fingerprint] fingerprint-enroll IPC received.', { userId, deviceId, deviceName, hasAuthToken: !!authToken });
+ipcMain.handle('fingerprint-enroll', async (_event, { userId, userName, deviceId, deviceName, authToken } = {}) => {
+    console.log('[Fingerprint] fingerprint-enroll IPC received.', { userId, userName, deviceId, deviceName, hasAuthToken: !!authToken });
 
     if (!userId || !deviceId || !authToken) {
         console.error('[Fingerprint] fingerprint-enroll FAILED: missing userId, deviceId, or authToken');
@@ -263,6 +263,7 @@ ipcMain.handle('fingerprint-enroll', async (_event, { userId, deviceId, deviceNa
             authToken,
             body: {
                 userId,
+                userName,
                 deviceId,
                 deviceName,
                 templateReference: capture.templateReference,

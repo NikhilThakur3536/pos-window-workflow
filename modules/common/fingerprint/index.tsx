@@ -10,9 +10,34 @@ import {
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { Fingerprint as FingerprintIcon, Plus } from 'lucide-react';
 import { useAuthUser } from '@/stores/auth-user.store';
-import { useGetUsers, UserDetails } from '@/api-queries/user';
+import { useGetUsers } from '@/api-queries/user';
 import FingerprintList from './fingerprint-list';
 import EnrollFingerprintDialog from './enroll-fingerprint-dialog';
+
+interface ListedUser {
+    id?: string;
+    firstName?: string;
+    surname?: string;
+    email?: string;
+    staffNumber?: number | string;
+    userType?: string;
+}
+
+const toUsers = (res: any): ListedUser[] => {
+    const body = res?.data ?? res;
+    if (Array.isArray(body)) return body as ListedUser[];
+    if (Array.isArray((body as any)?.rows)) return (body as any).rows as ListedUser[];
+    return [];
+};
+
+const getDisplayName = (user?: ListedUser | null): string => {
+    if (!user) return '';
+    return (
+        [user.firstName, user.surname].filter(Boolean).join(' ') ||
+        user.email ||
+        (user.staffNumber != null ? `#${user.staffNumber}` : '')
+    );
+};
 
 const FingerprintModule = () => {
     const currentUser = useAuthUser((state) => state.user);
@@ -23,11 +48,14 @@ const FingerprintModule = () => {
         ...(isAdministrator ? { limit: 1000, offset: 0 } : {}),
     });
     const { data, isLoading } = usersQuery;
-    const users = useMemo(() => data?.data || [], [data?.data]);
+    const users = useMemo(() => toUsers(data), [data]);
 
     const defaultUserId = useMemo(() => {
         if (!isAdministrator) return currentUser?.id || '';
-        return users.find((u) => u.userType === 'COMPANY-USER')?.id || users[0]?.id || '';
+        if (users.some((u) => !!u.userType)) {
+            return users.find((u) => u.userType === 'COMPANY-USER')?.id || users[0]?.id || '';
+        }
+        return users[0]?.id || '';
     }, [isAdministrator, currentUser?.id, users]);
 
     const [selectedUserId, setSelectedUserId] = useState('');
@@ -35,9 +63,7 @@ const FingerprintModule = () => {
 
     const activeUserId = selectedUserId || defaultUserId;
     const selectedUser = users.find((u) => u.id === activeUserId) || currentUser;
-    const userName = selectedUser
-        ? [selectedUser.firstName, selectedUser.surname].filter(Boolean).join(' ') || selectedUser.email
-        : '';
+    const userName = getDisplayName(selectedUser);
 
     const onUserChange = (value: string) => {
         setSelectedUserId(value);
@@ -75,10 +101,10 @@ const FingerprintModule = () => {
                                     <SelectValue placeholder="Select a user" />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    {users.map((user: UserDetails) => (
-                                        <SelectItem key={user.id} value={user.id}>
-                                            {[user.firstName, user.surname].filter(Boolean).join(' ') || user.email}
-                                            {'  '}({user.staffNumber})
+                                    {users.map((user) => (
+                                        <SelectItem key={user.id} value={user.id || ''}>
+                                            {getDisplayName(user)}
+                                            {user.staffNumber != null ? ` (${user.staffNumber})` : ''}
                                         </SelectItem>
                                     ))}
                                 </SelectContent>

@@ -26,6 +26,7 @@ export interface FingerprintApiResult {
 
 export interface EnrollFingerprintPayload {
     userId: string;
+    userName?: string;
     deviceName: string;
 }
 
@@ -54,6 +55,7 @@ export async function enrollFingerprint(data: EnrollFingerprintPayload): Promise
 
     return api.enrollFingerprint({
         userId: data.userId,
+        userName: data.userName,
         deviceName: data.deviceName,
         deviceId,
         authToken: getAuthToken(),

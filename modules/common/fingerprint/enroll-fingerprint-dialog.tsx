@@ -32,7 +32,7 @@ const EnrollFingerprintDialog = ({ open, onClose, userId, userName }: EnrollFing
     const handleEnroll = () => {
         setScanning(true);
         enroll(
-            { userId, deviceName: deviceName.trim() || DEFAULT_DEVICE_NAME },
+            { userId, userName, deviceName: deviceName.trim() || DEFAULT_DEVICE_NAME },
             {
                 onSuccess: (res) => {
                     if (res?.success) {
