@@ -843,10 +843,6 @@ const LoginPage: NextPageWithLayout = () => {
 
     const [showTerminalId, setShowTerminalId] = useState(false);
 
-    // --- Fingerprint login (in-page, no separate button component) ---------
-    // Talks to window.electronAPI.fingerprintLogin(...), which is wired up in
-    // main.js / preload.js (fingerprint-login IPC handler). No Bearer token is
-    // sent for this endpoint - it authenticates purely off the captured sample.
     const [fingerprintStatus, setFingerprintStatus] = useState<'idle' | 'scanning' | 'error'>('idle');
     const [fingerprintError, setFingerprintError] = useState<string | null>(null);
 

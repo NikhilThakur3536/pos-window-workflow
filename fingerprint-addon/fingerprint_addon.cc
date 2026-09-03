@@ -266,39 +266,51 @@
 
 // NODE_API_MODULE(fingerprint, Init)
 
-
-// fingerprint.cpp
 #include <napi.h>
 #include <windows.h>
 #include <wincrypt.h>
+#include <winbio.h>
+#include <algorithm>
+#include <cstdio>
 #include <string>
 #include <vector>
-#include <cstdio>
 
-// DigitalPersona SDK headers
-#include "dpfpdd.h"
-#include "dpfj.h"
-
-#pragma comment(lib, "dpfpdd.lib")
-#pragma comment(lib, "dpfj.lib")
+#pragma comment(lib, "Winbio.lib")
 #pragma comment(lib, "Crypt32.lib")
 
-static std::string BufferToBase64(const BYTE* data, DWORD length) {
-    if (!data || length == 0) return "";
+namespace {
 
+std::string HrHex(HRESULT hr) {
+    char buf[16];
+    sprintf_s(buf, "%08X", static_cast<unsigned int>(hr));
+    return std::string(buf);
+}
+
+std::string BufferToBase64(const BYTE* data, DWORD length) {
     DWORD outLen = 0;
-    if (!CryptBinaryToStringA(data, length,
+
+    if (!CryptBinaryToStringA(
+            data, length,
             CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF,
             nullptr, &outLen)) {
+        fprintf(
+            stderr,
+            "[fingerprint.node] CryptBinaryToStringA (sizing) failed, err=%lu\n",
+            GetLastError());
         return "";
     }
 
     std::string out;
     out.resize(outLen);
 
-    if (!CryptBinaryToStringA(data, length,
+    if (!CryptBinaryToStringA(
+            data, length,
             CRYPT_STRING_BASE64 | CRYPT_STRING_NOCRLF,
             &out[0], &outLen)) {
+        fprintf(
+            stderr,
+            "[fingerprint.node] CryptBinaryToStringA (encode) failed, err=%lu\n",
+            GetLastError());
         return "";
     }
 
@@ -306,24 +318,118 @@ static std::string BufferToBase64(const BYTE* data, DWORD length) {
     return out;
 }
 
+// Cheap, stable content fingerprint for the raw captured bytes. Not used for
+// any security purpose - only so captureMultiple() can tell "the same touch
+// read twice" apart from "a genuinely different scan", so it can ask for
+// another touch instead of silently enrolling a duplicate sample.
+std::string HashRawBytes(const BYTE* data, DWORD length) {
+    std::string result;
 
-static std::vector<BYTE> Base64ToBuffer(const std::string& b64) {
-    std::vector<BYTE> result;
-    if (b64.empty()) return result;
-
-    DWORD outLen = 0;
-    if (!CryptStringToBinaryA(b64.c_str(), (DWORD)b64.length(),
-            CRYPT_STRING_BASE64, nullptr, &outLen, nullptr, nullptr)) {
+    HCRYPTPROV hProv = 0;
+    if (!CryptAcquireContextW(&hProv, nullptr, nullptr, PROV_RSA_AES, CRYPT_VERIFYCONTEXT)) {
         return result;
     }
 
-    result.resize(outLen);
-    if (!CryptStringToBinaryA(b64.c_str(), (DWORD)b64.length(),
-            CRYPT_STRING_BASE64, result.data(), &outLen, nullptr, nullptr)) {
-        result.clear();
+    HCRYPTHASH hHash = 0;
+    if (!CryptCreateHash(hProv, CALG_SHA_256, 0, 0, &hHash)) {
+        CryptReleaseContext(hProv, 0);
+        return result;
     }
+
+    if (CryptHashData(hHash, data, length, 0)) {
+        DWORD hashLen = 0;
+        DWORD hashLenSize = sizeof(hashLen);
+        CryptGetHashParam(hHash, HP_HASHSIZE, reinterpret_cast<BYTE*>(&hashLen), &hashLenSize, 0);
+
+        std::vector<BYTE> hashBytes(hashLen);
+        if (CryptGetHashParam(hHash, HP_HASHVAL, hashBytes.data(), &hashLen, 0)) {
+            char hex[3];
+            result.reserve(static_cast<size_t>(hashLen) * 2);
+            for (DWORD i = 0; i < hashLen; ++i) {
+                sprintf_s(hex, "%02x", hashBytes[i]);
+                result += hex;
+            }
+        }
+    }
+
+    CryptDestroyHash(hHash);
+    CryptReleaseContext(hProv, 0);
     return result;
 }
+
+// Result of a single WinBioCaptureSample() call, independent of whether it's
+// being used for a one-off login scan or as one slot in a multi-scan enroll.
+struct SingleCaptureResult {
+    bool success = false;
+    std::string base64;
+    std::string rawHash;
+    std::string errorMessage;
+    WINBIO_REJECT_DETAIL rejectDetail = 0;
+};
+
+SingleCaptureResult CaptureOneSample(WINBIO_SESSION_HANDLE session) {
+    SingleCaptureResult result;
+
+    WINBIO_UNIT_ID unitId = 0;
+    PWINBIO_BIR sample = nullptr;
+    SIZE_T sampleSize = 0;
+    WINBIO_REJECT_DETAIL rejectDetail = 0;
+
+    HRESULT hr = WinBioCaptureSample(
+        session,
+        WINBIO_PURPOSE_ENROLL_FOR_VERIFICATION,
+        WINBIO_DATA_FLAG_RAW,
+        &unitId,
+        &sample,
+        &sampleSize,
+        &rejectDetail);
+
+    fprintf(
+        stdout,
+        "[fingerprint.node][capture] WinBioCaptureSample returned hr=0x%08X, unitId=%lu, sampleSize=%zu, rejectDetail=%lu\n",
+        static_cast<unsigned int>(hr), unitId, sampleSize, rejectDetail);
+    fflush(stdout);
+
+    if (FAILED(hr)) {
+        result.rejectDetail = rejectDetail;
+        result.errorMessage = "WinBioCaptureSample failed (hr=0x" + HrHex(hr) + ")";
+        return result;
+    }
+
+    result.base64 = BufferToBase64(reinterpret_cast<const BYTE*>(sample), static_cast<DWORD>(sampleSize));
+    result.rawHash = HashRawBytes(reinterpret_cast<const BYTE*>(sample), static_cast<DWORD>(sampleSize));
+
+    WinBioFree(sample);
+
+    if (result.base64.empty()) {
+        result.errorMessage = "Failed to base64-encode captured sample";
+        return result;
+    }
+
+    result.success = true;
+    return result;
+}
+
+WINBIO_SESSION_HANDLE OpenFingerprintSession(HRESULT* outHr) {
+    WINBIO_SESSION_HANDLE session = NULL;
+    *outHr = WinBioOpenSession(
+        WINBIO_TYPE_FINGERPRINT,
+        WINBIO_POOL_SYSTEM,
+        WINBIO_FLAG_RAW,
+        NULL,
+        0,
+        WINBIO_DB_DEFAULT,
+        &session);
+    return session;
+}
+
+}  // namespace
+
+// ---------------------------------------------------------------------------
+// Single-sample capture - used for fingerprint-login (main.js sends this one
+// live scan to the backend, which now scores it against every enrolled
+// sample for the credential itself).
+// ---------------------------------------------------------------------------
 
 class CaptureWorker : public Napi::AsyncWorker {
 public:
@@ -331,106 +437,43 @@ public:
         : Napi::AsyncWorker(callback) {}
 
     void Execute() override {
-        fprintf(stdout, "[fingerprint.node] Opening DigitalPersona device...\n");
+        fprintf(stdout, "[fingerprint.node][capture] Opening WinBio session...\n");
         fflush(stdout);
 
-        int result = dpfpdd_init();
-        if (result != DPFPDD_SUCCESS) {
+        HRESULT hr = S_OK;
+        WINBIO_SESSION_HANDLE session = OpenFingerprintSession(&hr);
+
+        if (FAILED(hr)) {
             failed_ = true;
-            errorMessage_ = "dpfpdd_init failed, code=" + std::to_string(result);
-            fprintf(stderr, "[fingerprint.node] ERROR: %s\n", errorMessage_.c_str());
+            errorMessage_ = "WinBioOpenSession failed (hr=0x" + HrHex(hr) + ")";
+            fprintf(stderr, "[fingerprint.node][capture] ERROR: %s\n", errorMessage_.c_str());
+            fflush(stderr);
             return;
         }
 
-        DPFPDD_DEV dev = nullptr;
-        result = dpfpdd_open(NULL, &dev);  
-        if (result != DPFPDD_SUCCESS || !dev) {
-            failed_ = true;
-            errorMessage_ = "dpfpdd_open failed, code=" + std::to_string(result);
-            fprintf(stderr, "[fingerprint.node] ERROR: %s\n", errorMessage_.c_str());
-            dpfpdd_exit();
-            return;
-        }
-
-        fprintf(stdout, "[fingerprint.node] Device opened. Waiting for finger...\n");
+        fprintf(stdout, "[fingerprint.node][capture] Session opened. Waiting for finger on reader...\n");
         fflush(stdout);
 
-        DPFPDD_CAPTURE_PARAM cparam = {0};
-        cparam.size       = sizeof(cparam);
-        cparam.image_fmt  = DPFPDD_IMG_FMT_ISOIEC19794; 
-        cparam.image_proc = DPFPDD_IMG_PROC_NONE;
-        cparam.image_res  = 500;
+        SingleCaptureResult capture = CaptureOneSample(session);
+        WinBioCloseSession(session);
 
-        DPFPDD_CAPTURE_RESULT cresult = {0};
-        cresult.size      = sizeof(cresult);
-        cresult.info.size = sizeof(cresult.info);
-
-        unsigned int imageSize = 0;
-        result = dpfpdd_capture(dev, &cparam, -1, &cresult, &imageSize, nullptr);
-
-        if (result != DPFPDD_SUCCESS && result != DPFPDD_E_MORE_DATA) {
+        if (!capture.success) {
             failed_ = true;
-            errorMessage_ = "dpfpdd_capture (size) failed, code=" + std::to_string(result);
-            fprintf(stderr, "[fingerprint.node] ERROR: %s\n", errorMessage_.c_str());
-            dpfpdd_close(dev);
-            dpfpdd_exit();
+            rejectDetail_ = capture.rejectDetail;
+            errorMessage_ = capture.errorMessage;
+            fprintf(stderr, "[fingerprint.node][capture] ERROR: %s\n", errorMessage_.c_str());
+            fflush(stderr);
             return;
         }
 
-        std::vector<unsigned char> image(imageSize);
-
-        // Real capture
-        result = dpfpdd_capture(dev, &cparam, -1, &cresult, &imageSize, image.data());
-
-        if (result != DPFPDD_SUCCESS || !cresult.success) {
-            failed_ = true;
-            errorMessage_ = "dpfpdd_capture failed, code=" + std::to_string(result) +
-                            ", quality=0x" + std::to_string(cresult.quality);
-            fprintf(stderr, "[fingerprint.node] ERROR: %s\n", errorMessage_.c_str());
-            dpfpdd_close(dev);
-            dpfpdd_exit();
-            return;
-        }
-
-        fprintf(stdout, "[fingerprint.node] Image captured (%u bytes). Creating FMD...\n", imageSize);
-        fflush(stdout);
-
-        unsigned int fmdSize = MAX_FMD_SIZE;
-        std::vector<unsigned char> fmd(fmdSize);
-
-        result = dpfj_create_fmd_from_fid(
-            DPFJ_FID_ISO_19794_4_2005,   
-            image.data(),
-            imageSize,
-            DPFJ_FMD_ANSI_378_2004,      
-            fmd.data(),
-            &fmdSize
-        );
-
-        dpfpdd_close(dev);
-        dpfpdd_exit();
-
-        if (result != DPFJ_SUCCESS) {
-            failed_ = true;
-            errorMessage_ = "dpfj_create_fmd_from_fid failed, code=" + std::to_string(result);
-            fprintf(stderr, "[fingerprint.node] ERROR: %s\n", errorMessage_.c_str());
-            return;
-        }
-
-        fmd.resize(fmdSize);
-        templateReference_ = BufferToBase64(fmd.data(), (DWORD)fmd.size());
-
-        if (templateReference_.empty()) {
-            failed_ = true;
-            errorMessage_ = "Failed to base64-encode FMD";
-            return;
-        }
-
-        fprintf(stdout, "[fingerprint.node] SUCCESS. Template length = %zu chars\n",
-                templateReference_.size());
-        fflush(stdout);
-
+        templateReference_ = capture.base64;
         success_ = true;
+
+        fprintf(
+            stdout,
+            "[fingerprint.node][capture] SUCCESS. templateReference length=%zu chars\n",
+            templateReference_.size());
+        fflush(stdout);
     }
 
     void OnOK() override {
@@ -443,14 +486,15 @@ public:
         } else {
             result.Set("success", Napi::Boolean::New(Env(), false));
             result.Set("error", Napi::String::New(Env(), errorMessage_));
+            result.Set("rejectDetail", Napi::Number::New(Env(), rejectDetail_));
         }
 
-        Callback().Call({ Env().Null(), result });
+        Callback().Call({Env().Null(), result});
     }
 
     void OnError(const Napi::Error& e) override {
         Napi::HandleScope scope(Env());
-        Callback().Call({ e.Value(), Env().Undefined() });
+        Callback().Call({e.Value(), Env().Undefined()});
     }
 
 private:
@@ -458,78 +502,15 @@ private:
     bool failed_ = false;
     std::string templateReference_;
     std::string errorMessage_;
-};
-
-class MatchWorker : public Napi::AsyncWorker {
-public:
-    MatchWorker(Napi::Function& callback,
-                const std::string& enrolledB64,
-                const std::string& probeB64)
-        : Napi::AsyncWorker(callback),
-          enrolledB64_(enrolledB64),
-          probeB64_(probeB64) {}
-
-    void Execute() override {
-        auto enrolled = Base64ToBuffer(enrolledB64_);
-        auto probe    = Base64ToBuffer(probeB64_);
-
-        if (enrolled.empty() || probe.empty()) {
-            failed_ = true;
-            errorMessage_ = "Invalid base64 template(s)";
-            return;
-        }
-
-        unsigned int score = 0;
-        int result = dpfj_compare(
-            DPFJ_FMD_ANSI_378_2004,
-            enrolled.data(), (unsigned int)enrolled.size(), 0,
-            DPFJ_FMD_ANSI_378_2004,
-            probe.data(),    (unsigned int)probe.size(),    0,
-            &score
-        );
-
-        if (result != DPFJ_SUCCESS) {
-            failed_ = true;
-            errorMessage_ = "dpfj_compare failed, code=" + std::to_string(result);
-            return;
-        }
-
-        score_   = score;
-        isMatch_ = (score < 2147);   
-        success_ = true;
-    }
-
-    void OnOK() override {
-        Napi::HandleScope scope(Env());
-        Napi::Object result = Napi::Object::New(Env());
-
-        if (success_) {
-            result.Set("success", Napi::Boolean::New(Env(), true));
-            result.Set("score",   Napi::Number::New(Env(), score_));
-            result.Set("isMatch", Napi::Boolean::New(Env(), isMatch_));
-        } else {
-            result.Set("success", Napi::Boolean::New(Env(), false));
-            result.Set("error",   Napi::String::New(Env(), errorMessage_));
-        }
-
-        Callback().Call({ Env().Null(), result });
-    }
-
-private:
-    std::string enrolledB64_;
-    std::string probeB64_;
-    bool success_ = false;
-    bool failed_  = false;
-    std::string errorMessage_;
-    unsigned int score_ = 0;
-    bool isMatch_ = false;
+    WINBIO_REJECT_DETAIL rejectDetail_ = 0;
 };
 
 Napi::Value Capture(const Napi::CallbackInfo& info) {
     Napi::Env env = info.Env();
 
     if (info.Length() < 1 || !info[0].IsFunction()) {
-        Napi::TypeError::New(env, "capture(callback) expects a callback").ThrowAsJavaScriptException();
+        Napi::TypeError::New(env, "capture(callback) expects a callback function")
+            .ThrowAsJavaScriptException();
         return env.Null();
     }
 
@@ -538,29 +519,199 @@ Napi::Value Capture(const Napi::CallbackInfo& info) {
     return env.Undefined();
 }
 
-Napi::Value Match(const Napi::CallbackInfo& info) {
+struct ProgressPayload {
+    int index;
+    int total;
+    std::string stage;
+};
+
+class CaptureMultipleWorker : public Napi::AsyncWorker {
+public:
+    CaptureMultipleWorker(Napi::Function& callback, int sampleCount, Napi::ThreadSafeFunction progressTsfn)
+        : Napi::AsyncWorker(callback),
+          sampleCount_(sampleCount),
+          progressTsfn_(progressTsfn) {}
+
+    ~CaptureMultipleWorker() override {
+        progressTsfn_.Release();
+    }
+
+    void Execute() override {
+        fprintf(
+            stdout,
+            "[fingerprint.node][captureMultiple] Opening WinBio session for %d samples...\n",
+            sampleCount_);
+        fflush(stdout);
+
+        HRESULT hr = S_OK;
+        WINBIO_SESSION_HANDLE session = OpenFingerprintSession(&hr);
+
+        if (FAILED(hr)) {
+            failed_ = true;
+            errorMessage_ = "WinBioOpenSession failed (hr=0x" + HrHex(hr) + ")";
+            fprintf(stderr, "[fingerprint.node][captureMultiple] ERROR: %s\n", errorMessage_.c_str());
+            fflush(stderr);
+            return;
+        }
+
+        std::vector<std::string> seenHashes;
+
+        const int kMaxAttemptsPerSlot = 10;
+
+        for (int index = 1; index <= sampleCount_; ++index) {
+            EmitProgress(index, "waiting");
+
+            bool acceptedThisSlot = false;
+
+            for (int attempt = 0; attempt < kMaxAttemptsPerSlot && !acceptedThisSlot; ++attempt) {
+                SingleCaptureResult capture = CaptureOneSample(session);
+
+                if (!capture.success) {
+                    failed_ = true;
+                    rejectDetail_ = capture.rejectDetail;
+                    errorMessage_ = capture.errorMessage;
+                    fprintf(
+                        stderr,
+                        "[fingerprint.node][captureMultiple] ERROR on sample %d: %s\n",
+                        index, errorMessage_.c_str());
+                    fflush(stderr);
+                    WinBioCloseSession(session);
+                    return;
+                }
+
+                bool isDuplicate = !capture.rawHash.empty() &&
+                    std::find(seenHashes.begin(), seenHashes.end(), capture.rawHash) != seenHashes.end();
+
+                if (isDuplicate) {
+                    fprintf(
+                        stdout,
+                        "[fingerprint.node][captureMultiple] Duplicate read at slot %d (attempt %d), asking for another touch\n",
+                        index, attempt + 1);
+                    fflush(stdout);
+                    EmitProgress(index, "duplicate");
+                    continue;
+                }
+
+                if (!capture.rawHash.empty()) {
+                    seenHashes.push_back(capture.rawHash);
+                }
+                templateReferences_.push_back(capture.base64);
+                acceptedThisSlot = true;
+                EmitProgress(index, "captured");
+            }
+
+            if (!acceptedThisSlot) {
+                failed_ = true;
+                errorMessage_ = "Too many duplicate reads - lift and reposition your finger between scans";
+                fprintf(stderr, "[fingerprint.node][captureMultiple] ERROR: %s\n", errorMessage_.c_str());
+                fflush(stderr);
+                WinBioCloseSession(session);
+                return;
+            }
+        }
+
+        WinBioCloseSession(session);
+        success_ = true;
+
+        fprintf(
+            stdout,
+            "[fingerprint.node][captureMultiple] SUCCESS. Captured %zu samples\n",
+            templateReferences_.size());
+        fflush(stdout);
+    }
+
+    void OnOK() override {
+        Napi::HandleScope scope(Env());
+        Napi::Object result = Napi::Object::New(Env());
+
+        if (success_) {
+            result.Set("success", Napi::Boolean::New(Env(), true));
+
+            Napi::Array arr = Napi::Array::New(Env(), templateReferences_.size());
+            for (size_t i = 0; i < templateReferences_.size(); ++i) {
+                arr.Set(static_cast<uint32_t>(i), Napi::String::New(Env(), templateReferences_[i]));
+            }
+            result.Set("templateReferences", arr);
+        } else {
+            result.Set("success", Napi::Boolean::New(Env(), false));
+            result.Set("error", Napi::String::New(Env(), errorMessage_));
+            result.Set("rejectDetail", Napi::Number::New(Env(), rejectDetail_));
+        }
+
+        Callback().Call({Env().Null(), result});
+    }
+
+    void OnError(const Napi::Error& e) override {
+        Napi::HandleScope scope(Env());
+        Callback().Call({e.Value(), Env().Undefined()});
+    }
+
+private:
+    void EmitProgress(int index, const char* stage) {
+        auto* payload = new ProgressPayload{index, sampleCount_, stage};
+
+        napi_status status = progressTsfn_.BlockingCall(
+            payload,
+            [](Napi::Env env, Napi::Function jsCallback, ProgressPayload* data) {
+                Napi::Object progress = Napi::Object::New(env);
+                progress.Set("index", Napi::Number::New(env, data->index));
+                progress.Set("total", Napi::Number::New(env, data->total));
+                progress.Set("stage", Napi::String::New(env, data->stage));
+                jsCallback.Call({progress});
+                delete data;
+            });
+
+        if (status != napi_ok) {
+            delete payload;
+        }
+    }
+
+    int sampleCount_;
+    Napi::ThreadSafeFunction progressTsfn_;
+
+    bool success_ = false;
+    bool failed_ = false;
+    std::vector<std::string> templateReferences_;
+    std::string errorMessage_;
+    WINBIO_REJECT_DETAIL rejectDetail_ = 0;
+};
+
+Napi::Value CaptureMultiple(const Napi::CallbackInfo& info) {
     Napi::Env env = info.Env();
 
-    if (info.Length() < 3 ||
-        !info[0].IsString() ||
-        !info[1].IsString() ||
-        !info[2].IsFunction()) {
-        Napi::TypeError::New(env,
-            "match(enrolledTemplateB64, probeTemplateB64, callback)").ThrowAsJavaScriptException();
+    if (info.Length() < 3 || !info[0].IsNumber() || !info[1].IsFunction() || !info[2].IsFunction()) {
+        Napi::TypeError::New(
+            env,
+            "captureMultiple(sampleCount, onProgress, callback) expects (number, function, function)")
+            .ThrowAsJavaScriptException();
         return env.Null();
     }
 
-    std::string enrolled = info[0].As<Napi::String>().Utf8Value();
-    std::string probe    = info[1].As<Napi::String>().Utf8Value();
-    Napi::Function callback = info[2].As<Napi::Function>();
+    int sampleCount = info[0].As<Napi::Number>().Int32Value();
+    if (sampleCount < 1) {
+        Napi::RangeError::New(env, "sampleCount must be at least 1").ThrowAsJavaScriptException();
+        return env.Null();
+    }
 
-    (new MatchWorker(callback, enrolled, probe))->Queue();
+    Napi::Function progressCallback = info[1].As<Napi::Function>();
+    Napi::Function finalCallback = info[2].As<Napi::Function>();
+
+    Napi::ThreadSafeFunction progressTsfn = Napi::ThreadSafeFunction::New(
+        env,
+        progressCallback,
+        "FingerprintCaptureProgress",
+        0,   
+        1); 
+
+    (new CaptureMultipleWorker(finalCallback, sampleCount, progressTsfn))->Queue();
     return env.Undefined();
 }
 
 Napi::Object Init(Napi::Env env, Napi::Object exports) {
     exports.Set("capture", Napi::Function::New(env, Capture));
-    exports.Set("match",   Napi::Function::New(env, Match));
+    
+    exports.Set("captureFingerprintSample", Napi::Function::New(env, Capture));
+    exports.Set("captureMultiple", Napi::Function::New(env, CaptureMultiple));
     return exports;
 }
 

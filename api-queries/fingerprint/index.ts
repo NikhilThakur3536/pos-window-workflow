@@ -28,6 +28,7 @@ export interface EnrollFingerprintPayload {
     userId: string;
     userName?: string;
     deviceName: string;
+    sampleCount?: number;
 }
 
 interface ElectronApi {
@@ -35,6 +36,8 @@ interface ElectronApi {
     enrollFingerprint?: (payload: unknown) => Promise<FingerprintApiResult>;
     listFingerprints?: (payload: unknown) => Promise<FingerprintApiResult>;
     removeFingerprint?: (payload: unknown) => Promise<FingerprintApiResult>;
+    onFingerprintEnrollProgress?: (callback: (progress: { index: number; total: number; stage: string }) => void) => void;
+    removeFingerprintEnrollProgressListeners?: () => void;
 }
 
 function getElectronAPI(): ElectronApi | undefined {
@@ -78,11 +81,12 @@ export async function enrollFingerprint(data: EnrollFingerprintPayload): Promise
             userId: data.userId,
             userName: data.userName,
             deviceName: data.deviceName,
+            sampleCount: data.sampleCount,
             deviceId,
             authToken: getAuthToken(),
         }),
         'Fingerprint scanner did not respond. Please try again.',
-        30000,
+        120000,
     );
 }
 

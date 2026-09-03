@@ -28,4 +28,25 @@ function captureFingerprintSample() {
     });
 }
 
-module.exports = { captureFingerprintSample };
+function captureMultiple(sampleCount, onProgress) {
+    console.log(`[fingerprint-addon] captureMultiple(${sampleCount}) called`);
+    return new Promise((resolve, reject) => {
+        binding.captureMultiple(
+            sampleCount,
+            (progress) => {
+                try { onProgress && onProgress(progress); } catch (_) {}
+            },
+            (err, result) => {
+                if (err) {
+                    console.error('[fingerprint-addon] captureMultiple() native callback ERROR:', err);
+                    return reject(err);
+                }
+                console.log('[fingerprint-addon] captureMultiple() SUCCESS:', result.success,
+                    result.success ? `(${result.templateReferences.length} samples)` : `(error=${result.error})`);
+                resolve(result);
+            },
+        );
+    });
+}
+
+module.exports = { captureFingerprintSample, captureMultiple };
