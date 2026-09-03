@@ -13,8 +13,20 @@ const { autoUpdater } = require('electron-updater')
 const log = require('electron-log');
 
 
-const fingerprint = require('./fingerprint-addon');
+const fingerprint = require('../fingerprint-addon');
 const API_BASE_URL = process.env.API_BASE_URL || 'https://desktopretail.infoware.xyz';
+
+const FINGERPRINT_LOG_PATH = path.join(app.getPath('userData'), 'logs', 'fingerprint.log');
+function fingerprintLog(level, ...args) {
+    const timestamp = new Date().toISOString();
+    const message = `[${timestamp}] [${level}] ${args.map(a => (typeof a === 'string' ? a : JSON.stringify(a))).join(' ')}`;
+    try {
+        const dir = path.dirname(FINGERPRINT_LOG_PATH);
+        if (!fsSync.existsSync(dir)) fsSync.mkdirSync(dir, { recursive: true });
+        fsSync.appendFileSync(FINGERPRINT_LOG_PATH, message + '\n');
+    } catch (_) { /* ignore log write failures */ }
+    if (level === 'ERROR') console.error(message); else console.log(message);
+}
 
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
@@ -240,23 +252,23 @@ async function callFingerprintApi(pathSuffix, { method = 'GET', body, authToken,
 
 
 ipcMain.handle('fingerprint-enroll', async (_event, { userId, userName, deviceId, deviceName, authToken } = {}) => {
-    console.log('[Fingerprint] fingerprint-enroll IPC received.', { userId, userName, deviceId, deviceName, hasAuthToken: !!authToken });
+    fingerprintLog('INFO', '[Fingerprint] fingerprint-enroll IPC received.', { userId, userName, deviceId, deviceName, hasAuthToken: !!authToken });
 
     if (!userId || !deviceId || !authToken) {
-        console.error('[Fingerprint] fingerprint-enroll FAILED: missing userId, deviceId, or authToken');
+        fingerprintLog('ERROR', '[Fingerprint] fingerprint-enroll FAILED: missing userId, deviceId, or authToken');
         return { success: false, error: 'userId, deviceId, and authToken are required' };
     }
 
     try {
-        console.log('[Fingerprint] Capturing sample... waiting for finger on reader');
+        fingerprintLog('INFO', '[Fingerprint] Capturing sample... waiting for finger on reader');
         const capture = await fingerprint.captureFingerprintSample();
 
         if (!capture.success) {
-            console.error('[Fingerprint] Capture failed:', capture.error);
+            fingerprintLog('ERROR', '[Fingerprint] Capture failed:', capture.error);
             return { success: false, error: capture.error, rejectDetail: capture.rejectDetail };
         }
 
-        console.log('[Fingerprint] Capture succeeded. Sending enroll request to backend...');
+        fingerprintLog('INFO', '[Fingerprint] Capture succeeded. Sending enroll request to backend...');
 
         const data = await callFingerprintApi('/api/company/users/fingerprint/enroll', {
             method: 'POST',
@@ -270,37 +282,37 @@ ipcMain.handle('fingerprint-enroll', async (_event, { userId, userName, deviceId
             },
         });
 
-        console.log('[Fingerprint] Backend enroll SUCCESS for userId:', userId);
+        fingerprintLog('INFO', '[Fingerprint] Backend enroll SUCCESS for userId:', userId);
         return { success: true, data };
     } catch (err) {
-        console.error('[Fingerprint] fingerprint-enroll EXCEPTION:', err.message, err.body || '');
+        fingerprintLog('ERROR', '[Fingerprint] fingerprint-enroll EXCEPTION:', err.message, err.body || '');
         return { success: false, error: err.message, status: err.status, body: err.body };
     }
 });
 
 ipcMain.handle('fingerprint-login', async (_event, { domainId, deviceId, terminalId } = {}) => {
-    console.log('[Fingerprint] fingerprint-login IPC received.', { domainId, deviceId, terminalId });
+    fingerprintLog('INFO', '[Fingerprint] fingerprint-login IPC received.', { domainId, deviceId, terminalId });
 
     if (!domainId || !deviceId) {
-        console.error('[Fingerprint] fingerprint-login FAILED: missing domainId or deviceId');
+        fingerprintLog('ERROR', '[Fingerprint] fingerprint-login FAILED: missing domainId or deviceId');
         return { success: false, error: 'domainId and deviceId are required' };
     }
 
     try {
-        console.log('[Fingerprint] Capturing sample... waiting for finger on reader');
+        fingerprintLog('INFO', '[Fingerprint] Capturing sample... waiting for finger on reader');
         const capture = await fingerprint.captureFingerprintSample();
 
         if (!capture.success) {
-            console.error('[Fingerprint] Capture failed:', capture.error);
+            fingerprintLog('ERROR', '[Fingerprint] Capture failed:', capture.error);
             return { success: false, error: capture.error, rejectDetail: capture.rejectDetail };
         }
 
-        console.log('[Fingerprint] Capture succeeded. Sending login request to backend...');
+        fingerprintLog('INFO', '[Fingerprint] Capture succeeded. Sending login request to backend...');
 
         const extraHeaders = {};
         if (terminalId) {
             extraHeaders['Terminal-Id'] = terminalId;
-            console.log('[Fingerprint] Attaching Terminal-Id header:', terminalId);
+            fingerprintLog('INFO', '[Fingerprint] Attaching Terminal-Id header:', terminalId);
         }
 
         // No authToken passed - this endpoint takes no Bearer token.
@@ -314,19 +326,19 @@ ipcMain.handle('fingerprint-login', async (_event, { domainId, deviceId, termina
             },
         });
 
-        console.log('[Fingerprint] Backend login SUCCESS. Received JWT/user response.');
+        fingerprintLog('INFO', '[Fingerprint] Backend login SUCCESS. Received JWT/user response.');
         return { success: true, data }; // data is the same JWT/user shape as normal login
     } catch (err) {
-        console.error('[Fingerprint] fingerprint-login EXCEPTION:', err.message, err.body || '');
+        fingerprintLog('ERROR', '[Fingerprint] fingerprint-login EXCEPTION:', err.message, err.body || '');
         return { success: false, error: err.message, status: err.status, body: err.body };
     }
 });
 
 ipcMain.handle('fingerprint-list', async (_event, { userId, authToken } = {}) => {
-    console.log('[Fingerprint] fingerprint-list IPC received.', { userId, hasAuthToken: !!authToken });
+    fingerprintLog('INFO', '[Fingerprint] fingerprint-list IPC received.', { userId, hasAuthToken: !!authToken });
 
     if (!userId || !authToken) {
-        console.error('[Fingerprint] fingerprint-list FAILED: missing userId or authToken');
+        fingerprintLog('ERROR', '[Fingerprint] fingerprint-list FAILED: missing userId or authToken');
         return { success: false, error: 'userId and authToken are required' };
     }
 
@@ -336,19 +348,19 @@ ipcMain.handle('fingerprint-list', async (_event, { userId, authToken } = {}) =>
             authToken,
         });
 
-        console.log('[Fingerprint] fingerprint-list SUCCESS. Count:', Array.isArray(data) ? data.length : 'n/a');
+        fingerprintLog('INFO', '[Fingerprint] fingerprint-list SUCCESS. Count:', Array.isArray(data) ? data.length : 'n/a');
         return { success: true, data };
     } catch (err) {
-        console.error('[Fingerprint] fingerprint-list EXCEPTION:', err.message, err.body || '');
+        fingerprintLog('ERROR', '[Fingerprint] fingerprint-list EXCEPTION:', err.message, err.body || '');
         return { success: false, error: err.message, status: err.status, body: err.body };
     }
 });
 
 ipcMain.handle('fingerprint-remove', async (_event, { id, authToken } = {}) => {
-    console.log('[Fingerprint] fingerprint-remove IPC received.', { id, hasAuthToken: !!authToken });
+    fingerprintLog('INFO', '[Fingerprint] fingerprint-remove IPC received.', { id, hasAuthToken: !!authToken });
 
     if (!id || !authToken) {
-        console.error('[Fingerprint] fingerprint-remove FAILED: missing id or authToken');
+        fingerprintLog('ERROR', '[Fingerprint] fingerprint-remove FAILED: missing id or authToken');
         return { success: false, error: 'id and authToken are required' };
     }
 
@@ -358,10 +370,10 @@ ipcMain.handle('fingerprint-remove', async (_event, { id, authToken } = {}) => {
             authToken,
         });
 
-        console.log('[Fingerprint] fingerprint-remove SUCCESS for id:', id);
+        fingerprintLog('INFO', '[Fingerprint] fingerprint-remove SUCCESS for id:', id);
         return { success: true, data };
     } catch (err) {
-        console.error('[Fingerprint] fingerprint-remove EXCEPTION:', err.message, err.body || '');
+        fingerprintLog('ERROR', '[Fingerprint] fingerprint-remove EXCEPTION:', err.message, err.body || '');
         return { success: false, error: err.message, status: err.status, body: err.body };
     }
 });
