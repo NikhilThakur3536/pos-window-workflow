@@ -2020,7 +2020,7 @@ ipcMain.handle('fingerprint-login', async (_event, { domainId, deviceId, termina
         });
 
         fingerprintLog('INFO', '[Fingerprint] Backend login SUCCESS. Received JWT/user response.');
-        return { success: true, data }; // data is the same JWT/user shape as normal login
+        return { success: true, data: data.data };
     } catch (err) {
         fingerprintLog('ERROR', '[Fingerprint] fingerprint-login EXCEPTION:', err.message, err.body || '');
         return { success: false, error: err.message, status: err.status, body: err.body };
