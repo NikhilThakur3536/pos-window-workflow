@@ -4,23 +4,21 @@
       "target_name": "fingerprint",
       "sources": [ "fingerprint_addon.cc" ],
       "include_dirs": [
-        "<!@(node -p \"require('node-addon-api').include\")"
+        "<!@(node -p \"require('node-addon-api').include\")",
+        
+        "C:/Program Files/DigitalPersona/U.are.U SDK/Include"
       ],
-      "dependencies": [
-        "<!(node -p \"require('node-addon-api').gyp\")"
+      "libraries": [
+        "C:/Program Files/DigitalPersona/U.are.U SDK/Lib/x64/dpfpdd.lib",
+        "C:/Program Files/DigitalPersona/U.are.U SDK/Lib/x64/dpfj.lib",
+        "Crypt32.lib"
       ],
       "defines": [ "NAPI_DISABLE_CPP_EXCEPTIONS" ],
-      "conditions": [
-        ['OS=="win"', {
-          "libraries": [ "Winbio.lib", "Crypt32.lib" ],
-          "msvs_settings": {
-            "VCCLCompilerTool": { "ExceptionHandling": 1 }
-          }
-        }, {
-          # This addon only makes sense on Windows (WinBio is a Windows-only API).
-          "sources": []
-        }]
-      ]
+      "msvs_settings": {
+        "VCCLCompilerTool": {
+          "ExceptionHandling": 1
+        }
+      }
     }
   ]
 }
