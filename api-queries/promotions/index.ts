@@ -43,12 +43,33 @@ export const qualifyingItemsSchema = z.object({
     companyStockDetailId: z.string(),
     quantityGiven: z.number().int('Quantity must be an integer').min(0, 'Quantity must be 0 or greater').optional(),
     promotionalPrice: z.number().optional(),
+    // Newer offer-type fields (BUY_X_GET_Y_FREE / BUY_X_GET_CHEAPEST_FREE etc.)
+    quantity: z.number().optional(),
+    selectionOrder: z.number().optional(),
+    isExcluded: z.boolean().optional(),
 });
 
 export const qualifyingGroupsSchema = z.object({
     companyStockPromotionId: z.string(),
     quantityGiven: z.number().int('Quantity must be an integer').min(0, 'Quantity must be 0 or greater').optional(),
 });
+
+export const rewardItemsSchema = z.object({
+    companyStockDetailId: z.string(),
+    quantity: z.number().int('Quantity must be an integer').min(0, 'Quantity must be 0 or greater'),
+    selectionOrder: z.number().optional(),
+    isExcluded: z.boolean().optional(),
+});
+
+export const OFFER_TYPES = [
+    'STANDARD',
+    'BUY_X_GET_Y_FREE',
+    'BUY_X_GET_Y_PERCENT',
+    'BUY_X_GET_Y_FIXED',
+    'BUY_X_GET_CHEAPEST_FREE',
+] as const;
+
+export const REWARD_SELECTION_RULES = ['CHEAPEST', 'MOST_EXPENSIVE', 'ANY'] as const;
 
 export interface PromotionDetails {
     id: string;
@@ -219,6 +240,15 @@ export const promotionBaseSchema = z.object({
     qualifyingItems: z.array(qualifyingItemsSchema).optional(),
     // Items
     qualifyingGroups: z.array(qualifyingGroupsSchema).optional(),
+
+    // Newer offer-type scheme (optional; existing promotionType flow unchanged)
+    offerType: z.enum(OFFER_TYPES).optional(),
+    rewardSelectionRule: z.enum(REWARD_SELECTION_RULES).optional(),
+    allowStacking: z.boolean().optional(),
+    companyDebtorIds: z.array(z.string()).optional(),
+    companyWarehouseId: z.string().optional(),
+    customerIds: z.array(z.string()).optional(),
+    rewardItems: z.array(rewardItemsSchema).optional(),
 });
 
 export const promotionCreateSchema = promotionBaseSchema
