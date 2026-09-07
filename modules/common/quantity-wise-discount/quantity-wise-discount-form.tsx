@@ -63,6 +63,7 @@ const QuantityWiseDiscountForm = ({
         defaultValues: {
             companyCreditorId: editData?.CompanyCreditor?.id || '',
             companyDebtorId: editData?.CompanyDebtor?.id || '',
+            companyWarehouseId: '',
             companyStockDetailId: editData?.CompanyStockDetail.id || '',
             isApplicableForCashSale: false,
             discounts: editData?.discounts || [],
@@ -214,15 +215,28 @@ const QuantityWiseDiscountForm = ({
                                         <thead className="rounded-md border-b bg-white">
                                             <tr>
                                                 <th className="p-1 text-left font-medium text-gray-500">
-                                                    Quantity to Buy
+                                                    Quantity from
+                                                </th>
+                                                <th className="p-1 text-left font-medium text-gray-500">
+                                                    Quantity to
                                                 </th>
                                                 <th className="p-1 text-left font-medium text-gray-500">% Discount</th>
+                                                <th className="p-1 text-left font-medium text-gray-500">Priority</th>
+                                                <th className="p-1 text-left font-medium text-gray-500">Stack</th>
                                                 <th className="p-1 text-right font-medium">
                                                     <Button
                                                         type="button"
                                                         size="sm"
                                                         variant="ghost"
-                                                        onClick={() => append({ quantity: 0, discountPercent: 0 })}
+                                                        onClick={() =>
+                                                            append({
+                                                                quantity: 0,
+                                                                discountPercent: 0,
+                                                                maximumQuantity: null,
+                                                                priority: 0,
+                                                                allowStacking: false,
+                                                            })
+                                                        }
                                                         className="h-max gap-1 p-0 text-[11px]"
                                                     >
                                                         <Plus className="h-3 w-3" />
@@ -235,7 +249,7 @@ const QuantityWiseDiscountForm = ({
                                         <tbody>
                                             {fields.length === 0 ? (
                                                 <tr>
-                                                    <td colSpan={3} className="p-4 text-center text-gray-500 italic">
+                                                    <td colSpan={6} className="p-4 text-center text-gray-500 italic">
                                                         No tiers added yet. Click "Add Tier" to begin.
                                                     </td>
                                                 </tr>
@@ -286,6 +300,76 @@ const QuantityWiseDiscountForm = ({
                                                                                         e.target.valueAsNumber || '',
                                                                                     )
                                                                                 }
+                                                                            />
+                                                                        </FormControl>
+                                                                        <FormMessage className="text-[10px]" />
+                                                                    </FormItem>
+                                                                )}
+                                                            />
+                                                        </td>
+
+                                                        <td className="p-1">
+                                                            <FormField
+                                                                control={control}
+                                                                name={`discounts.${index}.maximumQuantity`}
+                                                                render={({ field }) => (
+                                                                    <FormItem>
+                                                                        <FormControl>
+                                                                            <Input
+                                                                                type="number"
+                                                                                step={1}
+                                                                                className="h-6 text-[11px]"
+                                                                                {...field}
+                                                                                value={field.value ?? ''}
+                                                                                onChange={(e) =>
+                                                                                    field.onChange(
+                                                                                        e.target.valueAsNumber || null,
+                                                                                    )
+                                                                                }
+                                                                            />
+                                                                        </FormControl>
+                                                                        <FormMessage className="text-[10px]" />
+                                                                    </FormItem>
+                                                                )}
+                                                            />
+                                                        </td>
+
+                                                        <td className="p-1">
+                                                            <FormField
+                                                                control={control}
+                                                                name={`discounts.${index}.priority`}
+                                                                render={({ field }) => (
+                                                                    <FormItem>
+                                                                        <FormControl>
+                                                                            <Input
+                                                                                type="number"
+                                                                                step={1}
+                                                                                className="h-6 text-[11px]"
+                                                                                {...field}
+                                                                                value={field.value ?? ''}
+                                                                                onChange={(e) =>
+                                                                                    field.onChange(
+                                                                                        e.target.valueAsNumber || 0,
+                                                                                    )
+                                                                                }
+                                                                            />
+                                                                        </FormControl>
+                                                                        <FormMessage className="text-[10px]" />
+                                                                    </FormItem>
+                                                                )}
+                                                            />
+                                                        </td>
+
+                                                        <td className="p-1 text-center">
+                                                            <FormField
+                                                                control={control}
+                                                                name={`discounts.${index}.allowStacking`}
+                                                                render={({ field }) => (
+                                                                    <FormItem className="flex justify-center">
+                                                                        <FormControl>
+                                                                            <Checkbox
+                                                                                checked={!!field.value}
+                                                                                onCheckedChange={field.onChange}
                                                                             />
                                                                         </FormControl>
                                                                         <FormMessage className="text-[10px]" />

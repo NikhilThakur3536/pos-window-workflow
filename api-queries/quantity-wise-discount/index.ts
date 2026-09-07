@@ -24,7 +24,10 @@ export type FilterProps = {
 
 export interface QuantityWiseDiscount {
     quantity: number;
+    maximumQuantity?: number | null;
     discountPercent: number;
+    priority?: number;
+    allowStacking?: boolean;
 }
 
 export interface QuantityWiseDiscountDetails {
@@ -102,12 +105,16 @@ const quantityWiseDiscountBaseSchema = (isGoodsDiscount: boolean) =>
         companyStockDetailId: z.string().min(1, 'Stock item is required'),
         companyCreditorId: z.string().optional(),
         companyDebtorId: z.string().optional(),
+        companyWarehouseId: z.string().optional(),
         isApplicableForCashSale: z.boolean(),
         discounts: z
             .array(
                 z.object({
                     quantity: z.number().min(1, 'Quantity must be at least 1'),
+                    maximumQuantity: z.number().nullish(),
                     discountPercent: z.number().min(0, 'Discount percent must be at least 0'),
+                    priority: z.number().int().optional(),
+                    allowStacking: z.boolean().optional(),
                 }),
             )
             .min(1, 'At least one quantity discount is required'),
