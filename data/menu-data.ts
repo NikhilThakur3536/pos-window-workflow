@@ -7,6 +7,7 @@ import {
     ArrowRightLeft,
     Banknote,
     BarChart,
+    FileBarChart,
     Bell,
     Book,
     Calculator,
@@ -98,6 +99,7 @@ export const getMenuData = (
 } => {
     const isMenuPermission = (key: string) =>
         hasPermission(userGroupPermissions, key, [SYSTEM_PERMISSIONS.SHOW_IN_MENU]);
+    const isAnyMenuPermission = (...keys: string[]) => keys.some((key) => isMenuPermission(key));
     console.log("user permissions",userGroupPermissions)
     console.log("auth user type",authUserType)
 
@@ -138,6 +140,9 @@ export const getMenuData = (
                         : []),
                       ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.code)
                           ? [{ id: 'point-of-sale', label: 'Point of Sale' }]
+                          : []),
+                      ...(isMenuPermission(SYSTEM_MODULES.OPERATIONS.code)
+                          ? [{ id: 'operations', label: 'Operations' }]
                           : []),
                       //   { id: 'support', label: 'Support', href: '/' },
                       //   { id: 'windows', label: 'Windows', href: '/' },
@@ -188,30 +193,30 @@ export const getMenuData = (
                               ? [{ label: 'Goods Discount', href: '/processing/goods-discount', icon: Percent }]
                               : []),
                            ...(isMenuPermission(
-                               SYSTEM_MODULES.PROCESSING.STORE_ORDERS.code,
+                               SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDERS.code,
                            ) ||
-                           isMenuPermission(SYSTEM_MODULES.PROCESSING.STORE_ORDER_SETUP.code) ||
+                           isMenuPermission(SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDER_SETUP.code) ||
                            isMenuPermission(SYSTEM_MODULES.PROCESSING.DELIVERY_SCHEDULE.code) ||
                            isMenuPermission(SYSTEM_MODULES.PROCESSING.DISPATCH_AND_RECEIPT.code)
                                ? [
                                      {
-                                         label: 'Store Orders',
+                                         label: 'Company Debtor Orders',
                                          icon: ShoppingCart,
                                          subMenuItems: [
-                                             ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.STORE_ORDERS.code)
+                                             ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDERS.code)
                                                  ? [
                                                        {
-                                                           label: 'Store Orders',
-                                                           href: '/processing/store-orders',
+                                                           label: 'Company Debtor Orders',
+                                                           href: '/processing/company-debtor-orders',
                                                            icon: ShoppingCart,
                                                        },
                                                    ]
                                                  : []),
-                                             ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.STORE_ORDER_SETUP.code)
+                                             ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDER_SETUP.code)
                                                  ? [
                                                        {
-                                                           label: 'Store Order Setup',
-                                                           href: '/processing/store-orders/setup',
+                                                           label: 'Company Debtor Order Setup',
+                                                           href: '/processing/company-debtor-orders/setup',
                                                            icon: Settings,
                                                        },
                                                    ]
@@ -220,7 +225,7 @@ export const getMenuData = (
                                                  ? [
                                                        {
                                                            label: 'Delivery Schedule',
-                                                           href: '/processing/store-orders/delivery-schedule',
+                                                           href: '/processing/company-debtor-orders/delivery-schedule',
                                                            icon: CalendarClock,
                                                        },
                                                    ]
@@ -229,7 +234,7 @@ export const getMenuData = (
                                                  ? [
                                                        {
                                                            label: 'Dispatch & Receipt',
-                                                           href: '/processing/store-orders/dispatch-receipt',
+                                                           href: '/processing/company-debtor-orders/dispatch-receipt',
                                                            icon: Truck,
                                                        },
                                                    ]
@@ -607,6 +612,41 @@ export const getMenuData = (
                                 ]
                               : []),
 
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.DENOMINATIONS.code)
+                              ? [
+                                    {
+                                        label: 'Denominations',
+                                        href: '/point-of-sale/denominations',
+                                        icon: Banknote,
+                                    },
+                                ]
+                              : []),
+
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.TILL_MANAGEMENT_REPORTS.code)
+                              ? [
+                                    {
+                                        label: 'Shifts',
+                                        href: '/point-of-sale/shifts',
+                                        icon: ArrowLeftRight,
+                                    },
+                                    {
+                                        label: 'Till Management Report',
+                                        href: '/point-of-sale/till-management-report',
+                                        icon: FileBarChart,
+                                    },
+                                ]
+                              : []),
+
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.TILL_TO_SAFE.code)
+                              ? [
+                                    {
+                                        label: 'Till-to-Safe Transfer',
+                                        href: '/point-of-sale/till-to-safe',
+                                        icon: Vault,
+                                    },
+                                ]
+                              : []),
+
                           ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.LOYALTY_SETUP.code)
                               ? [
                                     {
@@ -699,31 +739,31 @@ export const getMenuData = (
                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_DISCOUNT.code)
                               ? [{ label: 'Supplier Deal Price', href: '/processing/supplier-deals', icon: HandCoins }]
                               : []),
-                           ...(isMenuPermission(
-                               SYSTEM_MODULES.PROCESSING.STORE_ORDERS.code,
+...(isMenuPermission(
+                               SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDERS.code,
                            ) ||
-                           isMenuPermission(SYSTEM_MODULES.PROCESSING.STORE_ORDER_SETUP.code) ||
+                           isMenuPermission(SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDER_SETUP.code) ||
                            isMenuPermission(SYSTEM_MODULES.PROCESSING.DELIVERY_SCHEDULE.code) ||
                            isMenuPermission(SYSTEM_MODULES.PROCESSING.DISPATCH_AND_RECEIPT.code)
                                ? [
                                      {
-                                         label: 'Store Orders',
+                                         label: 'Company Debtor Orders',
                                          icon: ShoppingCart,
                                          subMenuItems: [
-                                             ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.STORE_ORDERS.code)
+                                             ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDERS.code)
                                                  ? [
                                                        {
-                                                           label: 'Store Orders',
-                                                           href: '/processing/store-orders',
+                                                           label: 'Company Debtor Orders',
+                                                           href: '/processing/company-debtor-orders',
                                                            icon: ShoppingCart,
                                                        },
                                                    ]
                                                  : []),
-                                             ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.STORE_ORDER_SETUP.code)
+                                             ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDER_SETUP.code)
                                                  ? [
                                                        {
-                                                           label: 'Store Order Setup',
-                                                           href: '/processing/store-orders/setup',
+                                                           label: 'Company Debtor Order Setup',
+                                                           href: '/processing/company-debtor-orders/setup',
                                                            icon: Settings,
                                                        },
                                                    ]
@@ -732,7 +772,7 @@ export const getMenuData = (
                                                  ? [
                                                        {
                                                            label: 'Delivery Schedule',
-                                                           href: '/processing/store-orders/delivery-schedule',
+                                                           href: '/processing/company-debtor-orders/delivery-schedule',
                                                            icon: CalendarClock,
                                                        },
                                                    ]
@@ -741,15 +781,15 @@ export const getMenuData = (
                                                  ? [
                                                        {
                                                            label: 'Dispatch & Receipt',
-                                                           href: '/processing/store-orders/dispatch-receipt',
+                                                           href: '/processing/company-debtor-orders/dispatch-receipt',
                                                            icon: Truck,
                                                        },
                                                     ]
-                                                  : []),
-                                          ],
-                                      },
-                                  ]
-                                : []),
+                                                 : []),
+                                         ],
+                                     },
+                                 ]
+                               : []),
                             ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_ORDERS.code)
                                 ? [
                                       {
@@ -843,6 +883,15 @@ export const getMenuData = (
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.STATEMENTS.code)
                               ? [{ label: 'Statements', href: '/debtors/statements', icon: ScrollText }]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION.code)
+                              ? [
+                                    {
+                                        label: 'Group Allocation',
+                                        href: '/debtors/group-allocation',
+                                        icon: UsersRound,
+                                    },
+                                ]
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.TRANSACTIONS.code)
                               ? [{ label: 'Customer Relations', href: '/debtors/customer-relations', icon: Users }]
@@ -1248,6 +1297,41 @@ export const getMenuData = (
                                 ]
                               : []),
 
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.DENOMINATIONS.code)
+                              ? [
+                                    {
+                                        label: 'Denominations',
+                                        href: '/point-of-sale/denominations',
+                                        icon: Banknote,
+                                    },
+                                ]
+                              : []),
+
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.TILL_MANAGEMENT_REPORTS.code)
+                              ? [
+                                    {
+                                        label: 'Shifts',
+                                        href: '/point-of-sale/shifts',
+                                        icon: ArrowLeftRight,
+                                    },
+                                    {
+                                        label: 'Till Management Report',
+                                        href: '/point-of-sale/till-management-report',
+                                        icon: FileBarChart,
+                                    },
+                                ]
+                              : []),
+
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.TILL_TO_SAFE.code)
+                              ? [
+                                    {
+                                        label: 'Till-to-Safe Transfer',
+                                        href: '/point-of-sale/till-to-safe',
+                                        icon: Vault,
+                                    },
+                                ]
+                              : []),
+
                           ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.LOYALTY_SETUP.code)
                               ? [
                                     {
@@ -1281,8 +1365,35 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.code)
                               ? [{ label: 'Promotions', href: '/promotions', icon: Star }]
                               : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.Z_REPORT.code)
+                              ? [
+                                    {
+                                        label: 'Z-Report & Close Day',
+                                        href: '/point-of-sale/z-report',
+                                        icon: FileBarChart,
+                                    },
+                                ]
+                              : []),
                           ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.SALES_DISCOUNT.code)
                               ? [{ label: 'Sales Discount', href: '/point-of-sale/sales-discount', icon: Percent }]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.SCHEDULED_PRICING.code)
+                              ? [
+                                    {
+                                        label: 'Scheduled Pricing',
+                                        href: '/point-of-sale/scheduled-pricing',
+                                        icon: CalendarClock,
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.PRICING_POLICIES.code)
+                              ? [
+                                    {
+                                        label: 'Pricing Policies',
+                                        href: '/point-of-sale/pricing-policies',
+                                        icon: ShieldCheck,
+                                    },
+                                ]
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.EFT_NOTIFICATION.code)
                               ? [
@@ -1290,6 +1401,17 @@ export const getMenuData = (
                                         label: 'EFT Notifications',
                                         href: '/eft-notifications',
                                         icon: Bell,
+                                    },
+                                ]
+                              : []),
+                      ],
+                      'operations': [
+                          ...(isMenuPermission(SYSTEM_MODULES.OPERATIONS.SYNC_MONITORING.code)
+                              ? [
+                                    {
+                                        label: 'Sync Monitoring',
+                                        href: '/operations/sync-monitoring',
+                                        icon: RefreshCw,
                                     },
                                 ]
                               : []),

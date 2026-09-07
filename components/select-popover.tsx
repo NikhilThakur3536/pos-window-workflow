@@ -2,8 +2,8 @@ import { Button } from '@/components/ui/button';
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { cn } from '@/lib/utils';
-import { ChevronDown, X } from 'lucide-react';
-import { useState } from 'react';
+import { ChevronDown, Loader2, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 
 interface Option {
     value: string;
@@ -20,6 +20,10 @@ interface SelectPopoverProps {
     selectClass?: string;
     disabled?: boolean;
     mandatoryField?: boolean;
+    onSearch?: (search: string) => void;
+    isSearching?: boolean;
+    hasMore?: boolean;
+    onLoadMore?: () => void;
 }
 
 export default function SelectPopover({
@@ -32,6 +36,10 @@ export default function SelectPopover({
     selectClass,
     disabled = false,
     mandatoryField = false,
+    onSearch,
+    isSearching = false,
+    hasMore = false,
+    onLoadMore,
 }: SelectPopoverProps) {
     const [open, setOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
@@ -39,6 +47,22 @@ export default function SelectPopover({
     const selectedOption = options.find((opt) => opt.value === selectedValue);
 
     const filteredOptions = options.filter((option) => option.label.toLowerCase().includes(searchQuery.toLowerCase()));
+
+    const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const prevSearch = useRef<string>('');
+
+    useEffect(() => {
+        if (!onSearch) return;
+        if (searchQuery === prevSearch.current) return;
+        prevSearch.current = searchQuery;
+        if (searchTimer.current) clearTimeout(searchTimer.current);
+        searchTimer.current = setTimeout(() => {
+            onSearch(searchQuery);
+        }, 400);
+        return () => {
+            if (searchTimer.current) clearTimeout(searchTimer.current);
+        };
+    }, [searchQuery, onSearch]);
 
     const handleClear = () => {
         if (!disabled) onSelect('');
@@ -70,23 +94,42 @@ export default function SelectPopover({
                                 onValueChange={(value) => setSearchQuery(value)}
                             />
                             <CommandList>
-                                {filteredOptions.length === 0 ? (
+                                {filteredOptions.length === 0 && !isSearching ? (
                                     <CommandEmpty>No results found.</CommandEmpty>
                                 ) : (
-                                    filteredOptions.map((option) => (
-                                        <CommandItem
-                                            key={option.value}
-                                            value={option.label}
-                                            onSelect={() => {
-                                                onSelect(option.value);
-                                                setOpen(false);
-                                                setSearchQuery('');
-                                            }}
-                                            className={selectedValue === option.value ? 'bg-blue-100' : ''}
-                                        >
-                                            {option.label}
-                                        </CommandItem>
-                                    ))
+                                    <>
+                                        {filteredOptions.map((option) => (
+                                            <CommandItem
+                                                key={option.value}
+                                                value={option.label}
+                                                onSelect={() => {
+                                                    onSelect(option.value);
+                                                    setOpen(false);
+                                                    setSearchQuery('');
+                                                }}
+                                                className={selectedValue === option.value ? 'bg-blue-100' : ''}
+                                            >
+                                                {option.label}
+                                            </CommandItem>
+                                        ))}
+                                        {isSearching && (
+                                            <div className="flex items-center justify-center gap-2 p-3 text-sm text-muted-foreground">
+                                                <Loader2 className="h-4 w-4 animate-spin" />
+                                                <span>Searching...</span>
+                                            </div>
+                                        )}
+                                        {filteredOptions.length > 0 && hasMore && onLoadMore && (
+                                            <button
+                                                type="button"
+                                                onClick={onLoadMore}
+                                                disabled={isSearching}
+                                                className="flex w-full items-center justify-center gap-2 border-t px-2 py-2 text-center text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-50"
+                                            >
+                                                {isSearching && <Loader2 className="h-3 w-3 animate-spin" />}
+                                                {isSearching ? 'Loading...' : 'Load more'}
+                                            </button>
+                                        )}
+                                    </>
                                 )}
                             </CommandList>
                         </Command>

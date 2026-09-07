@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { CreditCard, Building, Store, Settings, TicketPercent, Grid, Tags, Warehouse,Building2,Type,Languages,Receipt,MapPin,Users,FileText, Layers, UserRound } from 'lucide-react';
+import { CreditCard, Building, Store, Settings, TicketPercent, Grid, Tags, Warehouse,Building2,Type,Languages,Receipt,MapPin,Users,FileText, Layers, UserRound, Coins } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 
 const MastersList = () => {
@@ -14,6 +14,7 @@ const MastersList = () => {
         { name: 'Character Set', href: '/utilities/set-up/masters/character-set', icon: Type },
         { name: 'Company Tax', href: '/utilities/set-up/masters/company-tax', icon: Receipt },
         { name: 'Language', href: '/utilities/set-up/masters/language', icon: Languages },
+        { name: 'Currency', href: '/utilities/set-up/masters/currency', icon: Coins },
         { name: 'Location', href: '/utilities/set-up/masters/location', icon: MapPin },
         { name: 'Tax Agency', href: '/utilities/set-up/masters/tax-agency', icon: Building },
         { name: 'Tax Registration', href: '/utilities/set-up/masters/tax-registration', icon: FileText },

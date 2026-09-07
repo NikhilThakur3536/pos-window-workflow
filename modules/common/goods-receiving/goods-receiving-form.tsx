@@ -523,7 +523,7 @@ function AccountDetailsForm() {
 function GRVDetailsForm() {
     const form = useFormContext<GoodsReceivingSchema>();
     const today = new Date().toISOString().split('T')[0];
-    const purchaseOrders = useGetPurchaseOrderList({ limit: 1000, offset: 0 })?.data?.data?.rows || [];
+    const purchaseOrders = useGetPurchaseOrderList({ limit: 1000, offset: 0 })?.data?.data || [];
 
     useEffect(() => {
         form.setValue('grvDate', today, { shouldValidate: true });
@@ -648,7 +648,7 @@ function GRVDetailsForm() {
                             <FormControl>
                                 <SelectPopover
                                     options={purchaseOrders.map((po) => ({
-                                        label: `${po.orderNumber || po.id?.slice(0, 8) || po.id} - ${po.status || ''}`,
+                                        label: `${po.poNumber || po.orderNumber || po.id?.slice(0, 8) || po.id} - ${po.status || ''}`,
                                         value: po.id,
                                     }))}
                                     title="Purchase Order"

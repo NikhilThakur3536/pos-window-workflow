@@ -73,8 +73,8 @@ export const SYSTEM_MODULES = {
             DISCREPANCY_REPORTS: { code: '50515' },
             DISCREPANCY_REASONS: { code: '50516' },
         },
-        STORE_ORDERS: { code: '50510' },
-        STORE_ORDER_SETUP: { code: '50511' },
+        COMPANY_DEBTOR_ORDERS: { code: '50510' },
+        COMPANY_DEBTOR_ORDER_SETUP: { code: '50511' },
         DELIVERY_SCHEDULE: { code: '50512' },
         DISPATCH_AND_RECEIPT: { code: '50513' },
     },
@@ -84,6 +84,11 @@ export const SYSTEM_MODULES = {
         CASH_SALE: { code: '80200' },
         CASH_REFUND: { code: '80300' },
         CASH_UP: { code: '80600' },
+        DENOMINATIONS: { code: '80630' },
+        TILL_TO_SAFE: { code: '80610' },
+        TILL_MANAGEMENT_REPORTS: { code: '80620' },
+        SHIFTS: { code: '80620' },
+        Z_REPORT: { code: '80640' },
         CREDIT_NOTES: { code: '50650' },
         POS_SETUP: {
             code: '120000',
@@ -97,8 +102,15 @@ export const SYSTEM_MODULES = {
             CATEGORY_WISE_SALES: { code: '60020' },
             DEBTOR_WISE_SALES: { code: '60030' },
         },
-        PROMOTIONS: { code: '80400' },
+        PROMOTIONS: {
+            code: '80400',
+            PROMOTION_RULES: { code: '80410' },
+            QUANTITY_PROMOTIONS: { code: '80411' },
+            PRICE_DISCOUNT_LIMITS: { code: '80412' },
+        },
         SALES_DISCOUNT: { code: '80500' },
+        SCHEDULED_PRICING: { code: '30230' },
+        PRICING_POLICIES: { code: '80412' },
         LOYALTY_SETUP: {
             code: '70000',
         },
@@ -129,7 +141,8 @@ export const SYSTEM_MODULES = {
                 STOCK_SUB_CATEGORIES: { code: '100040' },
                 SELL_PRICE_VARIANT_GROUPS: { code: '100050' },
                 COST_PRICE_VARIANT_GROUPS: { code: '100060' },
-                WAREHOUSE: {code : '100070'}
+                WAREHOUSE: {code : '100070'},
+                CURRENCY: { code: '100080' }
             },
             MENU_ACCESS_AND_SECURITY: { code: '90000' },
             MODULE_PARAMETERS: {
@@ -164,7 +177,12 @@ export const SYSTEM_MODULES = {
                 REPORTS: { code: '30163' },
             },
         },
-        PRICE_MAINTENANCE: { code: '30200' },
+        PRICE_MAINTENANCE: {
+            code: '30200',
+            DISCOUNT_AND_PRICING_MATRIX: { code: '30210' },
+            COST_CONSISTENCY_RULES: { code: '30220' },
+            SCHEDULED_PRICES: { code: '30230' },
+        },
         ENQUIRIES: { code: '30300' },
     },
     CREDITORS: {
@@ -187,6 +205,8 @@ export const SYSTEM_MODULES = {
             DEBTOR_STATEMENTS: { code: '10510' },
         },
         STATEMENTS: { code: '10550' },
+        GROUP_ALLOCATION: { code: '10600' },
+        GROUP_ALLOCATION_LOG: { code: '10610' },
     },
     SECURITY: {
         code: '40010',
@@ -197,6 +217,10 @@ export const SYSTEM_MODULES = {
     },
     EFT_NOTIFICATION: {
         code: '98000',
+    },
+    OPERATIONS: {
+        code: '90100',
+        SYNC_MONITORING: { code: '90110' },
     },
 } as const;
 
