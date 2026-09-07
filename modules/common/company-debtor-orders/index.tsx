@@ -8,19 +8,19 @@ import DeliverySchedule from './delivery-schedule';
 import DispatchReceipt from './dispatch-receipt';
 import { useRouter } from 'next/router';
 
-export type StoreOrdersTab = 'orders' | 'setup' | 'delivery-schedule' | 'dispatch-receipt';
+export type CompanyDebtorOrdersTab = 'orders' | 'setup' | 'delivery-schedule' | 'dispatch-receipt';
 
-const StoreOrders = ({ initialTab }: { initialTab?: StoreOrdersTab }) => {
+const CompanyDebtorOrders = ({ initialTab }: { initialTab?: CompanyDebtorOrdersTab }) => {
     const router = useRouter();
-    const [tab, setTab] = useState<StoreOrdersTab>(initialTab || 'orders');
+    const [tab, setTab] = useState<CompanyDebtorOrdersTab>(initialTab || 'orders');
 
     useEffect(() => {
         if (initialTab) setTab(initialTab);
     }, [initialTab]);
 
     const selectTab = (value: string) => {
-        setTab(value as StoreOrdersTab);
-        const base = '/processing/store-orders';
+        setTab(value as CompanyDebtorOrdersTab);
+        const base = '/processing/company-debtor-orders';
         router.replace(
             value === 'setup'
                 ? `${base}/setup`
@@ -38,8 +38,8 @@ const StoreOrders = ({ initialTab }: { initialTab?: StoreOrdersTab }) => {
         <div className="m-6 space-y-3">
             <Tabs value={tab} onValueChange={selectTab}>
                 <TabsList className="flex w-max flex-wrap h-auto">
-                    <TabsTrigger value="orders">Store Orders</TabsTrigger>
-                    <TabsTrigger value="setup">Store Order Setup</TabsTrigger>
+                    <TabsTrigger value="orders">Company Debtor Orders</TabsTrigger>
+                    <TabsTrigger value="setup">Company Debtor Order Setup</TabsTrigger>
                     <TabsTrigger value="delivery-schedule">Delivery Schedule</TabsTrigger>
                     <TabsTrigger value="dispatch-receipt">Dispatch & Receipt</TabsTrigger>
                 </TabsList>
@@ -60,4 +60,4 @@ const StoreOrders = ({ initialTab }: { initialTab?: StoreOrdersTab }) => {
     );
 };
 
-export default StoreOrders;
+export default CompanyDebtorOrders;

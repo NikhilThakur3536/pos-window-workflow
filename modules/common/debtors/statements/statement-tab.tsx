@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -9,6 +9,7 @@ import {
     getDebtorStatementPdfBlob,
     DebtorStatementResponse,
     StatementData,
+    StatementTenderBreakdown,
 } from '@/api-queries/debtor/statements';
 import { statementTransactionColumns } from './transactions-columns';
 import { buildStatementPayload, StatementFilters, useCurrencySymbol, formatAmount, formatDate, AGE_BUCKETS, todayAsISO } from './shared';
@@ -17,6 +18,14 @@ import { toast } from 'sonner';
 
 const getStatementData = (response?: DebtorStatementResponse): StatementData | undefined => {
     return response?.data;
+};
+
+const getTenders = (statement?: StatementData): StatementTenderBreakdown[] => {
+    const tenders: StatementTenderBreakdown[] = [];
+    statement?.rows?.forEach((row) => {
+        row.tenderBreakdown?.forEach((tender) => tenders.push(tender));
+    });
+    return tenders;
 };
 
 const SummaryTile = ({ label, value, highlight = false }: { label: string; value: string; highlight?: boolean }) => (
@@ -99,6 +108,11 @@ const StatementTab = ({ filters, debtorName, isCompanyDebtorUser }: StatementTab
 
     const debtor = statement?.debtor;
     const company = statement?.company || statement?.issuerCompany;
+    const tenders = useMemo(() => getTenders(statement), [statement]);
+    const paymentMode = debtor?.paymentMode;
+    const creditTermDays = debtor?.creditTermDays;
+    const creditLimit = debtor?.creditLimit;
+    const debtorAddress = Array.isArray(debtor?.address) ? debtor?.address.join(', ') : undefined;
 
     return (
         <div className="space-y-4">
@@ -149,12 +163,9 @@ const StatementTab = ({ filters, debtorName, isCompanyDebtorUser }: StatementTab
                                             <div className="font-semibold">{debtor.accountNumber}</div>
                                         </div>
                                     </div>
-                                    <DetailRow label="Contact" value={debtor.contact} />
-                                    <DetailRow label="Email" value={debtor.emailAddress} />
-                                    <DetailRow label="Telephone" value={debtor.telephoneNumberOne} />
-                                    <DetailRow label="Cellphone" value={debtor.cellphoneNumber} />
                                     <DetailRow label="Tax No." value={debtor.taxNumber} />
-                                    <DetailRow label="Postal Address" value={debtor.postalAddress} />
+                                    <DetailRow label="Terms" value={debtor.terms} />
+                                    <DetailRow label="Postal Address" value={debtorAddress || debtor.postalAddress} />
                                 </div>
                             ) : (
                                 <div className="text-muted-foreground py-4 text-sm italic">
@@ -197,22 +208,22 @@ const StatementTab = ({ filters, debtorName, isCompanyDebtorUser }: StatementTab
                                 <SummaryTile label="Brought Forward" value={`${currency} ${formatAmount(statement?.broughtForward)}`} />
                                 <SummaryTile
                                     label="Total Due"
-                                    value={`${currency} ${formatAmount(statement?.totalDue)}`}
+                                    value={`${currency} ${formatAmount(statement?.totals?.totalDue)}`}
                                     highlight
                                 />
                             </div>
-                            <DetailRow label="Payment Mode" value={statement?.paymentMode} />
-                            <DetailRow label="Credit Term" value={statement?.creditTermDays ? `${statement.creditTermDays} days` : '—'} />
+                            <DetailRow label="Payment Mode" value={paymentMode} />
+                            <DetailRow label="Credit Term" value={creditTermDays ? `${creditTermDays} days` : '—'} />
                             <DetailRow
                                 label="Credit Limit"
-                                value={statement?.creditLimit != null ? `${currency} ${formatAmount(statement.creditLimit)}` : '—'}
+                                value={creditLimit != null ? `${currency} ${formatAmount(creditLimit)}` : '—'}
                             />
                         </CardContent>
                     </Card>
                 </div>
 
                 <div className="space-y-4">
-                    {(statement?.ageing || statement?.totalDue != null) && (
+                    {(statement?.ageing || statement?.totals?.totalDue != null) && (
                         <div className="grid grid-cols-2 gap-2 rounded-lg border bg-white p-3 sm:grid-cols-4 lg:grid-cols-8">
                             {AGE_BUCKETS.map((bucket) => {
                                 const age = statement?.ageing as Record<string, number> | undefined;
@@ -240,22 +251,22 @@ const StatementTab = ({ filters, debtorName, isCompanyDebtorUser }: StatementTab
                         <CardContent className="py-0">
                             <DataTable
                                 query={statementQuery}
-                                data={statement?.ledgerRows || []}
+                                data={statement?.rows || []}
                                 columns={statementTransactionColumns()}
-                                totalRowCount={statement?.ledgerRows?.length || 0}
+                                totalRowCount={statement?.rows?.length || 0}
                                 viewColumns={false}
                             />
                         </CardContent>
                     </Card>
 
-                    {statement?.payments && statement.payments.length > 0 && (
+                    {(tenders.length > 0 || (statement?.payments && statement.payments.length > 0)) && (
                         <Card className="gap-0 py-0">
                             <CardHeader className="py-3">
                                 <CardTitle className="text-sm">Payment / Tender Details</CardTitle>
                             </CardHeader>
                             <CardContent className="py-0">
                                 <div className="flex flex-wrap gap-2 pb-2">
-                                    {statement.payments.map((payment, index) => (
+                                    {(tenders.length > 0 ? tenders : statement.payments || []).map((payment, index) => (
                                         <div
                                             key={index}
                                             className="flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-1.5 text-sm"

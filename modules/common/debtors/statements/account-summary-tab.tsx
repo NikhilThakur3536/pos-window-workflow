@@ -36,6 +36,10 @@ const AccountSummaryTab = ({ filters }: AccountSummaryTabProps) => {
 
     const summary = data?.data as StatementAccountSummary | undefined;
     const debtor = summary?.debtor;
+    const paymentMode = debtor?.paymentMode || summary?.paymentMode;
+    const creditTermDays = debtor?.creditTermDays ?? summary?.creditTermDays;
+    const creditLimit = debtor?.creditLimit ?? summary?.creditLimit;
+    const debtorAddress = Array.isArray(debtor?.address) ? debtor?.address.join(', ') : undefined;
 
     return (
         <PageLoader isLoading={isLoading || isFetching}>
@@ -68,11 +72,9 @@ const AccountSummaryTab = ({ filters }: AccountSummaryTabProps) => {
                                         <div className="font-semibold">{debtor?.accountNumber || '—'}</div>
                                     </div>
                                 </div>
-                                <DetailRow label="Contact" value={debtor?.contact} />
-                                <DetailRow label="Email" value={debtor?.emailAddress} />
-                                <DetailRow label="Telephone" value={debtor?.telephoneNumberOne} />
-                                <DetailRow label="Cellphone" value={debtor?.cellphoneNumber} />
                                 <DetailRow label="Tax No." value={debtor?.taxNumber} />
+                                <DetailRow label="Terms" value={debtor?.terms} />
+                                <DetailRow label="Address" value={debtorAddress || debtor?.postalAddress} />
                             </div>
                         </CardContent>
                     </Card>
@@ -87,31 +89,27 @@ const AccountSummaryTab = ({ filters }: AccountSummaryTabProps) => {
                                     <span className="text-muted-foreground">Payment Mode</span>
                                     <Badge
                                         className={`border-transparent ${
-                                            summary?.paymentMode === 'COD'
+                                            paymentMode === 'COD'
                                                 ? 'bg-emerald-100 text-emerald-800'
                                                 : 'bg-blue-100 text-blue-800'
                                         }`}
                                     >
-                                        {summary?.paymentMode || '—'}
+                                        {paymentMode || '—'}
                                     </Badge>
                                 </div>
-                                <DetailRow
-                                    label="Credit Term"
-                                    value={summary?.creditTermDays != null ? `${summary.creditTermDays} days` : null}
-                                />
+                                <DetailRow label="Credit Term" value={creditTermDays != null ? `${creditTermDays} days` : null} />
                                 <DetailRow
                                     label="Credit Limit"
-                                    value={
-                                        summary?.creditLimit != null
-                                            ? `${currency} ${formatAmount(summary.creditLimit)}`
-                                            : null
-                                    }
+                                    value={creditLimit != null ? `${currency} ${formatAmount(creditLimit)}` : null}
                                 />
                                 <DetailRow
                                     label="Brought Forward"
                                     value={`${currency} ${formatAmount(summary?.broughtForward)}`}
                                 />
-                                <DetailRow label="Total Due" value={`${currency} ${formatAmount(summary?.totalDue)}`} />
+                                <DetailRow
+                                    label="Total Due"
+                                    value={`${currency} ${formatAmount(summary?.totals?.totalDue ?? summary?.totalDue)}`}
+                                />
                             </div>
                         </CardContent>
                     </Card>

@@ -1,16 +1,16 @@
 import type { NextPageWithLayout } from '@/types/next-page.types';
-import StoreOrders from '@/modules/common/store-orders';
+import CompanyDebtorOrders from '@/modules/common/company-debtor-orders';
 import PermissionGuard from '@/components/permission-guards/PermissionGuard';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 
-const StoreOrderSetupPage: NextPageWithLayout = () => {
+const CompanyDebtorOrderSetupPage: NextPageWithLayout = () => {
     return (
-        <PermissionGuard module={SYSTEM_MODULES.PROCESSING.STORE_ORDER_SETUP.code} permission={[SYSTEM_PERMISSIONS.READ]}>
-            <StoreOrders initialTab="setup" />
+        <PermissionGuard module={SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDER_SETUP.code} permission={[SYSTEM_PERMISSIONS.READ]}>
+            <CompanyDebtorOrders initialTab="setup" />
         </PermissionGuard>
     );
 };
 
-StoreOrderSetupPage.layoutType = 'dashboard';
+CompanyDebtorOrderSetupPage.layoutType = 'dashboard';
 
-export default StoreOrderSetupPage;
+export default CompanyDebtorOrderSetupPage;

@@ -15,13 +15,17 @@ const AgeAnalysisTab = ({ filters }: AgeAnalysisTabProps) => {
         asOfDate: filters.toDate || todayAsISO(),
     });
 
-    const analysis = data?.data as AgeAnalysisData | undefined;
-    const aging = (analysis || {}) as Partial<AgeBuckets>;
+    const analysis = data?.data as (AgeAnalysisData & { ageing?: AgeBuckets; totals?: Record<string, number> }) | undefined;
+    const aging = (analysis?.ageing || analysis || {}) as Partial<AgeBuckets>;
+    const totals = analysis?.totals || {};
 
     const summaryTiles: { label: string; value: number; highlight?: boolean }[] = [
-        { label: 'Outstanding Invoice Amount', value: analysis?.outstandingInvoiceAmount || 0 },
-        { label: 'Unallocated Credits', value: analysis?.unallocatedCredits || 0 },
-        { label: 'Total Due', value: analysis?.totalDue || 0, highlight: true },
+        {
+            label: 'Outstanding Invoice Amount',
+            value: analysis?.outstandingInvoiceAmount ?? totals.totalOutstandingInvoices ?? 0,
+        },
+        { label: 'Unallocated Credits', value: analysis?.unallocatedCredits ?? totals.unallocatedCredits ?? 0 },
+        { label: 'Total Due', value: analysis?.totalDue ?? totals.totalDue ?? 0, highlight: true },
     ];
 
     return (

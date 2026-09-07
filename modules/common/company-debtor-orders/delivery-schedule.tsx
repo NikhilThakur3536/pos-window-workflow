@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { PageLoader } from '@/components/custom-components/PageLoader';
-import { useGetStoreOrderList, type StoreOrder } from '@/api-queries/store-orders';
+import { useGetCompanyDebtorOrderList, type CompanyDebtorOrder } from '@/api-queries/company-debtor-orders';
 import { useDebtorList } from '@/api-queries/debtor';
 import type { ColumnDef } from '@tanstack/react-table';
 import { DataTable } from '@/components/dynamic-table/data-table';
@@ -26,26 +26,26 @@ const DeliverySchedule = () => {
     const currentUser = useAuthUser((state) => state.user);
     const myDebtorId = currentUser?.companyDebtorId || '';
 
-    const [viewTarget, setViewTarget] = useState<StoreOrder | null>(null);
+    const [viewTarget, setViewTarget] = useState<CompanyDebtorOrder | null>(null);
 
     const initialFilters: { store: string } = { store: myDebtorId };
     const { filters, setFilters, appliedFilters, pagination, setPagination } = useTableFilters(initialFilters);
 
     // Scheduled/allocated orders
-    const query = useGetStoreOrderList({
+    const query = useGetCompanyDebtorOrderList({
         ...(appliedFilters.store ? { companyDebtorId: appliedFilters.store } : {}),
         lifecycleStatus: 'SCHEDULED',
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
     });
 
-    const rows: StoreOrder[] = query?.data?.data?.rows || [];
+    const rows: CompanyDebtorOrder[] = query?.data?.data?.rows || [];
     const totalRowCount = query?.data?.data?.count || 0;
 
     const { data: debtorsRes } = useDebtorList({ limit: 1000, offset: 0 });
     const stores = (debtorsRes?.data?.rows as any[]) || [];
 
-    const columns: ColumnDef<StoreOrder>[] = [
+    const columns: ColumnDef<CompanyDebtorOrder>[] = [
         {
             accessorKey: 'clientDocumentId',
             header: 'Reference',

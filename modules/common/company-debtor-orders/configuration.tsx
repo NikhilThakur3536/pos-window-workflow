@@ -9,17 +9,17 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import SelectPopover from '@/components/select-popover';
 import {
-    useSaveStoreOrderConfiguration,
-    useGetStoreOrderConfiguration,
-    useGetAllStoreOrderConfigurations,
-    useDeleteStoreOrderConfiguration,
-    STORE_ORDER_SOURCES,
+    useSaveCompanyDebtorOrderConfiguration,
+    useGetCompanyDebtorOrderConfiguration,
+    useGetCompanyDebtorOrderConfigurations,
+    useDeleteCompanyDebtorOrderConfiguration,
+    COMPANY_DEBTOR_ORDER_SOURCES,
     DELIVERY_FREQUENCIES,
-    type StoreOrderConfiguration,
-} from '@/api-queries/store-orders';
+    type CompanyDebtorOrderConfiguration,
+} from '@/api-queries/company-debtor-orders';
 import { useDebtorList } from '@/api-queries/debtor';
-import { useGetWarehouses } from '@/api-queries/warehouse';
-import { useGetUsers } from '@/api-queries/user';
+import { useGetWarehouses, type WarehouseDetails } from '@/api-queries/warehouse';
+import { useGetUsers, type UserDetails } from '@/api-queries/user';
 import { toast } from 'sonner';
 import { Save, Trash2, Building2, Check } from 'lucide-react';
 import { DataTable } from '@/components/dynamic-table/data-table';
@@ -42,15 +42,15 @@ const Configuration = () => {
     const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton, pagination, setPagination } =
         useTableFilters(initialFilters);
 
-    const { data: configsRes, isLoading: configsLoading } = useGetAllStoreOrderConfigurations();
-    const configs: StoreOrderConfiguration[] = configsRes?.data?.rows || [];
+    const { data: configsRes, isLoading: configsLoading } = useGetCompanyDebtorOrderConfigurations();
+    const configs: CompanyDebtorOrderConfiguration[] = configsRes?.data?.rows || [];
 
     const totalRowCount = configs.length;
 
-    const deleteMutation = useDeleteStoreOrderConfiguration();
-    const [deleteTarget, setDeleteTarget] = useState<StoreOrderConfiguration | null>(null);
+    const deleteMutation = useDeleteCompanyDebtorOrderConfiguration();
+    const [deleteTarget, setDeleteTarget] = useState<CompanyDebtorOrderConfiguration | null>(null);
 
-    const columns: ColumnDef<StoreOrderConfiguration>[] = [
+    const columns: ColumnDef<CompanyDebtorOrderConfiguration>[] = [
         {
             accessorKey: 'companyDebtorName',
             header: 'Store',
@@ -111,15 +111,15 @@ const Configuration = () => {
     const stores = (debtorsRes?.data?.rows as any[]) || [];
 
     const [selectedStoreId, setSelectedStoreId] = useState<string>('');
-    const { data: conRes, isLoading: conLoading } = useGetStoreOrderConfiguration(selectedStoreId || null);
+    const { data: conRes, isLoading: conLoading } = useGetCompanyDebtorOrderConfiguration(selectedStoreId || null);
     const existing = conRes?.data || null;
 
-    const saveMutation = useSaveStoreOrderConfiguration();
+    const saveMutation = useSaveCompanyDebtorOrderConfiguration();
 
     const [form, setForm] = useState({
         orderEnabled: true,
         allowedPassword: true,
-        orderSources: [...STORE_ORDER_SOURCES],
+        orderSources: [...COMPANY_DEBTOR_ORDER_SOURCES],
         cutoffTime: '16:00',
         timezone: 'Asia/Kolkata',
         allowAfterCutoff: false,
@@ -138,7 +138,7 @@ const Configuration = () => {
         const c = conRes.data;
         setForm({
             orderEnabled: c.orderEnabled ?? true,
-            orderSources: c.allowedOrderSources?.length ? [...c.allowedOrderSources] : [...STORE_ORDER_SOURCES],
+            orderSources: c.allowedOrderSources?.length ? [...c.allowedOrderSources] : [...COMPANY_DEBTOR_ORDER_SOURCES],
             cutoffTime: c.cutoffTime || '16:00',
             timezone: c.timezone || 'Asia/Kolkata',
             allowAfterCutoff: c.allowAfterCutoff ?? false,
@@ -153,10 +153,10 @@ const Configuration = () => {
         setSyncedKey(selectedStoreId);
     }
 
-    const warehouseRes: any = useGetWarehouses({ limit: 1000, offset: 0 })?.data;
-    const warehouses = (Array.isArray(warehouseRes?.data) ? warehouseRes?.data : warehouseRes?.data?.rows) || [];
-    const usersRes: any = useGetUsers({ status: 'ACTIVE', limit: 1000, offset: 0 })?.data;
-    const users = (Array.isArray(usersRes?.data) ? usersRes?.data : usersRes?.data?.rows) || [];
+    const warehouseRes = useGetWarehouses({ limit: 1000, offset: 0 })?.data;
+    const warehouses: WarehouseDetails[] = warehouseRes?.data || [];
+    const usersRes = useGetUsers({ status: 'ACTIVE', limit: 1000, offset: 0 })?.data;
+    const users: UserDetails[] = usersRes?.data || [];
 
     const onStoreChange = (value: string) => {
         setSelectedStoreId(String(value || ''));
@@ -164,7 +164,7 @@ const Configuration = () => {
         setForm({
             orderEnabled: true,
             allowedPassword: true,
-            orderSources: [...STORE_ORDER_SOURCES],
+            orderSources: [...COMPANY_DEBTOR_ORDER_SOURCES],
             cutoffTime: '16:00',
             timezone: 'Asia/Kolkata',
             allowAfterCutoff: false,
@@ -205,7 +205,7 @@ const Configuration = () => {
             {
                 onSuccess: (data) => {
                     if (data.success) {
-                        toast.success('Store order configuration saved');
+                        toast.success('Company debtor order configuration saved');
                         setSyncedKey('');
                     } else {
                         toast.error(data.message || 'Save failed');
@@ -272,7 +272,7 @@ const Configuration = () => {
                     <Card>
                         <CardHeader>
                             <CardTitle className="flex items-center gap-2 text-sm">
-                                <Building2 className="h-4 w-4" /> Store Order Configuration
+                                <Building2 className="h-4 w-4" /> Company Debtor Order Configuration
                             </CardTitle>
                         </CardHeader>
                         <CardContent className="space-y-5">
@@ -281,13 +281,13 @@ const Configuration = () => {
                                     checked={form.orderEnabled}
                                     onCheckedChange={(v) => setForm((prev) => ({ ...prev, orderEnabled: Boolean(v) }))}
                                 />
-                                <span className="text-sm">Enable store ordering for this store</span>
+                                <span className="text-sm">Enable company debtor ordering for this store</span>
                             </div>
 
                             <div>
                                 <Label className="text-sm font-medium">Allowed Order Sources</Label>
                                 <div className="mt-2 flex flex-wrap gap-4">
-                                    {STORE_ORDER_SOURCES.map((src) => (
+                                    {COMPANY_DEBTOR_ORDER_SOURCES.map((src) => (
                                         <label key={src} className="flex items-center gap-1 text-sm">
                                             <Checkbox
                                                 checked={form.orderSources.includes(src)}
@@ -427,7 +427,7 @@ const Configuration = () => {
                     title="Delete this configuration?"
                     description={
                         deleteTarget
-                            ? `Delete store order configuration for ${deleteTarget.companyDebtorName || deleteTarget.companyDebtorId}?`
+                            ? `Delete company debtor order configuration for ${deleteTarget.companyDebtorName || deleteTarget.companyDebtorId}?`
                             : undefined
                     }
                     onConfirm={handleDelete}

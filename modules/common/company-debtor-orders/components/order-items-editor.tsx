@@ -7,11 +7,11 @@ import { Button } from '@/components/ui/button';
 import { Trash2 } from 'lucide-react';
 import { ProductSelection } from '../../hoc/product-selection';
 import { useNetworkStore } from '@/stores/network.store';
-import type { StoreOrderItem } from '@/api-queries/store-orders';
+import type { CompanyDebtorOrderItem } from '@/api-queries/company-debtor-orders';
 
 interface OrderItemsEditorProps {
-    items: StoreOrderItem[];
-    onChange: (items: StoreOrderItem[]) => void;
+    items: CompanyDebtorOrderItem[];
+    onChange: (items: CompanyDebtorOrderItem[]) => void;
     companyDebtorId?: string;
     readonly?: boolean;
     showRejected?: boolean;
@@ -27,7 +27,7 @@ const OrderItemsEditor = ({
     const isOnline = useNetworkStore((state) => state?.online);
     const [isItemDialogOpen, setIsItemDialogOpen] = useState(false);
 
-    const updateItem = (index: number, updates: Partial<StoreOrderItem>) => {
+    const updateItem = (index: number, updates: Partial<CompanyDebtorOrderItem>) => {
         const next = items.map((item, i) =>
             i === index
                 ? {

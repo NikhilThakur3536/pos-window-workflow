@@ -6,22 +6,24 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import {
-    useGetStoreOrderList,
-    useGetStoreOrderById,
-    useCreateStoreOrder,
-    useUpdateStoreOrder,
+    useGetCompanyDebtorOrderList,
+    useGetCompanyDebtorOrderById,
+    useCreateCompanyDebtorOrder,
     useScheduleDelivery,
     useAllocateInventory,
     useConfirmPicked,
     useDispatchOrder,
     useConfirmDelivery,
-    useCancelStoreOrder,
+    useCancelCompanyDebtorOrder,
     useGetCheckingTemplate,
     ORDER_LIFECYCLE_STATUSES,
-    STORE_ORDER_SOURCES,
-    type StoreOrder,
-    type StoreOrderItem,
-} from '@/api-queries/store-orders';
+    COMPANY_DEBTOR_ORDER_SOURCES,
+    type CompanyDebtorOrder,
+    type CompanyDebtorOrderItem,
+    type CompanyDebtorOrderSource,
+    type OrderLifecycleStatus,
+} from '@/api-queries/company-debtor-orders';
+import type { CompanyCreditor } from '@/types';
 import { useDebtorList } from '@/api-queries/debtor';
 import { useGetUsers } from '@/api-queries/user';
 import { useGetWarehouses } from '@/api-queries/warehouse';
@@ -32,7 +34,6 @@ import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { toast } from 'sonner';
 import { Plus, CalendarClock, PackageCheck, Truck, ClipboardList, HandCoins, XCircle, Eye } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
-import ConfirmDialog from '@/components/confirm-dialog';
 import OrderItemsEditor from './components/order-items-editor';
 import {
     Dialog,
@@ -42,6 +43,8 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
+import ApprovalDialog from '@/components/approval/ApprovalDialog';
+import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approval-required';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { generateUniqueInvoiceId } from '@/utils/helpers';
 
@@ -55,13 +58,31 @@ const STATUS_BADGE: Record<string, { label: string; className: string }> = {
     CANCELLED: { label: 'Cancelled', className: 'bg-red-100 text-red-800' },
 };
 
+const ACTION_OK_MESSAGES: Record<string, string> = {
+    schedule: 'Delivery scheduled',
+    allocate: 'Inventory allocated',
+    pick: 'Picked quantities confirmed',
+    dispatch: 'Order dispatched',
+    delivery: 'Delivery confirmed',
+    cancel: 'Company debtor order cancelled',
+};
+
+const ACTION_TITLES: Record<string, string> = {
+    schedule: 'Schedule Delivery',
+    allocate: 'Allocate Inventory',
+    pick: 'Confirm Picked Quantities',
+    dispatch: 'Dispatch Order',
+    delivery: 'Confirm Delivery',
+    cancel: 'Cancel Order',
+};
+
 const Orders = () => {
     const currentUser = useAuthUser((state) => state.user);
     const myDebtorId = currentUser?.companyDebtorId || '';
 
     const [createOpen, setCreateOpen] = useState(false);
-    const [viewTarget, setViewTarget] = useState<StoreOrder | null>(null);
-    const [actionTarget, setActionTarget] = useState<StoreOrder | null>(null);
+    const [viewTarget, setViewTarget] = useState<CompanyDebtorOrder | null>(null);
+    const [actionTarget, setActionTarget] = useState<CompanyDebtorOrder | null>(null);
     const [actionKind, setActionKind] = useState<string>('');
 
     const initialFilters: {
@@ -69,41 +90,40 @@ const Orders = () => {
         store: string;
     } = { lifecycleStatus: '', store: myDebtorId };
 
-    const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton, pagination, setPagination } =
-        useTableFilters(initialFilters);
+    const { filters, setFilters, appliedFilters, pagination, setPagination } = useTableFilters(initialFilters);
 
-    const query = useGetStoreOrderList({
-        ...(appliedFilters.lifecycleStatus ? { lifecycleStatus: appliedFilters.lifecycleStatus as any } : {}),
+    const query = useGetCompanyDebtorOrderList({
+        ...(appliedFilters.lifecycleStatus ? { lifecycleStatus: appliedFilters.lifecycleStatus as OrderLifecycleStatus } : {}),
         ...(appliedFilters.store ? { companyDebtorId: appliedFilters.store } : {}),
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
     });
 
-    const rows: StoreOrder[] = query?.data?.data?.rows || [];
+    const rows: CompanyDebtorOrder[] = query?.data?.data?.rows || [];
     const totalRowCount = query?.data?.data?.count || 0;
 
     const { data: debtorsRes } = useDebtorList({ limit: 1000, offset: 0 });
-    const stores = (debtorsRes?.data?.rows as any[]) || [];
+    const stores: CompanyCreditor[] = debtorsRes?.data?.rows || [];
 
-    const openLifecycle = (record: StoreOrder, kind: string) => {
+    const openLifecycle = (record: CompanyDebtorOrder, kind: string) => {
         setActionTarget(record);
         setActionKind(kind);
     };
 
-    const columns: ColumnDef<StoreOrder>[] = [
+    const columns: ColumnDef<CompanyDebtorOrder>[] = [
         {
             accessorKey: 'clientDocumentId',
             header: 'Reference',
             cell: ({ row }) => (
                 <div>
-                    <div className="font-semibold">{row.original.clientDocumentId || row.original.id}</div>
+                    <div className="font-semibold">{row.original.clientDocumentId || row.original.saleOrderId || row.original.id}</div>
                     <div className="font-mono text-xs text-muted-foreground">v{row.original.lifecycleVersion ?? 0}</div>
                 </div>
             ),
         },
         {
             accessorKey: 'companyDebtorName',
-            header: 'Store',
+            header: 'Debtor / Store',
             cell: ({ row }) => row.original.companyDebtorName || row.original.companyDebtorId || '—',
         },
         {
@@ -210,10 +230,10 @@ const Orders = () => {
                                     </div>
                                 </div>
                                 <div className="min-w-[200px]">
-                                    <Label className="text-xs">Store</Label>
+                                    <Label className="text-xs">Debtor / Store</Label>
                                     <div className="mt-1">
                                         <SelectPopover
-                                            title="Store"
+                                            title="Debtor / Store"
                                             onlyTitle={myDebtorId ? 'My store' : 'All stores'}
                                             selectedValue={filters.store || ''}
                                             options={[{ label: 'All stores', value: '' }, ...stores.map((s) => ({ label: s.name || s.tradingAs || s.id, value: s.id }))]}
@@ -239,7 +259,7 @@ const Orders = () => {
 
                 {viewTarget && <OrderViewDialog record={viewTarget} onClose={() => setViewTarget(null)} />}
 
-                {actionTarget && <LifecycleActionDialog record={actionTarget} kind={actionKind} onClose={() => setActionTarget(null)} stores={stores} />}
+                {actionTarget && <LifecycleActionDialog record={actionTarget} kind={actionKind} onClose={() => setActionTarget(null)} />}
             </div>
         </PageLoader>
     );
@@ -250,19 +270,19 @@ const Orders = () => {
 interface CreateOrderDialogProps {
     open: boolean;
     onClose: () => void;
-    stores: any[];
+    stores: CompanyCreditor[];
     defaultStoreId?: string;
 }
 
 const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId }: CreateOrderDialogProps) => {
-    const createMutation = useCreateStoreOrder();
+    const createMutation = useCreateCompanyDebtorOrder();
     const [storeId, setStoreId] = useState(defaultStoreId || '');
     const [source, setSource] = useState<string>('OFFLINE');
     const [date, setDate] = useState('');
     const [memo, setMemo] = useState('');
-    const [items, setItems] = useState<StoreOrderItem[]>([]);
+    const [items, setItems] = useState<CompanyDebtorOrderItem[]>([]);
 
-    const clientDocumentId = useMemo(() => `SO-${generateUniqueInvoiceId()}`, [open]);
+    const clientDocumentId = useMemo(() => `CDO-${generateUniqueInvoiceId()}`, [open]);
 
     const handleCreate = () => {
         if (!storeId) return toast.error('Select a store');
@@ -271,7 +291,7 @@ const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId }: CreateOrde
             {
                 clientDocumentId,
                 companyDebtorId: storeId,
-                orderSource: source as any,
+                orderSource: source as CompanyDebtorOrderSource,
                 requestedDeliveryDate: date,
                 salesMemo: memo || undefined,
                 items: items.map((i) => ({
@@ -283,7 +303,7 @@ const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId }: CreateOrde
             {
                 onSuccess: (data) => {
                     if (data.success) {
-                        toast.success('Store order created');
+                        toast.success(`Company debtor order created (${data.data?.saleOrderId || data.data?.id || ''})`);
                         setStoreId(defaultStoreId || '');
                         setSource('OFFLINE');
                         setDate('');
@@ -306,7 +326,7 @@ const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId }: CreateOrde
         <Dialog open={open} onOpenChange={onClose}>
             <DialogContent className="sm:max-w-3xl">
                 <DialogHeader>
-                    <DialogTitle>Create Store Order</DialogTitle>
+                    <DialogTitle>Create Company Debtor Order</DialogTitle>
                     <DialogDescription>
                         Reference: <span className="font-mono">{clientDocumentId}</span>. Creating does not reserve inventory.
                     </DialogDescription>
@@ -314,9 +334,9 @@ const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId }: CreateOrde
                 <div className="space-y-4">
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                         <div>
-                            <div className="mb-1 text-sm font-medium text-muted-foreground">Store</div>
+                            <div className="mb-1 text-sm font-medium text-muted-foreground">Debtor / Store</div>
                             <SelectPopover
-                                title="Store"
+                                title="Debtor / Store"
                                 onlyTitle="Select store"
                                 selectedValue={storeId || ''}
                                 options={stores.map((s) => ({ label: s.name || s.tradingAs || s.id, value: s.id }))}
@@ -329,7 +349,7 @@ const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId }: CreateOrde
                                 title="Source"
                                 onlyTitle="Select source"
                                 selectedValue={source || ''}
-                                options={STORE_ORDER_SOURCES.map((s) => ({ label: s, value: s }))}
+                                options={COMPANY_DEBTOR_ORDER_SOURCES.map((s) => ({ label: s, value: s }))}
                                 onSelect={(value) => setSource(String(value || 'OFFLINE'))}
                             />
                         </div>
@@ -359,8 +379,9 @@ const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId }: CreateOrde
 
 // --------------------------------------- View ---------------------------------------
 
-const OrderViewDialog = ({ record, onClose }: { record: StoreOrder; onClose: () => void }) => {
-    const { data: res, isLoading } = useGetStoreOrderById(record.id);
+const OrderViewDialog = ({ record, onClose }: { record: CompanyDebtorOrder; onClose: () => void }) => {
+    const saleOrderId = record.saleOrderId || record.id;
+    const { data: res, isLoading } = useGetCompanyDebtorOrderById(saleOrderId, record.companyDebtorId);
     const order = res?.data || record;
 
     return (
@@ -368,7 +389,7 @@ const OrderViewDialog = ({ record, onClose }: { record: StoreOrder; onClose: () 
             <DialogContent className="sm:max-w-3xl">
                 <DialogHeader>
                     <DialogTitle>
-                        Store Order — {order.clientDocumentId || order.id}
+                        Company Debtor Order — {order.clientDocumentId || order.saleOrderId || order.id}
                     </DialogTitle>
                     <DialogDescription>
                         <Badge variant="outline" className="mt-1">
@@ -380,7 +401,7 @@ const OrderViewDialog = ({ record, onClose }: { record: StoreOrder; onClose: () 
                     <div className="space-y-4">
                         <div className="grid grid-cols-2 gap-4 text-sm md:grid-cols-3">
                             <div>
-                                <div className="text-muted-foreground">Store</div>
+                                <div className="text-muted-foreground">Debtor / Store</div>
                                 <div className="font-medium">{order.companyDebtorName || order.companyDebtorId || '—'}</div>
                             </div>
                             <div>
@@ -422,10 +443,9 @@ const OrderViewDialog = ({ record, onClose }: { record: StoreOrder; onClose: () 
 // --------------------------------------- Lifecycle actions ---------------------------------------
 
 interface LifecycleActionDialogProps {
-    record: StoreOrder;
+    record: CompanyDebtorOrder;
     kind: string;
     onClose: () => void;
-    stores: any[];
 }
 
 interface ActionLine {
@@ -437,14 +457,16 @@ interface ActionLine {
     rejectedQuantity?: number;
 }
 
-const LifecycleActionDialog = ({ record, kind, onClose, stores }: LifecycleActionDialogProps) => {
+const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleActionDialogProps) => {
     const scheduleMut = useScheduleDelivery();
     const allocateMut = useAllocateInventory();
     const pickMut = useConfirmPicked();
     const dispatchMut = useDispatchOrder();
     const deliveryMut = useConfirmDelivery();
-    const cancelMut = useCancelStoreOrder();
+    const cancelMut = useCancelCompanyDebtorOrder();
     const checkingTemplate = useGetCheckingTemplate();
+
+    const { approval, openApproval, closeApproval, setApproval } = useApprovalRequired();
 
     const { data: usersRes } = useGetUsers({ status: 'ACTIVE', limit: 1000, offset: 0 });
     const { data: warehousesRes } = useGetWarehouses({ limit: 1000, offset: 0 });
@@ -496,86 +518,126 @@ const LifecycleActionDialog = ({ record, kind, onClose, stores }: LifecycleActio
     const [cancelNotes, setCancelNotes] = useState('');
     const [isPending, setIsPending] = useState(false);
 
+    const saleOrderId = record.saleOrderId || record.id;
+    const companyDebtorId = record.companyDebtorId;
     const version = record.lifecycleVersion ?? 0;
     const nextVersion = version + 1;
     const clientEventId = `${record.clientDocumentId || record.id}-${kind.toUpperCase()}-${Date.now()}`;
+    const okMessage = ACTION_OK_MESSAGES[kind] || 'Action successful';
+    const actionLabel = ACTION_TITLES[kind] || 'Order action';
 
-    const run = (fn: () => Promise<any>, onOk: string) => {
-        setIsPending(true);
-        fn().then((data) => {
-            setIsPending(false);
-            if (data?.success) {
-                toast.success(onOk);
-                onClose();
-            } else {
-                toast.error(data?.message || 'Action failed');
-            }
-        }).catch((error) => {
-            setIsPending(false);
-            // @ts-ignore
-            toast.error(error?.response?.data?.message || 'Internal Server Error!');
-        });
-    };
-
-    const handleActions = () => {
+    const execute = (approvalToken?: string) => {
+        const base = { saleOrderId, companyDebtorId, lifecycleVersion: version, clientEventId };
         if (kind === 'schedule') {
-            if (!scheduleDate) return toast.error('Select a scheduled delivery date');
-            run(
-                () => scheduleMut.mutateAsync({ id: record.id, lifecycleVersion: version, clientEventId, scheduledDeliveryDate: scheduleDate, responsibleUserId: responsibleUserId || undefined }),
-                'Delivery scheduled',
-            );
-        } else if (kind === 'allocate') {
+            return scheduleMut.mutateAsync({
+                ...base,
+                scheduledDeliveryDate: scheduleDate,
+                responsibleUserId: responsibleUserId || undefined,
+            });
+        }
+        if (kind === 'allocate') {
             const items = allocLines
                 .filter((l) => l.quantity > 0 && warehouseMap[l.companyStockDetailId])
                 .map((l) => ({ id: l.id, quantity: l.quantity, companyStockInventoryId: warehouseMap[l.companyStockDetailId] }));
-            if (!items.length) return toast.error('Allocate at least one item to a warehouse');
-            run(
-                () => allocateMut.mutateAsync({ id: record.id, lifecycleVersion: version, clientEventId, items }),
-                'Inventory allocated',
-            );
-        } else if (kind === 'pick') {
+            return allocateMut.mutateAsync({ ...base, items });
+        }
+        if (kind === 'pick') {
             const items = pickLines.filter((l) => l.quantity > 0).map((l) => ({ id: l.id, quantity: l.quantity }));
-            run(() => pickMut.mutateAsync({ id: record.id, lifecycleVersion: version, clientEventId, items }), 'Picked quantities confirmed');
-        } else if (kind === 'dispatch') {
-            run(
-                () => dispatchMut.mutateAsync({ id: record.id, lifecycleVersion: version, clientEventId, invoiceCheckingSessionId: checkingSessionId, items: dispatchLines.map((l) => ({ id: l.id, quantity: l.quantity })) }),
-                'Order dispatched',
-            );
-        } else if (kind === 'delivery') {
-            run(
-                () =>
-                    deliveryMut.mutateAsync({
-                        id: record.id,
-                        lifecycleVersion: version,
-                        clientEventId,
-                        invoiceCheckingSessionId: checkingSessionId,
-                        notes: notes || undefined,
-                        items: deliveryLines.map((l) => ({ id: l.id, quantity: l.quantity, rejectedQuantity: l.rejectedQuantity ?? 0 })),
-                    }),
-                'Delivery confirmed',
-            );
-        } else if (kind === 'cancel') {
-            run(
-                () => cancelMut.mutateAsync({ id: record.id, lifecycleVersion: version, clientEventId, notes: cancelNotes || undefined }),
-                'Store order cancelled',
-            );
+            return pickMut.mutateAsync({ ...base, items });
+        }
+        if (kind === 'dispatch') {
+            return dispatchMut.mutateAsync({
+                ...base,
+                invoiceCheckingSessionId: checkingSessionId,
+                items: dispatchLines.map((l) => ({ id: l.id, quantity: l.quantity })),
+                approvalToken,
+            });
+        }
+        if (kind === 'delivery') {
+            return deliveryMut.mutateAsync({
+                ...base,
+                invoiceCheckingSessionId: checkingSessionId,
+                notes: notes || undefined,
+                items: deliveryLines.map((l) => ({ id: l.id, quantity: l.quantity, rejectedQuantity: l.rejectedQuantity ?? 0 })),
+                approvalToken,
+            });
+        }
+        if (kind === 'cancel') {
+            return cancelMut.mutateAsync({ ...base, notes: cancelNotes || undefined, approvalToken });
+        }
+        throw new Error('Unknown action');
+    };
+
+interface LifecycleActionResponse {
+    success: boolean;
+    message: string;
+    data?: CompanyDebtorOrder;
+}
+
+const handleSuccess = (data?: LifecycleActionResponse) => {
+    if (data?.success) {
+            toast.success(okMessage);
+            onClose();
+        } else {
+            toast.error(data?.message || 'Action failed');
         }
     };
 
-    const handleCheckingTemplate = (direction: 'OUTGOING' | 'INCOMING') => {
-        run(
-            async () => {
-                const clientDocumentId = `${record.clientDocumentId || record.id}-${direction}-${Date.now()}`;
-                const resData = await checkingTemplate.mutateAsync({ id: record.id, direction, clientDocumentId });
-                if (resData?.success) {
-                    const template = resData.data;
-                    toast.info('Checking template generated — send it to the invoice-checking flow');
-                    return { success: true, message: 'Template generated' };
+    const run = () => {
+        setIsPending(true);
+        execute()
+            .then((data) => {
+                setIsPending(false);
+                handleSuccess(data);
+            })
+            .catch((error) => {
+                setIsPending(false);
+                const info = isApprovalRequiredError(error);
+                if (info) {
+                    setApproval({ ...info, actionLabel });
+                } else {
+                    // @ts-ignore
+                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
                 }
-                return { success: false, message: resData?.message };
-            },
-            'Checking template generated',
-        );
+            });
+    };
+
+    const handleApproved = (token: string) => {
+        setIsPending(true);
+        execute(token)
+            .then((data) => {
+                setIsPending(false);
+                handleSuccess(data);
+            })
+            .catch((error) => {
+                setIsPending(false);
+                // @ts-ignore
+                toast.error(error?.response?.data?.message || 'Internal Server Error!');
+            });
+    };
+
+    const handleActions = () => {
+        if (kind === 'schedule' && !scheduleDate) return toast.error('Select a scheduled delivery date');
+        if (kind === 'allocate' && !allocLines.some((l) => l.quantity > 0 && warehouseMap[l.companyStockDetailId]))
+            return toast.error('Allocate at least one item to a warehouse');
+        run();
+    };
+
+    const handleCheckingTemplate = (direction: 'OUTGOING' | 'INCOMING') => {
+        const clientDocumentId = `${record.clientDocumentId || record.id}-${direction}-${Date.now()}`;
+        checkingTemplate
+            .mutateAsync({ saleOrderId, companyDebtorId: companyDebtorId || '', direction, clientDocumentId })
+            .then((resData) => {
+                if (resData?.success) {
+                    toast.info('Checking template generated — send it to the invoice-checking flow');
+                } else {
+                    toast.error(resData?.message || 'Could not generate template');
+                }
+            })
+            .catch((error) => {
+                // @ts-ignore
+                toast.error(error?.response?.data?.message || 'Internal Server Error!');
+            });
     };
 
     const setLineQty = (list: ActionLine[], setter: (l: ActionLine[]) => void, index: number, qty: number) => {
@@ -586,20 +648,11 @@ const LifecycleActionDialog = ({ record, kind, onClose, stores }: LifecycleActio
         setDeliveryLines((list) => list.map((l, i) => (i === index ? { ...l, rejectedQuantity: qty } : l)));
     };
 
-    const titleMap: Record<string, string> = {
-        schedule: 'Schedule Delivery',
-        allocate: 'Allocate Inventory',
-        pick: 'Confirm Picked Quantities',
-        dispatch: 'Dispatch Order',
-        delivery: 'Confirm Delivery',
-        cancel: 'Cancel Order',
-    };
-
     return (
         <Dialog open onOpenChange={onClose}>
             <DialogContent className="sm:max-w-3xl">
                 <DialogHeader>
-                    <DialogTitle>{titleMap[kind]}</DialogTitle>
+                    <DialogTitle>{ACTION_TITLES[kind]}</DialogTitle>
                     <DialogDescription>
                         {record.clientDocumentId || record.id} • v{version} → v{nextVersion}. Quantities are cumulative totals.
                     </DialogDescription>
@@ -612,7 +665,7 @@ const LifecycleActionDialog = ({ record, kind, onClose, stores }: LifecycleActio
                                 <Label className="text-sm font-medium">Scheduled Delivery Date</Label>
                                 <Input type="date" className="mt-1" value={scheduleDate} onChange={(e) => setScheduleDate(e.target.value)} />
                                 <p className="mt-1 text-xs text-muted-foreground">
-                                    The backend adjusts the date to the store's configured weekly delivery day.
+                                    The backend adjusts the date to the store&apos;s configured weekly delivery day.
                                 </p>
                             </div>
                             <div>
@@ -780,10 +833,19 @@ const LifecycleActionDialog = ({ record, kind, onClose, stores }: LifecycleActio
                         Cancel
                     </Button>
                     <Button onClick={handleActions} disabled={isPending}>
-                        {isPending ? 'Submitting…' : kind === 'cancel' ? 'Cancel Order' : `Confirm ${titleMap[kind]}`}
+                        {isPending ? 'Submitting…' : kind === 'cancel' ? 'Cancel Order' : `Confirm ${ACTION_TITLES[kind]}`}
                     </Button>
                 </DialogFooter>
             </DialogContent>
+
+            <ApprovalDialog
+                open={openApproval}
+                onClose={closeApproval}
+                approvalRequestId={approval?.approvalRequestId || undefined}
+                allowedMethods={approval?.allowedMethods}
+                actionLabel={approval?.actionLabel}
+                onApproved={handleApproved}
+            />
         </Dialog>
     );
 };
