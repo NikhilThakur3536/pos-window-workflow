@@ -23,8 +23,11 @@ export interface StatementTenderBreakdown {
 }
 
 export interface StatementTransactionRow {
+    id?: string;
+    sourceDocumentId?: string;
+    sourceType?: string;
     transactionDate: string;
-    dueDate: string;
+    dueDate: string | null;
     reference: string;
     type: 'IN' | 'PM' | 'CN' | 'DP' | 'RF' | 'CS' | string;
     description: string;
@@ -33,6 +36,9 @@ export interface StatementTransactionRow {
     amountDue: number;
     balance: number;
     tenderBreakdown?: StatementTenderBreakdown[];
+    companyId?: string;
+    billingCompanyId?: string;
+    sortOrder?: number;
 }
 
 export interface AgeBuckets {
@@ -45,22 +51,56 @@ export interface AgeBuckets {
     days180: number;
 }
 
-export interface StatementData {
-    debtor?: CompanyCreditor | null;
-    company?: Record<string, any>;
-    issuerCompany?: Record<string, any>;
-    billingCompany?: Record<string, any>;
+export interface StatementPeriod {
     dateFrom?: string;
     dateTo?: string;
-    asOfDate?: string;
-    broughtForward?: number;
-    ledgerRows?: StatementTransactionRow[];
-    ageing?: AgeBuckets;
+}
+
+export interface StatementTotals {
+    periodDebits?: number;
+    periodCredits?: number;
+    totalOutstandingInvoices?: number;
+    unallocatedCredits?: number;
     totalDue?: number;
-    payments?: StatementTenderBreakdown[];
+}
+
+export interface StatementDebtor {
+    id?: string;
+    accountNumber?: string | null;
+    name?: string | null;
+    tradingAs?: string | null;
+    taxNumber?: string | null;
+    address?: string[];
+    terms?: string | null;
     paymentMode?: 'COD' | 'CREDIT' | string;
     creditTermDays?: number;
     creditLimit?: number;
+    postalAddress?: string;
+}
+
+export interface StatementCompany {
+    id?: string;
+    companyName?: string;
+    name?: string;
+    companyRegistrationNumber?: string;
+    taxNumber?: string;
+    emailAddress?: string;
+    telephoneNumberOne?: string;
+    postalAddress?: string;
+}
+
+export interface StatementData {
+    statementDate?: string;
+    period?: StatementPeriod;
+    debtor?: StatementDebtor | null;
+    company?: StatementCompany;
+    issuerCompany?: StatementCompany;
+    billingCompany?: StatementCompany;
+    broughtForward?: number;
+    rows?: StatementTransactionRow[];
+    ageing?: AgeBuckets;
+    totals?: StatementTotals;
+    payments?: StatementTenderBreakdown[];
 }
 
 export interface DebtorStatementResponse {
@@ -171,12 +211,12 @@ export const useGetDebtorAgeAnalysis = (props: StatementFilterProps) => {
 // Account Summary
 
 export interface StatementAccountSummary extends StatementData {
-    debtor?: CompanyCreditor | null;
+    debtor?: StatementDebtor | CompanyCreditor | null;
     paymentMode?: 'COD' | 'CREDIT' | string;
     creditTermDays?: number;
     creditLimit?: number;
-    billingCompany?: Record<string, any>;
-    issuerCompany?: Record<string, any>;
+    billingCompany?: StatementCompany;
+    issuerCompany?: StatementCompany;
     broughtForward?: number;
     ageing?: AgeBuckets;
     totalDue?: number;
