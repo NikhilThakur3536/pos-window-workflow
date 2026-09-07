@@ -30,7 +30,8 @@ interface PurchaseOrderFormProps {
 
 const PurchaseOrderForm = ({ open, onClose }: PurchaseOrderFormProps) => {
     const suppliers = useCreditorList({})?.data?.data?.rows;
-    const warehouses = useGetWarehouses({ limit: 1000, offset: 0 })?.data?.data || [];
+    //@ts-ignorew
+    const warehouses = useGetWarehouses({ limit: 1000, offset: 0 })?.data?.data?.rows || [];
 
     const createItemData = useCreatePurchaseOrder();
 

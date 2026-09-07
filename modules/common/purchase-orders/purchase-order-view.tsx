@@ -13,6 +13,8 @@ import PurchaseOrderStatusDialog from './purchase-order-status-dialog';
 import {
     PURCHASE_ORDER_STATUSES,
     PurchaseOrderDetails,
+    TraceGoodsReceivedVoucher,
+    TraceCommercialEntry,
     useGetPurchaseOrderById,
     useGetPurchaseOrderTrace,
     useGeneratePurchaseOrderPdf,
@@ -43,16 +45,26 @@ const PurchaseOrderView = ({ orderId, onClose }: PurchaseOrderViewProps) => {
     }, [orderId]);
 
     const order: PurchaseOrderDetails | undefined = getRes?.data;
-    const traceRows = traceQuery?.data?.data || [];
+    const trace = traceQuery?.data?.data;
+    const traceOrigin = trace?.traceOrigin;
+    const tracePO = trace?.purchaseOrder;
+    const traceItems = tracePO?.PurchaseOrderItems || tracePO?.items || tracePO?.orderItems || [];
+    const grvs: TraceGoodsReceivedVoucher[] = trace?.goodsReceivedVouchers || [];
+    const commercialMap: TraceCommercialEntry[] = trace?.commercialTraceMap || [];
 
     const generatePdf = useGeneratePurchaseOrderPdf();
 
     const handleGeneratePdf = async () => {
         if (!orderId) return;
         try {
-            const blob = await generatePdf.mutateAsync(orderId);
-            const url = URL.createObjectURL(blob);
-            window.open(url, '_blank', 'noopener,noreferrer');
+            const res = await generatePdf.mutateAsync(orderId);
+            const pdfUrl = res?.data?.pdfUrl || res?.data?.pdfLocalPath;
+            if (!pdfUrl) {
+                toast.error(res?.message || 'PDF generation returned no file URL');
+                return;
+            }
+            const filename = `${res?.data?.poNumber || `PurchaseOrder_${orderId}`}.pdf`;
+            downloadPdfFromUrl(pdfUrl, filename);
         } catch (error) {
             // @ts-ignore
             toast.error(error?.response?.data?.message || 'Failed to generate PDF');
@@ -148,26 +160,97 @@ const PurchaseOrderView = ({ orderId, onClose }: PurchaseOrderViewProps) => {
                             <Separator />
 
                             <div>
-                                <div className="mb-1 font-bold">Trace</div>
-                                {!traceQuery.isLoading && traceRows.length === 0 && (
-                                    <div className="text-xs text-muted-foreground">No trace entries.</div>
-                                )}
-                                <div className="max-h-40 space-y-1 overflow-auto">
-                                    {traceRows.map((entry, idx) => (
-                                        <div
-                                            key={entry.id || idx}
-                                            className="flex items-center justify-between border-b border-gray-200 py-1"
-                                        >
+                                <div className="mb-1 flex items-center gap-2">
+                                    <div className="font-bold">Trace</div>
+                                    {traceOrigin && (
+                                        <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-semibold text-blue-700">
+                                            {traceOrigin}
+                                        </span>
+                                    )}
+                                </div>
+
+                                {tracePO && (
+                                    <div className="space-y-2 rounded-md border border-gray-200 p-2">
+                                        <div className="grid grid-cols-2 gap-x-6 gap-y-1">
                                             <div>
-                                                <span className="font-semibold">{entry.action || entry.description || 'Action'}</span>
-                                                {entry.status && <span className="ml-2 text-blue-600">{entry.status}</span>}
+                                                <span className="font-bold">PO No :</span>{' '}
+                                                {tracePO.poNumber || tracePO.orderNumber || 'N/A'}
                                             </div>
-                                            <div className="text-muted-foreground">
-                                                {entry.createdAt ? moment(entry.createdAt).format('DD MMM, YY HH:mm') : ''}
+                                            <div>
+                                                <span className="font-bold">Status :</span>{' '}
+                                                <span className={traceStatusClass(tracePO.status)}>{tracePO.status || 'N/A'}</span>
+                                            </div>
+                                            <div>
+                                                <span className="font-bold">Supplier :</span> {tracePO.CompanyCreditor?.name || 'N/A'}
+                                            </div>
+                                            <div>
+                                                <span className="font-bold">Expected Delivery :</span>{' '}
+                                                {tracePO.expectedDeliveryDate ? formatTraceDate(tracePO.expectedDeliveryDate) : 'N/A'}
+                                            </div>
+                                            <div>
+                                                <span className="font-bold">Total Qty :</span> {tracePO.totalQuantity ?? '0'}
+                                            </div>
+                                            <div>
+                                                <span className="font-bold">Grand Total :</span> {tracePO.grandTotal ?? '0.00'}
                                             </div>
                                         </div>
-                                    ))}
-                                </div>
+
+                                        {traceItems.length > 0 && (
+                                            <div className="overflow-hidden rounded border border-gray-200">
+                                                <table className="min-w-full text-[11px]">
+                                                    <thead>
+                                                        <tr className="bg-gray-100 text-left">
+                                                            <th className="px-2 py-1">SKU</th>
+                                                            <th className="px-2 py-1">Description</th>
+                                                            <th className="px-2 py-1">UOM</th>
+                                                            <th className="px-2 py-1 text-right">Ordered</th>
+                                                            <th className="px-2 py-1 text-right">Received</th>
+                                                            <th className="px-2 py-1 text-right">Net Cost</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        {traceItems.map((item, idx) => (
+                                                            <tr key={item.id || item.purchaseOrderItemId || idx} className="border-t">
+                                                                <td className="px-2 py-1">{item.skuCode || 'N/A'}</td>
+                                                                <td className="px-2 py-1">{item.description || 'N/A'}</td>
+                                                                <td className="px-2 py-1">{item.uom || 'N/A'}</td>
+                                                                <td className="px-2 py-1 text-right">{item.orderedQuantity ?? '0'}</td>
+                                                                <td className="px-2 py-1 text-right">{item.receivedQuantity ?? '0'}</td>
+                                                                <td className="px-2 py-1 text-right">{item.netCost ?? '0.00'}</td>
+                                                            </tr>
+                                                        ))}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+
+                                <TraceSection
+                                    title="Goods Received Vouchers"
+                                    isLoading={traceQuery.isLoading}
+                                    rows={grvs}
+                                    emptyText="No goods received vouchers linked to this purchase order."
+                                    format={(g) => ({
+                                        title: String(g.grvNumber || g.referenceNumber || 'GRV'),
+                                        status: g.status ? String(g.status) : undefined,
+                                        date: g.receivedAt || g.createdAt ? String(g.receivedAt || g.createdAt) : undefined,
+                                        details: g.receivedQuantity != null ? `Qty received: ${g.receivedQuantity}` : '',
+                                    })}
+                                />
+
+                                <TraceSection
+                                    title="Commercial History"
+                                    isLoading={traceQuery.isLoading}
+                                    rows={commercialMap}
+                                    emptyText="No commercial history linked to this purchase order."
+                                    format={(c) => ({
+                                        title: String(c.documentNumber || c.documentType || 'Entry'),
+                                        status: c.status ? String(c.status) : undefined,
+                                        date: c.createdAt ? String(c.createdAt) : undefined,
+                                        details: c.amount != null ? `Amount: ${c.amount}` : '',
+                                    })}
+                                />
                             </div>
                         </div>
                     )}
@@ -186,3 +269,78 @@ const PurchaseOrderView = ({ orderId, onClose }: PurchaseOrderViewProps) => {
 };
 
 export default PurchaseOrderView;
+
+function formatTraceDate(value?: string) {
+    return value ? moment(value).format('DD MMM, YY HH:mm') : 'N/A';
+}
+
+function traceStatusClass(status?: string) {
+    switch (status) {
+        case 'CANCELLED':
+            return 'text-red-600';
+        case 'COMPLETED':
+            return 'text-green-600';
+        default:
+            return 'text-blue-600';
+    }
+}
+
+async function downloadPdfFromUrl(url: string, filename: string) {
+    try {
+        const response = await fetch(url);
+        if (!response.ok) throw new Error('Failed to fetch PDF');
+        const blob = await response.blob();
+        const objectUrl = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.style.display = 'none';
+        a.href = objectUrl;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => window.URL.revokeObjectURL(objectUrl), 1000);
+    } catch {
+        window.open(url, '_blank', 'noopener,noreferrer');
+    }
+}
+
+interface TraceRowLike {
+    id?: string;
+    [key: string]: unknown;
+}
+
+function TraceSection<T extends TraceRowLike>({
+    title,
+    isLoading,
+    rows,
+    emptyText,
+    format,
+}: {
+    title: string;
+    isLoading: boolean;
+    rows: T[];
+    emptyText: string;
+    format: (row: T) => { title: string; status?: string; date?: string; details?: string };
+}) {
+    return (
+        <div>
+            <div className="mb-1 font-bold">{title}</div>
+            {!isLoading && rows.length === 0 && <div className="text-xs text-muted-foreground">{emptyText}</div>}
+            <div className="max-h-40 space-y-1 overflow-auto">
+                {rows.map((row, idx) => {
+                    const line = format(row);
+                    return (
+                        <div key={row?.id || idx} className="flex items-center justify-between border-b border-gray-200 py-1">
+                            <div>
+                                <span className="font-semibold">{line.title}</span>
+                                {line.status && <span className="ml-2 text-blue-600">{line.status}</span>}
+                                {line.details && <div className="text-xs text-muted-foreground">{line.details}</div>}
+                            </div>
+                            <div className="text-muted-foreground">{line.date ? moment(line.date).format('DD MMM, YY HH:mm') : ''}</div>
+                        </div>
+                    );
+                })}
+            </div>
+        </div>
+    );
+}

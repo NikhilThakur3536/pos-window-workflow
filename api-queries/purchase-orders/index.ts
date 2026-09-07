@@ -38,12 +38,18 @@ export interface PurchaseOrderItem {
     discountPercentage?: number;
     taxPercentage?: number;
     qualityNotes?: string;
+    receivedQuantity?: number | string;
+    netCost?: number | string;
+    lineTotal?: number | string;
+    discountAmount?: number | string;
+    taxAmount?: number | string;
     CompanyStockDetail?: StockDetails;
 }
 
 export interface PurchaseOrderDetails {
     id: string;
     orderNumber?: string;
+    poNumber?: string;
     companyId: string;
     domainId: string;
     timezone: string;
@@ -53,12 +59,25 @@ export interface PurchaseOrderDetails {
     companyCreditorId: string;
     CompanyCreditor?: CompanyCreditor;
     warehouseId?: string;
+    orderDate?: string;
     expectedDeliveryDate?: string;
     deliveryCycle?: string;
+    goodsTotal?: string | number;
+    discountAmount?: string | number;
+    taxAmount?: string | number;
+    grandTotal?: string | number;
+    totalQuantity?: string | number;
+    receivedQuantity?: string | number;
     notes?: string;
     qualityNotes?: string;
     cancelReason?: string;
     confirmationNotes?: string;
+    sentAt?: string | null;
+    confirmedAt?: string | null;
+    cancelledAt?: string | null;
+    pdfUrl?: string | null;
+    pdfGeneratedAt?: string | null;
+    addedByUser?: string;
     items?: PurchaseOrderItem[];
     PurchaseOrderItems?: (PurchaseOrderItem & { id?: string; companyTaxRateId?: string })[];
     orderItems?: PurchaseOrderItem[];
@@ -73,13 +92,49 @@ export interface PurchaseOrderTraceEntry {
     [key: string]: unknown;
 }
 
+export interface TraceGoodsReceivedVoucher {
+    id?: string;
+    grvNumber?: string;
+    referenceNumber?: string;
+    receivedAt?: string;
+    status?: string;
+    receivedQuantity?: number | string;
+    items?: unknown[];
+    [key: string]: unknown;
+}
+
+export interface TraceCommercialEntry {
+    id?: string;
+    documentType?: string;
+    documentNumber?: string;
+    documentId?: string;
+    amount?: number | string;
+    status?: string;
+    createdAt?: string;
+    [key: string]: unknown;
+}
+
+export interface PurchaseOrderTraceData {
+    traceOrigin?: string;
+    purchaseOrder?: PurchaseOrderDetails;
+    goodsReceivedVouchers?: TraceGoodsReceivedVoucher[];
+    commercialTraceMap?: TraceCommercialEntry[];
+    [key: string]: unknown;
+}
+
+export interface GetPurchaseOrderTraceResponse {
+    success: boolean;
+    message?: string;
+    data: PurchaseOrderTraceData;
+}
+
 export interface GetPurchaseOrderListResponse {
     success: boolean;
     message: string;
-    data: {
-        count: number;
-        rows: PurchaseOrderDetails[];
-    };
+    data: PurchaseOrderDetails[];
+    total: number;
+    limit?: number;
+    offset?: number;
 }
 
 export interface GetPurchaseOrderByIdResponse {
@@ -94,15 +149,17 @@ export interface MutatePurchaseOrderResponse {
     data?: PurchaseOrderDetails;
 }
 
-export interface GetPurchaseOrderTraceResponse {
-    success: boolean;
-    message?: string;
-    data: PurchaseOrderTraceEntry[];
+export interface PurchaseOrderPdfData {
+    orderId?: string;
+    poNumber?: string;
+    pdfUrl?: string;
+    pdfLocalPath?: string;
 }
 
 export interface GetPurchaseOrderPdfResponse {
     success: boolean;
     message?: string;
+    data?: PurchaseOrderPdfData;
 }
 
 export interface PurchaseOrderListFilters {
@@ -294,13 +351,12 @@ export const useGetPurchaseOrderProductHistory = (props: PurchaseOrderProductHis
 
 // --------------------------------------- Generate PDF ---------------------------------------
 
-export async function generatePurchaseOrderPdf(orderId: string): Promise<Blob> {
+export async function generatePurchaseOrderPdf(orderId: string): Promise<GetPurchaseOrderPdfResponse> {
     return (
         await axiosInstance({
             url: apiUrls.purchaseOrder.generatePdf.url,
             method: apiUrls.purchaseOrder.generatePdf.method,
             data: { orderId },
-            responseType: 'blob',
         })
     ).data;
 }

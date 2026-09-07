@@ -58,17 +58,21 @@ const PurchaseOrders = () => {
     });
 
     const { data: purchaseOrders, isLoading } = query;
-    const totalRowCount = query?.data?.data?.count || 0;
+    const totalRowCount = query?.data?.total || 0;
 
     const columns: ColumnDef<PurchaseOrderDetails>[] = [
         {
-            accessorKey: 'orderNumber',
+            accessorKey: 'poNumber',
             header: (data) => <TableHeaderToggle {...data}>Order</TableHeaderToggle>,
             cell: ({ row }) => (
                 <>
-                    <div>{row.original.orderNumber || row.original.id?.slice(0, 8) || 'N/A'}</div>
+                    <div>{row.original.poNumber || row.original.orderNumber || row.original.id?.slice(0, 8) || 'N/A'}</div>
                     <div className="text-xs text-muted-foreground">
-                        {row.original.createdAt ? moment(row.original.createdAt).format('Do MMM, YY') : 'N/A'}
+                        {row.original.orderDate
+                            ? moment(row.original.orderDate).format('Do MMM, YY')
+                            : row.original.createdAt
+                              ? moment(row.original.createdAt).format('Do MMM, YY')
+                              : 'N/A'}
                     </div>
                 </>
             ),
@@ -118,23 +122,34 @@ const PurchaseOrders = () => {
             cell: ({ row }) => row.original.deliveryCycle || 'N/A',
         },
         {
-            accessorKey: 'total',
-            header: (data) => <TableHeaderToggle {...data}>Total</TableHeaderToggle>,
-            cell: ({ row }) => {
-                const items = row.original.PurchaseOrderItems || row.original.items || [];
-                const total = items.reduce((acc, item) => {
-                    const line =
-                        (item.orderedQuantity || 0) *
-                        (item.agreedUnitCost || 0) *
-                        (1 - (item.discountPercentage || 0) / 100);
-                    return acc + line;
-                }, 0);
-                return (
-                    <div>
-                        {currencySymbol} {total.toFixed(2)}
-                    </div>
-                );
-            },
+            accessorKey: 'grandTotal',
+            header: (data) => <TableHeaderToggle {...data}>Grand Total</TableHeaderToggle>,
+            cell: ({ row }) => (
+                <div>
+                    {currencySymbol}{' '}
+                    {row.original.grandTotal != null ? Number(row.original.grandTotal).toFixed(2) : '0.00'}
+                </div>
+            ),
+        },
+        {
+            accessorKey: 'totalQuantity',
+            header: (data) => <TableHeaderToggle {...data}>Quantity</TableHeaderToggle>,
+            cell: ({ row }) => (
+                <div>
+                    {row.original.totalQuantity != null ? Number(row.original.totalQuantity) : 'N/A'}
+                    {row.original.receivedQuantity != null &&
+                        Number(row.original.receivedQuantity) > 0 && (
+                        <div className="text-xs text-muted-foreground">
+                            Received: {Number(row.original.receivedQuantity)}
+                        </div>
+                    )}
+                </div>
+            ),
+        },
+        {
+            accessorKey: 'addedByUser',
+            header: (data) => <TableHeaderToggle {...data}>Added By</TableHeaderToggle>,
+            cell: ({ row }) => row.original.addedByUser || 'N/A',
         },
         {
             id: 'actions',
@@ -188,7 +203,7 @@ const PurchaseOrders = () => {
             <div className="space-y-2 p-3">
                 <DataTable
                     query={query}
-                    data={purchaseOrders?.data?.rows || []}
+                    data={purchaseOrders?.data || []}
                     columns={columns}
                     pagination={pagination}
                     setPagination={setPagination}
