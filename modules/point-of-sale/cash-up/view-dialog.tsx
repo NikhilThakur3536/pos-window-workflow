@@ -1,7 +1,7 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { useAuthUser } from '@/stores/auth-user.store';
-import { CashUpDetails, CashUpDenomination } from '@/api-queries/till-management/cash-up';
+import { CashUpDetails, CashUpDenomination, CashUpUser } from '@/api-queries/till-management/cash-up';
 import moment from 'moment';
 
 interface CashUpViewDialogProps {
@@ -12,9 +12,18 @@ interface CashUpViewDialogProps {
 const CashUpViewDialog = ({ data, onClose }: CashUpViewDialogProps) => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
-    const formatMoney = (value?: string | null) => {
+    const formatMoney = (value?: string | number | null) => {
         const num = Number(value || 0) || 0;
         return `${currencySymbol} ${num.toFixed(2)}`;
+    };
+
+    const declaredTotal = data?.declaredTotal ?? data?.declaredTotals ?? null;
+
+    const expectedTotal = data?.expectedTotal ?? data?.expectedTotals ?? null;
+
+    const fullName = (user?: CashUpUser | null) => {
+        if (!user) return null;
+        return [user.firstName, user.lastName].filter(Boolean).join(' ') || user.id;
     };
 
     const total = (data?.denominations || []).reduce((sum, d) => {
@@ -67,6 +76,26 @@ const CashUpViewDialog = ({ data, onClose }: CashUpViewDialogProps) => {
                                 <span className="text-muted-foreground">Status: </span>
                                 <span>{data.shift?.status || data.status || 'N/A'}</span>
                             </div>
+                            <div>
+                                <span className="text-muted-foreground">Expected: </span>
+                                <span>{expectedTotal !== null ? formatMoney(expectedTotal) : 'N/A'}</span>
+                            </div>
+                            <div>
+                                <span className="text-muted-foreground">Declared: </span>
+                                <span>{declaredTotal !== null ? formatMoney(declaredTotal) : 'N/A'}</span>
+                            </div>
+                            <div>
+                                <span className="text-muted-foreground">Variance: </span>
+                                <span>{data.variance !== undefined && data.variance !== null ? formatMoney(data.variance) : 'N/A'}</span>
+                            </div>
+                            <div>
+                                <span className="text-muted-foreground">Resolution: </span>
+                                <span>{data.resolution || 'N/A'}</span>
+                            </div>
+                            <div>
+                                <span className="text-muted-foreground">Approved By: </span>
+                                <span>{fullName(data.approvedBy) || 'N/A'}</span>
+                            </div>
                         </div>
 
                         <div className="max-h-72 space-y-2 overflow-y-auto rounded-md border p-3">
@@ -83,6 +112,31 @@ const CashUpViewDialog = ({ data, onClose }: CashUpViewDialogProps) => {
                                 </div>
                             ))}
                         </div>
+
+                        {(data.varianceActions || []).length > 0 && (
+                            <div className="rounded-md border p-3">
+                                <div className="mb-2 text-sm font-medium">Variance Actions</div>
+                                <div className="space-y-2">
+                                    {data.varianceActions?.map((action, idx) => (
+                                        <div
+                                            key={action.id || idx}
+                                            className="flex items-center justify-between border-b pb-2 text-sm last:border-0"
+                                        >
+                                            <div>
+                                                <div className="font-medium">{action.type || 'Action'}</div>
+                                                <div className="text-muted-foreground">{action.reason || ''}</div>
+                                            </div>
+                                            <div className="text-right">
+                                                <div>{action.resolved ? 'Resolved' : 'Pending'}</div>
+                                                <div className="text-muted-foreground">
+                                                    {action.resolvedBy ? fullName(action.resolvedBy) : '—'}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
 
                         <div className="grid grid-cols-2 gap-3 text-sm">
                             <div>

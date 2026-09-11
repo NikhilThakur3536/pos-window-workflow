@@ -27,7 +27,6 @@ import {
     MonitorDot,
     QrCode,
     Receipt,
-    RefreshCw,
     Settings,
     ShieldCheck,
     ShoppingCart,
@@ -269,6 +268,15 @@ export const getMenuData = (
                                           label: 'Invoice Checking',
                                           icon: FileSearch,
                                           subMenuItems: [
+                                              ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.code)
+                                                  ? [
+                                                        {
+                                                            label: 'Invoice Checks',
+                                                            href: '/processing/invoice-checking',
+                                                            icon: FileSearch,
+                                                        },
+                                                    ]
+                                                  : []),
                                               ...(isMenuPermission(
                                                   SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REPORTS.code,
                                               )
@@ -427,9 +435,24 @@ export const getMenuData = (
                                     },
                                 ]
                               : []),
-                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.CONTRACT_PRICE_MAINTENANCE.code)
-                              ? [{ label: 'Contract Price Maintenance', href: '/stocks/contract-prices', icon: File }]
-                              : []),
+...(isMenuPermission(SYSTEM_MODULES.STOCK.CONTRACT_PRICE_MAINTENANCE.code)
+                               ? [{ label: 'Contract Price Maintenance', href: '/stocks/contract-prices', icon: File }]
+                               : []),
+                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.PRICE_MAINTENANCE.DISCOUNT_AND_PRICING_MATRIX.code)
+                               ? [
+                                     {
+                                         label: 'Price Maintenance',
+                                         icon: Settings2,
+                                         subMenuItems: [
+                                             {
+                                                 label: 'Discount & Pricing Matrix',
+                                                 href: '/stocks/discount-and-pricing-matrix',
+                                                 icon: Percent,
+                                             },
+                                         ],
+                                     },
+                                 ]
+                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code)
                               ? [{ label: 'Inventory Summary', href: "/inventory-summary", icon: File }]
                               : []),
@@ -602,12 +625,40 @@ export const getMenuData = (
                                 ]
                               : []),
 
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.DEBTOR_INVOICING_ORDERS.code)
+                              ? [
+                                    {
+                                        label: 'Debtor Invoicing Orders',
+                                        href: '/point-of-sale/debtor-invoicing-orders',
+                                        icon: FileText,
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.DEBTOR_INVOICING_ORDER_SETUP.code)
+                              ? [
+                                    {
+                                        label: 'Debtor Invoicing Order Setup',
+                                        href: '/point-of-sale/debtor-invoicing-orders/setup',
+                                        icon: Settings,
+                                    },
+                                ]
+                              : []),
+
                           ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_UP.code)
                               ? [
                                     {
                                         label: 'Cash-Up',
                                         href: '/point-of-sale/cash-up',
                                         icon: Calculator,
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_UP_SALES_NON_BANKABLE.code)
+                              ? [
+                                    {
+                                        label: 'Cash-Up Sales & Non-Bankable',
+                                        href: '/point-of-sale/cash-up-sales',
+                                        icon: BarChart,
                                     },
                                 ]
                               : []),
@@ -807,6 +858,15 @@ export const getMenuData = (
                                           label: 'Invoice Checking',
                                           icon: FileSearch,
                                           subMenuItems: [
+                                              ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.code)
+                                                  ? [
+                                                        {
+                                                            label: 'Invoice Checks',
+                                                            href: '/processing/invoice-checking',
+                                                            icon: FileSearch,
+                                                        },
+                                                    ]
+                                                  : []),
                                               ...(isMenuPermission(
                                                   SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REPORTS.code,
                                               )
@@ -884,12 +944,39 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.STATEMENTS.code)
                               ? [{ label: 'Statements', href: '/debtors/statements', icon: ScrollText }]
                               : []),
-                          ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION.code)
+                           ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION.code)
                               ? [
                                     {
                                         label: 'Group Allocation',
                                         href: '/debtors/group-allocation',
                                         icon: UsersRound,
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.RECONCILIATION.code)
+                              ? [
+                                    {
+                                        label: 'Reconciliation',
+                                        href: '/debtors/reconciliation',
+                                        icon: ArrowRightLeft,
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.AGEING_AND_CREDIT_ALLOCATION.code)
+                              ? [
+                                    {
+                                        label: 'Ageing & Credit Allocation',
+                                        href: '/debtors/ageing',
+                                        icon: CalendarClock,
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.PRICE_MISMATCH_CREDIT_NOTE.code)
+                              ? [
+                                    {
+                                        label: 'Price-Mismatch Credit Note',
+                                        href: '/processing/price-mismatch-credit-note',
+                                        icon: Percent,
                                     },
                                 ]
                               : []),
@@ -1028,9 +1115,24 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code)
                               ? [{ label: 'Inventory Summary', href: '/inventory-summary', icon: Archive }]
                               : []),
-                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.CONTRACT_PRICE_MAINTENANCE.code)
-                              ? [{ label: 'Contract Price Maintenance', href: '/stocks/contract-prices', icon: File }]
-                              : []),
+...(isMenuPermission(SYSTEM_MODULES.STOCK.CONTRACT_PRICE_MAINTENANCE.code)
+                               ? [{ label: 'Contract Price Maintenance', href: '/stocks/contract-prices', icon: File }]
+                               : []),
+                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.PRICE_MAINTENANCE.DISCOUNT_AND_PRICING_MATRIX.code)
+                               ? [
+                                     {
+                                         label: 'Price Maintenance',
+                                         icon: Settings2,
+                                         subMenuItems: [
+                                             {
+                                                 label: 'Discount & Pricing Matrix',
+                                                 href: '/stocks/discount-and-pricing-matrix',
+                                                 icon: Percent,
+                                             },
+                                         ],
+                                     },
+                                 ]
+                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.ENQUIRIES.code)
                               ? [{ label: 'Enquiries', href: '/stocks/enquiries', icon: HelpCircle }]
                               : []),
@@ -1218,6 +1320,24 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CREDIT_NOTES.code)
                               ? [{ label: 'Credit Note', href: '/processing/credit-note', icon: FileUp }]
                               : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.DEBTOR_INVOICING_ORDERS.code)
+                              ? [
+                                    {
+                                        label: 'Debtor Invoicing Orders',
+                                        href: '/point-of-sale/debtor-invoicing-orders',
+                                        icon: FileText,
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.DEBTOR_INVOICING_ORDER_SETUP.code)
+                              ? [
+                                    {
+                                        label: 'Debtor Invoicing Order Setup',
+                                        href: '/point-of-sale/debtor-invoicing-orders/setup',
+                                        icon: Settings,
+                                    },
+                                ]
+                              : []),
                           //   ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.POS_SETUP.code)
                           //       ? [
                           //             {
@@ -1293,6 +1413,15 @@ export const getMenuData = (
                                         label: 'Cash-Up',
                                         href: '/point-of-sale/cash-up',
                                         icon: Calculator,
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_UP_SALES_NON_BANKABLE.code)
+                              ? [
+                                    {
+                                        label: 'Cash-Up Sales & Non-Bankable',
+                                        href: '/point-of-sale/cash-up-sales',
+                                        icon: BarChart,
                                     },
                                 ]
                               : []),
@@ -1405,17 +1534,7 @@ export const getMenuData = (
                                 ]
                               : []),
                       ],
-                      'operations': [
-                          ...(isMenuPermission(SYSTEM_MODULES.OPERATIONS.SYNC_MONITORING.code)
-                              ? [
-                                    {
-                                        label: 'Sync Monitoring',
-                                        href: '/operations/sync-monitoring',
-                                        icon: RefreshCw,
-                                    },
-                                ]
-                              : []),
-                      ],
+                      'operations': [],
                       //   'support': [{ label: 'Help Center', href: '/', icon: LifeBuoy }],
                       //   'windows': [{ label: 'Open Window', href: '/', icon: MonitorDot }],
                       //   'help': [

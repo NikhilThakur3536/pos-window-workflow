@@ -104,6 +104,52 @@ export const updateDebtorFn = async (payload: any) => {
     return (await axiosInstance.post(apiUrls.debtors.update.url, payload)).data;
 };
 
+// 3022 - Assign a debtor to a debtor group for group payment allocation.
+// /api/company/debtor/update accepts `companyDebtorGroupId` on the Company Debtor.
+export interface UpdateDebtorGroupInput {
+    debtorId: string;
+    companyDebtorGroupId: string | null;
+}
+
+export const updateDebtorGroupFn = async (payload: UpdateDebtorGroupInput) => {
+    return (await axiosInstance.post(apiUrls.debtors.update.url, payload)).data;
+};
+
+export const useUpdateDebtorGroupFn = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: updateDebtorGroupFn,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.debtors)] });
+            queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.debtors)] });
+        },
+        onError: (error) => {
+            handleError('Debtor Group Update Failed', error);
+        },
+    });
+};
+
+export const updateDebtorAccountSaleSettingsFn = async (payload: {
+    debtorId: string;
+    settings: CompanyCreditor['settings'];
+}) => {
+    return (await axiosInstance.post(apiUrls.debtors.update.url, payload)).data;
+};
+
+export const useUpdateDebtorAccountSaleSettingsFn = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: updateDebtorAccountSaleSettingsFn,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.debtors)] });
+            queryClient.invalidateQueries({ queryKey: [getIDBKey(apiUrls.debtors)] });
+        },
+        onError: (error) => {
+            handleError('Debtor Settings Update Failed', error);
+        },
+    });
+};
+
 export const useUpdateDebtorFn = () => {
     const queryClient = useQueryClient();
     return useMutation({

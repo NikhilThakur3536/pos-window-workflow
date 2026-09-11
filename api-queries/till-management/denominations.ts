@@ -9,8 +9,11 @@ export type FilterProps = {
     limit?: number;
     offset?: number;
     search?: string;
-    type?: 'NOTE' | 'COIN';
+    type?: DenominationType;
 };
+
+export const DENOMINATION_TYPES = ['NOTE', 'COIN'] as const;
+export type DenominationType = (typeof DENOMINATION_TYPES)[number];
 
 export type DenominationCurrency = {
     id: string;
@@ -27,8 +30,10 @@ export type DenominationDetails = {
     companyId: string;
     domainId?: string;
     label: string;
+    value?: string | number;
     conversionValue: string;
     currencyId: string;
+    type?: DenominationType;
     status: string;
     createdAt: string;
     updatedAt: string;
@@ -63,8 +68,10 @@ export const useGetDenominations = (props: FilterProps) => {
 
 export const denominationBaseSchema = z.object({
     label: z.string().min(1, 'Label is required'),
-    conversionValue: z.string().min(1, 'Conversion Value is required'),
+    value: z.number().min(1, 'Value must be at least 1'),
+    conversionValue: z.number().min(1, 'Conversion Value must be at least 1'),
     currencyId: z.string().min(1, 'Currency is required'),
+    type: z.enum(DENOMINATION_TYPES).default('NOTE'),
 });
 
 export const denominationCreateSchema = denominationBaseSchema;

@@ -5,6 +5,7 @@ import { useRouter } from 'next/router';
 const tabRoutes = [
     { label: 'Categories', value: '/utilities/set-up/masters/categories' },
     { label: 'Sub Categories', value: '/utilities/set-up/masters/sub-categories' },
+    { label: 'Ranges', value: '/utilities/set-up/masters/stock-ranges' },
 ];
 
 export default function StockCategoriesNav({ children }: { children: React.ReactNode }) {

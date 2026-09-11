@@ -1579,6 +1579,32 @@ export const apiUrls = {
             url: '/api/company/creditorGoodsReceivingOrder/delete/',
             method: 'post',
         },
+        scanBarcode: {
+            url: '/api/company/creditorGoodsReceivingOrder/scan-barcode',
+            method: 'post',
+        },
+        addTempItem: {
+            url: '/api/company/creditorGoodsReceivingOrder/add-temp-item',
+            method: 'post',
+        },
+        unresolvedTempItems: {
+            url: '/api/company/creditorGoodsReceivingOrder/unresolved-temp-items',
+            method: 'post',
+        },
+        resolveBarcode: {
+            url: '/api/company/creditorGoodsReceivingOrder/resolve-barcode',
+            method: 'post',
+        },
+        barcodeApprovals: {
+            list: {
+                url: '/api/company/creditorGoodsReceivingOrder/barcode-approvals/list',
+                method: 'post',
+            },
+            action: {
+                url: '/api/company/creditorGoodsReceivingOrder/barcode-approvals/action',
+                method: 'post',
+            },
+        },
     },
     purchaseOrder: {
         list: {
@@ -1611,6 +1637,46 @@ export const apiUrls = {
         },
     },
     invoiceChecking: {
+        all: {
+            url: '/api/company/invoiceChecking/all',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/invoiceChecking/get',
+            method: 'post',
+        },
+        open: {
+            url: '/api/company/invoiceChecking/open',
+            method: 'post',
+        },
+        check: {
+            url: '/api/company/invoiceChecking/check',
+            method: 'post',
+        },
+        resolve: {
+            url: '/api/company/invoiceChecking/resolve',
+            method: 'post',
+        },
+        approve: {
+            url: '/api/company/invoiceChecking/approve',
+            method: 'post',
+        },
+        post: {
+            url: '/api/company/invoiceChecking/post',
+            method: 'post',
+        },
+        cancel: {
+            url: '/api/company/invoiceChecking/cancel',
+            method: 'post',
+        },
+        validateSource: {
+            url: '/api/company/invoiceChecking/validate-source',
+            method: 'post',
+        },
+        report: {
+            url: '/api/company/invoiceChecking/report',
+            method: 'post',
+        },
         shortageReport: {
             url: '/api/company/invoiceChecking/shortageReport',
             method: 'post',
@@ -1637,6 +1703,42 @@ export const apiUrls = {
         },
         reasonMasterDelete: {
             url: '/api/company/invoiceChecking/reasonMaster/delete',
+            method: 'post',
+        },
+    },
+    stockAdjustmentReason: {
+        all: {
+            url: '/api/company/stockAdjustmentReason/all',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/stockAdjustmentReason/create',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/stockAdjustmentReason/update',
+            method: 'post',
+        },
+    },
+    stockRange: {
+        list: {
+            url: '/api/company/stockRange/list',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/stockRange/getById',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/stockRange/create',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/stockRange/update',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/stockRange/delete',
             method: 'post',
         },
     },
@@ -1770,6 +1872,22 @@ export const apiUrls = {
         },
         create: {
             url: '/api/company/debtorInvoicingOrder/create',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/debtorInvoicingOrder/update',
+            method: 'post',
+        },
+        mtCreate: {
+            url: '/api/company/debtorInvoicingOrder/mt/create',
+            method: 'post',
+        },
+        mtUpdate: {
+            url: '/api/company/debtorInvoicingOrder/mt/update',
+            method: 'post',
+        },
+        quantityRecommendation: {
+            url: '/api/company/debtorInvoicingOrder/quantity-recommendation',
             method: 'post',
         },
         syncCreated: {
@@ -2487,6 +2605,7 @@ security: {
         get: { url: '/api/company/cashUp/get', method: 'post' },
         update: { url: '/api/company/cashUp/update', method: 'post' },
         delete: { url: '/api/company/cashUp/delete', method: 'post' },
+        tenders: { url: '/api/company/cashUp/tenders', method: 'post' },
     },
     shift: {
         create: { url: '/api/company/shift/create', method: 'post' },
@@ -2511,12 +2630,49 @@ security: {
         list: { url: '/api/company/tradingDay/list', method: 'post' },
         reopen: { url: '/api/company/tradingDay/reopen', method: 'post' },
     },
+    // 3020 - Z-Report & Trading-Day Close (endOfDay, keyed by tradingDate)
+    endOfDay: {
+        preview: { url: '/api/company/endOfDay/preview', method: 'post' },
+        close: { url: '/api/company/endOfDay/close', method: 'post' },
+        get: { url: '/api/company/endOfDay/get', method: 'post' },
+        all: { url: '/api/company/endOfDay/all', method: 'post' },
+        reopen: { url: '/api/company/endOfDay/reopen', method: 'post' },
+    },
     groupAllocation: {
         eligible: { url: '/api/company/groupAllocation/eligible', method: 'post' },
         allocate: { url: '/api/company/groupAllocation/allocate', method: 'post' },
         list: { url: '/api/company/groupAllocation/list', method: 'post' },
         get: { url: '/api/company/groupAllocation/get', method: 'post' },
         reverse: { url: '/api/company/groupAllocation/reverse', method: 'post' },
+    },
+    // 3022 - Group Debtor Payment Allocation (one receipt allocated across invoices of a debtor group)
+    debtorReceiptAllocationGroup: {
+        eligible: { url: '/api/company/debtorReceiptAllocation/group/eligible', method: 'post' },
+        allocate: { url: '/api/company/debtorReceiptAllocation/group/allocate', method: 'post' },
+        get: { url: '/api/company/debtorReceiptAllocation/group/get', method: 'post' },
+        list: { url: '/api/company/debtorReceiptAllocation/group/list', method: 'post' },
+        reverse: { url: '/api/company/debtorReceiptAllocation/group/reverse', method: 'post' },
+    },
+    // 3045 / 3046 - Debtor Payment Reconciliation & Invoice Ageing / Credit Allocation
+    debtorReconciliation: {
+        summary: { url: '/api/company/debtorReconciliation/summary', method: 'post' },
+        unmatched: { url: '/api/company/debtorReconciliation/unmatched', method: 'post' },
+        mismatches: { url: '/api/company/debtorReconciliation/mismatches', method: 'post' },
+        eligible: { url: '/api/company/debtorReconciliation/eligible', method: 'post' },
+        reconcile: { url: '/api/company/debtorReconciliation/reconcile', method: 'post' },
+        get: { url: '/api/company/debtorReconciliation/get', method: 'post' },
+        reverse: { url: '/api/company/debtorReconciliation/reverse', method: 'post' },
+        ageing: { url: '/api/company/debtorReconciliation/ageing', method: 'post' },
+    },
+    // 3143 - Price Mismatch Credit Note
+    creditNotePriceMismatch: {
+        preview: { url: '/api/company/creditNote/priceMismatch/preview', method: 'post' },
+        create: { url: '/api/company/creditNote/create', method: 'post' },
+        createMt: { url: '/api/company/creditNote/mt/create', method: 'post' },
+        list: { url: '/api/company/creditNote/list', method: 'post' },
+        listMt: { url: '/api/company/creditNote/mt/list', method: 'post' },
+        get: { url: '/api/company/creditNote/get', method: 'post' },
+        getMt: { url: '/api/company/creditNote/mt/get', method: 'post' },
     },
     syncMonitoring: {
         overview: { url: '/api/company/sync/overview', method: 'post' },

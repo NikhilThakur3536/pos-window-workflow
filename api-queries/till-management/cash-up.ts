@@ -50,6 +50,22 @@ export type CashUpDenomination = {
     } | null;
 };
 
+export type CashUpUser = {
+    id: string;
+    firstName?: string;
+    lastName?: string;
+    email?: string;
+};
+
+export type CashUpVarianceAction = {
+    id?: string;
+    type?: string;
+    amount?: string | number;
+    reason?: string;
+    resolved?: boolean;
+    resolvedBy?: CashUpUser | null;
+};
+
 export type CashUpDetails = {
     id: string;
     tillId: string;
@@ -77,6 +93,14 @@ export type CashUpDetails = {
     denominations?: CashUpDenomination[];
     CashUpDenominations?: CashUpDenomination[];
     status?: string;
+    resolution?: string | null;
+    declaredTotal?: string | number | null;
+    declaredTotals?: string | number | null;
+    expectedTotal?: string | number | null;
+    expectedTotals?: string | number | null;
+    variance?: string | number | null;
+    approvedBy?: CashUpUser | null;
+    varianceActions?: CashUpVarianceAction[] | null;
     totalAmount?: number;
 };
 
@@ -128,6 +152,19 @@ export type MutateCashUpResponse = {
     message?: string;
 };
 
+export const CASH_UP_STATUSES = ['OPEN', 'SUBMITTED', 'APPROVED', 'REJECTED'] as const;
+export type CashUpStatus = (typeof CASH_UP_STATUSES)[number];
+
+export const CASH_UP_RESOLUTIONS = ['PENDING', 'ACCEPTED', 'REJECTED', 'SAFE_ADJUSTMENT'] as const;
+export type CashUpResolution = (typeof CASH_UP_RESOLUTIONS)[number];
+
+export interface CashUpUpdatePayload extends Partial<CashUpSchema> {
+    id: string;
+    status?: CashUpStatus;
+    resolution?: CashUpResolution;
+    notes?: string;
+}
+
 export async function createCashUp(data: CreateCashUpPayload): Promise<MutateCashUpResponse> {
     return (
         await axiosInstance({
@@ -148,7 +185,7 @@ export const useCreateCashUp = () => {
     });
 };
 
-export async function updateCashUp(data: CreateCashUpPayload): Promise<MutateCashUpResponse> {
+export async function updateCashUp(data: CashUpUpdatePayload): Promise<MutateCashUpResponse> {
     return (
         await axiosInstance({
             url: apiUrls.cashUp.update.url,
@@ -187,3 +224,90 @@ export const useRemoveCashUp = () => {
         },
     });
 };
+
+// --------------------------------------- 3048 CASH-UP SALES & NON-BANKABLE TOTALS ---------------------------------------
+//
+// Returns the total sales breakdown along with non-bankable transaction totals
+// for the cash-up settlement.
+//
+//   POST /api/company/cashUp/tenders
+//   {
+//     "dateFrom": "2026-08-08",
+//     "dateTo": "2026-09-08",
+//     // "isCsv": true,
+//     // "tillId": "till-uuid-here"
+//   }
+
+export interface CashUpTendersFilter {
+    dateFrom?: string;
+    dateTo?: string;
+    tillId?: string;
+    shiftId?: string;
+    isCsv?: boolean;
+}
+
+export interface CashUpTenderRow {
+    id?: string;
+    tenderTypeId?: string;
+    tenderCode?: string;
+    tenderDescription?: string;
+    transactionCount?: number;
+    salesAmount?: number;
+    bankable?: boolean;
+    nonBankable?: boolean;
+    [key: string]: unknown;
+}
+
+export interface CashUpTendersSummary {
+    totalSales?: number;
+    bankableTotal?: number;
+    nonBankableTotal?: number;
+    totalCount?: number;
+    [key: string]: unknown;
+}
+
+export interface CashUpTendersData {
+    rows?: CashUpTenderRow[];
+    items?: CashUpTenderRow[];
+    tenders?: CashUpTenderRow[];
+    summary?: CashUpTendersSummary;
+    nonBankable?: CashUpTenderRow[];
+    [key: string]: unknown;
+}
+
+export interface GetCashUpTendersResponse {
+    success: boolean;
+    message?: string;
+    data?: CashUpTendersData | null;
+}
+
+export async function getCashUpTenders(props: CashUpTendersFilter): Promise<GetCashUpTendersResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashUp.tenders.url,
+            method: apiUrls.cashUp.tenders.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useGetCashUpTenders = (props: CashUpTendersFilter) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.cashUp.tenders.url), props],
+        queryFn: async () => await getCashUpTenders(props),
+    });
+};
+
+export function toCashUpTenderRows(data: GetCashUpTendersResponse['data']): CashUpTenderRow[] {
+    if (!data) return [];
+    if (Array.isArray(data.rows)) return data.rows;
+    if (Array.isArray(data.items)) return data.items;
+    if (Array.isArray(data.tenders)) return data.tenders;
+    return [];
+}
+
+export function toNonBankableRows(data: GetCashUpTendersResponse['data']): CashUpTenderRow[] {
+    if (!data) return [];
+    if (Array.isArray(data.nonBankable)) return data.nonBankable;
+    return toCashUpTenderRows(data).filter((row) => row.nonBankable || row.bankable === false);
+}

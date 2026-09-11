@@ -42,7 +42,11 @@ interface AdditionalInformationFormData {
 const AdditionalInformation = ({ debtor, onClose }: { debtor: any | null; onClose: () => void }) => {
     const { register, handleSubmit, control, reset } = useForm<AdditionalInformationFormData>({
         defaultValues: {
-            debtorGroup: debtor?.CompanyCreditorSetting?.debtorGroupId || '',
+            debtorGroup:
+                debtor?.companyDebtorGroupId ||
+                debtor?.CompanyCreditorSetting?.companyDebtorGroupId ||
+                debtor?.CompanyCreditorSetting?.debtorGroupId ||
+                '',
             debtorSubGroup: debtor?.CompanyCreditorSetting?.debtorSubGroupId || '',
             onHold: debtor?.CompanyCreditorSetting?.onHold || false,
             onHoldDays: debtor?.CompanyCreditorSetting?.dormantDays || 0,
@@ -75,12 +79,19 @@ const AdditionalInformation = ({ debtor, onClose }: { debtor: any | null; onClos
 
     const onSubmit = (data: AdditionalInformationFormData) => {
         if (debtor) {
+            const { debtorGroup, ...settingsData } = data;
+            const resolvedGroupId = !debtorGroup || debtorGroup === '__none__' ? null : debtorGroup;
             updateDebtorFn(
                 {
                     ...debtor,
                     debtorId: debtor.id,
+                    // 3022 - debtor group field lives on the Company Debtor itself
+                    companyDebtorGroupId: resolvedGroupId,
                     settings: {
-                        ...data,
+                        ...settingsData,
+                        // keep legacy creditor-setting mapping intact
+                        debtorGroupId: resolvedGroupId,
+                        companyDebtorGroupId: resolvedGroupId,
                     },
                 },
                 {
@@ -124,9 +135,15 @@ const AdditionalInformation = ({ debtor, onClose }: { debtor: any | null; onClos
                                                 <SelectValue placeholder="Select debtor group" />
                                             </SelectTrigger>
                                             <SelectContent>
-                                                <SelectItem value="No Group">No Group</SelectItem>
+                                                <SelectItem value="__none__">No Group</SelectItem>
+                                                {field.value && !['__none__', 'No Group', 'Group A', 'Group B', 'Group C'].includes(field.value) ? (
+                                                    <SelectItem key={field.value} value={field.value}>
+                                                        {field.value}
+                                                    </SelectItem>
+                                                ) : null}
                                                 <SelectItem value="Group A">Group A</SelectItem>
                                                 <SelectItem value="Group B">Group B</SelectItem>
+                                                <SelectItem value="Group C">Group C</SelectItem>
                                             </SelectContent>
                                         </Select>
                                     )}

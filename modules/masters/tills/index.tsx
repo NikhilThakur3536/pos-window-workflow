@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Edit, Trash2, Plus } from 'lucide-react';
+import { useAuthUser } from '@/stores/auth-user.store';
 import TillForm from './till-form';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef } from '@tanstack/react-table';
@@ -17,6 +19,7 @@ import { Input } from '@/components/ui/input';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 
 const TillsList = () => {
+    const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
     const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
@@ -64,6 +67,41 @@ const TillsList = () => {
             accessorKey: 'terminalId',
             header: (data) => <TableHeaderToggle {...data}>Terminal ID</TableHeaderToggle>,
             cell: ({ row }) => <div>{row.getValue('terminalId')}</div>,
+        },
+        {
+            accessorKey: 'cashThreshold',
+            header: (data) => <TableHeaderToggle {...data}>Cash Threshold</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const threshold = row.original.cashThreshold;
+                return (
+                    <div className="text-right">
+                        {threshold === null || threshold === undefined || threshold === ''
+                            ? '—'
+                            : `${currencySymbol} ${Number(threshold).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                    </div>
+                );
+            },
+        },
+        {
+            accessorKey: 'balanceStatus',
+            header: (data) => <TableHeaderToggle {...data}>Balance</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const balance = row.original.balanceStatus;
+                if (!balance) return <div className="text-muted-foreground">—</div>;
+                if (balance.isAboveThreshold) {
+                    return (
+                        <Badge variant="outline" className="bg-red-50 text-red-700">
+                            Above threshold · +{currencySymbol}
+                            {Number(balance.excess || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                        </Badge>
+                    );
+                }
+                return (
+                    <Badge variant="outline" className="bg-green-50 text-green-700">
+                        OK
+                    </Badge>
+                );
+            },
         },
         {
             id: 'actions',

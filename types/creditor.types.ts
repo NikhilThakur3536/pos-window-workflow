@@ -10,6 +10,18 @@ import {
 export interface CompanyCreditorSetting extends BaseCompanySettings {
     creditorGroupId: string;
     creditorSubGroupId: string | null;
+    debtorGroupId?: string | null;
+    debtorSubGroupId?: string | null;
+    companyDebtorGroupId?: string | null;
+}
+
+export interface CompanyCreditorAccountSaleSettings {
+    accountSaleQuantityControlEnabled?: boolean;
+    accountSaleSalesLookbackDays?: number;
+    accountSaleTargetStockDays?: number;
+    accountSaleSeasonalUpliftPercent?: number;
+    accountSaleSeasonStartMonth?: number;
+    accountSaleSeasonEndMonth?: number;
 }
 
 export const COMPANY_DEBTOR_TYPES = [
@@ -56,6 +68,7 @@ export interface CompanyCreditor {
     companyDebtorType: CompanyDebtorType;
     useAlternateBillingCompany: boolean,
     billingCompanyId: string | null,
+    settings?: CompanyCreditorAccountSaleSettings;
 }
 
 export interface UpdatedCompanyCreditor extends Partial<CompanyCreditor> {

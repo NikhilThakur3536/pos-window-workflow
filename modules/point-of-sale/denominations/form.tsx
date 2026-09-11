@@ -1,4 +1,4 @@
-import { useForm } from 'react-hook-form';
+import { useForm, type Resolver } from 'react-hook-form';
 import { useEffect } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -12,6 +12,7 @@ import {
     DenominationDetails,
     DenominationCreateSchema,
     DenominationUpdateSchema,
+    DenominationType,
     denominationCreateSchema,
     denominationUpdateSchema,
     useCreateDenomination,
@@ -35,15 +36,26 @@ const DenominationForm = ({ open, editData, onClose }: DenominationFormProps) =>
 
     const isEditing = !!editData;
 
+    type DenominationFormValues = {
+        label: string;
+        value: number;
+        conversionValue: number;
+        currencyId: string;
+        type?: DenominationType;
+        id?: string;
+    };
+
     const { data: currenciesData } = useGetCurrencies({ limit: 100, offset: 0 });
     const currencies = currenciesData?.data?.rows || [];
 
-    const form = useForm<DenominationCreateSchema | DenominationUpdateSchema>({
-        resolver: zodResolver(isEditing ? denominationUpdateSchema : denominationCreateSchema),
+    const form = useForm<DenominationFormValues>({
+        resolver: zodResolver(isEditing ? denominationUpdateSchema : denominationCreateSchema) as Resolver<DenominationFormValues>,
         defaultValues: {
             label: editData?.label || '',
-            conversionValue: editData?.conversionValue || '',
+            value: editData?.value !== undefined && editData?.value !== null ? Number(editData.value) : undefined,
+            conversionValue: editData?.conversionValue ? Number(editData.conversionValue) : undefined,
             currencyId: editData?.currencyId || '',
+            type: editData?.type || 'NOTE',
             ...(editData ? { id: editData.id } : {}),
         },
     });
@@ -58,7 +70,7 @@ const DenominationForm = ({ open, editData, onClose }: DenominationFormProps) =>
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [currencies]);
 
-    function onSubmit(values: DenominationCreateSchema | DenominationUpdateSchema) {
+    function onSubmit(values: DenominationFormValues) {
         if (editData) {
             if (!editData.id) return toast.error('Denomination ID is required');
 
@@ -133,6 +145,36 @@ const DenominationForm = ({ open, editData, onClose }: DenominationFormProps) =>
                             </div>
 
                             <div className="flex items-start gap-4">
+                                <Label htmlFor="value" className="min-w-[120px] text-sm font-medium">
+                                    Value <MandatoryField />
+                                </Label>
+                                <div className="flex-1">
+                                <FormField
+                                    control={control}
+                                    name="value"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                            <FormControl>
+                                                <Input
+                                                    type="number"
+                                                    min={1}
+                                                    step="0.01"
+                                                    placeholder="e.g. 5"
+                                                    value={field.value ?? ''}
+                                                    onChange={(e) =>
+                                                        field.onChange(e.target.value === '' ? undefined : e.target.valueAsNumber)
+                                                    }
+                                                />
+                                            </FormControl>
+                                            <FormMessage className="!-mt-1 !text-xs" />
+                                        </FormItem>
+                                    )}
+                                />
+                                <FormMessage />
+                            </div>
+                        </div>
+
+                            <div className="flex items-start gap-4">
                                 <Label htmlFor="conversionValue" className="min-w-[120px] text-sm font-medium">
                                     Conversion Value <MandatoryField />
                                 </Label>
@@ -143,7 +185,16 @@ const DenominationForm = ({ open, editData, onClose }: DenominationFormProps) =>
                                     render={({ field }) => (
                                         <FormItem>
                                             <FormControl>
-                                                <Input placeholder="e.g. 500.00" {...field} />
+                                                <Input
+                                                    type="number"
+                                                    min={1}
+                                                    step="0.01"
+                                                    placeholder="e.g. 5"
+                                                    value={field.value ?? ''}
+                                                    onChange={(e) =>
+                                                        field.onChange(e.target.value === '' ? undefined : e.target.valueAsNumber)
+                                                    }
+                                                />
                                             </FormControl>
                                             <FormMessage className="!-mt-1 !text-xs" />
                                         </FormItem>
@@ -183,6 +234,34 @@ const DenominationForm = ({ open, editData, onClose }: DenominationFormProps) =>
                                 />
                             </div>
                         </div>
+
+                            <div className="flex items-start gap-4">
+                                <Label htmlFor="type" className="mt-2 min-w-[120px] text-sm font-medium">
+                                    Type <MandatoryField />
+                                </Label>
+                                <div className="flex-1">
+                                    <FormField
+                                        control={control}
+                                        name="type"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormControl>
+                                                    <Select value={field.value || 'NOTE'} onValueChange={field.onChange}>
+                                                        <SelectTrigger>
+                                                            <SelectValue placeholder="Select type" />
+                                                        </SelectTrigger>
+                                                        <SelectContent>
+                                                            <SelectItem value="NOTE">Note</SelectItem>
+                                                            <SelectItem value="COIN">Coin</SelectItem>
+                                                        </SelectContent>
+                                                    </Select>
+                                                </FormControl>
+                                                <FormMessage className="!-mt-1 !text-xs" />
+                                            </FormItem>
+                                        )}
+                                    />
+                                </div>
+                            </div>
                     </div>
 
                         <div className="flex justify-end gap-3">

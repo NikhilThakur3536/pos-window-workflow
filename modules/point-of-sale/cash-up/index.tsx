@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Eye, Trash2, Plus } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Eye, Trash2, Plus, ShieldCheck } from 'lucide-react';
 import CashUpForm from './form';
 import CashUpViewDialog from './view-dialog';
+import CashUpDecisionDialog from './decision-dialog';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -10,6 +12,7 @@ import { DataTable } from '@/components/dynamic-table/data-table';
 import {
     CashUpFilterProps,
     CashUpDetails,
+    CashUpUser,
     useGetCashUps,
     useRemoveCashUp,
 } from '@/api-queries/till-management/cash-up';
@@ -31,6 +34,7 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
     const [selectedItem, setSelectedItem] = useState<CashUpDetails | null>(null);
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
     const [viewData, setViewData] = useState<CashUpDetails | null>(null);
+    const [decisionData, setDecisionData] = useState<CashUpDetails | null>(null);
 
     const initialFilters: CashUpFilterProps = {
         search: '',
@@ -55,9 +59,18 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
     const { data: cashUps, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
 
-    const formatMoney = (value?: string | null) => {
+    const formatMoney = (value?: string | number | null) => {
         const num = Number(value || 0) || 0;
         return `${currencySymbol} ${num.toFixed(2)}`;
+    };
+
+    const declaredTotal = (row: CashUpDetails) => row.declaredTotal ?? row.declaredTotals ?? null;
+
+    const expectedTotal = (row: CashUpDetails) => row.expectedTotal ?? row.expectedTotals ?? null;
+
+    const fullName = (user?: CashUpUser | null) => {
+        if (!user) return null;
+        return [user.firstName, user.lastName].filter(Boolean).join(' ') || user.id;
     };
 
     const platformDisplay = (row: CashUpDetails) =>
@@ -121,9 +134,56 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
             cell: ({ row }) => <div>{formatMoney(row.original.couponAmount)}</div>,
         },
         {
+            accessorKey: 'expectedTotal',
+            header: (data) => <TableHeaderToggle {...data}>Expected</TableHeaderToggle>,
+            cell: ({ row }) => (
+                <div className="text-right">{expectedTotal(row.original) !== null ? formatMoney(expectedTotal(row.original)) : '—'}</div>
+            ),
+        },
+        {
+            accessorKey: 'declaredTotal',
+            header: (data) => <TableHeaderToggle {...data}>Declared</TableHeaderToggle>,
+            cell: ({ row }) => (
+                <div className="text-right">{declaredTotal(row.original) !== null ? formatMoney(declaredTotal(row.original)) : '—'}</div>
+            ),
+        },
+        {
+            accessorKey: 'variance',
+            header: (data) => <TableHeaderToggle {...data}>Variance</TableHeaderToggle>,
+            cell: ({ row }) => <div className="text-right">{formatMoney(row.original.variance)}</div>,
+        },
+        {
             accessorKey: 'totalAmount',
             header: (data) => <TableHeaderToggle {...data}>Total Counted</TableHeaderToggle>,
             cell: ({ row }) => <div>{formatMoney(String(cashTotal(row.original)))}</div>,
+        },
+        {
+            accessorKey: 'resolution',
+            header: (data) => <TableHeaderToggle {...data}>Resolution</TableHeaderToggle>,
+            cell: ({ row }) => <div>{row.original.resolution || '—'}</div>,
+        },
+        {
+            accessorKey: 'status',
+            header: (data) => <TableHeaderToggle {...data}>Status</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const status = row.original.status || '';
+                const className =
+                    status === 'APPROVED'
+                        ? 'bg-green-50 text-green-700'
+                        : status === 'REJECTED'
+                        ? 'bg-red-50 text-red-700'
+                        : 'bg-blue-50 text-blue-700';
+                return (
+                    <Badge variant="outline" className={className}>
+                        {status || '—'}
+                    </Badge>
+                );
+            },
+        },
+        {
+            accessorKey: 'approvedBy',
+            header: (data) => <TableHeaderToggle {...data}>Approved By</TableHeaderToggle>,
+            cell: ({ row }) => <div>{fullName(row.original.approvedBy) || '—'}</div>,
         },
         {
             id: 'actions',
@@ -138,6 +198,17 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
                     >
                         <Eye className="h-4 w-4" />
                     </Button>
+                    {(row.original.status === 'OPEN' || row.original.status === 'SUBMITTED') && (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => setDecisionData(row.original)}
+                            title="Review / Approve"
+                            className="h-8 w-8 p-0 text-cyan-700 hover:bg-cyan-50"
+                        >
+                            <ShieldCheck className="h-4 w-4" />
+                        </Button>
+                    )}
                     <Button
                         variant="ghost"
                         size="sm"
@@ -234,6 +305,8 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
                 <CashUpForm open={open} onClose={onClose} editData={editData} key={editData?.id || null} />
 
                 <CashUpViewDialog data={viewData} onClose={() => setViewData(null)} />
+
+                <CashUpDecisionDialog open={!!decisionData} data={decisionData} onClose={() => setDecisionData(null)} />
 
                 <DeleteConfirmation
                     open={isDeleteOpen}

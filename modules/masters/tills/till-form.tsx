@@ -38,6 +38,10 @@ const TillForm = ({ open, editData, onClose }: TillFormProps) => {
             name: editData?.name || '',
             tillNumber: editData?.tillNumber || '',
             terminalId: editData?.terminalId || '',
+            cashThreshold:
+                editData?.cashThreshold !== undefined && editData?.cashThreshold !== null
+                    ? Number(editData.cashThreshold)
+                    : undefined,
             ...(editData ? { id: editData.id } : { timezone: moment.tz.guess() }),
         },
     });
@@ -151,6 +155,38 @@ const TillForm = ({ open, editData, onClose }: TillFormProps) => {
                                             <FormItem>
                                                 <FormControl>
                                                     <Input placeholder="eg : JDHDHDH-1HDIHDKJD-HDHD" {...field} />
+                                                </FormControl>
+                                                <FormMessage className="!-mt-1 !text-xs" />
+                                            </FormItem>
+                                        )}
+                                    />
+                                    <FormMessage />
+                                </div>
+                            </div>
+
+                            <div className="flex items-start gap-4">
+                                <Label htmlFor="cashThreshold" className="mt-2 min-w-[120px] text-sm font-medium">
+                                    Cash Threshold :
+                                </Label>
+                                <div className="flex-1">
+                                    <FormField
+                                        control={control}
+                                        name="cashThreshold"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormControl>
+                                                    <Input
+                                                        type="number"
+                                                        min={0}
+                                                        step="0.01"
+                                                        placeholder="Maximum allowed cash in till before alert (e.g. 1000.00)"
+                                                        value={field.value ?? ''}
+                                                        onChange={(e) =>
+                                                            field.onChange(
+                                                                e.target.value === '' ? undefined : e.target.valueAsNumber,
+                                                            )
+                                                        }
+                                                    />
                                                 </FormControl>
                                                 <FormMessage className="!-mt-1 !text-xs" />
                                             </FormItem>

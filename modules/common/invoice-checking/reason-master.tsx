@@ -7,7 +7,8 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Edit, Plus, Trash2 } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Switch } from '@/components/ui/switch';
 import {
     Dialog,
     DialogContent,
@@ -15,7 +16,6 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { Form, FormItem, FormField, FormControl, FormMessage } from '@/components/ui/form';
-import SelectPopover from '@/components/select-popover';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -27,6 +27,7 @@ import DeleteConfirmation from '@/components/custom-components/DeleteConfirmatio
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
+import { Edit, Plus, Trash2 } from 'lucide-react';
 import {
     getReasonMasterList,
     ShortageReturnReason,
@@ -38,7 +39,7 @@ import {
     useUpdateReasonMaster,
 } from '@/api-queries/invoice-checking';
 
-const REASON_TYPES = ['SHORTAGE', 'RETURN'];
+const STATUS_FILTERS = ['ACTIVE', 'INACTIVE'];
 
 const ReasonMaster = () => {
     const userGroupPermissions = useUsersPermissions();
@@ -47,16 +48,17 @@ const ReasonMaster = () => {
     const [editData, setEditData] = useState<ShortageReturnReason | null>(null);
     const [deleteTarget, setDeleteTarget] = useState<ShortageReturnReason | null>(null);
 
-    const initialFilters: { search: string; type: string } = { search: '', type: '' };
+    const initialFilters: { search: string; status: string } = { search: '', status: '' };
     const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton } =
         useTableFilters(initialFilters);
     const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
 
+    // Shared stock-adjustment reason master (warehouse + retail use the same list).
     const query = useGetReasonMasterList({
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
-        ...(appliedFilters?.type ? { type: appliedFilters?.type } : {}),
+        ...(appliedFilters?.status ? { status: appliedFilters?.status } : {}),
     });
     const { data: reasonRows, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
@@ -67,14 +69,9 @@ const ReasonMaster = () => {
 
     const columns: ColumnDef<ShortageReturnReason>[] = [
         {
-            accessorKey: 'name',
+            accessorKey: 'reason',
             header: 'Reason',
-            cell: ({ row }) => row.original.name || row.original.reason || 'N/A',
-        },
-        {
-            accessorKey: 'type',
-            header: 'Type',
-            cell: ({ row }) => row.original.type || '—',
+            cell: ({ row }) => row.original.reason || row.original.name || 'N/A',
         },
         {
             accessorKey: 'description',
@@ -82,9 +79,16 @@ const ReasonMaster = () => {
             cell: ({ row }) => row.original.description || '—',
         },
         {
-            accessorKey: 'active',
-            header: 'Active',
-            cell: ({ row }) => (row.original.isActive ?? row.original.active ?? true) ? 'Yes' : 'No',
+            accessorKey: 'status',
+            header: 'Status',
+            cell: ({ row }) => {
+                const active = (row.original.status ?? 'ACTIVE') !== 'INACTIVE';
+                return (
+                    <Badge variant="outline" className={active ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-600'}>
+                        {active ? 'Active' : 'Inactive'}
+                    </Badge>
+                );
+            },
         },
         {
             id: 'actions',
@@ -147,10 +151,10 @@ const ReasonMaster = () => {
         deleteMut.mutate(deleteTarget.id, {
             onSuccess: (data: any) => {
                 if (data?.success) {
-                    toast.success('Reason deleted successfully');
+                    toast.success('Reason deactivated successfully');
                     setDeleteTarget(null);
                 } else {
-                    toast.error('Failed to delete reason');
+                    toast.error('Failed to deactivate reason');
                 }
             },
             onError: (error: any) => {
@@ -162,9 +166,9 @@ const ReasonMaster = () => {
     function downloadCSV() {
         getReasonMasterList({
             isCsv: true,
-            csvLabel: 'Shortage_Return_Reason_Master',
+            csvLabel: 'Invoice_Checking_Reason_Master',
             ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
-            ...(appliedFilters?.type ? { type: appliedFilters?.type } : {}),
+            ...(appliedFilters?.status ? { status: appliedFilters?.status } : {}),
         });
     }
 
@@ -187,13 +191,18 @@ const ReasonMaster = () => {
                             onKeyDown={(e) => e.key === 'Enter' && handleFilters(filters)}
                             className="!max-w-sm"
                         />
-                        <SelectPopover
-                            title="Type"
-                            onlyTitle="All Types"
-                            selectedValue={filters.type || ''}
-                            onSelect={(val) => setFilters({ ...filters, type: String(val || '') })}
-                            options={REASON_TYPES.map((t) => ({ label: t, value: t }))}
-                        />
+                        <select
+                            className="h-9 rounded-md border border-input bg-background px-3 text-sm"
+                            value={filters.status || ''}
+                            onChange={(e) => setFilters({ ...filters, status: e.target.value })}
+                        >
+                            <option value="">All statuses</option>
+                            {STATUS_FILTERS.map((status) => (
+                                <option key={status} value={status}>
+                                    {status}
+                                </option>
+                            ))}
+                        </select>
                         <FilterActionButtons
                             onApplyFilters={() => handleFilters(filters)}
                             onClearClick={clearFilters}
@@ -236,14 +245,14 @@ const ReasonMaster = () => {
             <DeleteConfirmation
                 open={!!deleteTarget}
                 onClose={() => setDeleteTarget(null)}
-                title="Are you sure you want to delete this reason?"
+                title="Are you sure you want to deactivate this reason?"
                 onConfirm={handleDeleteConfirm}
             />
 
             <ViewAccessDeniedDialog
                 open={isPermissionDeniedOpen}
                 onClose={() => setIsPermissionDeniedOpen(false)}
-                options={{ description: "You don't have access to manage the shortage/return reasons." }}
+                options={{ description: "You don't have access to manage the discrepancy reasons." }}
             />
         </PageLoader>
     );
@@ -254,7 +263,7 @@ interface ReasonMasterFormProps {
     onClose: () => void;
     editData: ShortageReturnReason | null;
     onCreate: (data: ShortageReturnReasonPayload) => Promise<any>;
-    onUpdate: (data: ShortageReturnReasonPayload & { id: string }) => Promise<any>;
+    onUpdate: (data: Partial<ShortageReturnReasonPayload> & { id: string }) => Promise<any>;
 }
 
 function ReasonMasterForm({ open, onClose, editData, onCreate, onUpdate }: ReasonMasterFormProps) {
@@ -262,23 +271,23 @@ function ReasonMasterForm({ open, onClose, editData, onCreate, onUpdate }: Reaso
     const form = useForm<ShortageReturnReasonPayload & { id?: string }>({
         resolver: zodResolver(shortageReturnReasonSchema),
         defaultValues: {
-            name: editData?.name || editData?.reason || '',
+            reason: editData?.reason || editData?.name || '',
             description: editData?.description || '',
-            type: (editData?.type as string) || 'SHORTAGE',
-            isActive: editData?.isActive ?? editData?.active ?? true,
+            timezone: editData?.timezone || 'Asia/Kolkata',
+            status: (editData?.status as 'ACTIVE' | 'INACTIVE') || 'ACTIVE',
             ...(editData ? { id: editData.id } : {}),
         },
     });
 
-    const { handleSubmit, reset } = form;
-    const currentType = form.watch('type');
+    const { handleSubmit, reset, watch, setValue } = form;
+    const currentStatus = watch('status');
 
     async function onSubmit(values: ShortageReturnReasonPayload & { id?: string }) {
-        const payload = {
-            name: values.name,
+        const payload: ShortageReturnReasonPayload = {
+            reason: values.reason,
             description: values.description || undefined,
-            type: values.type,
-            isActive: values.isActive,
+            timezone: values.timezone,
+            status: values.status,
         };
         try {
             if (isEditing && editData) {
@@ -309,34 +318,14 @@ function ReasonMasterForm({ open, onClose, editData, onCreate, onUpdate }: Reaso
                     <form onSubmit={handleSubmit(onSubmit)} className="space-y-3 text-xs">
                         <FormField
                             control={form.control}
-                            name="type"
-                            render={({ field }) => (
-                                <FormItem className="gap-1">
-                                    <Label className="gap-1 text-xs">
-                                        Type <MandatoryField />
-                                    </Label>
-                                    <FormControl>
-                                        <SelectPopover
-                                            options={REASON_TYPES.map((t) => ({ label: t, value: t }))}
-                                            title="Type"
-                                            selectedValue={currentType}
-                                            onSelect={field.onChange}
-                                        />
-                                    </FormControl>
-                                    <FormMessage className="text-[10px]" />
-                                </FormItem>
-                            )}
-                        />
-                        <FormField
-                            control={form.control}
-                            name="name"
+                            name="reason"
                             render={({ field }) => (
                                 <FormItem className="gap-1">
                                     <Label className="gap-1 text-xs">
                                         Reason <MandatoryField />
                                     </Label>
                                     <FormControl>
-                                        <Input {...field} className="h-7 text-xs" placeholder="Enter reason" />
+                                        <Input {...field} className="h-7 text-xs" placeholder="e.g. Damaged in transit" />
                                     </FormControl>
                                     <FormMessage className="text-[10px]" />
                                 </FormItem>
@@ -355,6 +344,28 @@ function ReasonMasterForm({ open, onClose, editData, onCreate, onUpdate }: Reaso
                                 </FormItem>
                             )}
                         />
+                        <FormField
+                            control={form.control}
+                            name="timezone"
+                            render={({ field }) => (
+                                <FormItem className="gap-1">
+                                    <Label className="gap-1 text-xs">
+                                        Timezone <MandatoryField />
+                                    </Label>
+                                    <FormControl>
+                                        <Input {...field} className="h-7 text-xs" placeholder="e.g. Asia/Kolkata" />
+                                    </FormControl>
+                                    <FormMessage className="text-[10px]" />
+                                </FormItem>
+                            )}
+                        />
+                        <div className="flex items-center gap-2 pt-1">
+                            <Switch
+                                checked={currentStatus !== 'INACTIVE'}
+                                onCheckedChange={(checked) => setValue('status', checked ? 'ACTIVE' : 'INACTIVE')}
+                            />
+                            <Label className="text-xs">{currentStatus === 'INACTIVE' ? 'Inactive' : 'Active'}</Label>
+                        </div>
                         <div className="flex items-end justify-end gap-2 pt-2">
                             <Button type="button" variant="outline" className="px-2 py-1 text-xs" onClick={onClose}>
                                 Cancel

@@ -81,10 +81,18 @@ export interface CompanyDebtorOrder {
     totalAmount?: number;
 }
 
+export interface CompanyDebtorReference {
+    id: string;
+    name?: string;
+    accountNumber?: string;
+}
+
 export interface CompanyDebtorOrderConfiguration {
     id?: string;
     companyDebtorId: string;
     companyDebtorName?: string;
+    companyDebtorAccountNumber?: string;
+    companyDebtor?: CompanyDebtorReference | null;
     orderEnabled: boolean;
     allowedOrderSources: CompanyDebtorOrderSource[];
     cutoffTime: string;
@@ -98,6 +106,7 @@ export interface CompanyDebtorOrderConfiguration {
     responsibleByName?: string;
     defaultWarehouseId?: string;
     defaultWarehouseName?: string;
+    status?: string;
 }
 
 // --------------------------------------- List / Get / Report ---------------------------------------

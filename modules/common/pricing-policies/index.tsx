@@ -21,7 +21,14 @@ import useUsersPermissions from '@/components/permission-guards/useUsersPermissi
 import ConfirmDialog from '@/components/confirm-dialog';
 import { Badge } from '@/components/ui/badge';
 
-const PricingPolicies = () => {
+const SYSTEM_MODULE = SYSTEM_MODULES?.POINT_OF_SALE?.PRICING_POLICIES;
+
+interface PricingPoliciesProps {
+    module?: { code: string };
+}
+
+const PricingPolicies = ({ module = SYSTEM_MODULE }: PricingPoliciesProps) => {
+    const MODULE_CODE = module?.code || SYSTEM_MODULE?.code;
     const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
     const [selectedItem, setSelectedItem] = useState<PricingPolicyDetails | null>(null);
@@ -115,7 +122,7 @@ const PricingPolicies = () => {
                         size="sm"
                         onClick={(e) => {
                             if (
-                                hasPermission(userGroupPermissions, SYSTEM_MODULES.POINT_OF_SALE.PRICING_POLICIES.code, [
+                                hasPermission(userGroupPermissions, MODULE_CODE, [
                                     SYSTEM_PERMISSIONS.UPDATE,
                                 ])
                             ) {
@@ -135,7 +142,7 @@ const PricingPolicies = () => {
                         size="sm"
                         onClick={(e) => {
                             if (
-                                hasPermission(userGroupPermissions, SYSTEM_MODULES.POINT_OF_SALE.PRICING_POLICIES.code, [
+                                hasPermission(userGroupPermissions, MODULE_CODE, [
                                     SYSTEM_PERMISSIONS.DELETE,
                                 ])
                             ) {
@@ -231,7 +238,7 @@ const PricingPolicies = () => {
                         <Button
                             onClick={() => {
                                 if (
-                                    hasPermission(userGroupPermissions, SYSTEM_MODULES.POINT_OF_SALE.PRICING_POLICIES.code, [
+                                    hasPermission(userGroupPermissions, MODULE_CODE, [
                                         SYSTEM_PERMISSIONS.CREATE,
                                     ])
                                 ) {

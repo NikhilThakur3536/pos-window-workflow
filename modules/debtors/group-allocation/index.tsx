@@ -3,7 +3,14 @@
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -15,20 +22,31 @@ import SelectPopover from '@/components/select-popover';
 import ApprovalDialog from '@/components/approval/ApprovalDialog';
 import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approval-required';
 import {
-    useGetGroupAllocationEligible,
-    useAllocateGroup,
-    useGetGroupAllocationList,
-    useGetGroupAllocation,
-    useReverseGroupAllocation,
-    GroupAllocationEligibleReceipt,
-    GroupAllocationRecord,
-} from '@/api-queries/group-allocation';
+    useGetGroupEligibleInvoices,
+    toGroupEligibleInvoices,
+    useAllocateReceiptToGroup,
+    useGetGroupAllocationHistory,
+    toGroupAllocationBatches,
+    useGetGroupAllocationBatch,
+    useReverseGroupAllocationBatch,
+    GroupEligibleInvoice,
+    GroupAllocationBatch,
+} from '@/api-queries/debtor-receipt-allocation';
+import { useGetDebtorReceipts, DebtorReceiptDetails } from '@/api-queries/debtor/receipts';
 import type { ColumnDef } from '@tanstack/react-table';
 import { TableHeaderToggle } from '@/components/table';
-import { ArrowRightLeft, CheckSquare, RotateCcw, Square } from 'lucide-react';
+import {
+    ArrowRightLeft,
+    CheckCircle2,
+    Eye,
+    Landmark,
+    RotateCcw,
+    UsersRound,
+    Wallet,
+} from 'lucide-react';
 import moment from 'moment';
 import { toast } from 'sonner';
-import { Checkbox } from '@/components/ui/checkbox';
+import { generateUUIDForData } from '@/utils/helpers';
 
 interface GroupAllocationModuleProps {
     moduleCode: string;
@@ -37,148 +55,217 @@ interface GroupAllocationModuleProps {
 const GroupAllocationModule = ({ moduleCode }: GroupAllocationModuleProps) => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
-    const [selectedReceipts, setSelectedReceipts] = useState<Set<string>>(new Set());
-    const [selectedDebtorId, setSelectedDebtorId] = useState<string | null>(null);
+    // Receipt selection
+    const [selectedReceipt, setSelectedReceipt] = useState<DebtorReceiptDetails | null>(null);
+    const [receiptSearch, setReceiptSearch] = useState('');
+
+    // Eligible group invoices + allocation amounts
+    const [allocationMap, setAllocationMap] = useState<Record<string, number>>({});
+    const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+
+    // Confirmation dialog
     const [allocateOpen, setAllocateOpen] = useState(false);
-    const [allocateReason, setAllocateReason] = useState('');
-    const [allocateToAll, setAllocateToAll] = useState(false);
-    const [search, setSearch] = useState('');
+    const [allocationDate, setAllocationDate] = useState(() => moment().format('YYYY-MM-DD'));
+
+    // Result + batch detail / reversal
+    const [lastBatch, setLastBatch] = useState<GroupAllocationBatch | null>(null);
     const [detailId, setDetailId] = useState<string | null>(null);
-    const [reverseTarget, setReverseTarget] = useState<GroupAllocationRecord | null>(null);
+    const [reverseTarget, setReverseTarget] = useState<GroupAllocationBatch | null>(null);
     const [reverseReason, setReverseReason] = useState('');
 
+    // History filters
+    const [historyFrom, setHistoryFrom] = useState('');
+    const [historyTo, setHistoryTo] = useState('');
+
     const { approval, openApproval, closeApproval, setApproval } = useApprovalRequired();
-    const allocateMut = useAllocateGroup();
-    const reverseMut = useReverseGroupAllocation();
+    const allocateMut = useAllocateReceiptToGroup();
+    const reverseMut = useReverseGroupAllocationBatch();
 
-    const eligibleQuery = useGetGroupAllocationEligible({ search });
-    const eligible = eligibleQuery.data?.data ?? { receipts: [], debtors: [] };
-    const allocationListQuery = useGetGroupAllocationList({});
-    const allocationList = allocationListQuery.data;
-    const isListLoading = allocationListQuery.isLoading;
-    const detailQuery = useGetGroupAllocation(detailId);
-    const allocationDetail = detailQuery.data?.data;
+    // Candidate receipts with unallocated balance
+    const receiptsQuery = useGetDebtorReceipts({
+        isAllocationPending: true,
+        limit: 100,
+        search: receiptSearch || undefined,
+    });
+    const receiptOptions = (receiptsQuery.data?.data?.rows || []).filter((r) => (r.unallocatedAmount || 0) > 0);
 
-    const totalSelected = useMemo(
-        () => (eligible.receipts || []).filter((r) => selectedReceipts.has(r.id)).length,
-        [eligible.receipts, selectedReceipts],
+    // Eligible invoices in the receipt's debtor group
+    const eligibleQuery = useGetGroupEligibleInvoices(
+        selectedReceipt ? { debtorReceiptId: selectedReceipt.id, limit: 200 } : null,
+    );
+    const eligibleInvoices = useMemo(
+        () => toGroupEligibleInvoices(eligibleQuery.data?.data),
+        [eligibleQuery.data],
     );
 
-    const toggleReceipt = (id: string) => {
-        setSelectedReceipts((prev) => {
-            const next = new Set(prev);
-            if (next.has(id)) next.delete(id);
-            else next.add(id);
+    // Resolve the debtor group to allocate against
+    const groupOptions = useMemo(() => {
+        const groups = new Map<string, string>();
+        eligibleInvoices.forEach((invoice) => {
+            const groupId = invoice.companyDebtorGroupId || invoice.debtorGroupId;
+            if (groupId) {
+                const existing = groups.get(groupId);
+                const debtorLabel = invoice.debtorName ? `${invoice.debtorName}` : '';
+                groups.set(groupId, existing ? `${existing}, ${debtorLabel}` : debtorLabel || groupId);
+            }
+        });
+        return Array.from(groups.entries()).map(([value, label]) => ({ value, label: label || value }));
+    }, [eligibleInvoices]);
+
+    const effectiveGroupId = selectedGroupId || groupOptions[0]?.value ||
+        selectedReceipt?.CompanyDebtor?.CompanyCreditorSetting?.debtorGroupId || '';
+
+    // Allocation totals
+    const totalAllocated = useMemo(
+        () =>
+            eligibleInvoices.reduce((sum, invoice) => {
+                const invoiceId = invoice.debtorInvoicingOrderId || invoice.id;
+                return sum + (invoiceId ? Number(allocationMap[invoiceId] || 0) : 0);
+            }, 0),
+        [eligibleInvoices, allocationMap],
+    );
+    const receiptUnallocated = selectedReceipt?.unallocatedAmount || 0;
+    const isOverAllocated = totalAllocated > receiptUnallocated;
+
+    const setInvoiceAmount = (invoiceId: string, value: string) => {
+        const parsed = Number(value);
+        setAllocationMap((prev) => {
+            const next = { ...prev };
+            if (isNaN(parsed) || parsed <= 0) delete next[invoiceId];
+            else next[invoiceId] = parsed;
             return next;
         });
     };
 
-    const toggleAll = () => {
-        const receiptIds = (eligible.receipts || []).map((r) => r.id);
-        if (totalSelected === receiptIds.length) setSelectedReceipts(new Set());
-        else setSelectedReceipts(new Set(receiptIds));
+    const resetFlow = () => {
+        setSelectedReceipt(null);
+        setAllocationMap({});
+        setSelectedGroupId(null);
+        setLastBatch(null);
+        setAllocationDate(moment().format('YYYY-MM-DD'));
+    };
+
+    // History
+    const historyQuery = useGetGroupAllocationHistory({
+        fromDate: historyFrom || undefined,
+        toDate: historyTo || undefined,
+        limit: 50,
+        offset: 0,
+    });
+    const historyRows = useMemo(() => toGroupAllocationBatches(historyQuery.data?.data), [historyQuery.data]);
+    const detailQuery = useGetGroupAllocationBatch(detailId);
+    const allocationDetail = detailQuery.data?.data;
+
+    const runAllocatePayload = (approvalToken?: string) => {
+        if (!selectedReceipt) return;
+        const allocations = eligibleInvoices
+            .filter((invoice) => {
+                const id = invoice.debtorInvoicingOrderId || invoice.id;
+                return id && Number(allocationMap[id] || 0) > 0;
+            })
+            .map((invoice) => ({
+                debtorInvoicingOrderId: invoice.debtorInvoicingOrderId || invoice.id as string,
+                allocatedAmount: Number(allocationMap[invoice.debtorInvoicingOrderId || (invoice.id as string)] || 0),
+            }));
+
+        return {
+            debtorReceiptId: selectedReceipt.id,
+            companyDebtorGroupId: effectiveGroupId,
+            clientDocumentId: generateUUIDForData(),
+            allocationDate,
+            allocations,
+            ...(approvalToken ? { approvalToken } : {}),
+        };
     };
 
     const handleAllocateConfirm = () => {
-        allocateMut.mutate(
-            {
-                ...(selectedDebtorId ? { companyDebtorId: selectedDebtorId } : {}),
-                receiptIds: Array.from(selectedReceipts),
-                allocateToAll,
-                reason: allocateReason.trim() || undefined,
+        const payload = runAllocatePayload();
+        if (!payload || payload.allocations.length === 0) return;
+        allocateMut.mutate(payload, {
+            onSuccess: (data) => {
+                if (data?.success) {
+                    toast.success('Group allocation completed');
+                    setLastBatch(data?.data || null);
+                    setAllocateOpen(false);
+                    eligibleQuery.refetch();
+                    receiptsQuery.refetch();
+                    historyQuery.refetch();
+                } else {
+                    toast.error(data?.message || 'Allocation failed');
+                }
             },
-            {
-                onSuccess: (data) => {
-                    if (data?.success) {
-                        toast.success('Group allocation completed');
-                        setAllocateOpen(false);
-                        setAllocateReason('');
-                        setSelectedReceipts(new Set());
-                        eligibleQuery.refetch();
-                    } else {
-                        toast.error(data?.message || 'Allocation failed');
-                    }
-                },
-                onError: (error) => {
-                    handleApproval(error, 'Group Payment Allocation');
-                },
-            },
-        );
+            onError: (error) => handleApproval(error, 'Group Payment Allocation'),
+        });
     };
 
     const runAllocate = (approvalToken: string) => {
-        allocateMut.mutate(
-            {
-                ...(selectedDebtorId ? { companyDebtorId: selectedDebtorId } : {}),
-                receiptIds: Array.from(selectedReceipts),
-                allocateToAll,
-                reason: allocateReason.trim() || undefined,
-                approvalToken,
+        const payload = runAllocatePayload(approvalToken);
+        if (!payload || payload.allocations.length === 0) return;
+        allocateMut.mutate(payload, {
+            onSuccess: (data) => {
+                if (data?.success) {
+                    toast.success('Group allocation completed');
+                    setLastBatch(data?.data || null);
+                    setAllocateOpen(false);
+                    eligibleQuery.refetch();
+                    receiptsQuery.refetch();
+                    historyQuery.refetch();
+                } else {
+                    toast.error(data?.message || 'Allocation failed');
+                }
             },
-            {
-                onSuccess: (data) => {
-                    if (data?.success) {
-                        toast.success('Group allocation completed');
-                        setAllocateOpen(false);
-                        setAllocateReason('');
-                        setSelectedReceipts(new Set());
-                        eligibleQuery.refetch();
-                    } else {
-                        toast.error(data?.message || 'Allocation failed');
-                    }
-                },
-                onError: (error) => {
-                    handleApproval(error, 'Group Payment Allocation');
-                },
-            },
-        );
+            onError: (error) => handleApproval(error, 'Group Payment Allocation'),
+        });
     };
 
     const handleReverseConfirm = () => {
-        if (!reverseTarget?.id) return;
+        if (!reverseTarget) return;
+        const batchId =
+            reverseTarget.allocationBatchId || reverseTarget.id;
+        if (!batchId) return;
         reverseMut.mutate(
             {
-                allocationId: reverseTarget.id,
+                allocationBatchId: batchId,
                 reason: reverseReason.trim() || undefined,
             },
             {
                 onSuccess: (data) => {
                     if (data?.success) {
-                        toast.success('Allocation reversed');
+                        toast.success('Allocation batch reversed');
                         setReverseTarget(null);
                         setReverseReason('');
+                        historyQuery.refetch();
                     } else {
                         toast.error(data?.message || 'Reverse failed');
                     }
                 },
-                onError: (error) => {
-                    handleApproval(error, 'Reverse Group Allocation');
-                },
+                onError: (error) => handleApproval(error, 'Reverse Group Allocation'),
             },
         );
     };
 
     const runReverse = (approvalToken: string) => {
-        if (!reverseTarget?.id) return;
+        if (!reverseTarget) return;
+        const batchId = reverseTarget.allocationBatchId || reverseTarget.id;
+        if (!batchId) return;
         reverseMut.mutate(
             {
-                allocationId: reverseTarget.id,
+                allocationBatchId: batchId,
                 reason: reverseReason.trim() || undefined,
                 approvalToken,
             },
             {
                 onSuccess: (data) => {
                     if (data?.success) {
-                        toast.success('Allocation reversed');
+                        toast.success('Allocation batch reversed');
                         setReverseTarget(null);
                         setReverseReason('');
+                        historyQuery.refetch();
                     } else {
                         toast.error(data?.message || 'Reverse failed');
                     }
                 },
-                onError: (error) => {
-                    handleApproval(error, 'Reverse Group Allocation');
-                },
+                onError: (error) => handleApproval(error, 'Reverse Group Allocation'),
             },
         );
     };
@@ -193,199 +280,374 @@ const GroupAllocationModule = ({ moduleCode }: GroupAllocationModuleProps) => {
         }
     };
 
-    const eligibleColumns: ColumnDef<GroupAllocationEligibleReceipt>[] = [
+    const eligibleColumns: ColumnDef<GroupEligibleInvoice>[] = [
         {
-            id: 'select',
-            header: () => (
-                <button type="button" onClick={toggleAll} className="inline-flex items-center gap-1">
-                    {totalSelected === (eligible.receipts || []).length && (eligible.receipts || []).length > 0 ? (
-                        <CheckSquare className="h-4 w-4" />
-                    ) : (
-                        <Square className="h-4 w-4" />
-                    )}
-                </button>
-            ),
+            accessorKey: 'invoiceNumber',
+            header: (data) => <TableHeaderToggle {...data}>Invoice No</TableHeaderToggle>,
+        },
+        {
+            accessorKey: 'invoiceDate',
+            header: (data) => <TableHeaderToggle {...data}>Invoice Date</TableHeaderToggle>,
             cell: ({ row }) => (
-                <Checkbox
-                    checked={selectedReceipts.has(row.original.id)}
-                    onCheckedChange={() => toggleReceipt(row.original.id)}
-                />
+                <div>
+                    {row.getValue('invoiceDate')
+                        ? moment(String(row.getValue('invoiceDate'))).format('DD/MM/YYYY')
+                        : 'N/A'}
+                </div>
+            ),
+        },
+        {
+            accessorKey: 'debtorName',
+            header: (data) => <TableHeaderToggle {...data}>Debtor</TableHeaderToggle>,
+            cell: ({ row }) => (
+                <div>
+                    {row.original.debtorName || 'N/A'}{' '}
+                    {row.original.accountNumber ? (
+                        <span className="text-muted-foreground">({row.original.accountNumber})</span>
+                    ) : null}
+                </div>
+            ),
+        },
+        {
+            accessorKey: 'outstandingAmount',
+            header: (data) => <TableHeaderToggle {...data}>Outstanding</TableHeaderToggle>,
+            cell: ({ row }) => (
+                <div className="font-semibold text-red-700">
+                    {currencySymbol} {Number(row.getValue('outstandingAmount') || 0).toFixed(2)}
+                </div>
+            ),
+        },
+        {
+            id: 'allocatedAmount',
+            header: () => <div>Allocation Amount</div>,
+            cell: ({ row }) => {
+                const invoiceId = row.original.debtorInvoicingOrderId || row.original.id;
+                if (!invoiceId) return <div>-</div>;
+                const outstanding = Number(row.original.outstandingAmount || 0);
+                return (
+                    <Input
+                        type="number"
+                        min={0}
+                        max={outstanding}
+                        step="0.01"
+                        className="h-8 w-32 text-xs"
+                        placeholder="0.00"
+                        value={allocationMap[invoiceId] || ''}
+                        onChange={(e) => setInvoiceAmount(invoiceId, e.target.value)}
+                    />
+                );
+            },
+        },
+    ];
+
+    const historyColumns: ColumnDef<GroupAllocationBatch>[] = [
+        {
+            accessorKey: 'allocationNumber',
+            header: (data) => <TableHeaderToggle {...data}>Batch No</TableHeaderToggle>,
+            cell: ({ row }) => (
+                <div className="font-medium">
+                    {row.original.allocationNumber ||
+                        row.original.allocationBatchId ||
+                        row.original.id ||
+                        'N/A'}
+                </div>
             ),
         },
         {
             accessorKey: 'receiptNumber',
-            header: (data) => <TableHeaderToggle {...data}>Receipt No</TableHeaderToggle>,
-        },
-        {
-            accessorKey: 'debtorName',
-            header: (data) => <TableHeaderToggle {...data}>Debtor</TableHeaderToggle>,
-            cell: ({ row }) => (
-                <div>
-                    {row.original.debtorName || ''}{' '}
-                    {row.original.accountNumber ? <span className="text-muted-foreground">({row.original.accountNumber})</span> : null}
-                </div>
-            ),
-        },
-        {
-            accessorKey: 'receiptDate',
-            header: (data) => <TableHeaderToggle {...data}>Receipt Date</TableHeaderToggle>,
-            cell: ({ row }) => (
-                <div>{row.getValue('receiptDate') ? moment(String(row.getValue('receiptDate'))).format('DD/MM/YYYY') : 'N/A'}</div>
-            ),
-        },
-        {
-            accessorKey: 'unallocatedAmount',
-            header: (data) => <TableHeaderToggle {...data}>Unallocated</TableHeaderToggle>,
-            cell: ({ row }) => (
-                <div>
-                    {currencySymbol} {row.getValue('unallocatedAmount') || '0.00'}
-                </div>
-            ),
-        },
-    ];
-
-    const historyColumns: ColumnDef<GroupAllocationRecord>[] = [
-        {
-            accessorKey: 'allocationNumber',
-            header: (data) => <TableHeaderToggle {...data}>Allocation No</TableHeaderToggle>,
-        },
-        {
-            accessorKey: 'debtorName',
-            header: (data) => <TableHeaderToggle {...data}>Debtor</TableHeaderToggle>,
-            cell: ({ row }) => (
-                <div>
-                    {row.original.debtorName || ''}{' '}
-                    {row.original.accountNumber ? <span className="text-muted-foreground">({row.original.accountNumber})</span> : null}
-                </div>
-            ),
-        },
-        {
-            accessorKey: 'receipts',
-            header: (data) => <TableHeaderToggle {...data}>Receipts</TableHeaderToggle>,
-            cell: ({ row }) => <div>{row.getValue('receipts') || 0}</div>,
+            header: (data) => <TableHeaderToggle {...data}>Receipt</TableHeaderToggle>,
+            cell: ({ row }) => <div>{row.original.receiptNumber || 'N/A'}</div>,
         },
         {
             accessorKey: 'totalAllocated',
             header: (data) => <TableHeaderToggle {...data}>Total Allocated</TableHeaderToggle>,
             cell: ({ row }) => (
-                <div>
-                    {currencySymbol} {row.getValue('totalAllocated') || '0.00'}
+                <div className="font-semibold">
+                    {currencySymbol} {Number(row.getValue('totalAllocated') || 0).toFixed(2)}
                 </div>
             ),
         },
         {
-            accessorKey: 'allocatedAt',
-            header: (data) => <TableHeaderToggle {...data}>Allocated At</TableHeaderToggle>,
-            cell: ({ row }) => (
-                <div>
-                    {row.getValue('allocatedAt') ? moment(String(row.getValue('allocatedAt'))).format('DD/MM/YYYY HH:mm') : 'N/A'}
-                </div>
-            ),
+            accessorKey: 'allocationDate',
+            header: (data) => <TableHeaderToggle {...data}>Date</TableHeaderToggle>,
+            cell: ({ row }) =>
+                row.getValue('allocationDate') ? (
+                    <div>{moment(String(row.getValue('allocationDate'))).format('DD/MM/YYYY')}</div>
+                ) : (
+                    <div>N/A</div>
+                ),
+        },
+        {
+            accessorKey: 'status',
+            header: (data) => <TableHeaderToggle {...data}>Status</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const status = String(row.original.status || 'ACTIVE').toUpperCase();
+                const reversed = !!row.original.reversedAt;
+                return (
+                    <span
+                        className={`rounded px-2 py-0.5 text-xs font-semibold ${
+                            reversed ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'
+                        }`}
+                    >
+                        {reversed ? 'REVERSED' : status || 'ACTIVE'}
+                    </span>
+                );
+            },
         },
         {
             id: 'actions',
             header: () => <div>Actions</div>,
-            cell: ({ row }) => (
-                <div className="flex items-center gap-2">
-                    <Button variant="outline" size="sm" onClick={() => setDetailId(row.original.id)}>
-                        View
-                    </Button>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        className="flex items-center gap-1"
-                        onClick={() => {
-                            setReverseTarget(row.original);
-                            setReverseReason('');
-                        }}
-                    >
-                        <RotateCcw className="h-3.5 w-3.5" /> Reverse
-                    </Button>
-                </div>
-            ),
+            cell: ({ row }) => {
+                const batchId = row.original.allocationBatchId || row.original.id;
+                const reversed = !!row.original.reversedAt;
+                return (
+                    <div className="flex items-center gap-2">
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setDetailId(batchId)}
+                            className="flex items-center gap-1"
+                        >
+                            <Eye className="h-3.5 w-3.5" /> View
+                        </Button>
+                        {!reversed ? (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className="flex items-center gap-1 text-red-600 hover:bg-red-50 hover:text-red-700"
+                                onClick={() => {
+                                    setReverseTarget(row.original);
+                                    setReverseReason('');
+                                }}
+                            >
+                                <RotateCcw className="h-3.5 w-3.5" /> Reverse
+                            </Button>
+                        ) : null}
+                    </div>
+                );
+            },
         },
     ];
 
-    return (
-        <PageLoader isLoading={eligibleQuery.isLoading && isListLoading}>
-            <div className="space-y-4 p-3">
-                <div className="text-lg font-bold">Group Payment Allocation</div>
+    const isLoading =
+        (eligibleQuery.isLoading && !!selectedReceipt) ||
+        historyQuery.isLoading ||
+        (detailQuery.isLoading && !!detailId);
 
-                <div className="flex items-center gap-2">
-                    <Input
-                        placeholder="Search receipts or debtors"
-                        className="h-8 w-64 text-xs"
-                        value={search}
-                        onChange={(e) => setSearch(e.target.value)}
-                    />
-                    <SelectPopover
-                        title="allocate to debtor"
-                        selectedValue={selectedDebtorId}
-                        options={(eligible.debtors || []).map((d) => ({
-                            value: d.id,
-                            label: `${d.debtorName || ''} (${d.accountNumber || ''})`,
-                        }))}
-                        onSelect={(val) => setSelectedDebtorId(val || null)}
-                    />
-                    <div className="flex items-center gap-1 rounded-md border px-2 py-1">
-                        <Checkbox checked={allocateToAll} onCheckedChange={(v) => setAllocateToAll(!!v)} />
-                        <Label className="text-xs">Allocate to all eligible debtors</Label>
+    return (
+        <PageLoader isLoading={isLoading}>
+            <div className="space-y-4 p-3">
+                <div className="text-lg font-bold">Group Debtor Payment Allocation</div>
+                <p className="text-xs text-muted-foreground">
+                    Allocate a single receipt across invoices belonging to debtors in the same debtor group.
+                </p>
+
+                {/* Step 1 - select receipt */}
+                <div className="flex flex-wrap items-end gap-3">
+                    <div className="min-w-[280px]">
+                        <Label className="text-xs">Select Receipt</Label>
+                        <SelectPopover
+                            title="debtor receipt"
+                            selectedValue={selectedReceipt?.id || null}
+                            options={receiptOptions.map((r) => ({
+                                value: r.id,
+                                label: `${r.referenceNumber} (${moment(r.receiptDate).format('DD/MM/YYYY')}) - ${r.CompanyDebtor?.name || ''} - ${currencySymbol}${Number(r.unallocatedAmount || 0).toFixed(2)} unallocated`,
+                            }))}
+                            onSelect={(val) => {
+                                const receipt = receiptOptions.find((r) => r.id === val) || null;
+                                setSelectedReceipt(receipt);
+                                setAllocationMap({});
+                                setSelectedGroupId(null);
+                            }}
+                            onSearch={setReceiptSearch}
+                            isSearching={receiptsQuery.isFetching}
+                        />
                     </div>
-                    <Button
-                        className="flex items-center gap-1"
-                        disabled={totalSelected === 0 && !allocateToAll}
-                        onClick={() => setAllocateOpen(true)}
-                    >
-                        <ArrowRightLeft className="h-4 w-4" /> Allocate ({totalSelected})
-                    </Button>
+
+                    {selectedReceipt ? (
+                        <div className="flex items-center gap-4 rounded-md border bg-muted/30 px-3 py-2">
+                            <div className="flex items-center gap-2 text-sm">
+                                <Wallet className="h-4 w-4 text-blue-600" />
+                                <span className="text-muted-foreground">Receipt unallocated:</span>
+                                <span className="font-semibold">
+                                    {currencySymbol} {receiptUnallocated.toFixed(2)}
+                                </span>
+                            </div>
+                            <div className="flex items-center gap-2 text-sm">
+                                <Landmark className="h-4 w-4 text-blue-600" />
+                                <span className="text-muted-foreground">Total to allocate:</span>
+                                <span className={`font-semibold ${isOverAllocated ? 'text-red-600' : 'text-green-700'}`}>
+                                    {currencySymbol} {totalAllocated.toFixed(2)}
+                                </span>
+                            </div>
+                        </div>
+                    ) : null}
                 </div>
 
-                <div className="text-sm font-semibold">Eligible Receipts</div>
-                <DataTable
-                    query={eligibleQuery}
-                    data={eligible.receipts || []}
-                    columns={eligibleColumns}
-                    totalRowCount={(eligible.receipts || []).length}
-                />
+                {/* Step 2 - eligible invoices */}
+                {selectedReceipt ? (
+                    <>
+                        <Separator />
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="text-sm font-semibold">
+                                Eligible Invoices (Debtor Group)
+                                {eligibleInvoices.length ? ` - ${eligibleInvoices.length} invoice(s)` : ''}
+                            </div>
+                            {groupOptions.length ? (
+                                <div className="flex items-center gap-2">
+                                    <Label className="text-xs">Debtor Group</Label>
+                                    <SelectPopover
+                                        title="debtor group"
+                                        selectedValue={effectiveGroupId}
+                                        options={groupOptions}
+                                        onSelect={(val) => setSelectedGroupId(val || null)}
+                                        wrapperClass="min-w-[220px]"
+                                    />
+                                </div>
+                            ) : (
+                                <div className="flex items-center gap-2 text-xs">
+                                    <UsersRound className="h-4 w-4 text-muted-foreground" />
+                                    <span className="text-muted-foreground">
+                                        Group mapping from receipt debtor:{' '}
+                                        <span className="font-medium text-foreground">
+                                            {effectiveGroupId || 'Not assigned - assign companyDebtorGroupId to debtors'}
+                                        </span>
+                                    </span>
+                                </div>
+                            )}
+                        </div>
 
-                {!eligible.receipts?.length && !eligibleQuery.isLoading ? (
-                    <Card>
-                        <CardContent className="p-6 text-center text-sm text-muted-foreground">
-                            No unallocated receipts available.
-                        </CardContent>
-                    </Card>
+                        {eligibleInvoices.length ? (
+                            <>
+                                <DataTable
+                                    query={eligibleQuery}
+                                    data={eligibleInvoices}
+                                    columns={eligibleColumns}
+                                    totalRowCount={eligibleInvoices.length}
+                                />
+                                {isOverAllocated ? (
+                                    <div className="text-xs font-medium text-red-600">
+                                        Total allocation exceeds the receipt unallocated amount ({currencySymbol}{' '}
+                                        {receiptUnallocated.toFixed(2)}).
+                                    </div>
+                                ) : null}
+                                <div className="flex items-center justify-end">
+                                    <Button
+                                        className="flex items-center gap-1"
+                                        disabled={
+                                            totalAllocated <= 0 ||
+                                            isOverAllocated ||
+                                            allocateMut.isPending ||
+                                            !effectiveGroupId
+                                        }
+                                        onClick={() => setAllocateOpen(true)}
+                                    >
+                                        <ArrowRightLeft className="h-4 w-4" /> Allocate{' '}
+                                        {currencySymbol} {totalAllocated.toFixed(2)}
+                                    </Button>
+                                </div>
+                            </>
+                        ) : (
+                            <Card>
+                                <CardContent className="p-6 text-center text-sm text-muted-foreground">
+                                    {eligibleQuery.isLoading
+                                        ? 'Fetching eligible invoices...'
+                                        : 'No invoices are eligible for allocation against this receipt. Ensure the relevant debtors have companyDebtorGroupId assigned.'}
+                                </CardContent>
+                            </Card>
+                        )}
+                    </>
                 ) : null}
 
-                <Separator className="my-2" />
-
-                <div className="text-sm font-semibold">Allocation History</div>
+                {/* Step 3 - history */}
+                <Separator />
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-sm font-semibold">Allocation Batch History</div>
+                    <div className="flex items-center gap-2">
+                        <div className="text-xs">From</div>
+                        <Input
+                            type="date"
+                            className="h-8 w-40 text-xs"
+                            value={historyFrom}
+                            onChange={(e) => setHistoryFrom(e.target.value)}
+                        />
+                        <div className="text-xs">To</div>
+                        <Input
+                            type="date"
+                            className="h-8 w-40 text-xs"
+                            value={historyTo}
+                            onChange={(e) => setHistoryTo(e.target.value)}
+                        />
+                    </div>
+                </div>
                 <DataTable
-                    query={allocationListQuery}
-                    data={allocationList?.data?.rows || []}
+                    query={historyQuery}
+                    data={historyRows}
                     columns={historyColumns}
-                    totalRowCount={allocationList?.data?.count || 0}
+                    totalRowCount={historyRows.length}
                 />
             </div>
 
-            {/* Allocate confirmation */}
+            {/* Confirm allocation */}
             <Dialog open={allocateOpen} onOpenChange={setAllocateOpen}>
-                <DialogContent className="sm:max-w-[480px]">
+                <DialogContent className="sm:max-w-[520px]">
                     <DialogHeader>
                         <DialogTitle>Confirm Group Allocation</DialogTitle>
                         <DialogDescription>
-                            {allocateToAll
-                                ? 'This will allocate the selected receipts against all eligible debtors.'
-                                : `This will allocate ${totalSelected} receipt(s) to ${(eligible.debtors || []).find((d) => d.id === selectedDebtorId)?.debtorName || 'the selected debtor'}.`}
+                            {selectedReceipt?.referenceNumber || 'Selected receipt'} will be allocated across{' '}
+                            {eligibleInvoices.filter((invoice) => {
+                                const id = invoice.debtorInvoicingOrderId || invoice.id;
+                                return id && Number(allocationMap[id] || 0) > 0;
+                            }).length}{' '}
+                            invoice(s) in the selected debtor group.
                         </DialogDescription>
                     </DialogHeader>
                     <div className="space-y-3">
+                        <div className="grid grid-cols-2 gap-2 text-sm">
+                            <div className="flex items-center justify-between">
+                                <span className="text-muted-foreground">Receipt unallocated:</span>
+                                <span className="font-medium">
+                                    {currencySymbol} {receiptUnallocated.toFixed(2)}
+                                </span>
+                            </div>
+                            <div className="flex items-center justify-between">
+                                <span className="text-muted-foreground">Total to allocate:</span>
+                                <span className="font-semibold text-green-700">
+                                    {currencySymbol} {totalAllocated.toFixed(2)}
+                                </span>
+                            </div>
+                        </div>
                         <div>
-                            <Label className="text-xs">Reason (optional)</Label>
-                            <Textarea
-                                className="h-16 text-xs"
-                                value={allocateReason}
-                                onChange={(e) => setAllocateReason(e.target.value)}
+                            <Label className="text-xs">Allocation Date</Label>
+                            <Input
+                                type="date"
+                                className="h-8 text-xs"
+                                value={allocationDate}
+                                onChange={(e) => setAllocationDate(e.target.value)}
                             />
+                        </div>
+                        <div className="max-h-48 space-y-1 overflow-auto rounded-md border p-2 text-xs">
+                            {eligibleInvoices
+                                .filter((invoice) => {
+                                    const id = invoice.debtorInvoicingOrderId || invoice.id;
+                                    return id && Number(allocationMap[id] || 0) > 0;
+                                })
+                                .map((invoice) => (
+                                    <div
+                                        key={invoice.debtorInvoicingOrderId || invoice.id}
+                                        className="flex items-center justify-between border-b py-1 last:border-0"
+                                    >
+                                        <span>
+                                            {invoice.invoiceNumber || 'Invoice'} - {invoice.debtorName || ''}
+                                        </span>
+                                        <span className="font-medium">
+                                            {currencySymbol}{' '}
+                                            {Number(
+                                                allocationMap[invoice.debtorInvoicingOrderId || (invoice.id as string)] || 0,
+                                            ).toFixed(2)}
+                                        </span>
+                                    </div>
+                                ))}
                         </div>
                     </div>
                     <DialogFooter>
@@ -394,7 +656,7 @@ const GroupAllocationModule = ({ moduleCode }: GroupAllocationModuleProps) => {
                         </Button>
                         <Button
                             className="bg-blue-600 hover:bg-blue-700"
-                            disabled={allocateMut.isPending}
+                            disabled={allocateMut.isPending || isOverAllocated}
                             onClick={handleAllocateConfirm}
                         >
                             {allocateMut.isPending ? 'Allocating...' : 'Confirm Allocation'}
@@ -403,23 +665,81 @@ const GroupAllocationModule = ({ moduleCode }: GroupAllocationModuleProps) => {
                 </DialogContent>
             </Dialog>
 
+            {/* Allocation result */}
+            <Dialog open={!!lastBatch} onOpenChange={(o) => !o && setLastBatch(null)}>
+                <DialogContent className="sm:max-w-[480px]">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            <CheckCircle2 className="h-5 w-5 text-green-600" /> Allocation Posted
+                        </DialogTitle>
+                    </DialogHeader>
+                    <DialogDescription>
+                        <div className="space-y-2 text-sm">
+                            <div className="flex items-center justify-between border-b py-1">
+                                <span className="text-muted-foreground">Allocation batch id:</span>
+                                <span className="font-mono text-xs font-semibold">
+                                    {lastBatch?.allocationBatchId || lastBatch?.id || 'N/A'}
+                                </span>
+                            </div>
+                            <div className="flex items-center justify-between border-b py-1">
+                                <span className="text-muted-foreground">Allocation no:</span>
+                                <span>{lastBatch?.allocationNumber || 'N/A'}</span>
+                            </div>
+                            <div className="flex items-center justify-between border-b py-1">
+                                <span className="text-muted-foreground">Total allocated:</span>
+                                <span className="font-semibold">
+                                    {currencySymbol} {Number(lastBatch?.totalAllocated || 0).toFixed(2)}
+                                </span>
+                            </div>
+                            <div className="flex items-center justify-between py-1">
+                                <span className="text-muted-foreground">Status:</span>
+                                <span>{lastBatch?.status || 'COMPLETED'}</span>
+                            </div>
+                        </div>
+                    </DialogDescription>
+                    <DialogFooter className="gap-2">
+                        <Button variant="outline" onClick={() => setLastBatch(null)}>
+                            Done
+                        </Button>
+                        {lastBatch?.allocationBatchId || lastBatch?.id ? (
+                            <Button
+                                className="bg-blue-600 hover:bg-blue-700"
+                                onClick={() => {
+                                    const id = lastBatch.allocationBatchId || lastBatch.id as string;
+                                    setDetailId(id);
+                                    setLastBatch(null);
+                                }}
+                            >
+                                View Batch
+                            </Button>
+                        ) : (
+                            <Button className="bg-blue-600 hover:bg-blue-700" onClick={resetFlow}>
+                                Allocate Another Receipt
+                            </Button>
+                        )}
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
             {/* Reverse confirmation */}
             <Dialog open={!!reverseTarget} onOpenChange={(o) => !o && setReverseTarget(null)}>
                 <DialogContent className="sm:max-w-[480px]">
                     <DialogHeader>
-                        <DialogTitle>Reverse Allocation</DialogTitle>
+                        <DialogTitle>Reverse Allocation Batch</DialogTitle>
                         <DialogDescription>
-                            Reverse the group allocation {reverseTarget?.allocationNumber || ''}. This will restore the
-                            receipt balances.
+                            This will reverse the entire allocation batch{' '}
+                            {reverseTarget?.allocationNumber || reverseTarget?.allocationBatchId || ''} and restore the
+                            receipt unallocated amount, invoice outstanding amounts and debtor balances.
                         </DialogDescription>
                     </DialogHeader>
                     <div className="space-y-3">
                         <div>
-                            <Label className="text-xs">Reason (optional)</Label>
+                            <Label className="text-xs">Reversal Reason</Label>
                             <Textarea
                                 className="h-16 text-xs"
                                 value={reverseReason}
                                 onChange={(e) => setReverseReason(e.target.value)}
+                                placeholder="Payment was allocated to incorrect invoices"
                             />
                         </div>
                     </div>
@@ -428,7 +748,7 @@ const GroupAllocationModule = ({ moduleCode }: GroupAllocationModuleProps) => {
                             Cancel
                         </Button>
                         <Button
-                            className="bg-blue-600 hover:bg-blue-700"
+                            className="bg-red-600 hover:bg-red-700"
                             disabled={reverseMut.isPending}
                             onClick={handleReverseConfirm}
                         >
@@ -438,46 +758,79 @@ const GroupAllocationModule = ({ moduleCode }: GroupAllocationModuleProps) => {
                 </DialogContent>
             </Dialog>
 
-            {/* Allocation detail */}
+            {/* Batch detail */}
             <Dialog open={!!detailId} onOpenChange={(o) => !o && setDetailId(null)}>
-                <DialogContent className="sm:max-w-[520px]">
+                <DialogContent className="sm:max-w-[560px]">
                     <DialogHeader>
-                        <DialogTitle>Allocation Details {allocationDetail?.allocationNumber ? `- ${allocationDetail.allocationNumber}` : ''}</DialogTitle>
+                        <DialogTitle>
+                            Allocation Batch Details{' '}
+                            {allocationDetail?.allocationNumber
+                                ? `- ${allocationDetail.allocationNumber}`
+                                : ''}
+                        </DialogTitle>
                     </DialogHeader>
                     <DialogDescription>
                         <div className="space-y-3">
                             <div className="grid grid-cols-2 gap-2 text-sm">
                                 <div>
-                                    <Label className="text-xs text-muted-foreground">Debtor</Label>
-                                    <div>{allocationDetail?.debtorName || 'N/A'}</div>
+                                    <Label className="text-xs text-muted-foreground">Batch Id</Label>
+                                    <div className="font-mono text-xs">
+                                        {allocationDetail?.allocationBatchId || allocationDetail?.id || 'N/A'}
+                                    </div>
+                                </div>
+                                <div>
+                                    <Label className="text-xs text-muted-foreground">Receipt</Label>
+                                    <div>{allocationDetail?.receiptNumber || 'N/A'}</div>
+                                </div>
+                                <div>
+                                    <Label className="text-xs text-muted-foreground">Allocation Type</Label>
+                                    <div>{allocationDetail?.allocationType || 'GROUP'}</div>
                                 </div>
                                 <div>
                                     <Label className="text-xs text-muted-foreground">Status</Label>
-                                    <div>{allocationDetail?.status || 'N/A'}</div>
+                                    <div>{allocationDetail?.reversedAt ? 'REVERSED' : allocationDetail?.status || 'ACTIVE'}</div>
                                 </div>
                                 <div>
-                                    <Label className="text-xs text-muted-foreground">Allocated At</Label>
+                                    <Label className="text-xs text-muted-foreground">Date</Label>
                                     <div>
-                                        {allocationDetail?.allocatedAt
-                                            ? moment(allocationDetail.allocatedAt).format('DD/MM/YYYY HH:mm')
+                                        {allocationDetail?.allocationDate
+                                            ? moment(allocationDetail.allocationDate).format('DD/MM/YYYY')
                                             : 'N/A'}
                                     </div>
                                 </div>
-                                {allocationDetail?.reason ? (
-                                    <div className="col-span-2">
-                                        <Label className="text-xs text-muted-foreground">Reason</Label>
-                                        <div>{allocationDetail.reason}</div>
+                                <div>
+                                    <Label className="text-xs text-muted-foreground">Total Allocated</Label>
+                                    <div className="font-semibold">
+                                        {currencySymbol} {Number(allocationDetail?.totalAllocated || 0).toFixed(2)}
                                     </div>
-                                ) : null}
+                                </div>
                             </div>
+
+                            {allocationDetail?.reversalReason ? (
+                                <div className="rounded-md border border-red-200 bg-red-50 p-2 text-xs">
+                                    <Label className="text-xs text-red-600">Reversal Reason</Label>
+                                    <div>{allocationDetail.reversalReason}</div>
+                                    {allocationDetail.reversedAt ? (
+                                        <div className="mt-1 text-muted-foreground">
+                                            Reversed {moment(allocationDetail.reversedAt).format('DD/MM/YYYY HH:mm')}
+                                            {allocationDetail.reversedBy ? ` by ${allocationDetail.reversedBy}` : ''}
+                                        </div>
+                                    ) : null}
+                                </div>
+                            ) : null}
 
                             {allocationDetail?.items?.length ? (
                                 <div className="space-y-1 border-t pt-2 text-sm">
-                                    <div className="font-semibold">Receipts</div>
+                                    <div className="font-semibold">Allocations ({allocationDetail.items.length})</div>
                                     {allocationDetail.items.map((item, idx) => (
-                                        <div key={idx} className="flex justify-between border-b py-1 last:border-0">
-                                            <span>{item.receiptNumber || item.receiptId || `Receipt ${idx + 1}`}</span>
-                                            <span>{currencySymbol} {item.allocatedAmount ?? 0}</span>
+                                        <div
+                                            key={idx}
+                                            className="flex justify-between border-b py-1 text-xs last:border-0"
+                                        >
+                                            <span>{item.invoiceNumber || item.debtorInvoicingOrderId || `Invoice ${idx + 1}`}</span>
+                                            <span className="font-medium">
+                                                {currencySymbol} {Number(item.allocatedAmount || 0).toFixed(2)}
+                                            </span>
                                         </div>
                                     ))}
                                 </div>
@@ -488,6 +841,21 @@ const GroupAllocationModule = ({ moduleCode }: GroupAllocationModuleProps) => {
                         <Button variant="outline" onClick={() => setDetailId(null)}>
                             Close
                         </Button>
+                        {allocationDetail && !allocationDetail.reversedAt ? (
+                            <Button
+                                className="flex items-center gap-1 bg-red-600 hover:bg-red-700"
+                                onClick={() => {
+                                    setReverseTarget({
+                                        ...allocationDetail,
+                                        allocationBatchId:
+                                            allocationDetail.allocationBatchId || allocationDetail.id,
+                                    });
+                                    setDetailId(null);
+                                }}
+                            >
+                                <RotateCcw className="h-4 w-4" /> Reverse
+                            </Button>
+                        ) : null}
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

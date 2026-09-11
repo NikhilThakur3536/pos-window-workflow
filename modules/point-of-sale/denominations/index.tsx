@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Edit, Trash2, Plus } from 'lucide-react';
 import DenominationForm from './form';
 import { TableHeaderToggle } from '@/components/table';
@@ -9,6 +11,7 @@ import { DataTable } from '@/components/dynamic-table/data-table';
 import {
     FilterProps,
     DenominationDetails,
+    DenominationType,
     useGetDenominations,
     useRemoveDenomination,
 } from '@/api-queries/till-management/denominations';
@@ -48,6 +51,7 @@ const DenominationsList = ({ moduleCode }: DenominationsListProps) => {
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        ...(appliedFilters?.type ? { type: appliedFilters.type } : {}),
     });
     const { data: denominations, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
@@ -59,11 +63,29 @@ const DenominationsList = ({ moduleCode }: DenominationsListProps) => {
             cell: ({ row }) => <div>{row.getValue('label')}</div>,
         },
         {
-            accessorKey: 'conversionValue',
+            accessorKey: 'type',
+            header: (data) => <TableHeaderToggle {...data}>Type</TableHeaderToggle>,
+            cell: ({ row }) => (
+                <Badge variant="outline" className={row.original.type === 'COIN' ? 'bg-amber-50 text-amber-700' : 'bg-blue-50 text-blue-700'}>
+                    {row.original.type || 'NOTE'}
+                </Badge>
+            ),
+        },
+        {
+            accessorKey: 'value',
             header: (data) => <TableHeaderToggle {...data}>Value</TableHeaderToggle>,
             cell: ({ row }) => (
                 <div>
-                    {row.original.currency?.symbol || currencySymbol} {row.getValue('conversionValue')}
+                    {row.original.currency?.symbol || currencySymbol} {row.original.value ?? row.original.conversionValue}
+                </div>
+            ),
+        },
+        {
+            accessorKey: 'conversionValue',
+            header: (data) => <TableHeaderToggle {...data}>Conversion Value</TableHeaderToggle>,
+            cell: ({ row }) => (
+                <div>
+                    {row.original.currency?.symbol || currencySymbol} {row.original.conversionValue}
                 </div>
             ),
         },
@@ -142,8 +164,8 @@ const DenominationsList = ({ moduleCode }: DenominationsListProps) => {
         clearFilters();
     };
 
-    const handleApplyFilters = () => {
-        handleFilters(filters);
+    const handleApplyFilters = (overrides?: FilterProps) => {
+        handleFilters(overrides ? { ...filters, ...overrides } : filters);
     };
 
     const { mutate: removeDenomination } = useRemoveDenomination();
@@ -188,6 +210,24 @@ const DenominationsList = ({ moduleCode }: DenominationsListProps) => {
                                 onClearClick={handleClearSearch}
                                 showClearButton={showClearButton}
                             />
+                            <Select
+                                value={appliedFilters?.type || 'ALL'}
+                                onValueChange={(value) =>
+                                    handleApplyFilters({
+                                        ...filters,
+                                        type: value === 'ALL' ? undefined : (value as DenominationType),
+                                    })
+                                }
+                            >
+                                <SelectTrigger className="w-32">
+                                    <SelectValue placeholder="Type" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="ALL">All types</SelectItem>
+                                    <SelectItem value="NOTE">Notes</SelectItem>
+                                    <SelectItem value="COIN">Coins</SelectItem>
+                                </SelectContent>
+                            </Select>
                         </div>
                         <Button onClick={onAddData} className="flex items-center gap-2">
                             <Plus className="h-4 w-4" />

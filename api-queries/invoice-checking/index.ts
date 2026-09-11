@@ -11,11 +11,15 @@ export interface InvoiceCheckingFilter {
     search?: string;
     fromDate?: string;
     toDate?: string;
+    startDate?: string;
+    endDate?: string;
     status?: string;
     companyCreditorId?: string;
     companyDebtorId?: string;
+    discrepancyType?: string;
     isCsv?: boolean;
     csvLabel?: string;
+    exportCsv?: boolean;
 }
 
 export interface InvoiceCheckingReportRow {
@@ -32,20 +36,33 @@ export interface GetInvoiceCheckingReportResponse {
     };
 }
 
+// Single unified report endpoint; the report screens only differ by discrepancyType.
+export const INVOICE_REPORT_DISCREPANCY_TYPES = {
+    shortage: 'SHORT',
+    goodsReturn: 'DAMAGED',
+    barcodeMismatch: 'WRONG_ITEM',
+} as const;
+
 async function fetchInvoiceCheckingReport(
-    api: { url: string; method: string },
+    discrepancyType: string,
     props: InvoiceCheckingFilter,
     csvKey: 'shortageReport' | 'goodsReturnReport' | 'barcodeMismatchReport',
     csvLabel: string,
 ): Promise<GetInvoiceCheckingReportResponse | void> {
+    const body: InvoiceCheckingFilter = {
+        ...props,
+        discrepancyType,
+        startDate: props.startDate || props.fromDate,
+        endDate: props.endDate || props.toDate,
+    };
     if (props.isCsv) {
-        axiosDownloadCSV({ filters: props, key: 'invoiceChecking', listType: csvKey, label: props.csvLabel || csvLabel });
+        axiosDownloadCSV({ filters: body, key: 'invoiceChecking', listType: csvKey, label: props.csvLabel || csvLabel });
     } else {
         return (
             await axiosInstance({
-                url: api.url,
-                method: api.method,
-                data: props,
+                url: apiUrls.invoiceChecking.report.url,
+                method: apiUrls.invoiceChecking.report.method,
+                data: body,
             })
         ).data;
     }
@@ -54,7 +71,7 @@ async function fetchInvoiceCheckingReport(
 // --------------------------------------- Shortage Report ---------------------------------------
 
 export async function getShortageReport(props: InvoiceCheckingFilter) {
-    return fetchInvoiceCheckingReport(apiUrls.invoiceChecking.shortageReport, props, 'shortageReport', 'Shortage_Report');
+    return fetchInvoiceCheckingReport(INVOICE_REPORT_DISCREPANCY_TYPES.shortage, props, 'shortageReport', 'Shortage_Report');
 }
 
 export const useGetShortageReport = (props: InvoiceCheckingFilter) => {
@@ -68,7 +85,7 @@ export const useGetShortageReport = (props: InvoiceCheckingFilter) => {
 
 export async function getGoodsReturnReport(props: InvoiceCheckingFilter) {
     return fetchInvoiceCheckingReport(
-        apiUrls.invoiceChecking.goodsReturnReport,
+        INVOICE_REPORT_DISCREPANCY_TYPES.goodsReturn,
         props,
         'goodsReturnReport',
         'Goods_Return_Report',
@@ -86,7 +103,7 @@ export const useGetGoodsReturnReport = (props: InvoiceCheckingFilter) => {
 
 export async function getBarcodeMismatchReport(props: InvoiceCheckingFilter) {
     return fetchInvoiceCheckingReport(
-        apiUrls.invoiceChecking.barcodeMismatchReport,
+        INVOICE_REPORT_DISCREPANCY_TYPES.barcodeMismatch,
         props,
         'barcodeMismatchReport',
         'Barcode_Mismatch_Report',
@@ -100,16 +117,23 @@ export const useGetBarcodeMismatchReport = (props: InvoiceCheckingFilter) => {
     });
 };
 
-// --------------------------------------- Reason Master ---------------------------------------
+// --------------------------------------- Reason Master (Shared Stock Adjustment Reason) ---------------------------------------
+//
+// Warehouse and retail use the SAME reason master via /api/company/stockAdjustmentReason/*.
+// Only ACTIVE reasons are selectable for new transactions. Responses retain reasonId,
+// reason (text snapshot) and notes for historical reporting.
 
 export interface ShortageReturnReason {
     id: string;
-    name?: string;
-    description?: string;
     reason?: string;
-    type?: 'SHORTAGE' | 'RETURN' | string;
-    isActive?: boolean;
+    description?: string;
+    timezone?: string;
+    status?: 'ACTIVE' | 'INACTIVE' | string;
+    ledgerAccountId?: string;
+    name?: string;
     active?: boolean;
+    isActive?: boolean;
+    type?: 'SHORTAGE' | 'RETURN' | string;
     createdAt?: string;
     updatedAt?: string;
 }
@@ -128,18 +152,19 @@ export interface ReasonMasterFilter {
     offset?: number;
     search?: string;
     type?: string;
+    status?: string;
     isCsv?: boolean;
     csvLabel?: string;
 }
 
 export async function getReasonMasterList(props: ReasonMasterFilter): Promise<GetReasonMasterResponse | void> {
     if (props.isCsv) {
-        axiosDownloadCSV({ filters: props, key: 'invoiceChecking', listType: 'reasonMasterList', label: props.csvLabel || 'Shortage_Return_Reason_Master' });
+        axiosDownloadCSV({ filters: props, key: 'invoiceChecking', listType: 'reasonMasterList', label: props.csvLabel || 'Invoice_Checking_Reason_Master' });
     } else {
         return (
             await axiosInstance({
-                url: apiUrls.invoiceChecking.reasonMasterList.url,
-                method: apiUrls.invoiceChecking.reasonMasterList.method,
+                url: apiUrls.stockAdjustmentReason.all.url,
+                method: apiUrls.stockAdjustmentReason.all.method,
                 data: props,
             })
         ).data;
@@ -148,16 +173,16 @@ export async function getReasonMasterList(props: ReasonMasterFilter): Promise<Ge
 
 export const useGetReasonMasterList = (props: ReasonMasterFilter) => {
     return useQuery({
-        queryKey: [getApiKey(apiUrls.invoiceChecking), 'reasonMasterList', props],
+        queryKey: [getApiKey(apiUrls.stockAdjustmentReason.all), 'reasonMasterList', props],
         queryFn: async () => await getReasonMasterList(props),
     });
 };
 
 export const shortageReturnReasonSchema = z.object({
-    name: z.string().min(1, 'Reason is required'),
+    reason: z.string().min(1, 'Reason is required'),
     description: z.string().optional(),
-    type: z.string().min(1, 'Type is required'),
-    isActive: z.boolean().default(true),
+    timezone: z.string().min(1, 'Timezone is required').default('Asia/Kolkata'),
+    status: z.enum(['ACTIVE', 'INACTIVE']).default('ACTIVE'),
 });
 
 export type ShortageReturnReasonPayload = z.infer<typeof shortageReturnReasonSchema>;
@@ -165,8 +190,8 @@ export type ShortageReturnReasonPayload = z.infer<typeof shortageReturnReasonSch
 export async function createReasonMaster(data: ShortageReturnReasonPayload) {
     return (
         await axiosInstance({
-            url: apiUrls.invoiceChecking.reasonMasterCreate.url,
-            method: apiUrls.invoiceChecking.reasonMasterCreate.method,
+            url: apiUrls.stockAdjustmentReason.create.url,
+            method: apiUrls.stockAdjustmentReason.create.method,
             data,
         })
     ).data;
@@ -177,15 +202,15 @@ export const useCreateReasonMaster = () => {
     return useMutation({
         mutationFn: createReasonMaster,
         onSuccess: () =>
-            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.invoiceChecking), 'reasonMasterList'] }),
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.stockAdjustmentReason.all), 'reasonMasterList'] }),
     });
 };
 
-export async function updateReasonMaster(data: ShortageReturnReasonPayload & { id: string }) {
+export async function updateReasonMaster(data: Partial<ShortageReturnReasonPayload> & { id: string }) {
     return (
         await axiosInstance({
-            url: apiUrls.invoiceChecking.reasonMasterUpdate.url,
-            method: apiUrls.invoiceChecking.reasonMasterUpdate.method,
+            url: apiUrls.stockAdjustmentReason.update.url,
+            method: apiUrls.stockAdjustmentReason.update.method,
             data,
         })
     ).data;
@@ -196,16 +221,18 @@ export const useUpdateReasonMaster = () => {
     return useMutation({
         mutationFn: updateReasonMaster,
         onSuccess: () =>
-            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.invoiceChecking), 'reasonMasterList'] }),
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.stockAdjustmentReason.all), 'reasonMasterList'] }),
     });
 };
 
+// Delete acts as an inactivation: the master reason is set to INACTIVE so it can no
+// longer be selected for new transactions while historical records keep their snapshot.
 export async function removeReasonMaster(id: string) {
     return (
         await axiosInstance({
-            url: apiUrls.invoiceChecking.reasonMasterDelete.url,
-            method: apiUrls.invoiceChecking.reasonMasterDelete.method,
-            data: { id },
+            url: apiUrls.stockAdjustmentReason.update.url,
+            method: apiUrls.stockAdjustmentReason.update.method,
+            data: { id, status: 'INACTIVE' },
         })
     ).data;
 }
@@ -215,6 +242,482 @@ export const useRemoveReasonMaster = () => {
     return useMutation({
         mutationFn: removeReasonMaster,
         onSuccess: () =>
-            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.invoiceChecking), 'reasonMasterList'] }),
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.stockAdjustmentReason.all), 'reasonMasterList'] }),
+    });
+};
+
+// --------------------------------------- Invoice Checking Workflow ---------------------------------------
+//
+// An invoice-check change session moves through a lifecycle:
+//   OPEN -> CHECKED -> RESOLVED -> APPROVED -> POSTED   (or CANCELLED)
+// Check / resolve / approve / post / cancel are protected actions and may respond
+// with HTTP 428 APPROVAL_REQUIRED; resubmit with an X-Approval-Token header.
+
+export const INVOICE_CHECK_DIRECTIONS = ['INCOMING', 'OUTGOING'] as const;
+export type InvoiceCheckDirection = (typeof INVOICE_CHECK_DIRECTIONS)[number];
+
+export const INVOICE_CHECK_STATUSES = ['OPEN', 'CHECKING', 'CHECKED', 'RESOLVED', 'APPROVED', 'POSTED', 'CANCELLED'] as const;
+export type InvoiceCheckStatus = (typeof INVOICE_CHECK_STATUSES)[number];
+
+export const INVOICE_DISCREPANCY_ACTIONS = ['RETURN', 'REPLACE', 'KEEP', 'WRITE_OFF'] as const;
+export type InvoiceDiscrepancyAction = (typeof INVOICE_DISCREPANCY_ACTIONS)[number];
+
+export const INVOICE_DISCREPANCY_TYPES = ['SHORT', 'EXCESS', 'DAMAGED', 'WRONG_ITEM', 'PRICE', 'EXPIRY'] as const;
+export type InvoiceDiscrepancyType = (typeof INVOICE_DISCREPANCY_TYPES)[number];
+
+export const INVOICE_SOURCE_DOCUMENT_TYPES = [
+    'GRV',
+    'PURCHASE_ORDER',
+    'GOODS_RECEIVING',
+    'SALES_ORDER',
+    'DELIVERY_NOTE',
+    'OTHER',
+] as const;
+export type InvoiceSourceDocumentType = (typeof INVOICE_SOURCE_DOCUMENT_TYPES)[number];
+
+export interface InvoiceCheckingItemRecord {
+    sequenceNo?: number;
+    companyStockDetailId: string;
+    itemCode?: string;
+    description?: string;
+    expectedQuantity: number;
+    expectedUnitPrice?: number;
+    batchNumber?: string;
+    expiryDate?: string;
+    actualQuantity?: number;
+    acceptedQuantity?: number;
+    rejectedQuantity?: number;
+    unresolvedQuantity?: number;
+    discrepancyType?: string;
+    reason?: string;
+    actualUnitPrice?: number;
+    photoUrls?: string[];
+}
+
+export interface InvoiceCheckUserRef {
+    id: string;
+    firstName?: string;
+    surname?: string;
+    staffNumber?: number;
+    email?: string;
+}
+
+export interface InvoiceCheckPartyRef {
+    id?: string;
+    name?: string;
+    accountNumber?: string;
+}
+
+export interface InvoiceCheckingStockDetail {
+    id: string;
+    itemCode?: string;
+    description?: string;
+    alternativeDescription?: string | null;
+    barcode?: string | null;
+    unitCode?: string | null;
+}
+
+export interface InvoiceCheckResolution {
+    id?: string;
+    action?: string;
+    quantity?: string | number;
+    reason?: string;
+    linkedDocumentType?: string;
+    linkedDocumentId?: string;
+    status?: string;
+}
+
+export interface InvoiceCheckDiscrepancy {
+    id?: string;
+    sequenceNo?: number;
+    companyStockDetailId?: string;
+    itemCode?: string;
+    description?: string;
+    expectedQuantity?: string | number;
+    actualQuantity?: string | number;
+    acceptedQuantity?: string | number;
+    rejectedQuantity?: string | number;
+    unresolvedQuantity?: string | number;
+    quantity?: string | number;
+    discrepancyType?: string;
+    expectedUnitPrice?: string | number | null;
+    actualUnitPrice?: string | number | null;
+    reasonId?: string | null;
+    reason?: string | null;
+    notes?: string | null;
+    photoUrls?: string[] | null;
+    batchNumber?: string | null;
+    expiryDate?: string | null;
+    status?: string;
+    expectedBarcode?: string | null;
+    scannedBarcode?: string | null;
+    stockDetail?: InvoiceCheckingStockDetail | null;
+    resolutions?: InvoiceCheckResolution[];
+}
+
+export interface InvoiceCheckingSession {
+    id: string;
+    clientDocumentId?: string;
+    sourceDocumentType?: string;
+    sourceDocumentId?: string | null;
+    sourceDocumentNumber?: string;
+    direction?: InvoiceCheckDirection;
+    companyDebtorId?: string | null;
+    companyDebtorName?: string;
+    companyCreditorId?: string | null;
+    companyCreditorName?: string;
+    companyDebtor?: InvoiceCheckPartyRef | null;
+    companyCreditor?: InvoiceCheckPartyRef | null;
+    warehouseId?: string | null;
+    warehouseName?: string;
+    warehouse?: { id?: string; name?: string } | null;
+    locationId?: string | null;
+    stockMovementDocumentId?: string | null;
+    notes?: string | null;
+    status: InvoiceCheckStatus;
+    checkoutStage?: string;
+    items?: InvoiceCheckingItemRecord[];
+    discrepancies?: InvoiceCheckDiscrepancy[];
+    checkedBy?: string | null;
+    approvedBy?: string | null;
+    postedBy?: string | null;
+    createdBy?: string | null;
+    checkedByUser?: InvoiceCheckUserRef | null;
+    approvedByUser?: InvoiceCheckUserRef | null;
+    postedByUser?: InvoiceCheckUserRef | null;
+    createdByUser?: InvoiceCheckUserRef | null;
+    startedAt?: string;
+    completedAt?: string | null;
+    createdByUserId?: string;
+    createdByName?: string;
+    checkedById?: string;
+    checkedByName?: string;
+    checkedAt?: string;
+    resolvedById?: string;
+    resolvedByName?: string;
+    resolvedAt?: string;
+    approvedById?: string;
+    approvedByName?: string;
+    approvedAt?: string;
+    postedById?: string;
+    postedByName?: string;
+    postedAt?: string;
+    cancelledById?: string;
+    cancelledByName?: string;
+    cancelledAt?: string;
+    createdAt?: string;
+    updatedAt?: string;
+}
+
+export interface InvoiceCheckListFilter {
+    limit?: number;
+    offset?: number;
+    search?: string;
+    status?: InvoiceCheckStatus | string;
+    direction?: InvoiceCheckDirection | string;
+    sourceDocumentType?: string;
+    companyDebtorId?: string;
+}
+
+export interface GetInvoiceCheckListResponse {
+    success: boolean;
+    message: string;
+    data: {
+        count: number;
+        rows: InvoiceCheckingSession[];
+    };
+}
+
+export async function getInvoiceCheckList(props: InvoiceCheckListFilter): Promise<GetInvoiceCheckListResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.invoiceChecking.all.url,
+            method: apiUrls.invoiceChecking.all.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useGetInvoiceCheckList = (props: InvoiceCheckListFilter) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.invoiceChecking), 'all', props],
+        queryFn: async () => await getInvoiceCheckList(props),
+    });
+};
+
+export interface GetInvoiceCheckByIdResponse {
+    success: boolean;
+    message: string;
+    data: InvoiceCheckingSession;
+}
+
+export async function getInvoiceCheckById(id: string): Promise<GetInvoiceCheckByIdResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.invoiceChecking.get.url,
+            method: apiUrls.invoiceChecking.get.method,
+            data: { id },
+        })
+    ).data;
+}
+
+export const useGetInvoiceCheckById = (id: string | null) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.invoiceChecking), 'get', id],
+        enabled: !!id,
+        queryFn: async () => await getInvoiceCheckById(id as string),
+    });
+};
+
+// Open a new invoice-checking session (from a supplier invoice or a retail store delivery).
+
+export interface OpenInvoiceCheckItemInput {
+    companyStockDetailId: string;
+    expectedQuantity: number;
+    expectedUnitPrice?: number;
+    batchNumber?: string;
+    expiryDate?: string;
+}
+
+export interface OpenInvoiceCheckInput {
+    clientDocumentId: string;
+    sourceDocumentType: string;
+    sourceDocumentId?: string;
+    sourceDocumentNumber?: string;
+    direction: InvoiceCheckDirection;
+    companyDebtorId?: string;
+    companyCreditorId?: string;
+    warehouseId?: string;
+    notes?: string;
+    items: OpenInvoiceCheckItemInput[];
+}
+
+export const openInvoiceCheckSchema = z.object({
+    clientDocumentId: z.string().min(1, 'Client document id is required'),
+    sourceDocumentType: z.string().min(1, 'Source document type is required'),
+    sourceDocumentId: z.string().optional(),
+    sourceDocumentNumber: z.string().optional(),
+    direction: z.enum(INVOICE_CHECK_DIRECTIONS),
+    companyDebtorId: z.string().optional(),
+    companyCreditorId: z.string().optional(),
+    warehouseId: z.string().optional(),
+    notes: z.string().optional(),
+    items: z
+        .array(
+            z.object({
+                companyStockDetailId: z.string().min(1, 'Product is required'),
+                expectedQuantity: z.number().min(1, 'Expected quantity must be at least 1'),
+                expectedUnitPrice: z.number().min(0).optional(),
+                batchNumber: z.string().optional(),
+                expiryDate: z.string().optional(),
+            }),
+        )
+        .min(1, 'At least one item is required'),
+});
+
+export async function openInvoiceCheck(
+    data: OpenInvoiceCheckInput,
+): Promise<{ success: boolean; message: string; data?: InvoiceCheckingSession }> {
+    return (
+        await axiosInstance({
+            url: apiUrls.invoiceChecking.open.url,
+            method: apiUrls.invoiceChecking.open.method,
+            data,
+        })
+    ).data;
+}
+
+export const useOpenInvoiceCheck = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: openInvoiceCheck,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.invoiceChecking)] });
+        },
+    });
+};
+
+// Bind a source document to an existing session (prefill expected items).
+
+export async function validateInvoiceSource(data: {
+    sourceDocumentType: string;
+    sourceDocumentId: string;
+}): Promise<{ success: boolean; message: string; data?: Partial<InvoiceCheckingSession> }> {
+    return (
+        await axiosInstance({
+            url: apiUrls.invoiceChecking.validateSource.url,
+            method: apiUrls.invoiceChecking.validateSource.method,
+            data,
+        })
+    ).data;
+}
+
+export const useValidateInvoiceSource = () => {
+    return useMutation({
+        mutationFn: validateInvoiceSource,
+    });
+};
+
+// Record (check) actual quantities, counting accepted/rejected/unresolved quantities per line.
+
+export interface CheckInvoiceCheckItemInput {
+    sequenceNo?: number;
+    expectedQuantity?: number;
+    actualQuantity: number;
+    acceptedQuantity: number;
+    rejectedQuantity: number;
+    unresolvedQuantity: number;
+    discrepancyType?: string;
+    reasonId?: string;
+    reason?: string;
+    notes?: string;
+    expectedBarcode?: string;
+    scannedBarcode?: string;
+    actualUnitPrice?: number;
+    photoUrls?: string[];
+}
+
+export interface CheckInvoiceCheckInput {
+    id: string;
+    items: CheckInvoiceCheckItemInput[];
+    approvalToken?: string;
+}
+
+export async function checkInvoiceCheck(
+    data: CheckInvoiceCheckInput,
+): Promise<{ success: boolean; message: string; data?: InvoiceCheckingSession }> {
+    const { approvalToken, ...payload } = data;
+    return (
+        await axiosInstance({
+            url: apiUrls.invoiceChecking.check.url,
+            method: apiUrls.invoiceChecking.check.method,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
+        })
+    ).data;
+}
+
+export const useCheckInvoiceCheck = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: checkInvoiceCheck,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.invoiceChecking)] });
+        },
+    });
+};
+
+// Resolve discrepancies (link supplier returns / credit notes to the session).
+
+export interface InvoiceCheckResolutionInput {
+    discrepancyId?: string;
+    action?: string;
+    quantity?: number;
+    reasonId?: string;
+    reason?: string;
+    linkedDocumentType?: string;
+    linkedDocumentId?: string;
+}
+
+export interface ResolveInvoiceCheckInput {
+    id: string;
+    reasonId?: string;
+    reason?: string;
+    resolutions: InvoiceCheckResolutionInput[];
+    approvalToken?: string;
+}
+
+export async function resolveInvoiceCheck(
+    data: ResolveInvoiceCheckInput,
+): Promise<{ success: boolean; message: string; data?: InvoiceCheckingSession }> {
+    const { approvalToken, ...payload } = data;
+    return (
+        await axiosInstance({
+            url: apiUrls.invoiceChecking.resolve.url,
+            method: apiUrls.invoiceChecking.resolve.method,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
+        })
+    ).data;
+}
+
+export const useResolveInvoiceCheck = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: resolveInvoiceCheck,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.invoiceChecking)] });
+        },
+    });
+};
+
+// Approve / post / cancel are protected lifecycle actions.
+
+export interface InvoiceCheckLifecycleInput {
+    id: string;
+    reason?: string;
+    approvalToken?: string;
+}
+
+async function invoiceCheckLifecycle(
+    api: { url: string; method: string },
+    data: InvoiceCheckLifecycleInput,
+): Promise<{ success: boolean; message: string; data?: InvoiceCheckingSession }> {
+    const { approvalToken, ...payload } = data;
+    return (
+        await axiosInstance({
+            url: api.url,
+            method: api.method,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
+        })
+    ).data;
+}
+
+export async function approveInvoiceCheck(
+    data: InvoiceCheckLifecycleInput,
+): Promise<{ success: boolean; message: string; data?: InvoiceCheckingSession }> {
+    return invoiceCheckLifecycle(apiUrls.invoiceChecking.approve, data);
+}
+
+export const useApproveInvoiceCheck = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: approveInvoiceCheck,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.invoiceChecking)] });
+        },
+    });
+};
+
+export async function postInvoiceCheck(
+    data: InvoiceCheckLifecycleInput,
+): Promise<{ success: boolean; message: string; data?: InvoiceCheckingSession }> {
+    return invoiceCheckLifecycle(apiUrls.invoiceChecking.post, data);
+}
+
+export const usePostInvoiceCheck = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: postInvoiceCheck,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.invoiceChecking)] });
+        },
+    });
+};
+
+export async function cancelInvoiceCheck(
+    data: InvoiceCheckLifecycleInput,
+): Promise<{ success: boolean; message: string; data?: InvoiceCheckingSession }> {
+    return invoiceCheckLifecycle(apiUrls.invoiceChecking.cancel, data);
+}
+
+export const useCancelInvoiceCheck = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: cancelInvoiceCheck,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.invoiceChecking)] });
+        },
     });
 };

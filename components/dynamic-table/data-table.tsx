@@ -165,10 +165,17 @@ export function DataTable<TData, TQuery>({
     rowClassName,
     children,
 }: DataTableProps<TData, TQuery>) {
-    // Memoize the table state to prevent unnecessary re-renders
+    // Memoize the table state to prevent unnecessary re-renders. When the
+    // caller does not pass `pagination`/`setPagination` (client-side,
+    // non-manual mode) we supply a default PaginationState so the whole
+    // in-memory list is shown without pagination controls. Without this,
+    // `getPaginationRowModel()` reads an undefined `pagination` and throws
+    // "Cannot destructure property 'pageSize' of 'pagination'."
     const tableState = useMemo(
         () => ({
-            pagination,
+            // Non-manual (client-side) mode: default to a large page size so
+            // the whole in-memory list is shown without pagination controls.
+            pagination: pagination ?? { pageIndex: 0, pageSize: 10000 },
             ...(globalFilter ? { globalFilter } : {}),
         }),
         [pagination, globalFilter],

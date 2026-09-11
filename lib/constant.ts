@@ -84,11 +84,14 @@ export const SYSTEM_MODULES = {
         CASH_SALE: { code: '80200' },
         CASH_REFUND: { code: '80300' },
         CASH_UP: { code: '80600' },
+        CASH_UP_SALES_NON_BANKABLE: { code: '3048' },
         DENOMINATIONS: { code: '80630' },
         TILL_TO_SAFE: { code: '80610' },
         TILL_MANAGEMENT_REPORTS: { code: '80620' },
         SHIFTS: { code: '80620' },
         Z_REPORT: { code: '80640' },
+        DEBTOR_INVOICING_ORDERS: { code: '80650' },
+        DEBTOR_INVOICING_ORDER_SETUP: { code: '80660' },
         CREDIT_NOTES: { code: '50650' },
         POS_SETUP: {
             code: '120000',
@@ -142,7 +145,8 @@ export const SYSTEM_MODULES = {
                 SELL_PRICE_VARIANT_GROUPS: { code: '100050' },
                 COST_PRICE_VARIANT_GROUPS: { code: '100060' },
                 WAREHOUSE: {code : '100070'},
-                CURRENCY: { code: '100080' }
+                CURRENCY: { code: '100080' },
+                STOCK_RANGES: { code: '100090' }
             },
             MENU_ACCESS_AND_SECURITY: { code: '90000' },
             MODULE_PARAMETERS: {
@@ -207,6 +211,9 @@ export const SYSTEM_MODULES = {
         STATEMENTS: { code: '10550' },
         GROUP_ALLOCATION: { code: '10600' },
         GROUP_ALLOCATION_LOG: { code: '10610' },
+        RECONCILIATION: { code: '3045' },
+        AGEING_AND_CREDIT_ALLOCATION: { code: '3046' },
+        PRICE_MISMATCH_CREDIT_NOTE: { code: '3143' },
     },
     SECURITY: {
         code: '40010',

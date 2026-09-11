@@ -28,6 +28,12 @@ export interface TillDetails {
     createdAt: string;
     updatedAt: string;
     status: 'ACTIVE' | 'INACTIVE';
+    cashThreshold?: number | string | null;
+    balanceStatus?: {
+        isAboveThreshold: boolean;
+        excess: number;
+        message?: string;
+    } | null;
 }
 
 export interface GetTillResponse {
@@ -84,6 +90,7 @@ export const tillBaseSchema = z.object({
     name: z.string().min(1, 'Name is required'),
     tillNumber: z.string().min(1, 'Till Number is required'),
     terminalId: z.string().min(1, 'Terminal ID is required'),
+    cashThreshold: z.number().min(0).optional(),
 });
 
 export const tillCreateSchema = tillBaseSchema

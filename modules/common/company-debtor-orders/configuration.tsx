@@ -52,9 +52,19 @@ const Configuration = () => {
 
     const columns: ColumnDef<CompanyDebtorOrderConfiguration>[] = [
         {
-            accessorKey: 'companyDebtorName',
+            accessorKey: 'companyDebtor',
             header: 'Store',
-            cell: ({ row }) => <div className="font-semibold">{row.original.companyDebtorName || row.original.companyDebtorId}</div>,
+            cell: ({ row }) => {
+                const cd = row.original.companyDebtor;
+                const name = cd?.name || row.original.companyDebtorName;
+                const account = cd?.accountNumber || row.original.companyDebtorAccountNumber;
+                return (
+                    <div>
+                        <div className="font-semibold">{name || '—'}</div>
+                        {account ? <div className="text-xs text-muted-foreground">Account {account}</div> : null}
+                    </div>
+                );
+            },
         },
         {
             accessorKey: 'orderEnabled',
@@ -427,7 +437,9 @@ const Configuration = () => {
                     title="Delete this configuration?"
                     description={
                         deleteTarget
-                            ? `Delete company debtor order configuration for ${deleteTarget.companyDebtorName || deleteTarget.companyDebtorId}?`
+                            ? `Delete company debtor order configuration for ${
+                                  deleteTarget.companyDebtor?.name || deleteTarget.companyDebtorName || 'this store'
+                              }?`
                             : undefined
                     }
                     onConfirm={handleDelete}

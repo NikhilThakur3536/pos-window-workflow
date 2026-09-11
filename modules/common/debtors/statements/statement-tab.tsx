@@ -266,7 +266,7 @@ const StatementTab = ({ filters, debtorName, isCompanyDebtorUser }: StatementTab
                             </CardHeader>
                             <CardContent className="py-0">
                                 <div className="flex flex-wrap gap-2 pb-2">
-                                    {(tenders.length > 0 ? tenders : statement.payments || []).map((payment, index) => (
+                                    {(tenders.length > 0 ? tenders : statement?.payments || []).map((payment, index) => (
                                         <div
                                             key={index}
                                             className="flex items-center gap-2 rounded-lg border bg-muted/40 px-3 py-1.5 text-sm"

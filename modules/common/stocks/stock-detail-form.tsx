@@ -25,6 +25,7 @@ import moment from 'moment-timezone';
 import { toast } from 'sonner';
 import { CategoryDetails, useGetCategories } from '@/api-queries/categories';
 import { SubCategoryDetails, useGetSubCategories } from '@/api-queries/categories/sub-categories';
+import { StockRangeDetails, useGetStockRanges } from '@/api-queries/company/stock-ranges';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { ProductSelection } from '../hoc/product-selection';
 import { useNetworkStore } from '@/stores/network.store';
@@ -112,6 +113,7 @@ function StockDetailsWrapper({
             scaleItem: initialData?.scaleItem ?? false,
             categoryId: initialData?.categoryId || '',
             subCategoryId: initialData?.subCategoryId || '',
+            rangeId: initialData?.rangeId || '',
 
             taxes: initialData?.taxes || [],
         },
@@ -144,14 +146,23 @@ function StockDetailsWrapper({
     const categories = useGetCategories({})?.data?.data?.rows;
     const categoryId = watch('categoryId');
     const subCategories = useGetSubCategories(categoryId ? { categoryId } : {})?.data?.data?.rows;
+    const subCategoryId = watch('subCategoryId');
+    const stockRanges = useGetStockRanges(
+        subCategoryId ? { subCategoryId, limit: 500 } : { limit: 500 },
+    )?.data?.data?.rows;
 
     useEffect(() => {
         setValue('subCategoryId', '');
     }, [categoryId]);
 
     useEffect(() => {
+        setValue('rangeId', '');
+    }, [subCategoryId]);
+
+    useEffect(() => {
         if (initialData) {
             setValue('subCategoryId', initialData?.subCategoryId);
+            setValue('rangeId', initialData?.rangeId || '');
             setEnablePackOptions(!!initialData?.packSize);
             setPackItem(initialData?.reportToItemDetails || null);
         }
@@ -401,6 +412,37 @@ function StockDetailsWrapper({
                                                     <SelectContent>
                                                         {subCategories &&
                                                             subCategories.map((data: SubCategoryDetails) => (
+                                                                <SelectItem key={data.id} value={data.id}>
+                                                                    {data.name} ({data.code})
+                                                                </SelectItem>
+                                                            ))}
+                                                    </SelectContent>
+                                                </Select>
+                                            </FormControl>
+                                            <FormMessage className="!mt-1 !text-xs" />
+                                        </div>
+                                    </FormItem>
+                                )}
+                            />
+
+                            <FormField
+                                control={form.control}
+                                name="rangeId"
+                                render={({ field }) => (
+                                    <FormItem className="flex items-start gap-2">
+                                        <FormLabel className="w-28 gap-0 text-xs">Range</FormLabel>
+                                        <div className="w-full">
+                                            <FormControl>
+                                                <Select onValueChange={field.onChange} value={field.value}>
+                                                    <SelectTrigger
+                                                        className="!h-fit text-xs"
+                                                        disabled={!subCategoryId || isCompanyDebtor}
+                                                    >
+                                                        <SelectValue placeholder="Select a range" />
+                                                    </SelectTrigger>
+                                                    <SelectContent>
+                                                        {stockRanges &&
+                                                            stockRanges.map((data: StockRangeDetails) => (
                                                                 <SelectItem key={data.id} value={data.id}>
                                                                     {data.name} ({data.code})
                                                                 </SelectItem>
