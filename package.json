@@ -109,7 +109,6 @@
         "tw-animate-css": "^1.3.5",
         "typescript": "^5"
     },
-    "repository": "https://github.com/Nikhil-Thakur-Infoware/releasese-pos",
     "build": {
         "appId": "com.onetouch-pos-retail.111",
         "productName": "OneTouch POS Retail",
