@@ -132,9 +132,9 @@ const Statements = () => {
                         Please select a debtor above and click Apply to generate the statement, ledger, age analysis, account
                         summary and adjustments for that account.
                     </p>
-                    <Button variant="outline" className="mt-4" onClick={goToDebtors}>
+                    {/* <Button variant="outline" className="mt-4" onClick={goToDebtors}>
                         Go to Debtor Maintenance
-                    </Button>
+                    </Button> */}
                 </div>
             ) : (
                 <Tabs defaultValue="statement" className="w-full">
