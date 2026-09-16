@@ -138,14 +138,7 @@
         "linux": {
             "target": "AppImage"
         },
-        "publish": [
-            {
-                "provider": "github",
-                "owner": "Nikhil-Thakur-Infoware",
-                "repo": "releasese-pos",
-                "releaseType": "release"
-            }
-        ],
+        
         "files": [
             "main/**/*",
             "pages/**/*",
