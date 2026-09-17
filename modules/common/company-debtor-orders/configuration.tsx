@@ -164,7 +164,10 @@ const Configuration = () => {
     }
 
     const warehouseRes = useGetWarehouses({ limit: 1000, offset: 0 })?.data;
-    const warehouses: WarehouseDetails[] = warehouseRes?.data || [];
+    const rawWarehouses = (warehouseRes?.data || []) as
+        | WarehouseDetails[]
+        | { count?: number; rows?: WarehouseDetails[] };
+    const warehouses: WarehouseDetails[] = Array.isArray(rawWarehouses) ? rawWarehouses : rawWarehouses?.rows || [];
     const usersRes = useGetUsers({ status: 'ACTIVE', limit: 1000, offset: 0 })?.data;
     const users: UserDetails[] = usersRes?.data || [];
 

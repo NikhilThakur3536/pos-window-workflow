@@ -490,10 +490,15 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
                                                     <Input
                                                         {...field}
                                                         type="number"
-                                                        step="0.1"
+                                                        min={0}
+                                                        step="1"
                                                         className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
                                                         value={field.value || ''}
-                                                        onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
+                                                        onChange={(e) => {
+                                                            const val = e.target.valueAsNumber;
+                                                            if (val != null && !Number.isNaN(val) && val < 0) return;
+                                                            field.onChange(val || '');
+                                                        }}
                                                     />
                                                 </FormControl>
                                                 <FormMessage className="!-mt-2 !text-xs" />
@@ -515,11 +520,13 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
                                                     <Input
                                                         {...field}
                                                         type="number"
-                                                        step="0.1"
+                                                        min={0}
+                                                        step="1"
                                                         className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
                                                         value={field.value || ''}
                                                         onChange={(e) => {
                                                             const val = +e.target.value;
+                                                            if (val < 0) return;
                                                             if (val >= +amount) {
                                                                 toast.error('Discount cannot be greater than amount');
                                                                 return;
@@ -581,7 +588,8 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
                                                     <Input
                                                         {...field}
                                                         type="number"
-                                                        step="0.1"
+                                                        min={0}
+                                                        step="1"
                                                         className="border-input h-7 rounded-md border bg-white px-2 py-1 text-right text-xs"
                                                         value={field.value || ''}
                                                         readOnly

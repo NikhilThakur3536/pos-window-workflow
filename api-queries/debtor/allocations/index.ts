@@ -24,10 +24,10 @@ export type FilterProps = {
 
 export interface DebtorAllocationDetails {
     id: string;
-    DebtorReceipt: DebtorReceiptDetails;
-    CreditNote: CreditNotesDetails;
-    DebtorInvoicingOrder: AccountSalesDetails;
-    AllocatedByUser: UserDetails;
+    DebtorReceipt: DebtorReceiptDetails | null;
+    CreditNote: CreditNotesDetails | null;
+    DebtorInvoicingOrder: AccountSalesDetails | null;
+    AllocatedByUser: UserDetails | null;
     allocatedAmount: number;
     allocationDate: string;
     allocatedBy: string;

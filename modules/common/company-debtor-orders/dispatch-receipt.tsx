@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -49,16 +49,33 @@ const DispatchReceipt = () => {
     const { data: debtorsRes } = useDebtorList({ limit: 1000, offset: 0 });
     const stores = (debtorsRes?.data?.rows as any[]) || [];
 
+    const debtorNameById = useMemo(() => {
+        const map: Record<string, string> = {};
+        stores.forEach((s: any) => {
+            if (s?.id) map[s.id] = s.name || s.tradingAs || s.id;
+        });
+        return map;
+    }, [stores]);
+
+    const storeName = (debtorId?: string) => {
+        if (!debtorId) return '—';
+        return debtorNameById[debtorId] || debtorId;
+    };
+
     const columns: ColumnDef<CompanyDebtorOrder>[] = [
         {
             accessorKey: 'clientDocumentId',
             header: 'Reference',
-            cell: ({ row }) => <div className="font-semibold">{row.original.clientDocumentId || row.original.id}</div>,
+            cell: ({ row }) => (
+                <div className="line-clamp-2 max-w-[110px] break-words font-semibold">
+                    {row.original.clientDocumentId || row.original.id}
+                </div>
+            ),
         },
         {
             accessorKey: 'companyDebtorName',
             header: 'Store',
-            cell: ({ row }) => row.original.companyDebtorName || row.original.companyDebtorId || '—',
+            cell: ({ row }) => row.original.companyDebtorName || storeName(row.original.companyDebtorId),
         },
         {
             accessorKey: 'lifecycleStatus',
@@ -160,7 +177,9 @@ const DispatchReceipt = () => {
                                 <div className="grid grid-cols-2 gap-4 text-sm md:grid-cols-3">
                                     <div>
                                         <div className="text-muted-foreground">Store</div>
-                                        <div className="font-medium">{viewTarget.companyDebtorName || viewTarget.companyDebtorId}</div>
+                                        <div className="font-medium">
+                                            {viewTarget.companyDebtorName || storeName(viewTarget.companyDebtorId)}
+                                        </div>
                                     </div>
                                     <div>
                                         <div className="text-muted-foreground">Scheduled</div>

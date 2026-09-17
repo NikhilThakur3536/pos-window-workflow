@@ -64,8 +64,10 @@ const DebtorReceiptAllocations = () => {
             accessorKey: 'DebtorInvoicingOrder.invoiceNumber',
             header: (data) => <TableHeaderToggle {...data}>Invoice Details</TableHeaderToggle>,
             cell: ({ row }) => {
-                const invoiceDate = row.original.DebtorInvoicingOrder.invoiceDate;
-                const invoiceNumber = row.original.DebtorInvoicingOrder.invoiceNumber;
+                const invoice = row.original.DebtorInvoicingOrder;
+                const creditNote = row.original.CreditNote;
+                const invoiceDate = invoice?.invoiceDate || creditNote?.creditNoteDate;
+                const invoiceNumber = invoice?.invoiceNumber || creditNote?.creditNoteNumber;
                 return (
                     <>
                         <div>{invoiceNumber || 'N/A'}</div>
@@ -81,8 +83,8 @@ const DebtorReceiptAllocations = () => {
                 const creditNote = row.original.CreditNote;
                 const debtorReceipt = row.original.DebtorReceipt;
                 const isDebtorReceipt = !!debtorReceipt;
-                const date = isDebtorReceipt ? debtorReceipt.receiptDate : creditNote?.creditNoteDate;
-                const number = isDebtorReceipt ? debtorReceipt.referenceNumber : creditNote?.creditNoteNumber;
+                const date = isDebtorReceipt ? debtorReceipt?.receiptDate : creditNote?.creditNoteDate;
+                const number = isDebtorReceipt ? debtorReceipt?.referenceNumber : creditNote?.creditNoteNumber;
                 return (
                     <>
                         <div>{number || 'N/A'}</div>
@@ -96,20 +98,22 @@ const DebtorReceiptAllocations = () => {
             header: 'Amounts',
             cell: ({ row }) => {
                 const allocatedAmount = row.original.allocatedAmount;
-                const invoiceAmount = row.original.DebtorInvoicingOrder.goodsTotal;
+                const invoice = row.original.DebtorInvoicingOrder;
+                const creditNote = row.original.CreditNote;
+                const documentAmount = invoice?.goodsTotal ?? creditNote?.goodsTotal ?? 0;
 
                 return (
                     <div className="max-w-48">
                         <div className="flex w-full justify-between">
                             Allocated Amount :{' '}
                             <div className="font-semibold">
-                                {currencySymbol} {allocatedAmount.toFixed(2)}
+                                {currencySymbol} {Number(allocatedAmount || 0).toFixed(2)}
                             </div>
                         </div>
                         <div className="flex w-full justify-between">
-                            Invoice Amount :{' '}
+                            {invoice ? 'Invoice' : 'Credit Note'} Amount :{' '}
                             <div className="font-semibold">
-                                {currencySymbol} {invoiceAmount.toFixed(2)}
+                                {currencySymbol} {Number(documentAmount || 0).toFixed(2)}
                             </div>
                         </div>
                     </div>
@@ -121,8 +125,8 @@ const DebtorReceiptAllocations = () => {
             header: (data) => <TableHeaderToggle {...data}>Allocated By</TableHeaderToggle>,
             cell: ({ row }) => {
                 const user = row.original.AllocatedByUser;
-                const name = `${user.firstName} ${user.surname ? user.surname : ''}`;
-                const email = user.email || 'N/A';
+                const name = user ? `${user.firstName ?? ''} ${user.surname ?? ''}`.trim() : 'N/A';
+                const email = user?.email || 'N/A';
                 return (
                     <div className="space-y-1">
                         <div className="flex items-center gap-2">

@@ -48,11 +48,37 @@ export interface CompanyDebtorOrderItem {
     companyStockDetailId: string;
     description?: string;
     itemCode?: string;
+    stockCode?: string;
     quantity: number;
     rejectedQuantity?: number;
     unitPrice: number;
     lineTotal?: number;
     companyStockInventoryId?: string;
+    allocationInventoryId?: string;
+    allocatedQuantity?: number;
+    pickedQuantity?: number;
+    dispatchedQuantity?: number;
+    deliveredQuantity?: number;
+}
+
+export interface CompanyDebtorOrderFulfilmentEvent {
+    id: string;
+    eventType: string;
+    fromStatus?: string | null;
+    toStatus?: string | null;
+    eventAt?: string;
+    scheduledDeliveryDate?: string;
+    responsibleUserId?: string;
+    invoiceCheckingSessionId?: string;
+    itemQuantities?: Array<{
+        quantity: number;
+        unitPrice: number;
+        companyStockDetailId: string;
+    }>;
+    evidenceUrls?: string[] | null;
+    notes?: string | null;
+    createdBy?: string;
+    createdAt?: string;
 }
 
 export interface CompanyDebtorOrder {
@@ -61,6 +87,7 @@ export interface CompanyDebtorOrder {
     clientDocumentId?: string;
     companyDebtorId?: string;
     companyDebtorName?: string;
+    name?: string;
     orderSource?: CompanyDebtorOrderSource;
     lifecycleStatus: OrderLifecycleStatus;
     lifecycleVersion: number;
@@ -70,7 +97,25 @@ export interface CompanyDebtorOrder {
     salesMemo?: string;
     notes?: string;
     items?: CompanyDebtorOrderItem[];
+    salesOrderItems?: CompanyDebtorOrderItem[];
     invoiceCheckingSessionId?: string;
+    dispatchCheckingSessionId?: string;
+    receiptCheckingSessionId?: string;
+    invoiceNumber?: string;
+    salesOrderNumber?: string;
+    salesOrderDate?: string;
+    orderType?: string;
+    sourceDocument?: string;
+    warehouseId?: string;
+    goodsTotal?: number | string;
+    discountAmount?: number | string;
+    taxAmount?: number | string;
+    allocatedAt?: string;
+    pickedAt?: string;
+    dispatchedAt?: string;
+    deliveredAt?: string;
+    cancelledAt?: string;
+    fulfilmentEvents?: CompanyDebtorOrderFulfilmentEvent[];
     createdByUserId?: string;
     createdByName?: string;
     responsibleUserId?: string;
@@ -80,6 +125,55 @@ export interface CompanyDebtorOrder {
     totalQuantity?: number;
     totalAmount?: number;
 }
+
+// The company debtor order endpoints return the raw sales-order entity. Its shape
+// differs from the UI contract in a few ways, so every raw row is normalized here:
+//   - items live under `salesOrderItems` (not `items`)
+//   - the order id is `id` and doubles as `saleOrderId`
+//   - monetary/quantity fields are strings and the total is `goodsTotal`
+//   - checking session ids are split into dispatch/receipt
+const toNumber = (value: unknown): number | undefined => {
+    if (value == null || value === '') return undefined;
+    const n = typeof value === 'number' ? value : Number(value);
+    return Number.isFinite(n) ? n : undefined;
+};
+
+export const mapCompanyDebtorOrder = (raw: Partial<CompanyDebtorOrder> & Record<string, unknown>): CompanyDebtorOrder => {
+    const rawItems = ((raw.salesOrderItems as any[]) || (raw.items as any[]) || []).map((it) => ({
+        id: it?.id,
+        companyStockDetailId: it?.companyStockDetailId,
+        description: it?.description || it?.stockDetail?.description || undefined,
+        itemCode: it?.itemCode || it?.stockDetail?.itemCode || undefined,
+        stockCode: it?.stockDetail?.stockCode || undefined,
+        quantity: toNumber(it?.quantity) ?? 0,
+        rejectedQuantity: toNumber(it?.rejectedQuantity),
+        unitPrice: toNumber(it?.unitPrice) ?? 0,
+        lineTotal: toNumber(it?.lineTotal),
+        companyStockInventoryId: it?.companyStockInventoryId || undefined,
+        allocationInventoryId: it?.allocationInventoryId || undefined,
+        allocatedQuantity: toNumber(it?.allocatedQuantity),
+        pickedQuantity: toNumber(it?.pickedQuantity),
+        dispatchedQuantity: toNumber(it?.dispatchedQuantity),
+        deliveredQuantity: toNumber(it?.deliveredQuantity),
+    }));
+
+    return {
+        ...(raw as unknown as CompanyDebtorOrder),
+        id: raw.id as string,
+        saleOrderId: (raw.saleOrderId as string) || (raw.id as string),
+        companyDebtorName: (raw.companyDebtorName as string) || (raw.name as string) || undefined,
+        totalQuantity: toNumber(raw.totalQuantity),
+        totalAmount: toNumber(raw.totalAmount ?? raw.goodsTotal),
+        goodsTotal: raw.goodsTotal,
+        items: rawItems,
+        salesOrderItems: rawItems,
+        invoiceCheckingSessionId:
+            (raw.invoiceCheckingSessionId as string) ||
+            (raw.receiptCheckingSessionId as string) ||
+            (raw.dispatchCheckingSessionId as string) ||
+            undefined,
+    };
+};
 
 export interface CompanyDebtorReference {
     id: string;
@@ -130,13 +224,21 @@ export interface GetCompanyDebtorOrderListResponse {
 export async function getCompanyDebtorOrderList(
     props: CompanyDebtorOrderListFilters,
 ): Promise<GetCompanyDebtorOrderListResponse> {
-    return (
-        await axiosInstance({
-            url: apiUrls.companyDebtorOrder.all.url,
-            method: apiUrls.companyDebtorOrder.all.method,
-            data: props,
-        })
-    ).data;
+    const res = await axiosInstance({
+        url: apiUrls.companyDebtorOrder.all.url,
+        method: apiUrls.companyDebtorOrder.all.method,
+        data: props,
+    });
+    const data = res.data as GetCompanyDebtorOrderListResponse;
+    return {
+        ...data,
+        data: {
+            count: data?.data?.count ?? 0,
+            rows: (data?.data?.rows || []).map((row) =>
+                mapCompanyDebtorOrder(row as unknown as Record<string, unknown>),
+            ),
+        },
+    };
 }
 
 export const useGetCompanyDebtorOrderList = (props: CompanyDebtorOrderListFilters) => {
@@ -150,13 +252,19 @@ export async function getCompanyDebtorOrderById(
     saleOrderId: string,
     companyDebtorId?: string,
 ): Promise<{ success: boolean; message: string; data: CompanyDebtorOrder }> {
-    return (
-        await axiosInstance({
-            url: apiUrls.companyDebtorOrder.get.url,
-            method: apiUrls.companyDebtorOrder.get.method,
-            data: { saleOrderId, ...(companyDebtorId ? { companyDebtorId } : {}) },
-        })
-    ).data;
+    const res = await axiosInstance({
+        url: apiUrls.companyDebtorOrder.get.url,
+        method: apiUrls.companyDebtorOrder.get.method,
+        data: { saleOrderId, ...(companyDebtorId ? { companyDebtorId } : {}) },
+    });
+    const data = res.data as { success: boolean; message: string; data: CompanyDebtorOrder };
+    return {
+        success: data?.success,
+        message: data?.message,
+        data: data?.data
+            ? mapCompanyDebtorOrder(data.data as unknown as Record<string, unknown>)
+            : (data?.data as CompanyDebtorOrder),
+    };
 }
 
 export const useGetCompanyDebtorOrderById = (saleOrderId: string | null, companyDebtorId?: string) => {

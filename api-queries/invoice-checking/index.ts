@@ -579,6 +579,7 @@ export interface CheckInvoiceCheckItemInput {
 
 export interface CheckInvoiceCheckInput {
     id: string;
+    direction?: InvoiceCheckDirection;
     items: CheckInvoiceCheckItemInput[];
     approvalToken?: string;
 }

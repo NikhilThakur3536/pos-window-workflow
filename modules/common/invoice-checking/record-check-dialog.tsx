@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
@@ -10,7 +11,9 @@ import { Loader2 } from 'lucide-react';
 import {
     useCheckInvoiceCheck,
     useGetReasonMasterList,
+    INVOICE_CHECK_DIRECTIONS,
     INVOICE_DISCREPANCY_TYPES,
+    type InvoiceCheckDirection,
     type InvoiceCheckingSession,
     type CheckInvoiceCheckInput,
 } from '@/api-queries/invoice-checking';
@@ -54,6 +57,7 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
     const discrepancyOptions = INVOICE_DISCREPANCY_TYPES;
 
     const [rows, setRows] = useState<RecordRow[]>([]);
+    const [direction, setDirection] = useState<InvoiceCheckDirection>('INCOMING');
     const [isPending, setIsPending] = useState(false);
 
     const pendingMetaRef = useRef<CheckInvoiceCheckInput | null>(null);
@@ -98,6 +102,7 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
     useEffect(() => {
         if (open && session) {
             setRows(buildRows());
+            setDirection((session.direction as InvoiceCheckDirection) || 'INCOMING');
             pendingMetaRef.current = null;
         }
     }, [open, session?.id]);
@@ -118,6 +123,7 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
 
     const buildPayload = (): CheckInvoiceCheckInput => ({
         id: session?.id || '',
+        direction,
         items: rows.map((r) => ({
             sequenceNo: r.sequenceNo,
             expectedQuantity: r.expectedQuantity,
@@ -219,6 +225,27 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
                                 : ''}
                         </DialogDescription>
                     </DialogHeader>
+
+                    <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                            <Label className="text-sm font-medium">Direction</Label>
+                            <Select
+                                value={direction}
+                                onValueChange={(value) => setDirection(value as InvoiceCheckDirection)}
+                            >
+                                <SelectTrigger className="w-40 h-9">
+                                    <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {INVOICE_CHECK_DIRECTIONS.map((option) => (
+                                        <SelectItem key={option} value={option}>
+                                            {option}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        </div>
+                    </div>
 
                     {rows.length ? (
                         <div className="max-h-[55vh] overflow-y-auto rounded-md border">

@@ -26,7 +26,7 @@ import {
 import type { CompanyCreditor } from '@/types';
 import { useDebtorList } from '@/api-queries/debtor';
 import { useGetUsers } from '@/api-queries/user';
-import { useGetWarehouses } from '@/api-queries/warehouse';
+import { useGetWarehouses, type WarehouseDetails } from '@/api-queries/warehouse';
 import type { ColumnDef } from '@tanstack/react-table';
 import { DataTable } from '@/components/dynamic-table/data-table';
 import SelectPopover from '@/components/select-popover';
@@ -105,6 +105,19 @@ const Orders = () => {
     const { data: debtorsRes } = useDebtorList({ limit: 1000, offset: 0 });
     const stores: CompanyCreditor[] = debtorsRes?.data?.rows || [];
 
+    const debtorNameById = useMemo(() => {
+        const map: Record<string, string> = {};
+        stores.forEach((s) => {
+            if (s.id) map[s.id] = s.name || s.tradingAs || s.id;
+        });
+        return map;
+    }, [stores]);
+
+    const storeName = (debtorId?: string) => {
+        if (!debtorId) return '—';
+        return debtorNameById[debtorId] || debtorId;
+    };
+
     const openLifecycle = (record: CompanyDebtorOrder, kind: string) => {
         setActionTarget(record);
         setActionKind(kind);
@@ -116,7 +129,9 @@ const Orders = () => {
             header: 'Reference',
             cell: ({ row }) => (
                 <div>
-                    <div className="font-semibold">{row.original.clientDocumentId || row.original.saleOrderId || row.original.id}</div>
+                    <div className="line-clamp-2 max-w-[110px] break-words font-semibold">
+                        {row.original.clientDocumentId || row.original.saleOrderId || row.original.id}
+                    </div>
                     <div className="font-mono text-xs text-muted-foreground">v{row.original.lifecycleVersion ?? 0}</div>
                 </div>
             ),
@@ -124,7 +139,8 @@ const Orders = () => {
         {
             accessorKey: 'companyDebtorName',
             header: 'Debtor / Store',
-            cell: ({ row }) => row.original.companyDebtorName || row.original.companyDebtorId || '—',
+            cell: ({ row }) =>
+                row.original.companyDebtorName || storeName(row.original.companyDebtorId),
         },
         {
             accessorKey: 'orderSource',
@@ -257,7 +273,13 @@ const Orders = () => {
                     defaultStoreId={myDebtorId}
                 />
 
-                {viewTarget && <OrderViewDialog record={viewTarget} onClose={() => setViewTarget(null)} />}
+                {viewTarget && (
+                    <OrderViewDialog
+                        record={viewTarget}
+                        onClose={() => setViewTarget(null)}
+                        storeName={storeName}
+                    />
+                )}
 
                 {actionTarget && <LifecycleActionDialog record={actionTarget} kind={actionKind} onClose={() => setActionTarget(null)} />}
             </div>
@@ -379,14 +401,34 @@ const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId }: CreateOrde
 
 // --------------------------------------- View ---------------------------------------
 
-const OrderViewDialog = ({ record, onClose }: { record: CompanyDebtorOrder; onClose: () => void }) => {
+const OrderViewDialog = ({
+    record,
+    onClose,
+    storeName,
+}: {
+    record: CompanyDebtorOrder;
+    onClose: () => void;
+    storeName?: (id?: string) => string;
+}) => {
     const saleOrderId = record.saleOrderId || record.id;
     const { data: res, isLoading } = useGetCompanyDebtorOrderById(saleOrderId, record.companyDebtorId);
     const order = res?.data || record;
+    const debtorName = order.companyDebtorName || (storeName ? storeName(order.companyDebtorId) : order.companyDebtorId || '—');
+    const { data: warehousesRes } = useGetWarehouses({ limit: 1000, offset: 0 });
+    const rawWarehouses = (warehousesRes?.data || []) as
+        | WarehouseDetails[]
+        | { count?: number; rows?: WarehouseDetails[] };
+    const warehouses = Array.isArray(rawWarehouses) ? rawWarehouses : rawWarehouses?.rows || [];
+    const warehouseName = order.warehouseId
+        ? warehouses.find((w) => w.id === order.warehouseId)?.warehouse || order.warehouseId
+        : '—';
+    const events = order.fulfilmentEvents || [];
+
+    const fmtDate = (value?: string) => (value ? new Date(value).toLocaleDateString() : '—');
 
     return (
         <Dialog open onOpenChange={onClose}>
-            <DialogContent className="sm:max-w-3xl">
+            <DialogContent className="sm:max-w-4xl">
                 <DialogHeader>
                     <DialogTitle>
                         Company Debtor Order — {order.clientDocumentId || order.saleOrderId || order.id}
@@ -395,14 +437,17 @@ const OrderViewDialog = ({ record, onClose }: { record: CompanyDebtorOrder; onCl
                         <Badge variant="outline" className="mt-1">
                             {order.lifecycleStatus}
                         </Badge>
+                        {order.invoiceNumber ? (
+                            <span className="ml-2 font-mono text-xs">{order.invoiceNumber}</span>
+                        ) : null}
                     </DialogDescription>
                 </DialogHeader>
                 <PageLoader isLoading={isLoading}>
-                    <div className="space-y-4">
+                    <div className="max-h-[70vh] space-y-4 overflow-y-auto pr-1">
                         <div className="grid grid-cols-2 gap-4 text-sm md:grid-cols-3">
                             <div>
                                 <div className="text-muted-foreground">Debtor / Store</div>
-                                <div className="font-medium">{order.companyDebtorName || order.companyDebtorId || '—'}</div>
+                                <div className="font-medium">{debtorName}</div>
                             </div>
                             <div>
                                 <div className="text-muted-foreground">Source</div>
@@ -413,15 +458,37 @@ const OrderViewDialog = ({ record, onClose }: { record: CompanyDebtorOrder; onCl
                                 <div className="font-medium">v{order.lifecycleVersion ?? 0}</div>
                             </div>
                             <div>
+                                <div className="text-muted-foreground">Order Date</div>
+                                <div className="font-medium">{fmtDate(order.salesOrderDate)}</div>
+                            </div>
+                            <div>
+                                <div className="text-muted-foreground">Sales Order #</div>
+                                <div className="font-medium">{order.salesOrderNumber || '—'}</div>
+                            </div>
+                            <div>
+                                <div className="text-muted-foreground">Order Type</div>
+                                <div className="font-medium">{order.orderType || '—'}</div>
+                            </div>
+                            <div>
                                 <div className="text-muted-foreground">Requested Delivery</div>
-                                <div className="font-medium">
-                                    {order.requestedDeliveryDate ? new Date(order.requestedDeliveryDate).toLocaleDateString() : '—'}
-                                </div>
+                                <div className="font-medium">{fmtDate(order.requestedDeliveryDate)}</div>
                             </div>
                             <div>
                                 <div className="text-muted-foreground">Scheduled</div>
+                                <div className="font-medium">{fmtDate(order.scheduledDeliveryDate)}</div>
+                            </div>
+                            <div>
+                                <div className="text-muted-foreground">Warehouse</div>
+                                <div className="font-medium">{warehouseName}</div>
+                            </div>
+                            <div>
+                                <div className="text-muted-foreground">Source Document</div>
+                                <div className="font-medium">{order.sourceDocument || '—'}</div>
+                            </div>
+                            <div>
+                                <div className="text-muted-foreground">Goods Total</div>
                                 <div className="font-medium">
-                                    {order.scheduledDeliveryDate ? new Date(order.scheduledDeliveryDate).toLocaleDateString() : '—'}
+                                    {order.goodsTotal != null ? Number(order.goodsTotal).toFixed(2) : '—'}
                                 </div>
                             </div>
                             <div>
@@ -429,10 +496,45 @@ const OrderViewDialog = ({ record, onClose }: { record: CompanyDebtorOrder; onCl
                                 <div className="font-medium">{order.salesMemo || '—'}</div>
                             </div>
                         </div>
+
                         <div>
                             <div className="mb-1 text-sm font-medium">Items</div>
                             <OrderItemsEditor items={order.items || []} onChange={() => {}} readonly />
                         </div>
+
+                        {events.length > 0 && (
+                            <div>
+                                <div className="mb-1 text-sm font-medium">Fulfilment History</div>
+                                <div className="max-h-64 overflow-y-auto rounded-md border">
+                                    <table className="w-full text-sm">
+                                        <thead className="border-b text-xs text-muted-foreground">
+                                            <tr className="text-left">
+                                                <th className="p-2">Event</th>
+                                                <th className="p-2">From → To</th>
+                                                <th className="p-2">Date</th>
+                                                <th className="p-2">Scheduled</th>
+                                                <th className="p-2 text-right">Lines</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {events.map((event) => (
+                                                <tr key={event.id} className="border-b">
+                                                    <td className="p-2 font-medium">{event.eventType || '—'}</td>
+                                                    <td className="p-2">
+                                                        {event.fromStatus || '—'} → {event.toStatus || '—'}
+                                                    </td>
+                                                    <td className="p-2">{event.eventAt ? new Date(event.eventAt).toLocaleString() : '—'}</td>
+                                                    <td className="p-2">{fmtDate(event.scheduledDeliveryDate)}</td>
+                                                    <td className="p-2 text-right">
+                                                        {event.itemQuantities?.length ?? 0}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        )}
                     </div>
                 </PageLoader>
             </DialogContent>
@@ -471,7 +573,10 @@ const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleActionDialogP
     const { data: usersRes } = useGetUsers({ status: 'ACTIVE', limit: 1000, offset: 0 });
     const { data: warehousesRes } = useGetWarehouses({ limit: 1000, offset: 0 });
     const users = usersRes?.data || [];
-    const warehouses = warehousesRes?.data || [];
+    const rawWarehouses = (warehousesRes?.data || []) as
+        | WarehouseDetails[]
+        | { count?: number; rows?: WarehouseDetails[] };
+    const warehouses = Array.isArray(rawWarehouses) ? rawWarehouses : rawWarehouses?.rows || [];
 
     const [scheduleDate, setScheduleDate] = useState('');
     const [responsibleUserId, setResponsibleUserId] = useState('');
