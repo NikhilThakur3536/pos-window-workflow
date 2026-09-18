@@ -224,7 +224,7 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
                                                         </SelectTrigger>
                                                         <SelectContent>
                                                             {warehouses &&
-                                                                warehouses?.rows?.map((data: WarehouseDetails) => (
+                                                                warehouses?.map((data: WarehouseDetails) => (
                                                                     <SelectItem key={data.id} value={data.id}>
                                                                         {data.warehouse} ({data.groupCode})
                                                                     </SelectItem>
