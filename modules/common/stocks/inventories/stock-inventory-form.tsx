@@ -41,7 +41,13 @@ interface StockInventoryFormProps {
 
 const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: StockInventoryFormProps) => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
-    const warehouses = useGetWarehouses({})?.data?.data;
+    const warehousesRes = useGetWarehouses({});
+    const rawWarehouses = (warehousesRes?.data?.data || []) as
+        | WarehouseDetails[]
+        | { count?: number; rows?: WarehouseDetails[] };
+    const warehouses: WarehouseDetails[] = Array.isArray(rawWarehouses)
+        ? rawWarehouses
+        : rawWarehouses?.rows || [];
 
     const createItemData = useCreateStockInventory();
     const updateItemData = useUpdateStockInventory();

@@ -17,6 +17,13 @@ export type FilterProps = {
     search?: string;
     status?: string;
     companyStockDetailId?: string;
+    companyStockInventoryId?: string;
+    physicalCountOnly?: boolean;
+    addedById?: string;
+    startDate?: string;
+    endDate?: string;
+    warehouseId?: string;
+    companyDebtorId?: string;
 };
 
 export interface StockInventoryLogDetails {
@@ -26,6 +33,7 @@ export interface StockInventoryLogDetails {
     companyStockDetailId: string;
     CompanyStockDetail: StockDetails;
     createdByUser: UserDetails;
+    addedByUser?: string | UserDetails | null;
     transactionType: string;
     sourceType: string;
     remarks: string;
@@ -34,6 +42,11 @@ export interface StockInventoryLogDetails {
     quantity: number;
     unitCost: number;
     totalValue: number;
+    variance?: number;
+    warehouseId?: string;
+    warehouse?: WarehouseDetails | null;
+    companyDebtorId?: string;
+    companyDebtor?: CompanyCreditor | null;
     status: 'ACTIVE' | 'INACTIVE';
     createdAt: string;
     updatedAt: string;
@@ -53,7 +66,7 @@ export async function getStockInventoryLogs(props: FilterProps): Promise<GetStoc
         await axiosInstance({
             url: apiUrls.stockInventoryLogs.list.url,
             method: apiUrls.stockInventoryLogs.list.method,
-            params: props,
+            data: props,
         })
     ).data;
 }

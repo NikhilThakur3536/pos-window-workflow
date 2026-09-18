@@ -46,7 +46,7 @@ const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps)
 
     const { data: reasonRes } = useGetReasonMasterList({ limit: 200, status: 'ACTIVE' });
     const reasonOptions = useMemo(
-        () => (reasonRes?.data?.rows || []).filter((r) => r.id && r.status !== 'INACTIVE'),
+        () => (reasonRes?.data || []).filter((r) => r.id && r.status !== 'INACTIVE'),
         [reasonRes],
     );
 

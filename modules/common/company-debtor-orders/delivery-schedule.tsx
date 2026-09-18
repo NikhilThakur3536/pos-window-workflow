@@ -29,7 +29,7 @@ const DeliverySchedule = () => {
     const [viewTarget, setViewTarget] = useState<CompanyDebtorOrder | null>(null);
 
     const initialFilters: { store: string } = { store: myDebtorId };
-    const { filters, setFilters, appliedFilters, pagination, setPagination } = useTableFilters(initialFilters);
+    const { filters, appliedFilters, handleFilters, pagination, setPagination } = useTableFilters(initialFilters);
 
     // Scheduled/allocated orders
     const query = useGetCompanyDebtorOrderList({
@@ -49,12 +49,12 @@ const DeliverySchedule = () => {
         {
             accessorKey: 'clientDocumentId',
             header: 'Reference',
-            cell: ({ row }) => <div className="font-semibold">{row.original.clientDocumentId || row.original.id}</div>,
+            cell: ({ row }) => <div className="font-semibold">{row.original.clientDocumentId || '—'}</div>,
         },
         {
             accessorKey: 'companyDebtorName',
             header: 'Store',
-            cell: ({ row }) => row.original.companyDebtorName || row.original.companyDebtorId || '—',
+            cell: ({ row }) => row.original.companyDebtorName || '—',
         },
         {
             accessorKey: 'lifecycleStatus',
@@ -109,7 +109,7 @@ const DeliverySchedule = () => {
                                         onlyTitle={myDebtorId ? 'My store' : 'All stores'}
                                         selectedValue={filters.store || ''}
                                         options={[{ label: 'All stores', value: '' }, ...stores.map((s) => ({ label: s.name || s.tradingAs || s.id, value: s.id }))]}
-                                        onSelect={(value) => setFilters({ ...filters, store: String(value || '') })}
+                                        onSelect={(value) => handleFilters({ ...filters, store: String(value || '') })}
                                     />
                                 </div>
                             </div>
@@ -122,7 +122,7 @@ const DeliverySchedule = () => {
                     <Dialog open onOpenChange={() => setViewTarget(null)}>
                         <DialogContent className="sm:max-w-3xl">
                             <DialogHeader>
-                                <DialogTitle>Delivery Schedule — {viewTarget.clientDocumentId || viewTarget.id}</DialogTitle>
+                                <DialogTitle>Delivery Schedule — {viewTarget.clientDocumentId || '—'}</DialogTitle>
                                 <DialogDescription>
                                     <Badge variant="outline">{viewTarget.lifecycleStatus}</Badge>
                                 </DialogDescription>
@@ -131,7 +131,7 @@ const DeliverySchedule = () => {
                                 <div className="grid grid-cols-2 gap-4 text-sm md:grid-cols-3">
                                     <div>
                                         <div className="text-muted-foreground">Store</div>
-                                        <div className="font-medium">{viewTarget.companyDebtorName || viewTarget.companyDebtorId}</div>
+                                        <div className="font-medium">{viewTarget.companyDebtorName || '—'}</div>
                                     </div>
                                     <div>
                                         <div className="text-muted-foreground">Scheduled</div>

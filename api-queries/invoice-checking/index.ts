@@ -46,7 +46,7 @@ export const INVOICE_REPORT_DISCREPANCY_TYPES = {
 async function fetchInvoiceCheckingReport(
     discrepancyType: string,
     props: InvoiceCheckingFilter,
-    csvKey: 'shortageReport' | 'goodsReturnReport' | 'barcodeMismatchReport',
+    csvKey: 'shortageReport' | 'goodsReturnReport' | 'barcodeMismatchReport' | 'report',
     csvLabel: string,
 ): Promise<GetInvoiceCheckingReportResponse | void> {
     const body: InvoiceCheckingFilter = {
@@ -117,6 +117,84 @@ export const useGetBarcodeMismatchReport = (props: InvoiceCheckingFilter) => {
     });
 };
 
+// --------------------------------------- Discrepancy Report (all types) ---------------------------------------
+
+export interface DiscrepancyReportSummaryByType {
+    count: number;
+    expectedQty: number;
+    actualQty: number;
+    varianceQty: number;
+    totalValue: number;
+}
+
+export interface DiscrepancyReportSummary {
+    totalSessions: number;
+    totalDiscrepanciesCount: number;
+    totalExpectedQuantity: number;
+    totalActualQuantity: number;
+    totalShortageQuantity: number;
+    totalShortageValue: number;
+    totalExcessQuantity: number;
+    totalDamagedQuantity: number;
+    summaryByDiscrepancyType: Record<string, DiscrepancyReportSummaryByType>;
+}
+
+export interface DiscrepancyReportItemizedRow {
+    sessionId?: string;
+    direction?: string;
+    sourceDocumentType?: string;
+    sourceDocumentNumber?: string;
+    warehouseId?: string | null;
+    warehouseName?: string;
+    storeName?: string;
+    supplierName?: string;
+    companyStockDetailId?: string;
+    itemCode?: string;
+    itemDescription?: string;
+    sequenceNo?: number;
+    discrepancyType?: string;
+    expectedQuantity?: number;
+    actualQuantity?: number;
+    shortageQuantity?: number;
+    acceptedQuantity?: number;
+    rejectedQuantity?: number;
+    unresolvedQuantity?: number;
+    unitPrice?: number;
+    shortageValue?: number;
+    reason?: string;
+    expectedBarcode?: string;
+    scannedBarcode?: string;
+    discrepancyStatus?: string;
+    sessionStatus?: string;
+    checkedBy?: string;
+    date?: string;
+}
+
+export interface GetDiscrepancyReportResponse {
+    success: boolean;
+    message?: string;
+    data: {
+        summary: DiscrepancyReportSummary;
+        itemizedRows: DiscrepancyReportItemizedRow[];
+    };
+}
+
+export async function getDiscrepancyReport(props: InvoiceCheckingFilter) {
+    return (await fetchInvoiceCheckingReport(
+        (props.discrepancyType as string) || INVOICE_REPORT_DISCREPANCY_TYPES.shortage,
+        props,
+        'report',
+        'Discrepancy_Report',
+    )) as unknown as GetDiscrepancyReportResponse | void;
+}
+
+export const useGetDiscrepancyReport = (props: InvoiceCheckingFilter) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.invoiceChecking), 'discrepancyReport', props],
+        queryFn: async () => await getDiscrepancyReport(props),
+    });
+};
+
 // --------------------------------------- Reason Master (Shared Stock Adjustment Reason) ---------------------------------------
 //
 // Warehouse and retail use the SAME reason master via /api/company/stockAdjustmentReason/*.
@@ -141,10 +219,8 @@ export interface ShortageReturnReason {
 export interface GetReasonMasterResponse {
     success: boolean;
     message: string;
-    data: {
-        count: number;
-        rows: ShortageReturnReason[];
-    };
+    count: number;
+    data: ShortageReturnReason[];
 }
 
 export interface ReasonMasterFilter {

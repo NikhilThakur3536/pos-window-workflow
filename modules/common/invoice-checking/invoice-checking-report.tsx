@@ -8,6 +8,13 @@ import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { Input } from '@/components/ui/input';
 import ExportSheets from '@/components/export-sheets';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import { InvoiceCheckingFilter } from '@/api-queries/invoice-checking';
 
 export interface InvoiceCheckingColumn {
@@ -26,10 +33,30 @@ interface InvoiceCheckingReportProps {
     useReport: (props: InvoiceCheckingDateFilter) => UseQueryResult<any, unknown>;
     getReport: (params: InvoiceCheckingFilter) => void;
     columns: InvoiceCheckingColumn[];
+    discrepancyTypes?: readonly string[];
+    defaultDiscrepancyType?: string;
+    rowsKey?: string;
+    countKey?: string;
+    renderSummary?: (data: Record<string, unknown>) => React.ReactNode;
 }
 
-const InvoiceCheckingReport = ({ title, useReport, getReport, columns }: InvoiceCheckingReportProps) => {
-    const initialFilters: InvoiceCheckingDateFilter = { search: '', fromDate: '', toDate: '' };
+const InvoiceCheckingReport = ({
+    title,
+    useReport,
+    getReport,
+    columns,
+    discrepancyTypes,
+    defaultDiscrepancyType,
+    rowsKey = 'rows',
+    countKey = 'count',
+    renderSummary,
+}: InvoiceCheckingReportProps) => {
+    const initialFilters: InvoiceCheckingDateFilter = {
+        search: '',
+        fromDate: '',
+        toDate: '',
+        ...(defaultDiscrepancyType ? { discrepancyType: defaultDiscrepancyType } : {}),
+    };
 
     const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton } =
         useTableFilters<InvoiceCheckingDateFilter>(initialFilters);
@@ -42,9 +69,12 @@ const InvoiceCheckingReport = ({ title, useReport, getReport, columns }: Invoice
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
         ...(appliedFilters?.fromDate ? { fromDate: appliedFilters?.fromDate } : {}),
         ...(appliedFilters?.toDate ? { toDate: appliedFilters?.toDate } : {}),
+        ...(appliedFilters?.discrepancyType ? { discrepancyType: appliedFilters?.discrepancyType } : {}),
     });
 
-    const totalRowCount = query?.data?.data?.count || 0;
+    const reportData = (query?.data?.data || {}) as Record<string, unknown>;
+    const rows = (reportData?.[rowsKey] || []) as Record<string, unknown>[];
+    const totalRowCount = (reportData?.[countKey] as number | undefined) ?? rows.length;
 
     const colDefs: ColumnDef<Record<string, unknown>>[] = columns.map((col) => ({
         accessorKey: col.key,
@@ -69,21 +99,40 @@ const InvoiceCheckingReport = ({ title, useReport, getReport, columns }: Invoice
             ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
             ...(appliedFilters?.fromDate ? { fromDate: appliedFilters?.fromDate } : {}),
             ...(appliedFilters?.toDate ? { toDate: appliedFilters?.toDate } : {}),
+            ...(appliedFilters?.discrepancyType ? { discrepancyType: appliedFilters?.discrepancyType } : {}),
         });
     }
 
     return (
         <PageLoader isLoading={query?.isLoading}>
             <div className="space-y-2 p-3">
+                {renderSummary?.(reportData)}
                 <DataTable
                     query={query}
-                    data={query?.data?.data?.rows || []}
+                    data={rows}
                     columns={colDefs}
                     pagination={pagination}
                     setPagination={setPagination}
                     totalRowCount={totalRowCount}
                 >
                     <div className="flex flex-wrap items-center gap-2">
+                        {discrepancyTypes?.length && (
+                            <Select
+                                value={appliedFilters?.discrepancyType || filters.discrepancyType || ''}
+                                onValueChange={(value) => handleFilters({ ...filters, discrepancyType: value })}
+                            >
+                                <SelectTrigger className="h-8 !w-44 text-xs">
+                                    <SelectValue placeholder="Discrepancy type" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    {discrepancyTypes.map((type) => (
+                                        <SelectItem key={type} value={type}>
+                                            {type.replace(/_/g, ' ')}
+                                        </SelectItem>
+                                    ))}
+                                </SelectContent>
+                            </Select>
+                        )}
                         <Input
                             placeholder="Search..."
                             value={filters.search || ''}

@@ -46,7 +46,9 @@ export default function SelectPopover({
 
     const selectedOption = options.find((opt) => opt.value === selectedValue);
 
-    const filteredOptions = options.filter((option) => option.label.toLowerCase().includes(searchQuery.toLowerCase()));
+    const filteredOptions = options.filter((option) =>
+    String(option.label ?? '').toLowerCase().includes(searchQuery.toLowerCase()),
+);
 
     const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
     const prevSearch = useRef<string>('');

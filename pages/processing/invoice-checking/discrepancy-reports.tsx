@@ -1,5 +1,5 @@
 import type { NextPageWithLayout } from '@/types/next-page.types';
-import PlaceholderModule from '@/modules/common/placeholder-module';
+import DiscrepancyReports from '@/modules/common/invoice-checking/discrepancy-reports';
 import PermissionGuard from '@/components/permission-guards/PermissionGuard';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 
@@ -8,7 +8,7 @@ const DiscrepancyReportsPage: NextPageWithLayout = () => (
         module={SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REPORTS.code}
         permission={[SYSTEM_PERMISSIONS.READ]}
     >
-        <PlaceholderModule title="Discrepancy Reports" />
+        <DiscrepancyReports />
     </PermissionGuard>
 );
 

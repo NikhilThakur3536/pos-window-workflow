@@ -48,6 +48,7 @@ export interface CompanyDebtorOrderItem {
     companyStockDetailId: string;
     description?: string;
     itemCode?: string;
+    barcode?: string;
     stockCode?: string;
     quantity: number;
     rejectedQuantity?: number;
@@ -87,6 +88,7 @@ export interface CompanyDebtorOrder {
     clientDocumentId?: string;
     companyDebtorId?: string;
     companyDebtorName?: string;
+    companyDebtorAccountNumber?: string;
     name?: string;
     orderSource?: CompanyDebtorOrderSource;
     lifecycleStatus: OrderLifecycleStatus;
@@ -104,12 +106,25 @@ export interface CompanyDebtorOrder {
     invoiceNumber?: string;
     salesOrderNumber?: string;
     salesOrderDate?: string;
+    salesOrderEstimatedDate?: string;
     orderType?: string;
     sourceDocument?: string;
+    sourceDocumentId?: string;
     warehouseId?: string;
+    warehouseName?: string;
     goodsTotal?: number | string;
     discountAmount?: number | string;
+    discountPercentage?: number | string;
+    salesOrderDiscountPercentage?: number | string;
+    documentGpPercentage?: number | string;
     taxAmount?: number | string;
+    cashDeposit?: number | string;
+    taxNumber?: string;
+    salesOrderInclusive?: boolean;
+    deliveryMethod?: string;
+    deliveryNoteNumber?: string;
+    deliverToName?: string;
+    deliverToAddress?: string;
     allocatedAt?: string;
     pickedAt?: string;
     dispatchedAt?: string;
@@ -130,6 +145,9 @@ export interface CompanyDebtorOrder {
 // differs from the UI contract in a few ways, so every raw row is normalized here:
 //   - items live under `salesOrderItems` (not `items`)
 //   - the order id is `id` and doubles as `saleOrderId`
+//   - product details live under each item's `CompanyStockDetail`
+//   - the debtor name/account live under the embedded `CompanyDebtor`
+//   - the warehouse name lives under the embedded `warehouse`
 //   - monetary/quantity fields are strings and the total is `goodsTotal`
 //   - checking session ids are split into dispatch/receipt
 const toNumber = (value: unknown): number | undefined => {
@@ -138,30 +156,64 @@ const toNumber = (value: unknown): number | undefined => {
     return Number.isFinite(n) ? n : undefined;
 };
 
+const toText = (value: unknown): string | undefined => {
+    if (value == null || value === '') return undefined;
+    return String(value);
+};
+
 export const mapCompanyDebtorOrder = (raw: Partial<CompanyDebtorOrder> & Record<string, unknown>): CompanyDebtorOrder => {
-    const rawItems = ((raw.salesOrderItems as any[]) || (raw.items as any[]) || []).map((it) => ({
-        id: it?.id,
-        companyStockDetailId: it?.companyStockDetailId,
-        description: it?.description || it?.stockDetail?.description || undefined,
-        itemCode: it?.itemCode || it?.stockDetail?.itemCode || undefined,
-        stockCode: it?.stockDetail?.stockCode || undefined,
-        quantity: toNumber(it?.quantity) ?? 0,
-        rejectedQuantity: toNumber(it?.rejectedQuantity),
-        unitPrice: toNumber(it?.unitPrice) ?? 0,
-        lineTotal: toNumber(it?.lineTotal),
-        companyStockInventoryId: it?.companyStockInventoryId || undefined,
-        allocationInventoryId: it?.allocationInventoryId || undefined,
-        allocatedQuantity: toNumber(it?.allocatedQuantity),
-        pickedQuantity: toNumber(it?.pickedQuantity),
-        dispatchedQuantity: toNumber(it?.dispatchedQuantity),
-        deliveredQuantity: toNumber(it?.deliveredQuantity),
-    }));
+    const debtor = raw.CompanyDebtor as Record<string, unknown> | null | undefined;
+    const warehouse = raw.warehouse as Record<string, unknown> | null | undefined;
+
+    const rawItems = ((raw.salesOrderItems as any[]) || (raw.items as any[]) || []).map((it) => {
+        const stock = it?.CompanyStockDetail as Record<string, unknown> | null | undefined;
+        return {
+            id: it?.id,
+            companyStockDetailId: it?.companyStockDetailId,
+            description: toText(it?.description) || toText(stock?.description),
+            itemCode: toText(it?.itemCode) || toText(stock?.itemCode),
+            barcode: toText(it?.barcode) || toText(stock?.barcode),
+            stockCode: toText(stock?.stockCode),
+            quantity: toNumber(it?.quantity) ?? 0,
+            rejectedQuantity: toNumber(it?.rejectedQuantity),
+            unitPrice: toNumber(it?.unitPrice) ?? 0,
+            lineTotal: toNumber(it?.lineTotal),
+            companyStockInventoryId: it?.companyStockInventoryId || undefined,
+            allocationInventoryId: it?.allocationInventoryId || undefined,
+            allocatedQuantity: toNumber(it?.allocatedQuantity),
+            pickedQuantity: toNumber(it?.pickedQuantity),
+            dispatchedQuantity: toNumber(it?.dispatchedQuantity),
+            deliveredQuantity: toNumber(it?.deliveredQuantity),
+        };
+    });
 
     return {
         ...(raw as unknown as CompanyDebtorOrder),
         id: raw.id as string,
         saleOrderId: (raw.saleOrderId as string) || (raw.id as string),
-        companyDebtorName: (raw.companyDebtorName as string) || (raw.name as string) || undefined,
+        companyDebtorName:
+            toText(raw.companyDebtorName) || toText(debtor?.name) || (raw.name as string) || undefined,
+        companyDebtorAccountNumber:
+            toText(raw.companyDebtorAccountNumber) || toText(debtor?.accountNumber) || undefined,
+        warehouseName:
+            toText(raw.warehouseName) || toText(warehouse?.warehouse) || undefined,
+        createdByName:
+            toText(raw.createdByName) ||
+            toText(raw.addedByUser) ||
+            toText((raw.createdBy as Record<string, unknown> | null | undefined)?.name) ||
+            toText((raw.createdBy as Record<string, unknown> | null | undefined)?.userName) ||
+            undefined,
+        responsibleByName:
+            toText(raw.responsibleByName) ||
+            toText((raw.responsibleUser as Record<string, unknown> | null | undefined)?.name) ||
+            toText((raw.responsibleUser as Record<string, unknown> | null | undefined)?.userName) ||
+            undefined,
+        salesOrderDiscountPercentage: toNumber(raw.salesOrderDiscountPercentage),
+        discountPercentage: toNumber(raw.salesOrderDiscountPercentage),
+        documentGpPercentage: toNumber(raw.documentGpPercentage),
+        cashDeposit: toNumber(raw.cashDeposit),
+        taxAmount: toNumber(raw.taxAmount),
+        discountAmount: toNumber(raw.discountAmount),
         totalQuantity: toNumber(raw.totalQuantity),
         totalAmount: toNumber(raw.totalAmount ?? raw.goodsTotal),
         goodsTotal: raw.goodsTotal,

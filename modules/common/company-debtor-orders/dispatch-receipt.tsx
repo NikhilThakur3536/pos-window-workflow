@@ -32,7 +32,7 @@ const DispatchReceipt = () => {
     const [viewTarget, setViewTarget] = useState<CompanyDebtorOrder | null>(null);
 
     const initialFilters: { store: string } = { store: myDebtorId };
-    const { filters, setFilters, appliedFilters, pagination, setPagination } = useTableFilters(initialFilters);
+    const { filters, appliedFilters, handleFilters, pagination, setPagination } = useTableFilters(initialFilters);
 
     const status = viewKind === 'dispatch' ? 'PICKED' : 'DISPATCHED';
 
@@ -59,7 +59,7 @@ const DispatchReceipt = () => {
 
     const storeName = (debtorId?: string) => {
         if (!debtorId) return '—';
-        return debtorNameById[debtorId] || debtorId;
+        return debtorNameById[debtorId] || '—';
     };
 
     const columns: ColumnDef<CompanyDebtorOrder>[] = [
@@ -68,7 +68,7 @@ const DispatchReceipt = () => {
             header: 'Reference',
             cell: ({ row }) => (
                 <div className="line-clamp-2 max-w-[110px] break-words font-semibold">
-                    {row.original.clientDocumentId || row.original.id}
+                    {row.original.clientDocumentId || '—'}
                 </div>
             ),
         },
@@ -151,7 +151,7 @@ const DispatchReceipt = () => {
                                         onlyTitle={myDebtorId ? 'My store' : 'All stores'}
                                         selectedValue={filters.store || ''}
                                         options={[{ label: 'All stores', value: '' }, ...stores.map((s) => ({ label: s.name || s.tradingAs || s.id, value: s.id }))]}
-                                        onSelect={(value) => setFilters({ ...filters, store: String(value || '') })}
+                                        onSelect={(value) => handleFilters({ ...filters, store: String(value || '') })}
                                     />
                                 </div>
                             </div>
@@ -167,7 +167,7 @@ const DispatchReceipt = () => {
                         <DialogContent className="sm:max-w-3xl">
                             <DialogHeader>
                                 <DialogTitle>
-                                    {viewKind === 'dispatch' ? 'Dispatch' : 'Receipt'} — {viewTarget.clientDocumentId || viewTarget.id}
+                                    {viewKind === 'dispatch' ? 'Dispatch' : 'Receipt'} — {viewTarget.clientDocumentId || '—'}
                                 </DialogTitle>
                                 <DialogDescription>
                                     <Badge variant="outline">{viewTarget.lifecycleStatus}</Badge>
@@ -188,8 +188,10 @@ const DispatchReceipt = () => {
                                         </div>
                                     </div>
                                     <div>
-                                        <div className="text-muted-foreground">Check Session</div>
-                                        <div className="font-medium">{viewTarget.invoiceCheckingSessionId || '—'}</div>
+                                        <div className="text-muted-foreground">Invoice #</div>
+                                        <div className="line-clamp-2 max-w-[110px] break-words font-medium">
+                                            {viewTarget.invoiceNumber || viewTarget.salesOrderNumber || '—'}
+                                        </div>
                                     </div>
                                 </div>
                                 <div>

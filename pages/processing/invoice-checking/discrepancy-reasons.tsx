@@ -1,5 +1,5 @@
 import type { NextPageWithLayout } from '@/types/next-page.types';
-import PlaceholderModule from '@/modules/common/placeholder-module';
+import ReasonMaster from '@/modules/common/invoice-checking/reason-master';
 import PermissionGuard from '@/components/permission-guards/PermissionGuard';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 
@@ -8,7 +8,7 @@ const DiscrepancyReasonsPage: NextPageWithLayout = () => (
         module={SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REASONS.code}
         permission={[SYSTEM_PERMISSIONS.READ]}
     >
-        <PlaceholderModule title="Discrepancy Reasons" />
+        <ReasonMaster />
     </PermissionGuard>
 );
 

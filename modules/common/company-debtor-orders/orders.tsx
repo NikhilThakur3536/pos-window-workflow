@@ -90,7 +90,7 @@ const Orders = () => {
         store: string;
     } = { lifecycleStatus: '', store: myDebtorId };
 
-    const { filters, setFilters, appliedFilters, pagination, setPagination } = useTableFilters(initialFilters);
+    const { filters, appliedFilters, handleFilters, pagination, setPagination } = useTableFilters(initialFilters);
 
     const query = useGetCompanyDebtorOrderList({
         ...(appliedFilters.lifecycleStatus ? { lifecycleStatus: appliedFilters.lifecycleStatus as OrderLifecycleStatus } : {}),
@@ -115,7 +115,7 @@ const Orders = () => {
 
     const storeName = (debtorId?: string) => {
         if (!debtorId) return '—';
-        return debtorNameById[debtorId] || debtorId;
+        return debtorNameById[debtorId] || '—';
     };
 
     const openLifecycle = (record: CompanyDebtorOrder, kind: string) => {
@@ -130,7 +130,7 @@ const Orders = () => {
             cell: ({ row }) => (
                 <div>
                     <div className="line-clamp-2 max-w-[110px] break-words font-semibold">
-                        {row.original.clientDocumentId || row.original.saleOrderId || row.original.id}
+                        {row.original.clientDocumentId || '—'}
                     </div>
                     <div className="font-mono text-xs text-muted-foreground">v{row.original.lifecycleVersion ?? 0}</div>
                 </div>
@@ -241,7 +241,7 @@ const Orders = () => {
                                             onlyTitle="All Statuses"
                                             selectedValue={filters.lifecycleStatus || ''}
                                             options={[{ label: 'All Statuses', value: '' }, ...ORDER_LIFECYCLE_STATUSES.map((s) => ({ label: s, value: s }))]}
-                                            onSelect={(value) => setFilters({ ...filters, lifecycleStatus: String(value || '') })}
+                                            onSelect={(value) => handleFilters({ ...filters, lifecycleStatus: String(value || '') })}
                                         />
                                     </div>
                                 </div>
@@ -253,7 +253,7 @@ const Orders = () => {
                                             onlyTitle={myDebtorId ? 'My store' : 'All stores'}
                                             selectedValue={filters.store || ''}
                                             options={[{ label: 'All stores', value: '' }, ...stores.map((s) => ({ label: s.name || s.tradingAs || s.id, value: s.id }))]}
-                                            onSelect={(value) => setFilters({ ...filters, store: String(value || '') })}
+                                            onSelect={(value) => handleFilters({ ...filters, store: String(value || '') })}
                                         />
                                     </div>
                                 </div>
@@ -325,7 +325,7 @@ const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId }: CreateOrde
             {
                 onSuccess: (data) => {
                     if (data.success) {
-                        toast.success(`Company debtor order created (${data.data?.saleOrderId || data.data?.id || ''})`);
+                        toast.success(`Company debtor order created (${data.data?.clientDocumentId || data.data?.salesOrderNumber || ''})`);
                         setStoreId(defaultStoreId || '');
                         setSource('OFFLINE');
                         setDate('');
@@ -413,26 +413,27 @@ const OrderViewDialog = ({
     const saleOrderId = record.saleOrderId || record.id;
     const { data: res, isLoading } = useGetCompanyDebtorOrderById(saleOrderId, record.companyDebtorId);
     const order = res?.data || record;
-    const debtorName = order.companyDebtorName || (storeName ? storeName(order.companyDebtorId) : order.companyDebtorId || '—');
+    const debtorName = order.companyDebtorName || (storeName ? storeName(order.companyDebtorId) : '—');
     const { data: warehousesRes } = useGetWarehouses({ limit: 1000, offset: 0 });
     const rawWarehouses = (warehousesRes?.data || []) as
         | WarehouseDetails[]
         | { count?: number; rows?: WarehouseDetails[] };
     const warehouses = Array.isArray(rawWarehouses) ? rawWarehouses : rawWarehouses?.rows || [];
-    const warehouseName = order.warehouseId
-        ? warehouses.find((w) => w.id === order.warehouseId)?.warehouse || order.warehouseId
-        : '—';
+    const warehouseName =
+        order.warehouseName ||
+        (order.warehouseId ? warehouses.find((w) => w.id === order.warehouseId)?.warehouse : undefined) ||
+        '—';
     const events = order.fulfilmentEvents || [];
 
     const fmtDate = (value?: string) => (value ? new Date(value).toLocaleDateString() : '—');
+    const fmtMoney = (value?: number | string) =>
+        value == null || value === '' ? '—' : Number(value).toFixed(2);
 
     return (
         <Dialog open onOpenChange={onClose}>
             <DialogContent className="sm:max-w-4xl">
                 <DialogHeader>
-                    <DialogTitle>
-                        Company Debtor Order — {order.clientDocumentId || order.saleOrderId || order.id}
-                    </DialogTitle>
+                    <DialogTitle>Company Debtor Order — {order.clientDocumentId || '—'}</DialogTitle>
                     <DialogDescription>
                         <Badge variant="outline" className="mt-1">
                             {order.lifecycleStatus}
@@ -450,6 +451,10 @@ const OrderViewDialog = ({
                                 <div className="font-medium">{debtorName}</div>
                             </div>
                             <div>
+                                <div className="text-muted-foreground">Account #</div>
+                                <div className="font-medium">{order.companyDebtorAccountNumber || '—'}</div>
+                            </div>
+                            <div>
                                 <div className="text-muted-foreground">Source</div>
                                 <div className="font-medium">{order.orderSource || '—'}</div>
                             </div>
@@ -463,7 +468,15 @@ const OrderViewDialog = ({
                             </div>
                             <div>
                                 <div className="text-muted-foreground">Sales Order #</div>
-                                <div className="font-medium">{order.salesOrderNumber || '—'}</div>
+                                <div className="line-clamp-2 max-w-[110px] break-words font-medium">
+                                    {order.salesOrderNumber || '—'}
+                                </div>
+                            </div>
+                            <div>
+                                <div className="text-muted-foreground">Invoice #</div>
+                                <div className="line-clamp-2 max-w-[110px] break-words font-medium">
+                                    {order.invoiceNumber || '—'}
+                                </div>
                             </div>
                             <div>
                                 <div className="text-muted-foreground">Order Type</div>
@@ -486,9 +499,51 @@ const OrderViewDialog = ({
                                 <div className="font-medium">{order.sourceDocument || '—'}</div>
                             </div>
                             <div>
-                                <div className="text-muted-foreground">Goods Total</div>
+                                <div className="text-muted-foreground">Delivery Method</div>
+                                <div className="font-medium">{order.deliveryMethod || '—'}</div>
+                            </div>
+                            <div>
+                                <div className="text-muted-foreground">Delivery Note #</div>
+                                <div className="font-medium">{order.deliveryNoteNumber || '—'}</div>
+                            </div>
+                            <div>
+                                <div className="text-muted-foreground">Deliver To</div>
                                 <div className="font-medium">
-                                    {order.goodsTotal != null ? Number(order.goodsTotal).toFixed(2) : '—'}
+                                    {order.deliverToName || order.deliverToAddress || '—'}
+                                </div>
+                            </div>
+                            <div>
+                                <div className="text-muted-foreground">Goods Total</div>
+                                <div className="font-medium">{fmtMoney(order.goodsTotal)}</div>
+                            </div>
+                            <div>
+                                <div className="text-muted-foreground">Discount %</div>
+                                <div className="font-medium">{fmtMoney(order.salesOrderDiscountPercentage)}%</div>
+                            </div>
+                            <div>
+                                <div className="text-muted-foreground">Discount Amount</div>
+                                <div className="font-medium">{fmtMoney(order.discountAmount)}</div>
+                            </div>
+                            <div>
+                                <div className="text-muted-foreground">Tax Amount</div>
+                                <div className="font-medium">{fmtMoney(order.taxAmount)}</div>
+                            </div>
+                            <div>
+                                <div className="text-muted-foreground">Doc GP %</div>
+                                <div className="font-medium">{fmtMoney(order.documentGpPercentage)}%</div>
+                            </div>
+                            <div>
+                                <div className="text-muted-foreground">Cash Deposit</div>
+                                <div className="font-medium">{fmtMoney(order.cashDeposit)}</div>
+                            </div>
+                            <div>
+                                <div className="text-muted-foreground">Total Qty</div>
+                                <div className="font-medium">{order.totalQuantity ?? '—'}</div>
+                            </div>
+                            <div>
+                                <div className="text-muted-foreground">Inclusive</div>
+                                <div className="font-medium">
+                                    {order.salesOrderInclusive == null ? '—' : order.salesOrderInclusive ? 'Yes' : 'No'}
                                 </div>
                             </div>
                             <div>
@@ -759,7 +814,7 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                 <DialogHeader>
                     <DialogTitle>{ACTION_TITLES[kind]}</DialogTitle>
                     <DialogDescription>
-                        {record.clientDocumentId || record.id} • v{version} → v{nextVersion}. Quantities are cumulative totals.
+                        {record.clientDocumentId || '—'} • v{version} → v{nextVersion}. Quantities are cumulative totals.
                     </DialogDescription>
                 </DialogHeader>
 
@@ -802,7 +857,7 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                                 <tbody>
                                     {allocLines.map((l, i) => (
                                         <tr key={i} className="border-b">
-                                            <td className="py-1">{l.description || l.itemCode || l.companyStockDetailId}</td>
+                                            <td className="py-1">{l.description || l.itemCode || '—'}</td>
                                             <td className="py-1 text-right">
                                                 <Input type="number" min={0} className="h-7 w-20 ml-auto" value={l.quantity} onChange={(e) => setLineQty(allocLines, setAllocLines, i, Number(e.target.value) || 0)} />
                                             </td>
@@ -835,7 +890,7 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                                 <tbody>
                                     {pickLines.map((l, i) => (
                                         <tr key={i} className="border-b">
-                                            <td className="py-1">{l.description || l.itemCode || l.companyStockDetailId}</td>
+                                            <td className="py-1">{l.description || l.itemCode || '—'}</td>
                                             <td className="py-1 text-right">
                                                 <Input type="number" min={0} className="h-7 w-20 ml-auto" value={l.quantity} onChange={(e) => setLineQty(pickLines, setPickLines, i, Number(e.target.value) || 0)} />
                                             </td>
@@ -870,7 +925,7 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                                 <tbody>
                                     {dispatchLines.map((l, i) => (
                                         <tr key={i} className="border-b">
-                                            <td className="py-1">{l.description || l.itemCode || l.companyStockDetailId}</td>
+                                            <td className="py-1">{l.description || l.itemCode || '—'}</td>
                                             <td className="py-1 text-right">
                                                 <Input type="number" min={0} className="h-7 w-20 ml-auto" value={l.quantity} onChange={(e) => setLineQty(dispatchLines, setDispatchLines, i, Number(e.target.value) || 0)} />
                                             </td>
@@ -910,7 +965,7 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                                 <tbody>
                                     {deliveryLines.map((l, i) => (
                                         <tr key={i} className="border-b">
-                                            <td className="py-1">{l.description || l.itemCode || l.companyStockDetailId}</td>
+                                            <td className="py-1">{l.description || l.itemCode || '—'}</td>
                                             <td className="py-1 text-right">
                                                 <Input type="number" min={0} className="h-7 w-20 ml-auto" value={l.quantity} onChange={(e) => setLineQty(deliveryLines, setDeliveryLines, i, Number(e.target.value) || 0)} />
                                             </td>

@@ -79,8 +79,10 @@ const OrderItemsEditor = ({
                     {items.map((item, index) => (
                         <TableRow key={item.id || `${item.companyStockDetailId}-${index}`}>
                             <TableCell>
-                                <div>{item.description || item.itemCode || item.companyStockDetailId}</div>
-                                <div className="font-mono text-xs text-muted-foreground">{item.itemCode || item.companyStockDetailId}</div>
+                                <div>{item.description || item.itemCode || '—'}</div>
+                                <div className="font-mono text-xs text-muted-foreground">
+                                    {item.itemCode || item.barcode || '—'}
+                                </div>
                             </TableCell>
                             <TableCell className="text-right">
                                 {readonly ? (

@@ -51,7 +51,7 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
 
     const { data: reasonRes } = useGetReasonMasterList({ limit: 200, status: 'ACTIVE' });
     const reasonOptions = useMemo(
-        () => (reasonRes?.data?.rows || []).filter((r) => r.id && r.status !== 'INACTIVE'),
+        () => (reasonRes?.data || []).filter((r) => r.id && r.status !== 'INACTIVE'),
         [reasonRes],
     );
     const discrepancyOptions = INVOICE_DISCREPANCY_TYPES;

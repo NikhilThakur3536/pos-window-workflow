@@ -23,11 +23,10 @@ import { DataTable } from '@/components/dynamic-table/data-table';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import ExportSheets from '@/components/export-sheets';
-import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
-import { Edit, Plus, Trash2 } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import {
     getReasonMasterList,
     ShortageReturnReason,
@@ -35,8 +34,6 @@ import {
     shortageReturnReasonSchema,
     useCreateReasonMaster,
     useGetReasonMasterList,
-    useRemoveReasonMaster,
-    useUpdateReasonMaster,
 } from '@/api-queries/invoice-checking';
 
 const STATUS_FILTERS = ['ACTIVE', 'INACTIVE'];
@@ -45,8 +42,6 @@ const ReasonMaster = () => {
     const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
     const [isFormOpen, setIsFormOpen] = useState(false);
-    const [editData, setEditData] = useState<ShortageReturnReason | null>(null);
-    const [deleteTarget, setDeleteTarget] = useState<ShortageReturnReason | null>(null);
 
     const initialFilters: { search: string; status: string } = { search: '', status: '' };
     const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton } =
@@ -61,11 +56,9 @@ const ReasonMaster = () => {
         ...(appliedFilters?.status ? { status: appliedFilters?.status } : {}),
     });
     const { data: reasonRows, isLoading } = query;
-    const totalRowCount = query?.data?.data?.count || 0;
+    const totalRowCount = reasonRows?.count || 0;
 
     const createMut = useCreateReasonMaster();
-    const updateMut = useUpdateReasonMaster();
-    const deleteMut = useRemoveReasonMaster();
 
     const columns: ColumnDef<ShortageReturnReason>[] = [
         {
@@ -90,77 +83,20 @@ const ReasonMaster = () => {
                 );
             },
         },
-        {
-            id: 'actions',
-            header: () => <div className="text-center">Actions</div>,
-            cell: ({ row }) => (
-                <div className="flex items-center justify-center gap-1">
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-8 w-8 p-0"
-                        onClick={() => {
-                            if (
-                                hasPermission(
-                                    userGroupPermissions,
-                                    SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REASONS.code,
-                                    [SYSTEM_PERMISSIONS.UPDATE],
-                                )
-                            ) {
-                                setEditData(row.original);
-                                setIsFormOpen(true);
-                            } else {
-                                setIsPermissionDeniedOpen(true);
-                            }
-                        }}
-                    >
-                        <Edit className="h-4 w-4" />
-                    </Button>
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        className="h-8 w-8 p-0 text-red-600 hover:bg-red-50 hover:text-red-700"
-                        onClick={() => {
-                            if (
-                                hasPermission(
-                                    userGroupPermissions,
-                                    SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REASONS.code,
-                                    [SYSTEM_PERMISSIONS.DELETE],
-                                )
-                            ) {
-                                setDeleteTarget(row.original);
-                            } else {
-                                setIsPermissionDeniedOpen(true);
-                            }
-                        }}
-                    >
-                        <Trash2 className="h-4 w-4" />
-                    </Button>
-                </div>
-            ),
-        },
     ];
 
     const handleAdd = () => {
-        setEditData(null);
-        setIsFormOpen(true);
-    };
-
-    const handleDeleteConfirm = () => {
-        if (!deleteTarget?.id) return;
-        deleteMut.mutate(deleteTarget.id, {
-            onSuccess: (data: any) => {
-                if (data?.success) {
-                    toast.success('Reason deactivated successfully');
-                    setDeleteTarget(null);
-                } else {
-                    toast.error('Failed to deactivate reason');
-                }
-            },
-            onError: (error: any) => {
-                toast.error(error?.response?.data?.message || 'Internal Server Error!');
-            },
-        });
+        if (
+            hasPermission(
+                userGroupPermissions,
+                SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REASONS.code,
+                [SYSTEM_PERMISSIONS.CREATE],
+            )
+        ) {
+            setIsFormOpen(true);
+        } else {
+            setIsPermissionDeniedOpen(true);
+        }
     };
 
     function downloadCSV() {
@@ -177,7 +113,7 @@ const ReasonMaster = () => {
             <div className="space-y-2 p-3">
                 <DataTable
                     query={query}
-                    data={reasonRows?.data?.rows || []}
+                    data={reasonRows?.data || []}
                     columns={columns}
                     pagination={pagination}
                     setPagination={setPagination}
@@ -210,22 +146,7 @@ const ReasonMaster = () => {
                         />
                         <div className="ml-auto flex items-center gap-2">
                             <ExportSheets downloadCSV={downloadCSV} />
-                            <Button
-                                onClick={() => {
-                                    if (
-                                        hasPermission(
-                                            userGroupPermissions,
-                                            SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REASONS.code,
-                                            [SYSTEM_PERMISSIONS.CREATE],
-                                        )
-                                    ) {
-                                        handleAdd();
-                                    } else {
-                                        setIsPermissionDeniedOpen(true);
-                                    }
-                                }}
-                                className="flex items-center gap-2"
-                            >
+                            <Button onClick={handleAdd} className="flex items-center gap-2">
                                 <Plus className="h-4 w-4" />
                                 Add Reason
                             </Button>
@@ -237,16 +158,7 @@ const ReasonMaster = () => {
             <ReasonMasterForm
                 open={isFormOpen}
                 onClose={() => setIsFormOpen(false)}
-                editData={editData}
                 onCreate={createMut.mutateAsync}
-                onUpdate={updateMut.mutateAsync}
-            />
-
-            <DeleteConfirmation
-                open={!!deleteTarget}
-                onClose={() => setDeleteTarget(null)}
-                title="Are you sure you want to deactivate this reason?"
-                onConfirm={handleDeleteConfirm}
             />
 
             <ViewAccessDeniedDialog
@@ -261,28 +173,24 @@ const ReasonMaster = () => {
 interface ReasonMasterFormProps {
     open: boolean;
     onClose: () => void;
-    editData: ShortageReturnReason | null;
     onCreate: (data: ShortageReturnReasonPayload) => Promise<any>;
-    onUpdate: (data: Partial<ShortageReturnReasonPayload> & { id: string }) => Promise<any>;
 }
 
-function ReasonMasterForm({ open, onClose, editData, onCreate, onUpdate }: ReasonMasterFormProps) {
-    const isEditing = !!editData;
-    const form = useForm<ShortageReturnReasonPayload & { id?: string }>({
+function ReasonMasterForm({ open, onClose, onCreate }: ReasonMasterFormProps) {
+    const form = useForm<ShortageReturnReasonPayload>({
         resolver: zodResolver(shortageReturnReasonSchema),
         defaultValues: {
-            reason: editData?.reason || editData?.name || '',
-            description: editData?.description || '',
-            timezone: editData?.timezone || 'Asia/Kolkata',
-            status: (editData?.status as 'ACTIVE' | 'INACTIVE') || 'ACTIVE',
-            ...(editData ? { id: editData.id } : {}),
+            reason: '',
+            description: '',
+            timezone: 'Asia/Kolkata',
+            status: 'ACTIVE',
         },
     });
 
     const { handleSubmit, reset, watch, setValue } = form;
     const currentStatus = watch('status');
 
-    async function onSubmit(values: ShortageReturnReasonPayload & { id?: string }) {
+    async function onSubmit(values: ShortageReturnReasonPayload) {
         const payload: ShortageReturnReasonPayload = {
             reason: values.reason,
             description: values.description || undefined,
@@ -290,15 +198,9 @@ function ReasonMasterForm({ open, onClose, editData, onCreate, onUpdate }: Reaso
             status: values.status,
         };
         try {
-            if (isEditing && editData) {
-                const res = await onUpdate({ ...payload, id: editData.id });
-                if (res?.success) toast.success('Reason updated successfully');
-                else toast.error('Failed to update reason');
-            } else {
-                const res = await onCreate(payload);
-                if (res?.success) toast.success('Reason created successfully');
-                else toast.error('Failed to create reason');
-            }
+            const res = await onCreate(payload);
+            if (res?.success) toast.success('Reason created successfully');
+            else toast.error('Failed to create reason');
             reset();
             onClose();
         } catch (error: any) {
@@ -310,9 +212,7 @@ function ReasonMasterForm({ open, onClose, editData, onCreate, onUpdate }: Reaso
         <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
             <DialogContent className="sm:max-w-[480px]">
                 <DialogHeader>
-                    <DialogTitle className="font-semibold">
-                        {isEditing ? 'Edit Reason' : 'Add Reason'}
-                    </DialogTitle>
+                    <DialogTitle className="font-semibold">Add Reason</DialogTitle>
                 </DialogHeader>
                 <Form {...form}>
                     <form onSubmit={handleSubmit(onSubmit)} className="space-y-3 text-xs">
@@ -371,7 +271,7 @@ function ReasonMasterForm({ open, onClose, editData, onCreate, onUpdate }: Reaso
                                 Cancel
                             </Button>
                             <Button type="submit" className="bg-blue-600 px-3 py-1 text-xs hover:bg-blue-700">
-                                {isEditing ? 'Update Reason' : 'Create Reason'}
+                                Create Reason
                             </Button>
                         </div>
                     </form>

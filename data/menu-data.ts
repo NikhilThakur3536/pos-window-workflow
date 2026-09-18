@@ -348,7 +348,6 @@ export const getMenuData = (
                                 ]
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code) ||
-                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.PHYSICAL_STOCK_COUNT.code) ||
                           isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.STOCK_COUNT_VARIANCE_LOG.code)
                               ? [
                                     {
@@ -361,17 +360,6 @@ export const getMenuData = (
                                                           label: 'Stock Inventory',
                                                           href: '/stocks/inventory',
                                                           icon: Archive,
-                                                      },
-                                                  ]
-                                                : []),
-                                            ...(isMenuPermission(
-                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.PHYSICAL_STOCK_COUNT.code,
-                                            )
-                                                ? [
-                                                      {
-                                                          label: 'Physical Stock Count',
-                                                          href: '/stocks/inventory/physical-stock-count',
-                                                          icon: ClipboardCheck,
                                                       },
                                                   ]
                                                 : []),
@@ -1025,7 +1013,6 @@ export const getMenuData = (
                                 ]
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code) ||
-                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.PHYSICAL_STOCK_COUNT.code) ||
                           isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.STOCK_COUNT_VARIANCE_LOG.code)
                               ? [
                                     {
@@ -1038,17 +1025,6 @@ export const getMenuData = (
                                                           label: 'Stock Inventory',
                                                           href: '/stocks/inventory',
                                                           icon: Archive,
-                                                      },
-                                                  ]
-                                                : []),
-                                            ...(isMenuPermission(
-                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.PHYSICAL_STOCK_COUNT.code,
-                                            )
-                                                ? [
-                                                      {
-                                                          label: 'Physical Stock Count',
-                                                          href: '/stocks/inventory/physical-stock-count',
-                                                          icon: ClipboardCheck,
                                                       },
                                                   ]
                                                 : []),
