@@ -1,0 +1,685 @@
+import { useMemo, useRef, useState, type ReactElement } from 'react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { PageLoader } from '@/components/custom-components/PageLoader';
+import { DataTable } from '@/components/dynamic-table/data-table';
+import useTableFilters from '@/components/list-only-table/use-table-filters';
+import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
+import SelectPopover from '@/components/select-popover';
+import {
+    Eye,
+    LogIn,
+    Ban,
+    Undo2,
+    CheckCheck,
+    Plus,
+    UserCircle2,
+} from 'lucide-react';
+import { type ColumnDef } from '@tanstack/react-table';
+import { toast } from 'sonner';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import ApprovalDialog from '@/components/approval/ApprovalDialog';
+import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approval-required';
+import {
+    useGetCashOfficeConfigurations,
+    useGetCashOfficeSessionCurrent,
+    useGetCashOfficeHandovers,
+    useRequestCashOfficeHandover,
+    useClaimCashOfficeHandover,
+    useCountCashOfficeHandover,
+    useReceiveCashOfficeHandover,
+    useApproveCashOfficeHandoverVariance,
+    useAcknowledgeCashOfficeHandover,
+    useRejectCashOfficeHandover,
+    useReverseCashOfficeHandover,
+    generateCashOfficeDocumentId,
+    type CashOfficeConfiguration,
+    type CashOfficeHandover,
+    type RequestHandoverInput,
+} from '@/api-queries/cash-office';
+import { useAuthUser } from '@/stores/auth-user.store';
+import { useGetTills, type TillDetails } from '@/api-queries/masters/tills';
+import {
+    CashOfficeStatusBadge,
+    CashOfficeHandoverReceiptDialog,
+    formatMoney,
+    formatDateTime,
+    varianceClassName,
+} from './shared';
+
+const TillHandoverModule = () => {
+    const userType = useAuthUser((state) => state.user?.userType);
+    const myDebtorId = useAuthUser((state) => state.user?.companyDebtorId) || '';
+    const myWarehouseId = useAuthUser((state) => state.user?.warehouseId) || '';
+
+    const isDebtorUser = userType === 'COMPANY-DEBTOR-USER';
+    const isWarehouseUser = userType === 'WAREHOUSE-USER';
+
+    const initialFilters = { cashOfficeId: '', status: '', dateFrom: '', dateTo: '' };
+    const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton, pagination, setPagination } =
+        useTableFilters<typeof initialFilters>(initialFilters);
+
+    const configsQuery = useGetCashOfficeConfigurations({
+        ...(isDebtorUser ? { companyDebtorId: myDebtorId } : {}),
+        ...(isWarehouseUser ? { companyWarehouseId: myWarehouseId } : {}),
+        limit: 200,
+        offset: 0,
+    });
+    const configs: CashOfficeConfiguration[] = configsQuery?.data?.data?.rows || [];
+
+    const tillsRes = useGetTills({ limit: 1000, offset: 0 });
+    const tills: TillDetails[] = tillsRes?.data?.data?.rows || [];
+    const activeTills = tills.filter((t) => t.status === 'ACTIVE');
+    const tillLabelById = useMemo(() => {
+        const map: Record<string, string> = {};
+        tills.forEach((t) => {
+            if (t.id) map[t.id] = t.tillNumber ? `${t.name} (${t.tillNumber})` : t.name;
+        });
+        return map;
+    }, [tills]);
+
+    const listQuery = useGetCashOfficeHandovers({
+        ...(appliedFilters.cashOfficeId ? { cashOfficeId: appliedFilters.cashOfficeId } : {}),
+        ...(appliedFilters.status ? { status: appliedFilters.status } : {}),
+        ...(appliedFilters.dateFrom ? { dateFrom: appliedFilters.dateFrom } : {}),
+        ...(appliedFilters.dateTo ? { dateTo: appliedFilters.dateTo } : {}),
+        limit: pagination.pageSize,
+        offset: pagination.pageIndex * pagination.pageSize,
+    });
+    const rows: CashOfficeHandover[] = listQuery?.data?.data?.rows || [];
+    const totalRowCount = listQuery?.data?.data?.count || 0;
+
+    const currentSession = useGetCashOfficeSessionCurrent(appliedFilters.cashOfficeId);
+    const openSessionId = currentSession?.data?.data?.status === 'OPEN' ? currentSession.data.data.id : null;
+
+    const requestMut = useRequestCashOfficeHandover();
+    const claimMut = useClaimCashOfficeHandover();
+    const countMut = useCountCashOfficeHandover();
+    const receiveMut = useReceiveCashOfficeHandover();
+    const approveMut = useApproveCashOfficeHandoverVariance();
+    const receiveCountMut = useAcknowledgeCashOfficeHandover();
+    const rejectMut = useRejectCashOfficeHandover();
+    const reverseMut = useReverseCashOfficeHandover();
+
+    const { approval, openApproval, closeApproval, setApproval } = useApprovalRequired();
+
+    const [requestOpen, setRequestOpen] = useState(false);
+    const [requestForm, setRequestForm] = useState({
+        tillId: '',
+        requestType: 'MANUAL',
+        declaredCashAmount: '',
+        declaredChequeAmount: '',
+    });
+    const [countOpen, setCountOpen] = useState(false);
+    const [countTarget, setCountTarget] = useState<CashOfficeHandover | null>(null);
+    const [countForm, setCountForm] = useState({ countedChequeAmount: '', varianceReason: '' });
+    const [rejectOpen, setRejectOpen] = useState(false);
+    const [rejectTarget, setRejectTarget] = useState<CashOfficeHandover | null>(null);
+    const [rejectReason, setRejectReason] = useState('');
+    const [reverseOpen, setReverseOpen] = useState(false);
+    const [reverseTarget, setReverseTarget] = useState<CashOfficeHandover | null>(null);
+    const [reverseReason, setReverseReason] = useState('');
+    const [receiptId, setReceiptId] = useState('');
+
+    const pendingMetaRef = useRef<Record<string, unknown> | null>(null);
+
+    const doMutate = (
+        actionLabel: string,
+        payload: Record<string, unknown>,
+        mutate: (p: Record<string, unknown>) => Promise<{ success: boolean; message: string }>,
+        onSuccess: (data: { success: boolean; message: string }) => void,
+    ) => {
+        mutate(payload)
+            .then((data) => {
+                if (data?.success === false) {
+                    toast.error(data?.message || 'Action failed');
+                    return;
+                }
+                onSuccess(data);
+            })
+            .catch((error: unknown) => {
+                const info = isApprovalRequiredError(error);
+                if (info) {
+                    pendingMetaRef.current = payload;
+                    setApproval({ ...info, actionLabel });
+                } else {
+                    // @ts-ignore
+                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                }
+            });
+    };
+
+    const handleApproved = (token: string) => {
+        const meta = pendingMetaRef.current;
+        if (!meta) {
+            closeApproval();
+            return;
+        }
+        mutateWithPending(meta, token);
+    };
+
+    const mutateWithPending = (meta: Record<string, unknown>, token?: string) => {
+        const run =
+            meta.__action === 'receive'
+                ? (p: Record<string, unknown>) => receiveMut.mutateAsync(p as Parameters<typeof receiveMut.mutateAsync>[0])
+                : meta.__action === 'approve'
+                  ? (p: Record<string, unknown>) => approveMut.mutateAsync(p as Parameters<typeof approveMut.mutateAsync>[0])
+                  : (p: Record<string, unknown>) => reverseMut.mutateAsync(p as Parameters<typeof reverseMut.mutateAsync>[0]);
+        const payload = { ...meta, approvalToken: token } as Record<string, unknown>;
+        delete payload.__action;
+        run(payload)
+            .then((data: { success: boolean; message: string }) => {
+                closeApproval();
+                pendingMetaRef.current = null;
+                if (data?.success === false) {
+                    toast.error(data?.message || 'Action failed');
+                    return;
+                }
+                toast.success(String(meta.__label || 'Action completed'));
+            })
+            .catch((error: unknown) => {
+                const info = isApprovalRequiredError(error);
+                if (info) {
+                    setApproval({ ...info, actionLabel: String(meta.__label || 'Action') });
+                } else {
+                    closeApproval();
+                    // @ts-ignore
+                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                }
+            });
+    };
+
+    const claimHandover = (row: CashOfficeHandover) => {
+        doMutate(
+            'Claim Till Handover',
+            { cashOfficeHandoverId: row.id, __action: 'claim', __label: 'Handover claimed' },
+            (p) => {
+                const { __action, __label, ...rest } = p;
+                void __action;
+                void __label;
+                return claimMut.mutateAsync(rest as { cashOfficeHandoverId: string });
+            },
+            () => toast.success('Handover claimed'),
+        );
+    };
+
+    const requestHandover = () => {
+        if (!openSessionId) {
+            toast.error('No open cash office session — open a session first');
+            return;
+        }
+        const payload = {
+            cashOfficeSessionId: openSessionId,
+            requestType: requestForm.requestType === 'AUTO' ? ('AUTO' as const) : ('MANUAL' as const),
+            tillId: requestForm.tillId.trim() || undefined,
+            declaredCashAmount: requestForm.declaredCashAmount === '' ? undefined : Number(requestForm.declaredCashAmount),
+            declaredChequeAmount: requestForm.declaredChequeAmount === '' ? undefined : Number(requestForm.declaredChequeAmount),
+            clientDocumentId: generateCashOfficeDocumentId('CO-HO'),
+        } as RequestHandoverInput;
+        requestMut.mutate(payload, {
+            onSuccess: (data) => {
+                if (data?.success === false) {
+                    toast.error(data?.message || 'Request failed');
+                    return;
+                }
+                toast.success('Handover requested');
+                setRequestOpen(false);
+                setRequestForm({ tillId: '', requestType: 'MANUAL', declaredCashAmount: '', declaredChequeAmount: '' });
+            },
+            onError: (error) => {
+                // @ts-ignore
+                toast.error(error?.response?.data?.message || 'Internal Server Error!');
+            },
+        });
+    };
+
+    const submitCount = () => {
+        if (!countTarget) return;
+        doMutate(
+            'Count Till Handover',
+            {
+                cashOfficeHandoverId: countTarget.id,
+                __action: 'count',
+                __label: 'Handover counted',
+                countedChequeAmount: countForm.countedChequeAmount === '' ? undefined : Number(countForm.countedChequeAmount),
+                varianceReason: countForm.varianceReason.trim() || null,
+            },
+            (p) => {
+                const { __action, __label, countedChequeAmount, varianceReason, ...rest } = p;
+                void __action;
+                void __label;
+                return countMut.mutateAsync({ ...rest, countedChequeAmount, varianceReason } as Parameters<typeof countMut.mutateAsync>[0]);
+            },
+            () => {
+                toast.success('Handover counted');
+                setCountOpen(false);
+                setCountTarget(null);
+                setCountForm({ countedChequeAmount: '', varianceReason: '' });
+            },
+        );
+    };
+
+    const receiveHandover = (row: CashOfficeHandover) => {
+        doMutate(
+            'Receive Till Handover',
+            { cashOfficeHandoverId: row.id, __action: 'receive', __label: 'Handover received' },
+            (p) => {
+                const { __action, __label, approvalToken, ...rest } = p;
+                void __action;
+                void __label;
+                void approvalToken;
+                return receiveMut.mutateAsync(rest as { cashOfficeHandoverId: string });
+            },
+            () => toast.success('Handover received'),
+        );
+    };
+
+    const approveVariance = (row: CashOfficeHandover) => {
+        doMutate(
+            'Approve Handover Variance',
+            { cashOfficeHandoverId: row.id, __action: 'approve', __label: 'Variance approved' },
+            (p) => {
+                const { __action, __label, approvalToken, ...rest } = p;
+                void __action;
+                void __label;
+                void approvalToken;
+                return approveMut.mutateAsync(rest as { cashOfficeHandoverId: string });
+            },
+            () => toast.success('Variance approved'),
+        );
+    };
+
+    const acknowledgeHandover = (row: CashOfficeHandover) => {
+        doMutate(
+            'Acknowledge Till Handover',
+            { cashOfficeHandoverId: row.id, __action: 'ack', __label: 'Handover acknowledged' },
+            (p) => {
+                const { __action, __label, ...rest } = p;
+                void __action;
+                void __label;
+                return receiveCountMut.mutateAsync(rest as { cashOfficeHandoverId: string });
+            },
+            () => toast.success('Handover acknowledged'),
+        );
+    };
+
+    const submitReject = () => {
+        if (!rejectTarget) return;
+        rejectMut.mutate(
+            { cashOfficeHandoverId: rejectTarget.id, reason: rejectReason.trim() || undefined },
+            {
+                onSuccess: (data) => {
+                    if (data?.success === false) {
+                        toast.error(data?.message || 'Reject failed');
+                        return;
+                    }
+                    toast.success('Handover rejected');
+                    setRejectOpen(false);
+                    setRejectTarget(null);
+                    setRejectReason('');
+                },
+                onError: (error) => {
+                    // @ts-ignore
+                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                },
+            },
+        );
+    };
+
+    const submitReverse = () => {
+        if (!reverseTarget) return;
+        doMutate(
+            'Reverse Till Handover',
+            {
+                cashOfficeHandoverId: reverseTarget.id,
+                reason: reverseReason.trim() || undefined,
+                __action: 'reverse',
+                __label: 'Handover reversed',
+            },
+            (p) => {
+                const { __action, __label, approvalToken, ...rest } = p;
+                void __action;
+                void __label;
+                void approvalToken;
+                return reverseMut.mutateAsync(rest as { cashOfficeHandoverId: string; reason?: string });
+            },
+            () => {
+                toast.success('Handover reversed');
+                setReverseOpen(false);
+                setReverseTarget(null);
+                setReverseReason('');
+            },
+        );
+    };
+
+    const actionButtons = (row: CashOfficeHandover) => {
+        const status = row.status;
+        const buttons: ReactElement[] = [];
+        if (status === 'REQUESTED')
+            buttons.push(
+                <Button key="claim" variant="secondary" size="sm" className="h-8" title="Claim" onClick={() => claimHandover(row)}>
+                    <UserCircle2 className="mr-1 h-3.5 w-3.5" /> Claim
+                </Button>,
+            );
+        if (status === 'CLAIMED')
+            buttons.push(
+                <Button key="count" size="sm" className="h-8 bg-amber-600 hover:bg-amber-700" onClick={() => { setCountTarget(row); setCountForm({ countedChequeAmount: '', varianceReason: '' }); setCountOpen(true); }}>
+                    Count
+                </Button>,
+            );
+        if (status === 'COUNTED')
+            buttons.push(
+                <Button key="receive" size="sm" className="h-8 bg-emerald-600 hover:bg-emerald-700" onClick={() => receiveHandover(row)}>
+                    <LogIn className="mr-1 h-3.5 w-3.5" /> Receive
+                </Button>,
+            );
+        if (status === 'PENDING_APPROVAL') {
+            buttons.push(
+                <Button key="approve" size="sm" className="h-8 bg-blue-600 hover:bg-blue-700" onClick={() => approveVariance(row)}>
+                    <CheckCheck className="mr-1 h-3.5 w-3.5" /> Approve Variance
+                </Button>,
+                <Button key="reject" variant="destructive" size="sm" className="h-8" onClick={() => { setRejectTarget(row); setRejectReason(''); setRejectOpen(true); }}>
+                    <Ban className="mr-1 h-3.5 w-3.5" /> Reject
+                </Button>,
+            );
+        }
+        if (status === 'RECEIVED')
+            buttons.push(
+                <Button key="ack" size="sm" className="h-8 bg-emerald-600 hover:bg-emerald-700" onClick={() => acknowledgeHandover(row)}>
+                    <CheckCheck className="mr-1 h-3.5 w-3.5" /> Acknowledge
+                </Button>,
+            );
+        if (['REQUESTED', 'CLAIMED', 'COUNTED', 'PENDING_APPROVAL', 'RECEIVED', 'ACKNOWLEDGED'].includes(status || ''))
+            buttons.push(
+                <Button key="reverse" variant="outline" size="sm" className="h-8" title="Reverse" onClick={() => { setReverseTarget(row); setReverseReason(''); setReverseOpen(true); }}>
+                    <Undo2 className="h-3.5 w-3.5" />
+                </Button>,
+            );
+        buttons.push(
+            <Button key="view" variant="ghost" size="sm" className="h-8 w-8 p-0" title="Receipt" onClick={() => setReceiptId(row.id)}>
+                <Eye className="h-3.5 w-3.5" />
+            </Button>,
+        );
+        return <div className="flex flex-wrap justify-end gap-1">{buttons}</div>;
+    };
+
+    const columns: ColumnDef<CashOfficeHandover>[] = [
+        { accessorKey: 'receiptNumber', header: 'Receipt', cell: ({ row }) => <div className="font-semibold">{row.original.receiptNumber || row.original.clientDocumentId || '—'}</div> },
+        { accessorKey: 'tillId', header: 'Till', cell: ({ row }) => <div>{row.original.tillId ? tillLabelById[row.original.tillId] || row.original.tillId : '—'}</div> },
+        { accessorKey: 'clerkName', header: 'Clerk', cell: ({ row }) => <div>{row.original.clerkName || '—'}</div> },
+        {
+            accessorKey: 'declaredAmount',
+            header: 'Declared (Cash / Chq)',
+            cell: ({ row }) => (
+                <div>{formatMoney(row.original.declaredCashAmount || 0)} <span className="text-muted-foreground">/ {formatMoney(row.original.declaredChequeAmount || 0)}</span></div>
+            ),
+        },
+        {
+            accessorKey: 'countedAmount',
+            header: 'Counted (Cash / Chq)',
+            cell: ({ row }) => (
+                <div>{row.original.countedCashAmount != null ? formatMoney(row.original.countedCashAmount) : '—'} <span className="text-muted-foreground">/ {row.original.countedChequeAmount != null ? formatMoney(row.original.countedChequeAmount) : '—'}</span></div>
+            ),
+        },
+        {
+            accessorKey: 'variance',
+            header: 'Variance',
+            cell: ({ row }) => {
+                const v = row.original.variance;
+                return <div className={`font-semibold ${varianceClassName(Number(v) || 0)}`}>{v != null ? formatMoney(v) : '—'}</div>;
+            },
+        },
+        { accessorKey: 'status', header: 'Status', cell: ({ row }) => <CashOfficeStatusBadge status={row.original.status} /> },
+        { accessorKey: 'createdAt', header: 'Requested', cell: ({ row }) => <div>{formatDateTime(row.original.requestedAt || row.original.createdAt)}</div> },
+        {
+            accessorKey: 'countedByName',
+            header: 'Counted By',
+            cell: ({ row }) => <div>{row.original.countedByName || row.original.countedBy || '—'}</div>,
+        },
+        { id: 'actions', header: () => <div className="text-right">Actions</div>, cell: ({ row }) => actionButtons(row.original) },
+    ];
+
+    const statusOptions = [
+        { label: 'All statuses', value: '' },
+        { label: 'Requested', value: 'REQUESTED' },
+        { label: 'Claimed', value: 'CLAIMED' },
+        { label: 'Counted', value: 'COUNTED' },
+        { label: 'Pending Approval', value: 'PENDING_APPROVAL' },
+        { label: 'Received', value: 'RECEIVED' },
+        { label: 'Acknowledged', value: 'ACKNOWLEDGED' },
+        { label: 'Rejected', value: 'REJECTED' },
+        { label: 'Reversed', value: 'REVERSED' },
+    ];
+
+    const hasVariance = countTarget && Number(countTarget.variance || 0) !== 0;
+
+    return (
+        <PageLoader isLoading={listQuery.isLoading || configsQuery.isLoading || tillsRes.isLoading}>
+            <div className="space-y-2 p-3">
+                <DataTable
+                    query={listQuery}
+                    data={rows}
+                    columns={columns}
+                    totalRowCount={totalRowCount}
+                    pagination={pagination}
+                    setPagination={setPagination}
+                >
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <SelectPopover
+                                title="Cash Office"
+                                onlyTitle="All cash offices"
+                                selectedValue={filters.cashOfficeId}
+                                options={[
+                                    { label: 'All cash offices', value: '' },
+                                    ...configs.map((c) => ({ label: `${c.code} — ${c.name}`, value: c.id })),
+                                ]}
+                                onSelect={(val) => handleFilters({ ...filters, cashOfficeId: String(val || '') })}
+                            />
+                            <SelectPopover
+                                title="Status"
+                                onlyTitle="All statuses"
+                                selectedValue={filters.status}
+                                options={statusOptions}
+                                onSelect={(val) => handleFilters({ ...filters, status: String(val || '') })}
+                            />
+                            <Input
+                                type="date"
+                                value={filters.dateFrom}
+                                onChange={(e) => setFilters({ ...filters, dateFrom: e.target.value })}
+                                className="!w-40"
+                            />
+                            <Input
+                                type="date"
+                                value={filters.dateTo}
+                                onChange={(e) => setFilters({ ...filters, dateTo: e.target.value })}
+                                className="!w-40"
+                            />
+                            <FilterActionButtons
+                                onApplyFilters={() => handleFilters(filters)}
+                                onClearClick={() => clearFilters()}
+                                showClearButton={showClearButton}
+                            />
+                        </div>
+                        <Button className="bg-blue-600 hover:bg-blue-700" onClick={() => setRequestOpen(true)}>
+                            <Plus className="mr-1 h-4 w-4" /> Request Handover
+                        </Button>
+                    </div>
+                    <div className="text-lg font-bold">Till Handovers</div>
+                </DataTable>
+            </div>
+
+            <Dialog open={requestOpen} onOpenChange={setRequestOpen}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Request Till Handover</DialogTitle>
+                        <DialogDescription>
+                            Requires an open cash office session{openSessionId ? ` · Session ref ${currentSession.data?.data?.clientDocumentId || ''}` : ' (none open — open one first)'}.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-4">
+                        <div className="grid grid-cols-2 gap-4">
+                            <div>
+                                <Label>Till</Label>
+                                <SelectPopover
+                                    title="Till"
+                                    onlyTitle="Select till"
+                                    selectedValue={requestForm.tillId}
+                                    options={[
+                                        { label: 'Select till', value: '' },
+                                        ...(activeTills.length
+                                            ? activeTills.map((t) => ({
+                                                  label: t.tillNumber ? `${t.name} (${t.tillNumber})` : t.name,
+                                                  value: t.id,
+                                              }))
+                                            : tills.map((t) => ({
+                                                  label: t.tillNumber ? `${t.name} (${t.tillNumber})` : t.name,
+                                                  value: t.id,
+                                              }))),
+                                    ]}
+                                    onSelect={(val) => setRequestForm({ ...requestForm, tillId: String(val || '') })}
+                                />
+                                {!tillsRes.isLoading && tills.length === 0 && (
+                                    <p className="mt-1 text-xs text-muted-foreground">No tills found. Create tills under Masters &gt; Tills.</p>
+                                )}
+                            </div>
+                            <div>
+                                <Label>Request Type</Label>
+                                <SelectPopover
+                                    title="Type"
+                                    onlyTitle="Select type"
+                                    selectedValue={requestForm.requestType}
+                                    options={[
+                                        { label: 'Manual', value: 'MANUAL' },
+                                        { label: 'Auto', value: 'AUTO' },
+                                    ]}
+                                    onSelect={(val) => setRequestForm({ ...requestForm, requestType: String(val || 'MANUAL') })}
+                                />
+                            </div>
+                        </div>
+                        <div className="grid grid-cols-2 gap-4">
+                            <div>
+                                <Label>Declared Cash Amount</Label>
+                                <Input type="number" value={requestForm.declaredCashAmount} onChange={(e) => setRequestForm({ ...requestForm, declaredCashAmount: e.target.value })} />
+                            </div>
+                            <div>
+                                <Label>Declared Cheque Amount</Label>
+                                <Input type="number" value={requestForm.declaredChequeAmount} onChange={(e) => setRequestForm({ ...requestForm, declaredChequeAmount: e.target.value })} />
+                            </div>
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                            Clerk details are taken from the authenticated user. The cash office session is derived automatically.
+                        </div>
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setRequestOpen(false)}>
+                            Cancel
+                        </Button>
+                        <Button className="bg-blue-600 hover:bg-blue-700" disabled={requestMut.isPending} onClick={requestHandover}>
+                            {requestMut.isPending ? 'Requesting...' : 'Request Handover'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog open={countOpen} onOpenChange={setCountOpen}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Count Till Handover</DialogTitle>
+                        <DialogDescription>
+                            {countTarget?.receiptNumber || countTarget?.clientDocumentId || ''}
+                            {hasVariance ? ` · Variance: ${formatMoney(countTarget?.variance)}` : ''}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-4">
+                        <div className="grid grid-cols-2 gap-4">
+                            <div>
+                                <Label>Declared Cash</Label>
+                                <div className="text-lg font-semibold">{formatMoney(countTarget?.declaredCashAmount || 0)}</div>
+                            </div>
+                            <div>
+                                <Label>Counted Cheque Amount</Label>
+                                <Input type="number" value={countForm.countedChequeAmount} onChange={(e) => setCountForm({ ...countForm, countedChequeAmount: e.target.value })} />
+                            </div>
+                        </div>
+                        <div>
+                            <Label>Variance Reason</Label>
+                            <Textarea value={countForm.varianceReason} onChange={(e) => setCountForm({ ...countForm, varianceReason: e.target.value })} placeholder="Optional" />
+                        </div>
+                        <div className="text-xs text-muted-foreground">
+                            Counted cash is captured by the counting device/scan and the backend computes the variance automatically.
+                        </div>
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => { setCountOpen(false); setCountTarget(null); }}>
+                            Cancel
+                        </Button>
+                        <Button className="bg-amber-600 hover:bg-amber-700" disabled={countMut.isPending} onClick={submitCount}>
+                            {countMut.isPending ? 'Counting...' : 'Submit Count'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Reject Handover</DialogTitle>
+                        <DialogDescription>{rejectTarget?.receiptNumber || 'Reject a pending handover variance.'}</DialogDescription>
+                    </DialogHeader>
+                    <div>
+                        <Label>Rejection Reason</Label>
+                        <Textarea value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} placeholder="Reason for rejection" />
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => { setRejectOpen(false); setRejectTarget(null); }}>
+                            Cancel
+                        </Button>
+                        <Button variant="destructive" disabled={rejectMut.isPending} onClick={submitReject}>
+                            {rejectMut.isPending ? 'Rejecting...' : 'Reject'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            <Dialog open={reverseOpen} onOpenChange={setReverseOpen}>
+                <DialogContent className="sm:max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Reverse Handover</DialogTitle>
+                        <DialogDescription>{reverseTarget?.receiptNumber || 'Reverse a till handover.'}</DialogDescription>
+                    </DialogHeader>
+                    <div>
+                        <Label>Reverse Reason</Label>
+                        <Textarea value={reverseReason} onChange={(e) => setReverseReason(e.target.value)} placeholder="Reason for reversal" />
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                        Supervisor approval is required if the security policy applies.
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => { setReverseOpen(false); setReverseTarget(null); }}>
+                            Cancel
+                        </Button>
+                        <Button variant="destructive" disabled={reverseMut.isPending} onClick={submitReverse}>
+                            {reverseMut.isPending ? 'Reversing...' : 'Reverse'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            <CashOfficeHandoverReceiptDialog open={!!receiptId} handoverId={receiptId} onClose={() => setReceiptId('')} />
+
+            <ApprovalDialog
+                open={openApproval}
+                onClose={closeApproval}
+                approvalRequestId={approval?.approvalRequestId}
+                allowedMethods={approval?.allowedMethods}
+                actionLabel={approval?.actionLabel}
+                onApproved={handleApproved}
+            />
+        </PageLoader>
+    );
+};
+
+export default TillHandoverModule;

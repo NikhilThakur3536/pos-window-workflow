@@ -140,6 +140,11 @@ const GrvBarcodeReviewModule = ({ moduleCode }: GrvBarcodeReviewModuleProps) => 
                 onSuccess: (data) => {
                     if (data?.success) {
                         setScanResult(data.data || null);
+                        if (data.data?.baseStockQuantity) {
+                            // Packaging barcode: convert the scanned package quantity
+                            // into base units and use it as the line quantity.
+                            setTempQty(Number(data.data.baseStockQuantity));
+                        }
                         if (data.data?.matchedStockDetailId) {
                             toast.success('Barcode matched to a product');
                         } else {
@@ -512,9 +517,18 @@ const GrvBarcodeReviewModule = ({ moduleCode }: GrvBarcodeReviewModuleProps) => 
                                     </div>
 
                                     {scanResult?.matchedStockDetailId ? (
-                                        <div className="mt-3 flex items-center gap-2 rounded-md border border-green-200 bg-green-50 p-3 text-sm">
-                                            <CheckCircle2 className="h-4 w-4 text-green-600" />
-                                            Barcode matched to product: <span className="font-semibold">{scanResult.itemCode || scanResult.description || scanResult.matchedStockDetailId}</span>
+                                        <div className="mt-3 rounded-md border border-green-200 bg-green-50 p-3 text-sm">
+                                            <div className="flex items-center gap-2">
+                                                <CheckCircle2 className="h-4 w-4 text-green-600" />
+                                                Barcode matched to product: <span className="font-semibold">{scanResult.itemCode || scanResult.description || scanResult.matchedStockDetailId}</span>
+                                            </div>
+                                            {scanResult.baseStockQuantity != null ? (
+                                                <div className="mt-1 text-xs text-green-800">
+                                                    Package <span className="font-semibold">{scanResult.packageType || '—'}</span> ·{' '}
+                                                    {scanResult.scannedPackageQuantity ?? 1} × {scanResult.baseQuantityPerScan ?? '—'} → converted base qty{' '}
+                                                    <span className="font-semibold">{scanResult.baseStockQuantity}</span> (use this as the item quantity)
+                                                </div>
+                                            ) : null}
                                         </div>
                                     ) : scanResult ? (
                                         <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3">

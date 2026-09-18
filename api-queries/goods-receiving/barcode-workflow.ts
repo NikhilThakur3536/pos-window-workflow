@@ -28,6 +28,12 @@ export interface ScanBarcodeResult {
     description?: string;
     isTemporary?: boolean;
     tempItemId?: string;
+    // Packaging barcode conversion (from companyStockBarcodes): baseStockQuantity =
+    // scannedPackageQuantity * baseQuantityPerScan. Use it as the item quantity.
+    packageType?: string;
+    scannedPackageQuantity?: number;
+    baseQuantityPerScan?: number;
+    baseStockQuantity?: number;
     [key: string]: unknown;
 }
 

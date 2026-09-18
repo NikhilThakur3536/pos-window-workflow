@@ -18,9 +18,11 @@ import {
     PurchaseOrderCreateSchema,
     purchaseOrderCreateSchema,
     useCreatePurchaseOrder,
+    useGetPurchaseOrderProductHistory,
+    type PurchaseOrderProductHistoryRow,
 } from '@/api-queries/purchase-orders';
 import { useCreditorList } from '@/api-queries/creditor';
-import { useGetWarehouses } from '@/api-queries/warehouse';
+import { useGetWarehouses, type WarehouseDetails } from '@/api-queries/warehouse';
 import POItemsEditor from './components/po-items-editor';
 
 interface PurchaseOrderFormProps {
@@ -30,8 +32,10 @@ interface PurchaseOrderFormProps {
 
 const PurchaseOrderForm = ({ open, onClose }: PurchaseOrderFormProps) => {
     const suppliers = useCreditorList({})?.data?.data?.rows;
-    //@ts-ignorew
-    const warehouses = useGetWarehouses({ limit: 1000, offset: 0 })?.data?.data?.rows || [];
+    const warehousesRes = useGetWarehouses({ limit: 1000, offset: 0 });
+    const warehouses: WarehouseDetails[] = Array.isArray(warehousesRes?.data?.data)
+        ? (warehousesRes.data.data as WarehouseDetails[])
+        : (((warehousesRes?.data?.data as unknown as { rows?: WarehouseDetails[] } | undefined)?.rows || []) as WarehouseDetails[]);
 
     const createItemData = useCreatePurchaseOrder();
 
@@ -42,6 +46,7 @@ const PurchaseOrderForm = ({ open, onClose }: PurchaseOrderFormProps) => {
             warehouseId: '',
             expectedDeliveryDate: '',
             deliveryCycle: '',
+            paymentTerms: '',
             notes: '',
             qualityNotes: '',
             items: [],
@@ -51,6 +56,11 @@ const PurchaseOrderForm = ({ open, onClose }: PurchaseOrderFormProps) => {
 
     const { handleSubmit, control } = form;
     const watchedItems = useWatch({ control, name: 'items' }) || [];
+
+    const historyProductIds = watchedItems.map((i) => i.companyStockDetailId).filter(Boolean);
+    const historyQuery = useGetPurchaseOrderProductHistory({ productIds: historyProductIds });
+    const historyRows: PurchaseOrderProductHistoryRow[] =
+        (historyQuery?.data as { data?: PurchaseOrderProductHistoryRow[] } | undefined)?.data || [];
 
     function onSubmit(values: PurchaseOrderCreateSchema) {
         const payload = cleanDataPayload(values);
@@ -178,6 +188,24 @@ const PurchaseOrderForm = ({ open, onClose }: PurchaseOrderFormProps) => {
 
                                 <FormField
                                     control={control}
+                                    name="paymentTerms"
+                                    render={({ field }) => (
+                                        <FormItem className="gap-1">
+                                            <Label className="gap-1 text-xs">Payment Terms</Label>
+                                            <FormControl>
+                                                <Input
+                                                    {...field}
+                                                    className="h-7 text-xs"
+                                                    placeholder="e.g. Net 30 days, delivered to store"
+                                                />
+                                            </FormControl>
+                                            <FormMessage className="text-[10px]" />
+                                        </FormItem>
+                                    )}
+                                />
+
+                                <FormField
+                                    control={control}
                                     name="notes"
                                     render={({ field }) => (
                                         <FormItem className="gap-1">
@@ -214,7 +242,7 @@ const PurchaseOrderForm = ({ open, onClose }: PurchaseOrderFormProps) => {
                             <FormField
                                 control={control}
                                 name="items"
-                                render={({ field }) => (
+                                render={() => (
                                     <FormItem className="gap-1">
                                         <POItemsEditor
                                             items={watchedItems}
@@ -224,6 +252,49 @@ const PurchaseOrderForm = ({ open, onClose }: PurchaseOrderFormProps) => {
                                     </FormItem>
                                 )}
                             />
+
+                            {historyRows.length > 0 && (
+                                <div className="rounded-md border border-blue-100 bg-blue-50/50 p-2 text-xs">
+                                    <div className="mb-1 font-semibold text-blue-700">Last Purchases (from GRVs)</div>
+                                    <div className="space-y-2">
+                                        {historyRows.map((row) => (
+                                            <div key={row.companyStockDetailId} className="rounded border border-blue-200 bg-white p-2">
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <div className="font-medium">
+                                                        {row.description || row.itemCode || row.companyStockDetailId}
+                                                        {row.secondLastPurchasePrice != null && (
+                                                            <span className="ml-2 text-[10px] text-muted-foreground">
+                                                                Previous price{' '}
+                                                                <span className="font-semibold">R {Number(row.secondLastPurchasePrice).toFixed(2)}</span>
+                                                                {row.secondLastSupplierName ? ` from ${row.secondLastSupplierName}` : ''}
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    {historyQuery.isFetching && (
+                                                        <span className="text-[10px] text-muted-foreground">loading...</span>
+                                                    )}
+                                                </div>
+                                                {row.recentPurchases?.length ? (
+                                                    <div className="mt-1 space-y-0.5">
+                                                        {row.recentPurchases.map((p, i) => (
+                                                            <div key={String(p.grvId || `${row.companyStockDetailId}-${i}`)} className="grid grid-cols-4 gap-2 text-[10px] text-muted-foreground">
+                                                                <span>GRV: {p.grvNumber || p.grvId || '—'}</span>
+                                                                <span>{p.supplierName || '—'}</span>
+                                                                <span>
+                                                                    {p.receivedAt ? moment(p.receivedAt).format('DD MMM YY') : '—'}
+                                                                </span>
+                                                                <span className="text-right font-mono">
+                                                                    {p.unitCost != null ? `R ${Number(p.unitCost).toFixed(2)}${p.quantity != null ? ` × ${p.quantity}` : ''}` : '—'}
+                                                                </span>
+                                                            </div>
+                                                        ))}
+                                                    </div>
+                                                ) : null}
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
                         </div>
 
                         <div className="flex justify-end gap-2 pt-2">

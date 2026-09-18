@@ -4,6 +4,8 @@ import { useEffect, useState } from 'react';
 import moment from 'moment';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { Separator } from '@/components/ui/separator';
@@ -18,6 +20,7 @@ import {
     useGetPurchaseOrderById,
     useGetPurchaseOrderTrace,
     useGeneratePurchaseOrderPdf,
+    useUpdatePurchaseOrder,
 } from '@/api-queries/purchase-orders';
 
 interface PurchaseOrderViewProps {
@@ -27,6 +30,7 @@ interface PurchaseOrderViewProps {
 
 const PurchaseOrderView = ({ orderId, onClose }: PurchaseOrderViewProps) => {
     const [isStatusOpen, setIsStatusOpen] = useState(false);
+    const [paymentTermsDraft, setPaymentTermsDraft] = useState('');
 
     const {
         data: getRes,
@@ -35,14 +39,20 @@ const PurchaseOrderView = ({ orderId, onClose }: PurchaseOrderViewProps) => {
     } = useGetPurchaseOrderById(orderId || '');
 
     const traceQuery = useGetPurchaseOrderTrace(orderId || '');
+    const updatePaymentTermsMut = useUpdatePurchaseOrder();
 
     useEffect(() => {
         if (orderId) {
             refetch();
             traceQuery.refetch();
         }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [orderId]);
+
+    useEffect(() => {
+        if (getRes?.data) {
+            setPaymentTermsDraft(getRes.data.paymentTerms || '');
+        }
+    }, [getRes?.data]);
 
     const order: PurchaseOrderDetails | undefined = getRes?.data;
     const trace = traceQuery?.data?.data;
@@ -53,6 +63,31 @@ const PurchaseOrderView = ({ orderId, onClose }: PurchaseOrderViewProps) => {
     const commercialMap: TraceCommercialEntry[] = trace?.commercialTraceMap || [];
 
     const generatePdf = useGeneratePurchaseOrderPdf();
+
+    const handleSavePaymentTerms = () => {
+        if (!orderId || !order) return;
+        updatePaymentTermsMut.mutate(
+            {
+                orderId,
+                status: order.status as typeof PURCHASE_ORDER_STATUSES[number],
+                paymentTerms: paymentTermsDraft.trim() || undefined,
+            },
+            {
+                onSuccess: (data) => {
+                    if (data?.success) {
+                        toast.success('Payment terms updated');
+                        refetch();
+                    } else {
+                        toast.error(data?.message || 'Failed to update payment terms');
+                    }
+                },
+                onError: (error) => {
+                    // @ts-ignore
+                    toast.error(error?.response?.data?.message || 'Failed to update payment terms');
+                },
+            },
+        );
+    };
 
     const handleGeneratePdf = async () => {
         if (!orderId) return;
@@ -115,6 +150,15 @@ const PurchaseOrderView = ({ orderId, onClose }: PurchaseOrderViewProps) => {
                                         <span className="font-bold">Delivery Cycle :</span> {order.deliveryCycle || 'N/A'}
                                     </div>
                                     <div>
+                                        <span className="font-bold">Payment Terms :</span> {order.paymentTerms || 'N/A'}
+                                    </div>
+                                    {order.poGroupId && (
+                                        <div>
+                                            <span className="font-bold">PO Group :</span>{' '}
+                                            <span className="font-mono">{order.poGroupId}</span>
+                                        </div>
+                                    )}
+                                    <div>
                                         <span className="font-bold">Created :</span>{' '}
                                         {order.createdAt ? moment(order.createdAt).format('DD MMM, YY HH:mm') : 'N/A'}
                                     </div>
@@ -150,6 +194,26 @@ const PurchaseOrderView = ({ orderId, onClose }: PurchaseOrderViewProps) => {
                             {order.qualityNotes && (
                                 <div>
                                     <span className="font-bold">Quality Notes :</span> {order.qualityNotes}
+                                </div>
+                            )}
+
+                            {order.status === 'DRAFT' && (
+                                <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed border-blue-300 bg-blue-50/50 p-2">
+                                    <Label className="text-xs">Payment Terms</Label>
+                                    <Input
+                                        className="h-7 w-72 text-xs"
+                                        value={paymentTermsDraft}
+                                        onChange={(e) => setPaymentTermsDraft(e.target.value)}
+                                        placeholder="e.g. Net 45 days, renegotiated"
+                                    />
+                                    <Button
+                                        size="sm"
+                                        className="h-7 text-xs"
+                                        disabled={updatePaymentTermsMut.isPending}
+                                        onClick={handleSavePaymentTerms}
+                                    >
+                                        {updatePaymentTermsMut.isPending ? 'Saving...' : 'Save Payment Terms'}
+                                    </Button>
                                 </div>
                             )}
 

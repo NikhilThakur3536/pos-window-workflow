@@ -99,6 +99,66 @@ export const getMenuData = (
     const isMenuPermission = (key: string) =>
         hasPermission(userGroupPermissions, key, [SYSTEM_PERMISSIONS.SHOW_IN_MENU]);
     const isAnyMenuPermission = (...keys: string[]) => keys.some((key) => isMenuPermission(key));
+
+    const CASH_OFFICE_SUBMENU_CODES = [
+        SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.code,
+        SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.DASHBOARD.code,
+        SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.TILL_HANDOVERS.code,
+        SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.CASH_OFFICE_RECEIPTS.code,
+        SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.PAYMENTS_AND_TRANSFERS.code,
+        SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.BANK_DEPOSITS_AND_WITHDRAWALS.code,
+        SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.RECONCILIATION_AND_CLOSING.code,
+        SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.REPORTS.code,
+        SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.CONFIGURATION.code,
+    ];
+    const isCashOfficeMenuPermission = () => isAnyMenuPermission(...CASH_OFFICE_SUBMENU_CODES);
+    const isOperationsMenuPermission = () =>
+        isMenuPermission(SYSTEM_MODULES.OPERATIONS.code) || isCashOfficeMenuPermission();
+
+    const cashOfficeSubmenu: SubmenuAction[] = [
+        ...(isMenuPermission(SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.DASHBOARD.code)
+            ? [{ label: 'Dashboard', href: '/operations/cash-office/dashboard', icon: Grid }]
+            : []),
+        ...(isMenuPermission(SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.TILL_HANDOVERS.code)
+            ? [{ label: 'Till Handovers', href: '/operations/cash-office/till-handovers', icon: ClipboardCheck }]
+            : []),
+        ...(isMenuPermission(SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.CASH_OFFICE_RECEIPTS.code)
+            ? [{ label: 'Cash Office Receipts', href: '/operations/cash-office/receipts', icon: Receipt }]
+            : []),
+        ...(isMenuPermission(SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.PAYMENTS_AND_TRANSFERS.code)
+            ? [
+                  {
+                      label: 'Payments and Transfers',
+                      href: '/operations/cash-office/payments-transfers',
+                      icon: ArrowRightLeft,
+                  },
+              ]
+            : []),
+        ...(isMenuPermission(SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.BANK_DEPOSITS_AND_WITHDRAWALS.code)
+            ? [
+                  {
+                      label: 'Bank Deposits & Withdrawals',
+                      href: '/operations/cash-office/banking',
+                      icon: Banknote,
+                  },
+              ]
+            : []),
+        ...(isMenuPermission(SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.RECONCILIATION_AND_CLOSING.code)
+            ? [
+                  {
+                      label: 'Reconciliation & Closing',
+                      href: '/operations/cash-office/reconciliation',
+                      icon: ClipboardList,
+                  },
+              ]
+            : []),
+        ...(isMenuPermission(SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.REPORTS.code)
+            ? [{ label: 'Reports', href: '/operations/cash-office/reports', icon: FileText }]
+            : []),
+        ...(isMenuPermission(SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.CONFIGURATION.code)
+            ? [{ label: 'Configuration', href: '/operations/cash-office/configuration', icon: Settings }]
+            : []),
+    ];
     console.log("user permissions",userGroupPermissions)
     console.log("auth user type",authUserType)
 
@@ -122,6 +182,9 @@ export const getMenuData = (
                       ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.code)
                           ? [{ id: 'point-of-sale', label: 'Point of Sale' }]
                           : []),
+                      ...(isOperationsMenuPermission()
+                          ? [{ id: 'operations', label: 'Operations' }]
+                          : []),
                   ]
                 : [
                       ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.code)
@@ -140,7 +203,7 @@ export const getMenuData = (
                       ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.code)
                           ? [{ id: 'point-of-sale', label: 'Point of Sale' }]
                           : []),
-                      ...(isMenuPermission(SYSTEM_MODULES.OPERATIONS.code)
+                      ...(isOperationsMenuPermission()
                           ? [{ id: 'operations', label: 'Operations' }]
                           : []),
                       //   { id: 'support', label: 'Support', href: '/' },
@@ -348,7 +411,8 @@ export const getMenuData = (
                                 ]
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code) ||
-                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.STOCK_COUNT_VARIANCE_LOG.code)
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.STOCK_COUNT_VARIANCE_LOG.code) ||
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.PACKAGING_BARCODES.code)
                               ? [
                                     {
                                         label: 'Stock Inventory',
@@ -371,6 +435,17 @@ export const getMenuData = (
                                                           label: 'Stock Count Variance Log',
                                                           href: '/stocks/inventory/stock-count-variance-log',
                                                           icon: ClipboardList,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.PACKAGING_BARCODES.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Packaging Barcodes',
+                                                          href: '/stocks/inventory/packaging-barcodes',
+                                                          icon: Barcode,
                                                       },
                                                   ]
                                                 : []),
@@ -729,6 +804,17 @@ export const getMenuData = (
                                 ]
                               : []),
                       ],
+                      'operations': [
+                          ...(isOperationsMenuPermission()
+                              ? [
+                                    {
+                                        label: 'Cash Office',
+                                        icon: Wallet,
+                                        subMenuItems: cashOfficeSubmenu,
+                                    },
+                                ]
+                              : []),
+                      ],
                   }
                 : {
                       'processing': [
@@ -1013,7 +1099,8 @@ export const getMenuData = (
                                 ]
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code) ||
-                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.STOCK_COUNT_VARIANCE_LOG.code)
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.STOCK_COUNT_VARIANCE_LOG.code) ||
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.PACKAGING_BARCODES.code)
                               ? [
                                     {
                                         label: 'Stock Inventory',
@@ -1036,6 +1123,17 @@ export const getMenuData = (
                                                           label: 'Stock Count Variance Log',
                                                           href: '/stocks/inventory/stock-count-variance-log',
                                                           icon: ClipboardList,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.PACKAGING_BARCODES.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Packaging Barcodes',
+                                                          href: '/stocks/inventory/packaging-barcodes',
+                                                          icon: Barcode,
                                                       },
                                                   ]
                                                 : []),
@@ -1510,7 +1608,17 @@ export const getMenuData = (
                                 ]
                               : []),
                       ],
-                      'operations': [],
+                      'operations': [
+                          ...(isOperationsMenuPermission()
+                              ? [
+                                    {
+                                        label: 'Cash Office',
+                                        icon: Wallet,
+                                        subMenuItems: cashOfficeSubmenu,
+                                    },
+                                ]
+                              : []),
+                      ],
                       //   'support': [{ label: 'Help Center', href: '/', icon: LifeBuoy }],
                       //   'windows': [{ label: 'Open Window', href: '/', icon: MonitorDot }],
                       //   'help': [

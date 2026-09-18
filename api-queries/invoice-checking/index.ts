@@ -257,8 +257,9 @@ export const useGetReasonMasterList = (props: ReasonMasterFilter) => {
 export const shortageReturnReasonSchema = z.object({
     reason: z.string().min(1, 'Reason is required'),
     description: z.string().optional(),
-    timezone: z.string().min(1, 'Timezone is required').default('Asia/Kolkata'),
-    status: z.enum(['ACTIVE', 'INACTIVE']).default('ACTIVE'),
+    timezone: z.string().min(1, 'Timezone is required'),
+    status: z.enum(['ACTIVE', 'INACTIVE']),
+    ledgerAccountId: z.string().optional(),
 });
 
 export type ShortageReturnReasonPayload = z.infer<typeof shortageReturnReasonSchema>;
@@ -301,22 +302,46 @@ export const useUpdateReasonMaster = () => {
     });
 };
 
-// Delete acts as an inactivation: the master reason is set to INACTIVE so it can no
-// longer be selected for new transactions while historical records keep their snapshot.
-export async function removeReasonMaster(id: string) {
+export interface GetReasonMasterByIdResponse {
+    success: boolean;
+    message: string;
+    data: ShortageReturnReason;
+}
+
+export async function getReasonMasterById(id: string): Promise<GetReasonMasterByIdResponse> {
     return (
         await axiosInstance({
-            url: apiUrls.stockAdjustmentReason.update.url,
-            method: apiUrls.stockAdjustmentReason.update.method,
-            data: { id, status: 'INACTIVE' },
+            url: apiUrls.stockAdjustmentReason.get.url,
+            method: apiUrls.stockAdjustmentReason.get.method,
+            data: { id },
         })
     ).data;
 }
 
-export const useRemoveReasonMaster = () => {
+export const useGetReasonMasterById = (id: string | null) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.stockAdjustmentReason.get), 'reasonMasterById', id],
+        queryFn: async () => await getReasonMasterById(id as string),
+        enabled: !!id,
+    });
+};
+
+// Delete removes the master record for good. Historical transactions keep the
+// snapshot of reason/description they were recorded against.
+export async function deleteReasonMaster(id: string) {
+    return (
+        await axiosInstance({
+            url: apiUrls.stockAdjustmentReason.delete.url,
+            method: apiUrls.stockAdjustmentReason.delete.method,
+            data: { id },
+        })
+    ).data;
+}
+
+export const useDeleteReasonMaster = () => {
     const queryClient = useQueryClient();
     return useMutation({
-        mutationFn: removeReasonMaster,
+        mutationFn: deleteReasonMaster,
         onSuccess: () =>
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.stockAdjustmentReason.all), 'reasonMasterList'] }),
     });

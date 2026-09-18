@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
@@ -23,17 +23,21 @@ import { DataTable } from '@/components/dynamic-table/data-table';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import ExportSheets from '@/components/export-sheets';
+import ConfirmDialog from '@/components/confirm-dialog';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
-import { Plus } from 'lucide-react';
+import { Plus, Pencil, Trash2 } from 'lucide-react';
 import {
     getReasonMasterList,
     ShortageReturnReason,
     ShortageReturnReasonPayload,
     shortageReturnReasonSchema,
     useCreateReasonMaster,
+    useDeleteReasonMaster,
+    useGetReasonMasterById,
     useGetReasonMasterList,
+    useUpdateReasonMaster,
 } from '@/api-queries/invoice-checking';
 
 const STATUS_FILTERS = ['ACTIVE', 'INACTIVE'];
@@ -41,7 +45,10 @@ const STATUS_FILTERS = ['ACTIVE', 'INACTIVE'];
 const ReasonMaster = () => {
     const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
+    const [deniedAction, setDeniedAction] = useState('manage');
     const [isFormOpen, setIsFormOpen] = useState(false);
+    const [editingId, setEditingId] = useState<string | null>(null);
+    const [deleteTarget, setDeleteTarget] = useState<ShortageReturnReason | null>(null);
 
     const initialFilters: { search: string; status: string } = { search: '', status: '' };
     const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton } =
@@ -59,6 +66,13 @@ const ReasonMaster = () => {
     const totalRowCount = reasonRows?.count || 0;
 
     const createMut = useCreateReasonMaster();
+    const updateMut = useUpdateReasonMaster();
+    const deleteMut = useDeleteReasonMaster();
+
+    const moduleCode = SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REASONS.code;
+    const canCreate = hasPermission(userGroupPermissions, moduleCode, [SYSTEM_PERMISSIONS.CREATE]);
+    const canEdit = hasPermission(userGroupPermissions, moduleCode, [SYSTEM_PERMISSIONS.UPDATE]);
+    const canDelete = hasPermission(userGroupPermissions, moduleCode, [SYSTEM_PERMISSIONS.DELETE]);
 
     const columns: ColumnDef<ShortageReturnReason>[] = [
         {
@@ -83,20 +97,73 @@ const ReasonMaster = () => {
                 );
             },
         },
+        {
+            id: 'actions',
+            header: () => <div className="text-center">Actions</div>,
+            cell: ({ row }) => (
+                <div className="flex items-center justify-center gap-1">
+                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0" title="Edit" onClick={() => openEdit(row.original)}>
+                        <Pencil className="h-4 w-4" />
+                    </Button>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 w-8 p-0 text-red-600"
+                        title="Delete"
+                        onClick={() => openDelete(row.original)}
+                    >
+                        <Trash2 className="h-4 w-4" />
+                    </Button>
+                </div>
+            ),
+        },
     ];
 
     const handleAdd = () => {
-        if (
-            hasPermission(
-                userGroupPermissions,
-                SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REASONS.code,
-                [SYSTEM_PERMISSIONS.CREATE],
-            )
-        ) {
+        if (canCreate) {
+            setEditingId(null);
             setIsFormOpen(true);
         } else {
+            setDeniedAction('create');
             setIsPermissionDeniedOpen(true);
         }
+    };
+
+    const openEdit = (row: ShortageReturnReason) => {
+        if (!canEdit) {
+            setDeniedAction('edit');
+            setIsPermissionDeniedOpen(true);
+            return;
+        }
+        setEditingId(row.id);
+        setIsFormOpen(true);
+    };
+
+    const openDelete = (row: ShortageReturnReason) => {
+        if (!canDelete) {
+            setDeniedAction('delete');
+            setIsPermissionDeniedOpen(true);
+            return;
+        }
+        setDeleteTarget(row);
+    };
+
+    const handleDelete = () => {
+        if (!deleteTarget) return;
+        deleteMut.mutate(deleteTarget.id, {
+            onSuccess: (res: { success?: boolean; message?: string }) => {
+                if (res?.success === false) {
+                    toast.error(res?.message || 'Failed to delete reason');
+                    return;
+                }
+                toast.success('Reason deleted');
+                setDeleteTarget(null);
+            },
+            onError: (error) => {
+                // @ts-ignore
+                toast.error(error?.response?.data?.message || 'Internal Server Error!');
+            },
+        });
     };
 
     function downloadCSV() {
@@ -158,13 +225,39 @@ const ReasonMaster = () => {
             <ReasonMasterForm
                 open={isFormOpen}
                 onClose={() => setIsFormOpen(false)}
+                editingId={editingId}
                 onCreate={createMut.mutateAsync}
+                onUpdate={updateMut.mutateAsync}
+            />
+
+            <ConfirmDialog
+                open={!!deleteTarget}
+                setOpen={(open) => {
+                    if (!open) setDeleteTarget(null);
+                    return open;
+                }}
+                title="Delete Reason"
+                description={
+                    deleteTarget
+                        ? `Are you sure you want to delete "${deleteTarget.reason || deleteTarget.name || 'this reason'}"? This cannot be undone.`
+                        : 'Are you sure you want to delete this reason?'
+                }
+                variant="destructive"
+                confirmBtnTitle="Delete Reason"
+                onConfirm={handleDelete}
             />
 
             <ViewAccessDeniedDialog
                 open={isPermissionDeniedOpen}
                 onClose={() => setIsPermissionDeniedOpen(false)}
-                options={{ description: "You don't have access to manage the discrepancy reasons." }}
+                options={{
+                    description:
+                        deniedAction === 'create'
+                            ? "You don't have access to create discrepancy reasons."
+                            : deniedAction === 'edit'
+                              ? "You don't have access to edit discrepancy reasons."
+                              : "You don't have access to delete discrepancy reasons.",
+                }}
             />
         </PageLoader>
     );
@@ -173,10 +266,17 @@ const ReasonMaster = () => {
 interface ReasonMasterFormProps {
     open: boolean;
     onClose: () => void;
-    onCreate: (data: ShortageReturnReasonPayload) => Promise<any>;
+    editingId: string | null;
+    onCreate: (data: ShortageReturnReasonPayload) => Promise<unknown>;
+    onUpdate: (data: Partial<ShortageReturnReasonPayload> & { id: string }) => Promise<unknown>;
 }
 
-function ReasonMasterForm({ open, onClose, onCreate }: ReasonMasterFormProps) {
+function ReasonMasterForm({ open, onClose, editingId, onCreate, onUpdate }: ReasonMasterFormProps) {
+    const isEditing = !!editingId;
+
+    const getQuery = useGetReasonMasterById(editingId);
+    const editData = getQuery?.data?.data;
+
     const form = useForm<ShortageReturnReasonPayload>({
         resolver: zodResolver(shortageReturnReasonSchema),
         defaultValues: {
@@ -184,23 +284,56 @@ function ReasonMasterForm({ open, onClose, onCreate }: ReasonMasterFormProps) {
             description: '',
             timezone: 'Asia/Kolkata',
             status: 'ACTIVE',
+            ledgerAccountId: '',
         },
     });
 
     const { handleSubmit, reset, watch, setValue } = form;
     const currentStatus = watch('status');
+    const prefilledRef = useRef(false);
+
+    // Prefill the form from the get-by-id response when editing.
+    useEffect(() => {
+        if (!open) {
+            prefilledRef.current = false;
+            reset();
+            return;
+        }
+        if (isEditing && editData && !prefilledRef.current) {
+            reset({
+                reason: editData.reason || '',
+                description: editData.description || '',
+                timezone: editData.timezone || 'Asia/Kolkata',
+                status: editData.status === 'INACTIVE' ? 'INACTIVE' : 'ACTIVE',
+                ledgerAccountId: editData.ledgerAccountId || '',
+            });
+            prefilledRef.current = true;
+        }
+    }, [open, isEditing, editData, reset]);
 
     async function onSubmit(values: ShortageReturnReasonPayload) {
-        const payload: ShortageReturnReasonPayload = {
+        const payload = {
             reason: values.reason,
             description: values.description || undefined,
             timezone: values.timezone,
             status: values.status,
+            ledgerAccountId: values.ledgerAccountId || undefined,
         };
+        let res: { success?: boolean; message?: string } | undefined;
         try {
-            const res = await onCreate(payload);
-            if (res?.success) toast.success('Reason created successfully');
-            else toast.error('Failed to create reason');
+            if (isEditing && editingId) {
+                res = (await onUpdate({ id: editingId, ...payload })) as { success?: boolean; message?: string };
+            } else {
+                res = (await onCreate(payload as ShortageReturnReasonPayload)) as {
+                    success?: boolean;
+                    message?: string;
+                };
+            }
+            if (res?.success === false) {
+                toast.error(res?.message || 'Failed to save reason');
+                return;
+            }
+            toast.success(isEditing ? 'Reason updated successfully' : 'Reason created successfully');
             reset();
             onClose();
         } catch (error: any) {
@@ -212,7 +345,7 @@ function ReasonMasterForm({ open, onClose, onCreate }: ReasonMasterFormProps) {
         <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
             <DialogContent className="sm:max-w-[480px]">
                 <DialogHeader>
-                    <DialogTitle className="font-semibold">Add Reason</DialogTitle>
+                    <DialogTitle className="font-semibold">{isEditing ? 'Edit Reason' : 'Add Reason'}</DialogTitle>
                 </DialogHeader>
                 <Form {...form}>
                     <form onSubmit={handleSubmit(onSubmit)} className="space-y-3 text-xs">
@@ -246,6 +379,19 @@ function ReasonMasterForm({ open, onClose, onCreate }: ReasonMasterFormProps) {
                         />
                         <FormField
                             control={form.control}
+                            name="ledgerAccountId"
+                            render={({ field }) => (
+                                <FormItem className="gap-1">
+                                    <Label className="gap-1 text-xs">Ledger Account</Label>
+                                    <FormControl>
+                                        <Input {...field} className="h-7 text-xs" placeholder="Optional ledger account id" />
+                                    </FormControl>
+                                    <FormMessage className="text-[10px]" />
+                                </FormItem>
+                            )}
+                        />
+                        <FormField
+                            control={form.control}
                             name="timezone"
                             render={({ field }) => (
                                 <FormItem className="gap-1">
@@ -270,8 +416,12 @@ function ReasonMasterForm({ open, onClose, onCreate }: ReasonMasterFormProps) {
                             <Button type="button" variant="outline" className="px-2 py-1 text-xs" onClick={onClose}>
                                 Cancel
                             </Button>
-                            <Button type="submit" className="bg-blue-600 px-3 py-1 text-xs hover:bg-blue-700">
-                                Create Reason
+                            <Button
+                                type="submit"
+                                className="bg-blue-600 px-3 py-1 text-xs hover:bg-blue-700"
+                                disabled={getQuery.isLoading}
+                            >
+                                {getQuery.isLoading ? 'Loading...' : isEditing ? 'Update Reason' : 'Create Reason'}
                             </Button>
                         </div>
                     </form>

@@ -173,6 +173,7 @@ export const SYSTEM_MODULES = {
                 code: '30150',
                 PHYSICAL_STOCK_COUNT: { code: '30151' },
                 STOCK_COUNT_VARIANCE_LOG: { code: '30152' },
+                PACKAGING_BARCODES: { code: '30153' },
             },
             NST_MANAGEMENT: {
                 code: '30160',
@@ -228,6 +229,18 @@ export const SYSTEM_MODULES = {
     OPERATIONS: {
         code: '90100',
         SYNC_MONITORING: { code: '90110' },
+        CASH_OFFICE: {
+            code: '90050',
+            DASHBOARD: { code: '90051' },
+            TILL_HANDOVERS: { code: '90052' },
+            CASH_OFFICE_RECEIPTS: { code: '90053' },
+            PAYMENTS_AND_TRANSFERS: { code: '90054' },
+            BANK_DEPOSITS_AND_WITHDRAWALS: { code: '90055' },
+            RECONCILIATION_AND_CLOSING: { code: '90056' },
+            REPORTS: { code: '90057' },
+            CONFIGURATION: { code: '90058' },
+            SESSION_OPEN: { code: '90059' },
+        },
     },
 } as const;
 

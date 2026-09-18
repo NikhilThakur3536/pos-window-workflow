@@ -2,9 +2,9 @@
 
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Eye, Plus } from 'lucide-react';
+import { Eye, History, Plus, Users } from 'lucide-react';
 import { TableHeaderToggle } from '@/components/table';
-import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
+import { type ColumnDef } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { DataTable } from '@/components/dynamic-table/data-table';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
@@ -12,7 +12,6 @@ import FilterActionButtons from '@/components/custom-components/filter-action-bu
 import { Input } from '@/components/ui/input';
 import SelectPopover from '@/components/select-popover';
 import ExportSheets from '@/components/export-sheets';
-import { toast } from 'sonner';
 import moment from 'moment';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
@@ -28,12 +27,16 @@ import {
 import { useCreditorList } from '@/api-queries/creditor';
 import PurchaseOrderForm from './purchase-order-form';
 import PurchaseOrderView from './purchase-order-view';
+import MultiSupplierPOForm from './multi-supplier-po-form';
+import ProductHistoryDialog from './product-history-dialog';
 
 const PurchaseOrders = () => {
     const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
     const [isFormOpen, setIsFormOpen] = useState(false);
+    const [isMultiFormOpen, setIsMultiFormOpen] = useState(false);
+    const [isHistoryOpen, setIsHistoryOpen] = useState(false);
     const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
 
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
@@ -44,6 +47,7 @@ const PurchaseOrders = () => {
         search: '',
         status: '',
         companyCreditorId: '',
+        poGroupId: '',
     };
 
     const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton, pagination, setPagination } =
@@ -55,6 +59,7 @@ const PurchaseOrders = () => {
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
         ...(appliedFilters?.status ? { status: appliedFilters?.status } : {}),
         ...(appliedFilters?.companyCreditorId ? { companyCreditorId: appliedFilters?.companyCreditorId } : {}),
+        ...(appliedFilters?.poGroupId ? { poGroupId: appliedFilters?.poGroupId } : {}),
     });
 
     const { data: purchaseOrders, isLoading } = query;
@@ -89,6 +94,26 @@ const PurchaseOrders = () => {
                             {supplier?.accountNumber ? `Acct: ${supplier.accountNumber}` : ''}
                         </div>
                     </div>
+                );
+            },
+        },
+        {
+            accessorKey: 'poGroupId',
+            header: (data) => <TableHeaderToggle {...data}>Group</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const groupId = row.original.poGroupId;
+                if (!groupId) return <div className="text-muted-foreground">—</div>;
+                return (
+                    <button
+                        className="rounded-full bg-indigo-50 px-2 py-0.5 font-mono text-xs text-indigo-700 hover:bg-indigo-100"
+                        title={`Filter by group ${groupId}`}
+                        onClick={() => {
+                            setFilters({ ...filters, poGroupId: groupId });
+                            handleFilters({ ...filters, poGroupId: groupId });
+                        }}
+                    >
+                        {groupId.slice(0, 8)}…
+                    </button>
                 );
             },
         },
@@ -232,6 +257,13 @@ const PurchaseOrders = () => {
                                 onSelect={(val) => setFilters({ ...filters, companyCreditorId: String(val || '') })}
                                 options={suppliers.map((s) => ({ label: s.name, value: s.id }))}
                             />
+                            <Input
+                                placeholder="Group ID..."
+                                value={filters.poGroupId || ''}
+                                onChange={(e) => setFilters({ ...filters, poGroupId: e.target.value })}
+                                onKeyDown={handleKeyDown}
+                                className="!max-w-[160px]"
+                            />
                             <FilterActionButtons
                                 onApplyFilters={handleApplyFilters}
                                 onClearClick={handleClearSearch}
@@ -241,6 +273,48 @@ const PurchaseOrders = () => {
 
                         <div className="flex items-center gap-2">
                             <ExportSheets downloadCSV={downloadCSV} />
+                            <Button
+                                variant="outline"
+                                onClick={() => {
+                                    if (
+                                        hasPermission(
+                                            userGroupPermissions,
+                                            SYSTEM_MODULES.PROCESSING.PURCHASE_ORDERS.code,
+                                            [SYSTEM_PERMISSIONS.READ],
+                                        )
+                                    ) {
+                                        setIsHistoryOpen(true);
+                                    } else {
+                                        setIsPermissionDeniedOpen(true);
+                                        return;
+                                    }
+                                }}
+                                className="flex items-center gap-2"
+                            >
+                                <History className="h-4 w-4" />
+                                Purchase History
+                            </Button>
+                            <Button
+                                variant="outline"
+                                onClick={() => {
+                                    if (
+                                        hasPermission(
+                                            userGroupPermissions,
+                                            SYSTEM_MODULES.PROCESSING.PURCHASE_ORDERS.code,
+                                            [SYSTEM_PERMISSIONS.CREATE],
+                                        )
+                                    ) {
+                                        setIsMultiFormOpen(true);
+                                    } else {
+                                        setIsPermissionDeniedOpen(true);
+                                        return;
+                                    }
+                                }}
+                                className="flex items-center gap-2"
+                            >
+                                <Users className="h-4 w-4" />
+                                Multi-Supplier PO
+                            </Button>
                             <Button
                                 onClick={() => {
                                     if (
@@ -266,6 +340,8 @@ const PurchaseOrders = () => {
                 </DataTable>
 
                 <PurchaseOrderForm open={isFormOpen} onClose={() => setIsFormOpen(false)} />
+                <MultiSupplierPOForm open={isMultiFormOpen} onClose={() => setIsMultiFormOpen(false)} />
+                <ProductHistoryDialog open={isHistoryOpen} onClose={() => setIsHistoryOpen(false)} />
 
                 <PurchaseOrderView orderId={selectedOrderId} onClose={() => setSelectedOrderId(null)} />
             </div>

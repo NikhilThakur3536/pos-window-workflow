@@ -1,0 +1,1284 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { apiUrls, axiosInstance } from '..';
+import { getApiKey } from '@/utils/helpers';
+
+// --------------------------------------- CASH OFFICE (3200-3208) ---------------------------------------
+// All Cash Office endpoints are POST with a JSON body. Company-Id and Authorization
+// are attached globally by the axios request interceptor. Actions guarded by backend
+// security send HTTP 428 APPROVAL_REQUIRED; the UI completes the fingerprint/password
+// approval flow and retries the same mutation with an approvalToken which is passed
+// as the X-Approval-Token header.
+
+// --------------------------------------- TYPES ---------------------------------------
+
+export interface CashOfficeDenomination {
+    denominationId: string;
+    quantity: number;
+}
+
+export interface CashOfficeConfiguration {
+    id: string;
+    code: string;
+    name: string;
+    companyDebtorId?: string | null;
+    companyWarehouseId?: string | null;
+    safeId?: string | null;
+    cashThresholdAmount: number;
+    autoHandoverEnabled: boolean;
+    manualHandoverEnabled: boolean;
+    varianceApprovalLimit: number;
+    receiptPrefix?: string;
+    pendingEscalationMinutes: number;
+    status?: 'ACTIVE' | 'INACTIVE';
+    createdAt?: string;
+    updatedAt?: string;
+}
+
+export interface CashOfficeSession {
+    id: string;
+    cashOfficeId: string;
+    cashOffice?: CashOfficeConfiguration | null;
+    businessDate?: string;
+    status?: 'OPEN' | 'CLOSED' | 'REOPENED';
+    openingCashAmount?: number;
+    openingChequeAmount?: number;
+    closingCashAmount?: number;
+    closingChequeAmount?: number;
+    variance?: number;
+    openedBy?: string;
+    openedByName?: string;
+    closedBy?: string;
+    closedByName?: string;
+    closedAt?: string;
+    clientDocumentId?: string;
+    createdAt?: string;
+    updatedAt?: string;
+}
+
+export interface CashOfficeHandover {
+    id: string;
+    cashOfficeSessionId?: string;
+    tillId?: string | null;
+    shiftId?: string | null;
+    requestType?: 'MANUAL' | 'AUTO';
+    declaredCashAmount?: number;
+    declaredChequeAmount?: number;
+    countedCashAmount?: number;
+    countedChequeAmount?: number;
+    variance?: number;
+    varianceReason?: string | null;
+    denominations?: CashOfficeDenomination[];
+    status?: 'REQUESTED' | 'CLAIMED' | 'COUNTED' | 'PENDING_APPROVAL' | 'RECEIVED' | 'ACKNOWLEDGED' | 'REJECTED' | 'REVERSED';
+    receiptNumber?: string | null;
+    requestedAt?: string;
+    claimedAt?: string | null;
+    countedAt?: string | null;
+    receivedAt?: string | null;
+    acknowledgedAt?: string | null;
+    countedBy?: string | null;
+    countedByName?: string | null;
+    receivedBy?: string | null;
+    receivedByName?: string | null;
+    clerkName?: string | null;
+    rejectReason?: string | null;
+    clientDocumentId?: string;
+    createdAt?: string;
+    updatedAt?: string;
+}
+
+export interface CashOfficeTransaction {
+    id: string;
+    cashOfficeSessionId?: string;
+    transactionType?:
+        | 'PAYOUT'
+        | 'EXPENSE'
+        | 'WAGE'
+        | 'SUPPLIER_PAYMENT'
+        | 'REFUND'
+        | 'TRANSFER'
+        | 'BANK_DEPOSIT'
+        | 'BANK_WITHDRAWAL';
+    cashAmount?: number;
+    chequeAmount?: number;
+    amount?: number;
+    status?: 'DRAFT' | 'SUBMITTED' | 'POSTED' | 'IN_TRANSIT' | 'REVERSED';
+    recipientType?: string | null;
+    recipientId?: string | null;
+    recipientName?: string | null;
+    sourceDocumentType?: string | null;
+    sourceDocumentId?: string | null;
+    reason?: string | null;
+    attachmentUrls?: string[];
+    destinationCashOfficeId?: string | null;
+    destinationCashOfficeName?: string | null;
+    bankAccountId?: string | null;
+    bankReference?: string | null;
+    bankTransactionDate?: string | null;
+    depositSlipUrl?: string | null;
+    receivedAmount?: number | null;
+    postedAt?: string | null;
+    reversedAt?: string | null;
+    reversedReason?: string | null;
+    clientDocumentId?: string;
+    createdAt?: string;
+    updatedAt?: string;
+}
+
+export interface CashOfficeReconciliation {
+    id: string;
+    cashOfficeSessionId?: string;
+    countedCashAmount?: number;
+    countedChequeAmount?: number;
+    variance?: number;
+    varianceReason?: string | null;
+    status?: 'SUBMITTED' | 'APPROVED' | 'CLOSED';
+    submittedBy?: string;
+    approvedBy?: string | null;
+    clientDocumentId?: string;
+    createdAt?: string;
+    updatedAt?: string;
+}
+
+export interface CashOfficeReconciliationPreview {
+    summary: Record<string, number>;
+    expected: {
+        expectedCashAmount?: number;
+        expectedChequeAmount?: number;
+        expectedTotal?: number;
+    };
+    blockers: {
+        openHandovers?: number;
+        pendingTransactions?: number;
+    };
+    canClose: boolean;
+}
+
+export interface CashOfficeReportRow {
+    id?: string;
+    [key: string]: unknown;
+}
+
+export interface GetCashOfficeListResponse<T> {
+    success: boolean;
+    message: string;
+    data: {
+        count: number;
+        rows: T[];
+    };
+}
+
+export interface MutateCashOfficeResponse<T = unknown> {
+    success: boolean;
+    message: string;
+    data?: T;
+}
+
+// Generate a clientDocumentId for idempotent/offline retries. The same id must be
+// reused when retrying the same request.
+export function generateCashOfficeDocumentId(prefix: string): string {
+    const now = new Date();
+    const ymd = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+    const seq = String(Math.floor(100000 + Math.random() * 900000));
+    return `${prefix}-${ymd}-${seq}`;
+}
+
+// --------------------------------------- CONFIGURATION (3200) ---------------------------------------
+
+export interface CashOfficeConfigurationInput {
+    code: string;
+    name: string;
+    companyDebtorId?: string | null;
+    companyWarehouseId?: string | null;
+    safeId?: string | null;
+    cashThresholdAmount: number;
+    autoHandoverEnabled: boolean;
+    manualHandoverEnabled: boolean;
+    varianceApprovalLimit: number;
+    receiptPrefix?: string;
+    pendingEscalationMinutes: number;
+}
+
+export interface UpdateCashOfficeConfigurationInput {
+    id: string;
+    code?: string;
+    name?: string;
+    companyDebtorId?: string | null;
+    companyWarehouseId?: string | null;
+    safeId?: string | null;
+    cashThresholdAmount?: number;
+    autoHandoverEnabled?: boolean;
+    manualHandoverEnabled?: boolean;
+    varianceApprovalLimit?: number;
+    receiptPrefix?: string;
+    pendingEscalationMinutes?: number;
+    status?: 'ACTIVE' | 'INACTIVE';
+}
+
+export type CashOfficeConfigurationFilterProps = {
+    companyDebtorId?: string;
+    companyWarehouseId?: string;
+    status?: string;
+    limit?: number;
+    offset?: number;
+    search?: string;
+};
+
+export async function getCashOfficeConfigurations(
+    props: CashOfficeConfigurationFilterProps,
+): Promise<GetCashOfficeListResponse<CashOfficeConfiguration>> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.configurationList.url,
+            method: apiUrls.cashOffice.configurationList.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useGetCashOfficeConfigurations = (props: CashOfficeConfigurationFilterProps) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.cashOffice), 'configuration-list', props],
+        queryFn: async () => await getCashOfficeConfigurations(props),
+    });
+};
+
+export async function createCashOfficeConfiguration(
+    data: CashOfficeConfigurationInput,
+): Promise<MutateCashOfficeResponse<CashOfficeConfiguration>> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.configurationCreate.url,
+            method: apiUrls.cashOffice.configurationCreate.method,
+            data,
+        })
+    ).data;
+}
+
+export const useCreateCashOfficeConfiguration = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: createCashOfficeConfiguration,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'configuration-list'] });
+        },
+    });
+};
+
+export async function updateCashOfficeConfiguration(
+    data: UpdateCashOfficeConfigurationInput,
+): Promise<MutateCashOfficeResponse<CashOfficeConfiguration>> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.configurationUpdate.url,
+            method: apiUrls.cashOffice.configurationUpdate.method,
+            data,
+        })
+    ).data;
+}
+
+export const useUpdateCashOfficeConfiguration = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: updateCashOfficeConfiguration,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'configuration-list'] });
+        },
+    });
+};
+
+export async function changeCashOfficeConfigurationStatus(data: {
+    id: string;
+    status: 'ACTIVE' | 'INACTIVE';
+}): Promise<MutateCashOfficeResponse<CashOfficeConfiguration>> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.configurationChangeStatus.url,
+            method: apiUrls.cashOffice.configurationChangeStatus.method,
+            data,
+        })
+    ).data;
+}
+
+export const useChangeCashOfficeConfigurationStatus = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: changeCashOfficeConfigurationStatus,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'configuration-list'] });
+        },
+    });
+};
+
+// --------------------------------------- SESSION (3201) ---------------------------------------
+
+export interface OpenSessionPreviewInput {
+    cashOfficeId: string;
+    businessDate: string;
+    openingCashAmount?: number;
+    openingChequeAmount?: number;
+}
+
+export interface OpenSessionPreviewResult {
+    cashOfficeId?: string;
+    businessDate?: string;
+    openingCashAmount?: number;
+    openingChequeAmount?: number;
+    carryForwardCashAmount?: number;
+    carryForwardChequeAmount?: number;
+    [key: string]: unknown;
+}
+
+export async function previewOpenCashOfficeSession(
+    data: OpenSessionPreviewInput,
+): Promise<MutateCashOfficeResponse<OpenSessionPreviewResult>> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.sessionOpenPreview.url,
+            method: apiUrls.cashOffice.sessionOpenPreview.method,
+            data,
+        })
+    ).data;
+}
+
+export const usePreviewOpenCashOfficeSession = () => {
+    return useMutation({ mutationFn: previewOpenCashOfficeSession });
+};
+
+export interface OpenSessionInput {
+    cashOfficeId: string;
+    businessDate: string;
+    openingCashAmount?: number;
+    openingChequeAmount?: number;
+    clientDocumentId: string;
+}
+
+export async function openCashOfficeSession(
+    data: OpenSessionInput,
+): Promise<MutateCashOfficeResponse<CashOfficeSession>> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.sessionOpen.url,
+            method: apiUrls.cashOffice.sessionOpen.method,
+            data,
+        })
+    ).data;
+}
+
+export const useOpenCashOfficeSession = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: openCashOfficeSession,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'session'] });
+        },
+    });
+};
+
+export async function getCashOfficeSessionCurrent(data: {
+    cashOfficeId: string;
+}): Promise<MutateCashOfficeResponse<CashOfficeSession>> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.sessionCurrent.url,
+            method: apiUrls.cashOffice.sessionCurrent.method,
+            data,
+        })
+    ).data;
+}
+
+export const useGetCashOfficeSessionCurrent = (cashOfficeId: string) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.cashOffice), 'session-current', cashOfficeId],
+        queryFn: async () => await getCashOfficeSessionCurrent({ cashOfficeId }),
+        enabled: !!cashOfficeId,
+    });
+};
+
+export type CashOfficeSessionFilterProps = {
+    cashOfficeId?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    limit?: number;
+    offset?: number;
+};
+
+export async function getCashOfficeSessions(
+    props: CashOfficeSessionFilterProps,
+): Promise<GetCashOfficeListResponse<CashOfficeSession>> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.sessionList.url,
+            method: apiUrls.cashOffice.sessionList.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useGetCashOfficeSessions = (props: CashOfficeSessionFilterProps) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.cashOffice), 'session-list', props],
+        queryFn: async () => await getCashOfficeSessions(props),
+    });
+};
+
+export async function closeCashOfficeSession(
+    data: { cashOfficeReconciliationId: string; reason?: string; approvalToken?: string },
+): Promise<MutateCashOfficeResponse<CashOfficeSession>> {
+    const { approvalToken, ...payload } = data;
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.sessionClose.url,
+            method: apiUrls.cashOffice.sessionClose.method,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
+        })
+    ).data;
+}
+
+export const useCloseCashOfficeSession = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: closeCashOfficeSession,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'session'] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'reconciliation'] });
+        },
+    });
+};
+
+export async function reopenCashOfficeSession(
+    data: { cashOfficeSessionId: string; reason?: string; approvalToken?: string },
+): Promise<MutateCashOfficeResponse<CashOfficeSession>> {
+    const { approvalToken, ...payload } = data;
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.sessionReopen.url,
+            method: apiUrls.cashOffice.sessionReopen.method,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
+        })
+    ).data;
+}
+
+export const useReopenCashOfficeSession = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: reopenCashOfficeSession,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'session'] });
+        },
+    });
+};
+
+// --------------------------------------- HANDOVERS (3202-3203) ---------------------------------------
+
+export interface RequestHandoverInput {
+    cashOfficeSessionId: string;
+    tillId?: string;
+    shiftId?: string;
+    requestType: 'MANUAL' | 'AUTO';
+    declaredCashAmount?: number;
+    declaredChequeAmount?: number;
+    clientDocumentId: string;
+    denominations?: CashOfficeDenomination[];
+}
+
+export async function requestCashOfficeHandover(
+    data: RequestHandoverInput,
+): Promise<MutateCashOfficeResponse<CashOfficeHandover>> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.handoverRequest.url,
+            method: apiUrls.cashOffice.handoverRequest.method,
+            data,
+        })
+    ).data;
+}
+
+export const useRequestCashOfficeHandover = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: requestCashOfficeHandover,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'handover'] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'session'] });
+        },
+    });
+};
+
+export type HandoverFilterProps = {
+    cashOfficeId?: string;
+    cashOfficeSessionId?: string;
+    status?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    limit?: number;
+    offset?: number;
+};
+
+export async function getCashOfficeHandovers(
+    props: HandoverFilterProps,
+): Promise<GetCashOfficeListResponse<CashOfficeHandover>> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.handoverList.url,
+            method: apiUrls.cashOffice.handoverList.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useGetCashOfficeHandovers = (props: HandoverFilterProps) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.cashOffice), 'handover-list', props],
+        queryFn: async () => await getCashOfficeHandovers(props),
+    });
+};
+
+export async function claimCashOfficeHandover(data: {
+    cashOfficeHandoverId: string;
+}): Promise<MutateCashOfficeResponse<CashOfficeHandover>> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.handoverClaim.url,
+            method: apiUrls.cashOffice.handoverClaim.method,
+            data,
+        })
+    ).data;
+}
+
+export const useClaimCashOfficeHandover = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: claimCashOfficeHandover,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'handover'] });
+        },
+    });
+};
+
+export async function countCashOfficeHandover(data: {
+    cashOfficeHandoverId: string;
+    countedChequeAmount?: number;
+    varianceReason?: string | null;
+    denominations?: CashOfficeDenomination[];
+}): Promise<MutateCashOfficeResponse<CashOfficeHandover>> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.handoverCount.url,
+            method: apiUrls.cashOffice.handoverCount.method,
+            data,
+        })
+    ).data;
+}
+
+export const useCountCashOfficeHandover = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: countCashOfficeHandover,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'handover'] });
+        },
+    });
+};
+
+export async function receiveCashOfficeHandover(
+    data: { cashOfficeHandoverId: string; approvalToken?: string },
+): Promise<MutateCashOfficeResponse<CashOfficeHandover>> {
+    const { approvalToken, ...payload } = data;
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.handoverReceive.url,
+            method: apiUrls.cashOffice.handoverReceive.method,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
+        })
+    ).data;
+}
+
+export const useReceiveCashOfficeHandover = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: receiveCashOfficeHandover,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'handover'] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'session'] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'reconciliation'] });
+        },
+    });
+};
+
+export async function approveCashOfficeHandoverVariance(
+    data: { cashOfficeHandoverId: string; approvalToken?: string },
+): Promise<MutateCashOfficeResponse<CashOfficeHandover>> {
+    const { approvalToken, ...payload } = data;
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.handoverApproveVariance.url,
+            method: apiUrls.cashOffice.handoverApproveVariance.method,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
+        })
+    ).data;
+}
+
+export const useApproveCashOfficeHandoverVariance = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: approveCashOfficeHandoverVariance,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'handover'] });
+        },
+    });
+};
+
+export async function getCashOfficeHandoverReceipt(data: {
+    cashOfficeHandoverId: string;
+}): Promise<MutateCashOfficeResponse<CashOfficeHandover>> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.handoverReceipt.url,
+            method: apiUrls.cashOffice.handoverReceipt.method,
+            data,
+        })
+    ).data;
+}
+
+export const useGetCashOfficeHandoverReceipt = (cashOfficeHandoverId: string) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.cashOffice), 'handover-receipt', cashOfficeHandoverId],
+        queryFn: async () => await getCashOfficeHandoverReceipt({ cashOfficeHandoverId }),
+        enabled: !!cashOfficeHandoverId,
+    });
+};
+
+export async function acknowledgeCashOfficeHandover(data: {
+    cashOfficeHandoverId: string;
+}): Promise<MutateCashOfficeResponse<CashOfficeHandover>> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.handoverAcknowledge.url,
+            method: apiUrls.cashOffice.handoverAcknowledge.method,
+            data,
+        })
+    ).data;
+}
+
+export const useAcknowledgeCashOfficeHandover = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: acknowledgeCashOfficeHandover,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'handover'] });
+        },
+    });
+};
+
+export async function rejectCashOfficeHandover(data: {
+    cashOfficeHandoverId: string;
+    reason?: string;
+}): Promise<MutateCashOfficeResponse<CashOfficeHandover>> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.handoverReject.url,
+            method: apiUrls.cashOffice.handoverReject.method,
+            data,
+        })
+    ).data;
+}
+
+export const useRejectCashOfficeHandover = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: rejectCashOfficeHandover,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'handover'] });
+        },
+    });
+};
+
+export async function reverseCashOfficeHandover(
+    data: { cashOfficeHandoverId: string; reason?: string; approvalToken?: string },
+): Promise<MutateCashOfficeResponse<CashOfficeHandover>> {
+    const { approvalToken, ...payload } = data;
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.handoverReverse.url,
+            method: apiUrls.cashOffice.handoverReverse.method,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
+        })
+    ).data;
+}
+
+export const useReverseCashOfficeHandover = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: reverseCashOfficeHandover,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'handover'] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'session'] });
+        },
+    });
+};
+
+// --------------------------------------- TRANSACTIONS (3204) ---------------------------------------
+
+export const CASH_OFFICE_PAYMENT_TYPES = ['PAYOUT', 'EXPENSE', 'WAGE', 'SUPPLIER_PAYMENT', 'REFUND'];
+
+export interface CreateCashOfficeTransactionInput {
+    cashOfficeSessionId: string;
+    transactionType: string;
+    cashAmount: number;
+    chequeAmount: number;
+    amount: number;
+    sourceDocumentType?: string;
+    sourceDocumentId?: string;
+    recipientType?: string;
+    recipientId?: string;
+    recipientName?: string;
+    reason?: string;
+    attachmentUrls?: string[];
+    clientDocumentId: string;
+}
+
+export async function createCashOfficeTransaction(
+    data: CreateCashOfficeTransactionInput,
+): Promise<MutateCashOfficeResponse<CashOfficeTransaction>> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.transactionCreate.url,
+            method: apiUrls.cashOffice.transactionCreate.method,
+            data,
+        })
+    ).data;
+}
+
+export const useCreateCashOfficeTransaction = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: createCashOfficeTransaction,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'transaction'] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'reconciliation'] });
+        },
+    });
+};
+
+export async function updateCashOfficeTransactionDraft(data: {
+    cashOfficeTransactionId: string;
+    cashAmount?: number;
+    chequeAmount?: number;
+    amount?: number;
+    reason?: string;
+}): Promise<MutateCashOfficeResponse<CashOfficeTransaction>> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.transactionUpdateDraft.url,
+            method: apiUrls.cashOffice.transactionUpdateDraft.method,
+            data,
+        })
+    ).data;
+}
+
+export const useUpdateCashOfficeTransactionDraft = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: updateCashOfficeTransactionDraft,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'transaction'] });
+        },
+    });
+};
+
+export async function submitCashOfficeTransaction(data: {
+    cashOfficeTransactionId: string;
+}): Promise<MutateCashOfficeResponse<CashOfficeTransaction>> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.transactionSubmit.url,
+            method: apiUrls.cashOffice.transactionSubmit.method,
+            data,
+        })
+    ).data;
+}
+
+export const useSubmitCashOfficeTransaction = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: submitCashOfficeTransaction,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'transaction'] });
+        },
+    });
+};
+
+export async function postCashOfficeTransaction(
+    data: { cashOfficeTransactionId: string; approvalToken?: string },
+): Promise<MutateCashOfficeResponse<CashOfficeTransaction>> {
+    const { approvalToken, ...payload } = data;
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.transactionPost.url,
+            method: apiUrls.cashOffice.transactionPost.method,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
+        })
+    ).data;
+}
+
+export const usePostCashOfficeTransaction = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: postCashOfficeTransaction,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'transaction'] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'reconciliation'] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'dashboard'] });
+        },
+    });
+};
+
+export type CashOfficeTransactionFilterProps = {
+    cashOfficeId?: string;
+    cashOfficeSessionId?: string;
+    transactionType?: string;
+    limit?: number;
+    offset?: number;
+};
+
+export async function getCashOfficeTransactions(
+    props: CashOfficeTransactionFilterProps,
+): Promise<GetCashOfficeListResponse<CashOfficeTransaction>> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.transactionList.url,
+            method: apiUrls.cashOffice.transactionList.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useGetCashOfficeTransactions = (props: CashOfficeTransactionFilterProps) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.cashOffice), 'transaction-list', props],
+        queryFn: async () => await getCashOfficeTransactions(props),
+    });
+};
+
+export async function reverseCashOfficeTransaction(
+    data: { cashOfficeTransactionId: string; reason?: string; clientDocumentId: string; approvalToken?: string },
+): Promise<MutateCashOfficeResponse<CashOfficeTransaction>> {
+    const { approvalToken, ...payload } = data;
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.transactionReverse.url,
+            method: apiUrls.cashOffice.transactionReverse.method,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
+        })
+    ).data;
+}
+
+export const useReverseCashOfficeTransaction = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: reverseCashOfficeTransaction,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'transaction'] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'reconciliation'] });
+        },
+    });
+};
+
+// --------------------------------------- TRANSFERS (3205) ---------------------------------------
+
+export interface CreateCashOfficeTransferInput {
+    cashOfficeSessionId: string;
+    destinationCashOfficeId: string;
+    cashAmount: number;
+    chequeAmount: number;
+    amount: number;
+    reason?: string;
+    clientDocumentId: string;
+}
+
+export async function createCashOfficeTransfer(
+    data: CreateCashOfficeTransferInput,
+): Promise<MutateCashOfficeResponse<CashOfficeTransaction>> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.transferCreate.url,
+            method: apiUrls.cashOffice.transferCreate.method,
+            data,
+        })
+    ).data;
+}
+
+export const useCreateCashOfficeTransfer = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: createCashOfficeTransfer,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'transaction'] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'reconciliation'] });
+        },
+    });
+};
+
+export async function dispatchCashOfficeTransfer(
+    data: { cashOfficeTransactionId: string; approvalToken?: string },
+): Promise<MutateCashOfficeResponse<CashOfficeTransaction>> {
+    const { approvalToken, ...payload } = data;
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.transferDispatch.url,
+            method: apiUrls.cashOffice.transferDispatch.method,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
+        })
+    ).data;
+}
+
+export const useDispatchCashOfficeTransfer = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: dispatchCashOfficeTransfer,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'transaction'] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'reconciliation'] });
+        },
+    });
+};
+
+export async function receiveCashOfficeTransfer(
+    data: {
+        cashOfficeTransactionId: string;
+        receivedAmount?: number;
+        varianceReason?: string | null;
+        clientDocumentId: string;
+        approvalToken?: string;
+    },
+): Promise<MutateCashOfficeResponse<CashOfficeTransaction>> {
+    const { approvalToken, ...payload } = data;
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.transferReceive.url,
+            method: apiUrls.cashOffice.transferReceive.method,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
+        })
+    ).data;
+}
+
+export const useReceiveCashOfficeTransfer = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: receiveCashOfficeTransfer,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'transaction'] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'reconciliation'] });
+        },
+    });
+};
+
+// --------------------------------------- BANK DEPOSITS / WITHDRAWALS (3206) ---------------------------------------
+
+export interface CreateCashOfficeBankInput {
+    cashOfficeSessionId: string;
+    transactionType: 'BANK_DEPOSIT' | 'BANK_WITHDRAWAL';
+    cashAmount: number;
+    chequeAmount: number;
+    amount: number;
+    bankAccountId?: string;
+    bankReference?: string;
+    bankTransactionDate?: string;
+    depositSlipUrl?: string;
+    cashbookTransactionId?: string;
+    clientDocumentId: string;
+}
+
+export async function createCashOfficeBank(
+    data: CreateCashOfficeBankInput,
+): Promise<MutateCashOfficeResponse<CashOfficeTransaction>> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.bankCreate.url,
+            method: apiUrls.cashOffice.bankCreate.method,
+            data,
+        })
+    ).data;
+}
+
+export const useCreateCashOfficeBank = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: createCashOfficeBank,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'transaction'] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'reconciliation'] });
+        },
+    });
+};
+
+export async function postCashOfficeBank(
+    data: { cashOfficeTransactionId: string; approvalToken?: string },
+): Promise<MutateCashOfficeResponse<CashOfficeTransaction>> {
+    const { approvalToken, ...payload } = data;
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.bankPost.url,
+            method: apiUrls.cashOffice.bankPost.method,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
+        })
+    ).data;
+}
+
+export const usePostCashOfficeBank = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: postCashOfficeBank,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'transaction'] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'reconciliation'] });
+        },
+    });
+};
+
+export async function confirmCashOfficeWithdrawal(
+    data: { cashOfficeTransactionId: string; approvalToken?: string },
+): Promise<MutateCashOfficeResponse<CashOfficeTransaction>> {
+    const { approvalToken, ...payload } = data;
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.bankConfirmWithdrawal.url,
+            method: apiUrls.cashOffice.bankConfirmWithdrawal.method,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
+        })
+    ).data;
+}
+
+export const useConfirmCashOfficeWithdrawal = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: confirmCashOfficeWithdrawal,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'transaction'] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'reconciliation'] });
+        },
+    });
+};
+
+// --------------------------------------- RECONCILIATION (3207) ---------------------------------------
+
+export async function getCashOfficeReconciliationPreview(data: {
+    cashOfficeSessionId: string;
+}): Promise<MutateCashOfficeResponse<CashOfficeReconciliationPreview>> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.reconciliationPreview.url,
+            method: apiUrls.cashOffice.reconciliationPreview.method,
+            data,
+        })
+    ).data;
+}
+
+export const useGetCashOfficeReconciliationPreview = (cashOfficeSessionId: string) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.cashOffice), 'reconciliation-preview', cashOfficeSessionId],
+        queryFn: async () => await getCashOfficeReconciliationPreview({ cashOfficeSessionId }),
+        enabled: !!cashOfficeSessionId,
+    });
+};
+
+export async function submitCashOfficeReconciliation(data: {
+    cashOfficeSessionId: string;
+    countedCashAmount: number;
+    countedChequeAmount: number;
+    varianceReason?: string | null;
+    denominations?: CashOfficeDenomination[];
+    clientDocumentId: string;
+}): Promise<MutateCashOfficeResponse<CashOfficeReconciliation>> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.reconciliationSubmit.url,
+            method: apiUrls.cashOffice.reconciliationSubmit.method,
+            data,
+        })
+    ).data;
+}
+
+export const useSubmitCashOfficeReconciliation = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: submitCashOfficeReconciliation,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'reconciliation'] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'session'] });
+        },
+    });
+};
+
+export async function approveCashOfficeReconciliation(
+    data: { cashOfficeReconciliationId: string; reason?: string; approvalToken?: string },
+): Promise<MutateCashOfficeResponse<CashOfficeReconciliation>> {
+    const { approvalToken, ...payload } = data;
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.reconciliationApprove.url,
+            method: apiUrls.cashOffice.reconciliationApprove.method,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
+        })
+    ).data;
+}
+
+export const useApproveCashOfficeReconciliation = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: approveCashOfficeReconciliation,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'reconciliation'] });
+        },
+    });
+};
+
+// --------------------------------------- DASHBOARD & SEARCH (3208) ---------------------------------------
+
+export interface CashOfficeDashboardData {
+    summary?: Record<string, unknown>;
+    counts?: Record<string, number>;
+    today?: {
+        handovers?: number;
+        pendingTransactions?: number;
+        paidOut?: number;
+        received?: number;
+        banked?: number;
+        variance?: number;
+    };
+    recentHandovers?: CashOfficeHandover[];
+    [key: string]: unknown;
+}
+
+export async function getCashOfficeDashboard(data: {}): Promise<MutateCashOfficeResponse<CashOfficeDashboardData>> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.dashboard.url,
+            method: apiUrls.cashOffice.dashboard.method,
+            data,
+        })
+    ).data;
+}
+
+export const useGetCashOfficeDashboard = (enabled: boolean = true) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.cashOffice), 'dashboard'],
+        queryFn: async () => await getCashOfficeDashboard({}),
+        enabled,
+    });
+};
+
+export async function searchCashOffice(data: {
+    cashOfficeId?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    limit?: number;
+    offset?: number;
+    [key: string]: unknown;
+}): Promise<MutateCashOfficeResponse<Record<string, unknown>>> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.search.url,
+            method: apiUrls.cashOffice.search.method,
+            data,
+        })
+    ).data;
+}
+
+export const useSearchCashOffice = (props: {
+    cashOfficeId?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    limit?: number;
+    offset?: number;
+}) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.cashOffice), 'search', props],
+        queryFn: async () => await searchCashOffice(props),
+    });
+};
+
+// --------------------------------------- REPORTS (3208) ---------------------------------------
+
+export type CashOfficeReportType =
+    | 'DAILY_STATEMENT'
+    | 'HANDOVERS'
+    | 'PAYMENTS'
+    | 'TRANSFERS'
+    | 'BANKING'
+    | 'VARIANCES'
+    | 'AUDIT';
+
+export const CASH_OFFICE_REPORT_TYPES: { value: CashOfficeReportType; label: string }[] = [
+    { value: 'DAILY_STATEMENT', label: 'Daily Statement' },
+    { value: 'HANDOVERS', label: 'Handovers' },
+    { value: 'PAYMENTS', label: 'Payments' },
+    { value: 'TRANSFERS', label: 'Transfers' },
+    { value: 'BANKING', label: 'Banking' },
+    { value: 'VARIANCES', label: 'Variances' },
+    { value: 'AUDIT', label: 'Audit' },
+];
+
+const CASH_OFFICE_REPORT_URL: Record<CashOfficeReportType, { url: string; method: string }> = {
+    DAILY_STATEMENT: apiUrls.cashOffice.reportDailyStatement,
+    HANDOVERS: apiUrls.cashOffice.reportHandovers,
+    PAYMENTS: apiUrls.cashOffice.reportPayments,
+    TRANSFERS: apiUrls.cashOffice.reportTransfers,
+    BANKING: apiUrls.cashOffice.reportBanking,
+    VARIANCES: apiUrls.cashOffice.reportVariances,
+    AUDIT: apiUrls.cashOffice.reportAudit,
+};
+
+export async function getCashOfficeReport(
+    reportType: CashOfficeReportType,
+    data: Record<string, unknown>,
+): Promise<MutateCashOfficeResponse<unknown>> {
+    const entry = CASH_OFFICE_REPORT_URL[reportType];
+    return (
+        await axiosInstance({
+            url: entry.url,
+            method: entry.method,
+            data,
+        })
+    ).data;
+}
+
+export const useGetCashOfficeReport = (reportType: CashOfficeReportType, props: Record<string, unknown>, enabled: boolean = true) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.cashOffice), 'report', reportType, props],
+        queryFn: async () => await getCashOfficeReport(reportType, props),
+        enabled,
+    });
+};
+
+export async function exportCashOfficeReport(data: {
+    reportType: string;
+    cashOfficeId?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    limit?: number;
+}): Promise<unknown> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.reportExport.url,
+            method: apiUrls.cashOffice.reportExport.method,
+            data,
+        })
+    ).data;
+}
+
+export const useExportCashOfficeReport = () => {
+    return useMutation({ mutationFn: exportCashOfficeReport });
+};

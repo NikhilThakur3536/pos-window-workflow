@@ -47,6 +47,7 @@ const POItemsEditor = ({
                 <TableHeader>
                     <TableRow>
                         <TableHead>Product</TableHead>
+                        <TableHead>Barcode</TableHead>
                         <TableHead className="text-right">Qty</TableHead>
                         <TableHead className="text-right">Unit Cost</TableHead>
                         <TableHead className="text-right">Disc %</TableHead>
@@ -59,7 +60,7 @@ const POItemsEditor = ({
                 <TableBody>
                     {items.length === 0 && (
                         <TableRow>
-                            <TableCell colSpan={showQualityNotes ? 7 : 6} className="py-8 text-center text-sm text-muted-foreground">
+                            <TableCell colSpan={showQualityNotes ? 8 : 7} className="py-8 text-center text-sm text-muted-foreground">
                                 No items added yet.
                             </TableCell>
                         </TableRow>
@@ -77,6 +78,18 @@ const POItemsEditor = ({
                                         {item.skuCode || item.companyStockDetailId}
                                         {item.uom ? ` (${item.uom})` : ''}
                                     </div>
+                                </TableCell>
+                                <TableCell>
+                                    {readonly ? (
+                                        item.barcode || '—'
+                                    ) : (
+                                        <Input
+                                            className="h-7 w-36 font-mono text-xs"
+                                            value={item.barcode || ''}
+                                            placeholder="Optional"
+                                            onChange={(e) => updateItem(index, { barcode: e.target.value })}
+                                        />
+                                    )}
                                 </TableCell>
                                 <TableCell className="text-right">
                                     {readonly ? (
@@ -193,6 +206,7 @@ const POItemsEditor = ({
                                 companyStockDetailId: product.id,
                                 description: product.description,
                                 skuCode: product.itemCode,
+                                barcode: product.barcode || '',
                                 orderedQuantity: 1,
                                 agreedUnitCost: 0,
                                 discountPercentage: 0,

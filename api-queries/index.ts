@@ -1196,6 +1196,36 @@ export const apiUrls = {
             method: 'post',
         },
     },
+    stockBarcodes: {
+        save: {
+            url: '/api/company/companyStockBarcodes/save',
+            method: 'post',
+        },
+        list: {
+            url: '/api/company/companyStockBarcodes/list',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/companyStockBarcodes/get',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/companyStockBarcodes/update',
+            method: 'post',
+        },
+        resolve: {
+            url: '/api/company/companyStockBarcodes/resolve',
+            method: 'post',
+        },
+        history: {
+            url: '/api/company/companyStockBarcodes/history',
+            method: 'post',
+        },
+        deactivate: {
+            url: '/api/company/companyStockBarcodes/deactivate',
+            method: 'post',
+        },
+    },
     contractPrices: {
         list: {
             url: '/api/company/companyStockContractPrice/all',
@@ -1615,6 +1645,10 @@ export const apiUrls = {
             url: '/api/company/purchaseOrder/create',
             method: 'post',
         },
+        createMultiSupplier: {
+            url: '/api/company/purchaseOrder/createMultiSupplier',
+            method: 'post',
+        },
         get: {
             url: '/api/company/purchaseOrder/get',
             method: 'post',
@@ -1717,6 +1751,14 @@ export const apiUrls = {
         },
         update: {
             url: '/api/company/stockAdjustmentReason/update',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/stockAdjustmentReason/get',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/stockAdjustmentReason/delete',
             method: 'post',
         },
     },
@@ -2677,6 +2719,57 @@ security: {
     syncMonitoring: {
         overview: { url: '/api/company/sync/overview', method: 'post' },
         list: { url: '/api/company/sync/list', method: 'post' },
+    },
+    // 3200-3208 - Cash Office Management
+    cashOffice: {
+        configurationCreate: { url: '/api/company/cashOffice/configuration/create', method: 'post' },
+        configurationUpdate: { url: '/api/company/cashOffice/configuration/update', method: 'post' },
+        configurationGet: { url: '/api/company/cashOffice/configuration/get', method: 'post' },
+        configurationList: { url: '/api/company/cashOffice/configuration/list', method: 'post' },
+        configurationChangeStatus: { url: '/api/company/cashOffice/configuration/changeStatus', method: 'post' },
+        sessionOpenPreview: { url: '/api/company/cashOffice/session/openPreview', method: 'post' },
+        sessionOpen: { url: '/api/company/cashOffice/session/open', method: 'post' },
+        sessionCurrent: { url: '/api/company/cashOffice/session/current', method: 'post' },
+        sessionGet: { url: '/api/company/cashOffice/session/get', method: 'post' },
+        sessionList: { url: '/api/company/cashOffice/session/list', method: 'post' },
+        sessionClose: { url: '/api/company/cashOffice/session/close', method: 'post' },
+        sessionReopen: { url: '/api/company/cashOffice/session/reopen', method: 'post' },
+        handoverRequest: { url: '/api/company/cashOffice/handover/request', method: 'post' },
+        handoverList: { url: '/api/company/cashOffice/handover/list', method: 'post' },
+        handoverClaim: { url: '/api/company/cashOffice/handover/claim', method: 'post' },
+        handoverCount: { url: '/api/company/cashOffice/handover/count', method: 'post' },
+        handoverReceive: { url: '/api/company/cashOffice/handover/receive', method: 'post' },
+        handoverApproveVariance: { url: '/api/company/cashOffice/handover/approveVariance', method: 'post' },
+        handoverReceipt: { url: '/api/company/cashOffice/handover/receipt', method: 'post' },
+        handoverAcknowledge: { url: '/api/company/cashOffice/handover/acknowledge', method: 'post' },
+        handoverReject: { url: '/api/company/cashOffice/handover/reject', method: 'post' },
+        handoverReverse: { url: '/api/company/cashOffice/handover/reverse', method: 'post' },
+        transactionCreate: { url: '/api/company/cashOffice/transaction/create', method: 'post' },
+        transactionUpdateDraft: { url: '/api/company/cashOffice/transaction/updateDraft', method: 'post' },
+        transactionSubmit: { url: '/api/company/cashOffice/transaction/submit', method: 'post' },
+        transactionPost: { url: '/api/company/cashOffice/transaction/post', method: 'post' },
+        transactionList: { url: '/api/company/cashOffice/transaction/list', method: 'post' },
+        transactionReverse: { url: '/api/company/cashOffice/transaction/reverse', method: 'post' },
+        transferCreate: { url: '/api/company/cashOffice/transfer/create', method: 'post' },
+        transferDispatch: { url: '/api/company/cashOffice/transfer/dispatch', method: 'post' },
+        transferReceive: { url: '/api/company/cashOffice/transfer/receive', method: 'post' },
+        bankCreate: { url: '/api/company/cashOffice/bank/create', method: 'post' },
+        bankPost: { url: '/api/company/cashOffice/bank/post', method: 'post' },
+        bankConfirmWithdrawal: { url: '/api/company/cashOffice/bank/confirmWithdrawal', method: 'post' },
+        bankList: { url: '/api/company/cashOffice/bank/list', method: 'post' },
+        reconciliationPreview: { url: '/api/company/cashOffice/reconciliation/preview', method: 'post' },
+        reconciliationSubmit: { url: '/api/company/cashOffice/reconciliation/submit', method: 'post' },
+        reconciliationApprove: { url: '/api/company/cashOffice/reconciliation/approve', method: 'post' },
+        dashboard: { url: '/api/company/cashOffice/dashboard', method: 'post' },
+        search: { url: '/api/company/cashOffice/search', method: 'post' },
+        reportDailyStatement: { url: '/api/company/cashOffice/report/dailyStatement', method: 'post' },
+        reportHandovers: { url: '/api/company/cashOffice/report/handovers', method: 'post' },
+        reportPayments: { url: '/api/company/cashOffice/report/payments', method: 'post' },
+        reportTransfers: { url: '/api/company/cashOffice/report/transfers', method: 'post' },
+        reportBanking: { url: '/api/company/cashOffice/report/banking', method: 'post' },
+        reportVariances: { url: '/api/company/cashOffice/report/variances', method: 'post' },
+        reportAudit: { url: '/api/company/cashOffice/report/audit', method: 'post' },
+        reportExport: { url: '/api/company/cashOffice/report/export', method: 'post' },
     },
 } as const;
 

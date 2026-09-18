@@ -30,6 +30,7 @@ export interface PurchaseOrderItem {
     purchaseOrderItemId?: string;
     companyStockDetailId: string;
     skuCode?: string;
+    barcode?: string;
     description?: string;
     companyTaxRateId?: string;
     uom?: string;
@@ -70,6 +71,8 @@ export interface PurchaseOrderDetails {
     receivedQuantity?: string | number;
     notes?: string;
     qualityNotes?: string;
+    paymentTerms?: string;
+    poGroupId?: string | null;
     cancelReason?: string;
     confirmationNotes?: string;
     sentAt?: string | null;
@@ -168,12 +171,25 @@ export interface PurchaseOrderListFilters {
     search?: string;
     status?: string;
     companyCreditorId?: string;
+    poGroupId?: string;
     isCsv?: boolean;
     csvLabel?: string;
 }
 
 export interface PurchaseOrderProductHistoryFilters {
     productIds: string[];
+}
+
+export interface PurchaseOrderRecentPurchase {
+    grvId?: string;
+    grvNumber?: string;
+    supplierId?: string;
+    supplierName?: string;
+    receivedAt?: string;
+    unitCost?: number | string;
+    landedCost?: number | string;
+    quantity?: number | string;
+    [key: string]: unknown;
 }
 
 export interface PurchaseOrderProductHistoryRow {
@@ -185,7 +201,56 @@ export interface PurchaseOrderProductHistoryRow {
     lastUnitCost?: number;
     totalOrdered?: number;
     averageUnitCost?: number;
+    // Response changes: up to the last 2 GRV purchase records (most recent first).
+    recentPurchases?: PurchaseOrderRecentPurchase[];
+    // Response changes: convenience fields for the transaction BEFORE the last purchase.
+    secondLastPurchasePrice?: number;
+    secondLastSupplierName?: string;
     [key: string]: unknown;
+}
+
+export interface GetPurchaseOrderProductHistoryResponse {
+    success: boolean;
+    message: string;
+    data: PurchaseOrderProductHistoryRow[];
+}
+
+export type MultiSupplierPOItem = PurchaseOrderItem;
+
+export interface MultiSupplierPOSupplier {
+    companyCreditorId: string;
+    paymentTerms?: string;
+    items: MultiSupplierPOItem[];
+}
+
+export interface CreateMultiSupplierPOInput {
+    expectedDeliveryDate: string;
+    paymentTerms?: string;
+    notes?: string;
+    suppliers: MultiSupplierPOSupplier[];
+}
+
+export interface MultiSupplierPOCreated {
+    id: string;
+    poNumber?: string;
+    orderNumber?: string;
+    companyCreditorId: string;
+    poGroupId?: string | null;
+    paymentTerms?: string;
+    totalQuantity: number;
+    grandTotal: number;
+    items?: PurchaseOrderItem[];
+    [key: string]: unknown;
+}
+
+export interface CreateMultiSupplierPOResponse {
+    success: boolean;
+    message: string;
+    data?: {
+        poGroupId: string;
+        supplierCount: number;
+        purchaseOrders: MultiSupplierPOCreated[];
+    };
 }
 
 // --------------------------------------- Schemas ---------------------------------------
@@ -194,6 +259,7 @@ export const purchaseOrderItemSchema = z.object({
     purchaseOrderItemId: z.string().optional(),
     companyStockDetailId: z.string().min(1, 'Stock item is required'),
     skuCode: z.string().optional(),
+    barcode: z.string().optional(),
     description: z.string().optional(),
     companyTaxRateId: z.string().optional(),
     uom: z.string().optional(),
@@ -212,6 +278,7 @@ export const purchaseOrderBaseSchema = z.object({
     warehouseId: z.string().min(1, 'Warehouse is required'),
     expectedDeliveryDate: z.string().min(1, 'Expected delivery date is required'),
     deliveryCycle: z.string().min(1, 'Delivery cycle is required'),
+    paymentTerms: z.string().optional(),
     notes: z.string().optional(),
     qualityNotes: z.string().optional(),
     items: z.array(purchaseOrderItemSchema).min(1, 'At least one item is required'),
@@ -231,11 +298,31 @@ export type PurchaseOrderCreateSchema = z.infer<typeof purchaseOrderCreateSchema
 export const purchaseOrderUpdateSchema = z.object({
     orderId: z.string().min(1, 'Order ID is required'),
     status: z.enum(PURCHASE_ORDER_STATUSES),
+    paymentTerms: z.string().optional(),
     cancelReason: z.string().optional(),
     confirmationNotes: z.string().optional(),
 });
 
 export type PurchaseOrderUpdateSchema = z.infer<typeof purchaseOrderUpdateSchema>;
+
+// --------------------------------------- Multi-supplier create schema ---------------------------------------
+
+export const multiSupplierSupplierSchema = z.object({
+    companyCreditorId: z.string().min(1, 'Supplier is required'),
+    paymentTerms: z.string().optional(),
+    items: z.array(purchaseOrderItemSchema).min(1, 'At least one item is required per supplier'),
+});
+
+export const multiSupplierCreateSchema = z.object({
+    expectedDeliveryDate: z.string().min(1, 'Expected delivery date is required'),
+    paymentTerms: z.string().optional(),
+    notes: z.string().optional(),
+    suppliers: z
+        .array(multiSupplierSupplierSchema)
+        .min(2, 'A multi-supplier purchase order needs at least 2 suppliers (use a single-supplier PO for 1 supplier)'),
+});
+
+export type MultiSupplierCreateSchema = z.infer<typeof multiSupplierCreateSchema>;
 
 // --------------------------------------- List (with CSV export) ---------------------------------------
 
@@ -332,7 +419,7 @@ export const useUpdatePurchaseOrder = () => {
 
 export async function getPurchaseOrderProductHistory(
     props: PurchaseOrderProductHistoryFilters,
-): Promise<{ data?: PurchaseOrderProductHistoryRow[] }> {
+): Promise<GetPurchaseOrderProductHistoryResponse> {
     return (
         await axiosInstance({
             url: apiUrls.purchaseOrder.productHistory.url,
@@ -344,8 +431,33 @@ export async function getPurchaseOrderProductHistory(
 
 export const useGetPurchaseOrderProductHistory = (props: PurchaseOrderProductHistoryFilters) => {
     return useQuery({
-        queryKey: [getApiKey(apiUrls.purchaseOrder), props],
+        queryKey: [getApiKey(apiUrls.purchaseOrder), 'product-history', props],
         queryFn: async () => await getPurchaseOrderProductHistory(props),
+        enabled: (props.productIds || []).length > 0,
+    });
+};
+
+// --------------------------------------- Multi-supplier create ---------------------------------------
+
+export async function createMultiSupplierPurchaseOrder(
+    data: CreateMultiSupplierPOInput,
+): Promise<CreateMultiSupplierPOResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.purchaseOrder.createMultiSupplier.url,
+            method: apiUrls.purchaseOrder.createMultiSupplier.method,
+            data,
+        })
+    ).data;
+}
+
+export const useCreateMultiSupplierPurchaseOrder = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: createMultiSupplierPurchaseOrder,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.purchaseOrder)] });
+        },
     });
 };
 
