@@ -27,16 +27,24 @@ export type CompanyDebtorOrderSource = (typeof COMPANY_DEBTOR_ORDER_SOURCES)[num
 export const ORDER_LIFECYCLE_STATUSES = [
     'REQUESTED',
     'SCHEDULED',
+    'PART_ALLOCATED',
     'ALLOCATED',
+    'PART_PICKED',
     'PICKED',
+    'PART_DISPATCHED',
     'DISPATCHED',
+    'PART_DELIVERED',
     'DELIVERED',
+    'DELIVERED_WITH_EXCEPTION',
     'CANCELLED',
 ] as const;
 export type OrderLifecycleStatus = (typeof ORDER_LIFECYCLE_STATUSES)[number];
 
 export const DELIVERY_FREQUENCIES = ['DAILY', 'TWICE_WEEKLY', 'WEEKLY', 'MONTHLY'] as const;
 export type DeliveryFrequency = (typeof DELIVERY_FREQUENCIES)[number];
+
+export const BATCH_ALLOCATION_STRATEGIES = ['FEFO', 'FIFO'] as const;
+export type BatchAllocationStrategy = (typeof BATCH_ALLOCATION_STRATEGIES)[number];
 
 export const CHECK_DIRECTION = ['OUTGOING', 'INCOMING'] as const;
 export type CheckDirection = (typeof CHECK_DIRECTION)[number];
@@ -252,6 +260,7 @@ export interface CompanyDebtorOrderConfiguration {
     responsibleByName?: string;
     defaultWarehouseId?: string;
     defaultWarehouseName?: string;
+    batchAllocationStrategy?: BatchAllocationStrategy;
     status?: string;
 }
 
@@ -457,6 +466,50 @@ export const useUpdateCompanyDebtorOrder = () => {
 
 // --------------------------------------- Lifecycle actions ---------------------------------------
 
+// Allocation preview (FEFO/FIFO). Returns the warehouse batches/inventory records
+// that the backend would reserve for the order according to the store's configured
+// batch-allocation strategy before allocation is confirmed.
+export interface AllocationPreviewItem {
+    companyStockDetailId: string;
+    companyStockInventoryId?: string;
+    batchNumber?: string;
+    expiryDate?: string;
+    warehouseId?: string;
+    warehouseName?: string;
+    stockOnHand?: number;
+    availableQuantity: number;
+    quantity?: number;
+}
+
+export interface AllocationPreviewResponse {
+    success: boolean;
+    message: string;
+    data?:
+        | { rows?: AllocationPreviewItem[]; items?: AllocationPreviewItem[] }
+        | AllocationPreviewItem[]
+        | null;
+}
+
+export async function getAllocationPreview(
+    saleOrderId: string,
+    companyDebtorId?: string,
+): Promise<AllocationPreviewResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.companyDebtorOrder.allocationPreview.url,
+            method: apiUrls.companyDebtorOrder.allocationPreview.method,
+            data: { saleOrderId, ...(companyDebtorId ? { companyDebtorId } : {}) },
+        })
+    ).data;
+}
+
+export const useGetAllocationPreview = () => {
+    return useMutation({
+        mutationFn: ({ saleOrderId, companyDebtorId }: { saleOrderId: string; companyDebtorId?: string }) =>
+            getAllocationPreview(saleOrderId, companyDebtorId),
+    });
+};
+
 export interface ScheduleDeliveryInput {
     saleOrderId: string;
     companyDebtorId?: string;
@@ -523,7 +576,7 @@ export interface ConfirmPickedInput {
     companyDebtorId?: string;
     lifecycleVersion: number;
     clientEventId: string;
-    items: Array<{ id?: string; quantity: number }>;
+    items: Array<{ id?: string; companyStockDetailId: string; quantity: number }>;
 }
 
 export async function confirmPicked(
@@ -550,15 +603,15 @@ export const useConfirmPicked = () => {
 
 export async function getCheckingTemplate(
     saleOrderId: string,
-    companyDebtorId: string,
     direction: CheckDirection,
     clientDocumentId: string,
+    companyDebtorId?: string,
 ): Promise<{ success: boolean; message: string; data?: unknown }> {
     return (
         await axiosInstance({
             url: apiUrls.companyDebtorOrder.checkingTemplate.url,
             method: apiUrls.companyDebtorOrder.checkingTemplate.method,
-            data: { saleOrderId, companyDebtorId, direction, clientDocumentId },
+            data: { saleOrderId, direction, clientDocumentId, ...(companyDebtorId ? { companyDebtorId } : {}) },
         })
     ).data;
 }
@@ -567,15 +620,15 @@ export const useGetCheckingTemplate = () => {
     return useMutation({
         mutationFn: ({
             saleOrderId,
-            companyDebtorId,
             direction,
             clientDocumentId,
+            companyDebtorId,
         }: {
             saleOrderId: string;
-            companyDebtorId: string;
             direction: CheckDirection;
             clientDocumentId: string;
-        }) => getCheckingTemplate(saleOrderId, companyDebtorId, direction, clientDocumentId),
+            companyDebtorId?: string;
+        }) => getCheckingTemplate(saleOrderId, direction, clientDocumentId, companyDebtorId),
     });
 };
 
@@ -585,7 +638,7 @@ export interface DispatchOrderInput {
     lifecycleVersion: number;
     clientEventId: string;
     invoiceCheckingSessionId: string;
-    items: Array<{ id?: string; quantity: number }>;
+    items: Array<{ id?: string; companyStockDetailId: string; quantity: number }>;
     approvalToken?: string;
 }
 
@@ -620,7 +673,7 @@ export interface ConfirmDeliveryInput {
     clientEventId: string;
     invoiceCheckingSessionId: string;
     notes?: string;
-    items: Array<{ id?: string; quantity: number; rejectedQuantity?: number }>;
+    items: Array<{ id?: string; companyStockDetailId: string; quantity: number; rejectedQuantity?: number }>;
     approvalToken?: string;
 }
 
@@ -694,6 +747,7 @@ export const companyDebtorOrderConfigurationSchema = z.object({
     deliveryDayOne: z.number().min(1).max(7),
     deliveryDayTwo: z.number().min(1).max(7).optional(),
     leadTimeDays: z.number().min(0),
+    batchAllocationStrategy: z.enum(BATCH_ALLOCATION_STRATEGIES).optional(),
     responsibleUserId: z.string().optional(),
     defaultWarehouseId: z.string().optional(),
 });

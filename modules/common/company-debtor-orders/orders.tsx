@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -9,6 +9,7 @@ import {
     useGetCompanyDebtorOrderList,
     useGetCompanyDebtorOrderById,
     useCreateCompanyDebtorOrder,
+    useUpdateCompanyDebtorOrder,
     useScheduleDelivery,
     useAllocateInventory,
     useConfirmPicked,
@@ -16,8 +17,10 @@ import {
     useConfirmDelivery,
     useCancelCompanyDebtorOrder,
     useGetCheckingTemplate,
+    useGetAllocationPreview,
     ORDER_LIFECYCLE_STATUSES,
     COMPANY_DEBTOR_ORDER_SOURCES,
+    type AllocationPreviewItem,
     type CompanyDebtorOrder,
     type CompanyDebtorOrderItem,
     type CompanyDebtorOrderSource,
@@ -32,7 +35,7 @@ import { DataTable } from '@/components/dynamic-table/data-table';
 import SelectPopover from '@/components/select-popover';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { toast } from 'sonner';
-import { Plus, CalendarClock, PackageCheck, Truck, ClipboardList, HandCoins, XCircle, Eye } from 'lucide-react';
+import { Plus, CalendarClock, PackageCheck, Truck, ClipboardList, HandCoins, XCircle, Eye, Loader2, PenLine } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import OrderItemsEditor from './components/order-items-editor';
 import {
@@ -51,10 +54,15 @@ import { generateUniqueInvoiceId } from '@/utils/helpers';
 const STATUS_BADGE: Record<string, { label: string; className: string }> = {
     REQUESTED: { label: 'Requested', className: 'bg-sky-100 text-sky-800' },
     SCHEDULED: { label: 'Scheduled', className: 'bg-indigo-100 text-indigo-800' },
+    PART_ALLOCATED: { label: 'Part Allocated', className: 'bg-violet-50 text-violet-700' },
     ALLOCATED: { label: 'Allocated', className: 'bg-violet-100 text-violet-800' },
+    PART_PICKED: { label: 'Part Picked', className: 'bg-amber-50 text-amber-700' },
     PICKED: { label: 'Picked', className: 'bg-amber-100 text-amber-800' },
+    PART_DISPATCHED: { label: 'Part Dispatched', className: 'bg-blue-50 text-blue-700' },
     DISPATCHED: { label: 'Dispatched', className: 'bg-blue-100 text-blue-800' },
+    PART_DELIVERED: { label: 'Part Delivered', className: 'bg-emerald-50 text-emerald-700' },
     DELIVERED: { label: 'Delivered', className: 'bg-emerald-100 text-emerald-800' },
+    DELIVERED_WITH_EXCEPTION: { label: 'Delivered w/ Exception', className: 'bg-orange-100 text-orange-800' },
     CANCELLED: { label: 'Cancelled', className: 'bg-red-100 text-red-800' },
 };
 
@@ -79,9 +87,11 @@ const ACTION_TITLES: Record<string, string> = {
 const Orders = () => {
     const currentUser = useAuthUser((state) => state.user);
     const myDebtorId = currentUser?.companyDebtorId || '';
+    const isStoreUser = currentUser?.userType === 'COMPANY-DEBTOR-USER';
 
     const [createOpen, setCreateOpen] = useState(false);
     const [viewTarget, setViewTarget] = useState<CompanyDebtorOrder | null>(null);
+    const [editTarget, setEditTarget] = useState<CompanyDebtorOrder | null>(null);
     const [actionTarget, setActionTarget] = useState<CompanyDebtorOrder | null>(null);
     const [actionKind, setActionKind] = useState<string>('');
 
@@ -191,21 +201,26 @@ const Orders = () => {
                             <Eye className="h-4 w-4 text-gray-600" />
                         </Button>
                         {status === 'REQUESTED' && (
+                            <Button variant="ghost" size="sm" className="h-8 w-8 p-0" title="Edit order" onClick={() => setEditTarget(r)}>
+                                <PenLine className="h-4 w-4 text-gray-600" />
+                            </Button>
+                        )}
+                        {status === 'REQUESTED' && (
                             <Button variant="ghost" size="sm" className="h-8 w-8 p-0" title="Schedule delivery" onClick={() => openLifecycle(r, 'schedule')}>
                                 <CalendarClock className="h-4 w-4 text-indigo-600" />
                             </Button>
                         )}
-                        {status === 'SCHEDULED' && (
+                        {['SCHEDULED', 'PART_ALLOCATED'].includes(status) && (
                             <Button variant="ghost" size="sm" className="h-8 w-8 p-0" title="Allocate inventory" onClick={() => openLifecycle(r, 'allocate')}>
                                 <PackageCheck className="h-4 w-4 text-violet-600" />
                             </Button>
                         )}
-                        {status === 'ALLOCATED' && (
+                        {['ALLOCATED', 'PART_PICKED'].includes(status) && (
                             <Button variant="ghost" size="sm" className="h-8 w-8 p-0" title="Confirm picked" onClick={() => openLifecycle(r, 'pick')}>
                                 <ClipboardList className="h-4 w-4 text-amber-600" />
                             </Button>
                         )}
-                        {status === 'PICKED' && (
+                        {['PICKED', 'PART_DISPATCHED'].includes(status) && (
                             <Button variant="ghost" size="sm" className="h-8 w-8 p-0" title="Dispatch" onClick={() => openLifecycle(r, 'dispatch')}>
                                 <Truck className="h-4 w-4 text-blue-600" />
                             </Button>
@@ -215,7 +230,7 @@ const Orders = () => {
                                 <HandCoins className="h-4 w-4 text-emerald-600" />
                             </Button>
                         )}
-                        {!['DELIVERED', 'CANCELLED'].includes(status) && (
+                        {!['DELIVERED', 'PART_DELIVERED', 'DELIVERED_WITH_EXCEPTION', 'CANCELLED'].includes(status) && (
                             <Button variant="ghost" size="sm" className="h-8 w-8 p-0" title="Cancel" onClick={() => openLifecycle(r, 'cancel')}>
                                 <XCircle className="h-4 w-4 text-red-600" />
                             </Button>
@@ -248,13 +263,19 @@ const Orders = () => {
                                 <div className="min-w-[200px]">
                                     <Label className="text-xs">Debtor / Store</Label>
                                     <div className="mt-1">
-                                        <SelectPopover
-                                            title="Debtor / Store"
-                                            onlyTitle={myDebtorId ? 'My store' : 'All stores'}
-                                            selectedValue={filters.store || ''}
-                                            options={[{ label: 'All stores', value: '' }, ...stores.map((s) => ({ label: s.name || s.tradingAs || s.id, value: s.id }))]}
-                                            onSelect={(value) => handleFilters({ ...filters, store: String(value || '') })}
-                                        />
+                                        {isStoreUser && myDebtorId ? (
+                                            <div className="flex h-10 items-center rounded-md border bg-muted px-3 text-sm text-muted-foreground">
+                                                {storeName(myDebtorId)}
+                                            </div>
+                                        ) : (
+                                            <SelectPopover
+                                                title="Debtor / Store"
+                                                onlyTitle={myDebtorId ? 'My store' : 'All stores'}
+                                                selectedValue={filters.store || ''}
+                                                options={[{ label: 'All stores', value: '' }, ...stores.map((s) => ({ label: s.name || s.tradingAs || s.id, value: s.id }))]}
+                                                onSelect={(value) => handleFilters({ ...filters, store: String(value || '') })}
+                                            />
+                                        )}
                                     </div>
                                 </div>
                             </div>
@@ -271,6 +292,7 @@ const Orders = () => {
                     onClose={() => setCreateOpen(false)}
                     stores={stores}
                     defaultStoreId={myDebtorId}
+                    isStoreUser={isStoreUser}
                 />
 
                 {viewTarget && (
@@ -279,6 +301,10 @@ const Orders = () => {
                         onClose={() => setViewTarget(null)}
                         storeName={storeName}
                     />
+                )}
+
+                {editTarget && (
+                    <UpdateOrderDialog record={editTarget} onClose={() => setEditTarget(null)} />
                 )}
 
                 {actionTarget && <LifecycleActionDialog record={actionTarget} kind={actionKind} onClose={() => setActionTarget(null)} />}
@@ -294,9 +320,10 @@ interface CreateOrderDialogProps {
     onClose: () => void;
     stores: CompanyCreditor[];
     defaultStoreId?: string;
+    isStoreUser?: boolean;
 }
 
-const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId }: CreateOrderDialogProps) => {
+const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId, isStoreUser = false }: CreateOrderDialogProps) => {
     const createMutation = useCreateCompanyDebtorOrder();
     const [storeId, setStoreId] = useState(defaultStoreId || '');
     const [source, setSource] = useState<string>('OFFLINE');
@@ -308,6 +335,7 @@ const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId }: CreateOrde
 
     const handleCreate = () => {
         if (!storeId) return toast.error('Select a store');
+        if (!date) return toast.error('Select a requested delivery date');
         if (!items.length) return toast.error('Add at least one item');
         createMutation.mutate(
             {
@@ -357,13 +385,21 @@ const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId }: CreateOrde
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                         <div>
                             <div className="mb-1 text-sm font-medium text-muted-foreground">Debtor / Store</div>
-                            <SelectPopover
-                                title="Debtor / Store"
-                                onlyTitle="Select store"
-                                selectedValue={storeId || ''}
-                                options={stores.map((s) => ({ label: s.name || s.tradingAs || s.id, value: s.id }))}
-                                onSelect={(value) => setStoreId(String(value || ''))}
-                            />
+                            {isStoreUser && defaultStoreId ? (
+                                <div className="flex h-10 items-center rounded-md border bg-muted px-3 text-sm">
+                                    {stores.find((s) => s.id === defaultStoreId)?.name ||
+                                        stores.find((s) => s.id === defaultStoreId)?.tradingAs ||
+                                        'My store'}
+                                </div>
+                            ) : (
+                                <SelectPopover
+                                    title="Debtor / Store"
+                                    onlyTitle="Select store"
+                                    selectedValue={storeId || ''}
+                                    options={stores.map((s) => ({ label: s.name || s.tradingAs || s.id, value: s.id }))}
+                                    onSelect={(value) => setStoreId(String(value || ''))}
+                                />
+                            )}
                         </div>
                         <div>
                             <div className="mb-1 text-sm font-medium text-muted-foreground">Order Source</div>
@@ -392,6 +428,109 @@ const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId }: CreateOrde
                     </Button>
                     <Button disabled={createMutation.isPending} onClick={handleCreate}>
                         Create Order
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+};
+
+// --------------------------------------- Update ---------------------------------------
+
+const UpdateOrderDialog = ({ record, onClose }: { record: CompanyDebtorOrder; onClose: () => void }) => {
+    const updateMutation = useUpdateCompanyDebtorOrder();
+    const saleOrderId = record.saleOrderId || record.id;
+    const { data: res, isLoading } = useGetCompanyDebtorOrderById(saleOrderId, record.companyDebtorId);
+    const liveOrder = res?.data || record;
+
+    const [date, setDate] = useState(
+        liveOrder.requestedDeliveryDate ? String(liveOrder.requestedDeliveryDate).slice(0, 10) : '',
+    );
+    const [memo, setMemo] = useState(liveOrder.salesMemo || '');
+    const [items, setItems] = useState<CompanyDebtorOrderItem[]>(
+        (liveOrder.items || []).map((i) => ({ ...i })),
+    );
+
+    const version = liveOrder.lifecycleVersion ?? 0;
+    const clientEventId = `${liveOrder.clientDocumentId || saleOrderId}-UPDATE-${Date.now()}`;
+    const storeName = res?.data?.companyDebtorName || record.companyDebtorName || '—';
+
+    const handleUpdate = () => {
+        if (!date) return toast.error('Select a requested delivery date');
+        if (!items.length) return toast.error('Add at least one item');
+        updateMutation.mutate(
+            {
+                saleOrderId,
+                companyDebtorId: liveOrder.companyDebtorId,
+                lifecycleVersion: version,
+                clientEventId,
+                requestedDeliveryDate: date,
+                salesMemo: memo || undefined,
+                items: items.map((i) => ({
+                    id: i.id,
+                    companyStockDetailId: i.companyStockDetailId,
+                    quantity: i.quantity,
+                    unitPrice: i.unitPrice,
+                })),
+            },
+            {
+                onSuccess: (data) => {
+                    if (data?.success) {
+                        toast.success('Company debtor order updated');
+                        onClose();
+                    } else {
+                        toast.error(data?.message || 'Update failed');
+                    }
+                },
+                onError: (error) => {
+                    // @ts-ignore
+                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                },
+            },
+        );
+    };
+
+    return (
+        <Dialog open onOpenChange={onClose}>
+            <DialogContent className="sm:max-w-3xl">
+                <DialogHeader>
+                    <DialogTitle>Edit Company Debtor Order</DialogTitle>
+                    <DialogDescription>
+                        Reference: <span className="font-mono">{liveOrder.clientDocumentId || '—'}</span> • v{version} → v
+                        {version + 1}
+                    </DialogDescription>
+                </DialogHeader>
+                <PageLoader isLoading={isLoading}>
+                    <div className="space-y-4">
+                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                            <div>
+                                <Label className="text-sm font-medium">Debtor / Store</Label>
+                                <div className="mt-1 flex h-10 items-center rounded-md border bg-muted px-3 text-sm">
+                                    {storeName}
+                                </div>
+                            </div>
+                            <div>
+                                <Label className="text-sm font-medium">Requested Delivery Date</Label>
+                                <Input type="date" className="mt-1" value={date} onChange={(e) => setDate(e.target.value)} />
+                            </div>
+                        </div>
+                        <div>
+                            <Label className="text-sm font-medium">Sales Memo</Label>
+                            <Input className="mt-1" value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="Optional" />
+                        </div>
+                        <OrderItemsEditor
+                            items={items}
+                            onChange={setItems}
+                            companyDebtorId={liveOrder.companyDebtorId}
+                        />
+                    </div>
+                </PageLoader>
+                <DialogFooter>
+                    <Button variant="outline" onClick={onClose}>
+                        Cancel
+                    </Button>
+                    <Button disabled={updateMutation.isPending} onClick={handleUpdate}>
+                        {updateMutation.isPending ? 'Saving…' : 'Save Changes'}
                     </Button>
                 </DialogFooter>
             </DialogContent>
@@ -614,6 +753,18 @@ interface ActionLine {
     rejectedQuantity?: number;
 }
 
+interface AllocationInventoryRow {
+    companyStockDetailId: string;
+    companyStockInventoryId: string;
+    description?: string;
+    itemCode?: string;
+    batchNumber?: string;
+    expiryDate?: string;
+    warehouseName?: string;
+    availableQuantity: number;
+    quantity: number;
+}
+
 const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleActionDialogProps) => {
     const scheduleMut = useScheduleDelivery();
     const allocateMut = useAllocateInventory();
@@ -622,30 +773,37 @@ const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleActionDialogP
     const deliveryMut = useConfirmDelivery();
     const cancelMut = useCancelCompanyDebtorOrder();
     const checkingTemplate = useGetCheckingTemplate();
+    const allocationPreview = useGetAllocationPreview();
 
     const { approval, openApproval, closeApproval, setApproval } = useApprovalRequired();
 
     const { data: usersRes } = useGetUsers({ status: 'ACTIVE', limit: 1000, offset: 0 });
-    const { data: warehousesRes } = useGetWarehouses({ limit: 1000, offset: 0 });
     const users = usersRes?.data || [];
-    const rawWarehouses = (warehousesRes?.data || []) as
-        | WarehouseDetails[]
-        | { count?: number; rows?: WarehouseDetails[] };
-    const warehouses = Array.isArray(rawWarehouses) ? rawWarehouses : rawWarehouses?.rows || [];
+
+    const saleOrderId = record.saleOrderId || record.id;
+    const companyDebtorId = record.companyDebtorId;
+
+    // Refresh the latest order so workflow actions always submit the current
+    // lifecycleVersion (every action requires the latest version).
+    const { data: freshRes, isFetching: isRefreshing } = useGetCompanyDebtorOrderById(saleOrderId, companyDebtorId);
+    const fresh = freshRes?.data || record;
+    const version = fresh?.lifecycleVersion ?? record.lifecycleVersion ?? 0;
+    const nextVersion = version + 1;
+    const clientEventId = `${record.clientDocumentId || record.id}-${kind.toUpperCase()}-${Date.now()}`;
+    const okMessage = ACTION_OK_MESSAGES[kind] || 'Action successful';
+    const actionLabel = ACTION_TITLES[kind] || 'Order action';
 
     const [scheduleDate, setScheduleDate] = useState('');
     const [responsibleUserId, setResponsibleUserId] = useState('');
-    const [allocLines, setAllocLines] = useState<ActionLine[]>(
-        (record.items || []).map((i) => ({
-            id: i.id,
-            companyStockDetailId: i.companyStockDetailId,
-            description: i.description,
-            itemCode: i.itemCode,
-            quantity: i.quantity,
-        })),
-    );
+    const allocLines = (fresh.items || record.items || []).map((i) => ({
+        id: i.id,
+        companyStockDetailId: i.companyStockDetailId,
+        description: i.description,
+        itemCode: i.itemCode,
+        quantity: i.quantity,
+    }));
     const [pickLines, setPickLines] = useState<ActionLine[]>(
-        (record.items || []).map((i) => ({
+        (fresh.items || record.items || []).map((i) => ({
             id: i.id,
             companyStockDetailId: i.companyStockDetailId,
             description: i.description,
@@ -654,7 +812,7 @@ const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleActionDialogP
         })),
     );
     const [dispatchLines, setDispatchLines] = useState<ActionLine[]>(
-        (record.items || []).map((i) => ({
+        (fresh.items || record.items || []).map((i) => ({
             id: i.id,
             companyStockDetailId: i.companyStockDetailId,
             description: i.description,
@@ -663,7 +821,7 @@ const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleActionDialogP
         })),
     );
     const [deliveryLines, setDeliveryLines] = useState<ActionLine[]>(
-        (record.items || []).map((i) => ({
+        (fresh.items || record.items || []).map((i) => ({
             id: i.id,
             companyStockDetailId: i.companyStockDetailId,
             description: i.description,
@@ -672,19 +830,63 @@ const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleActionDialogP
             rejectedQuantity: 0,
         })),
     );
-    const [warehouseMap, setWarehouseMap] = useState<Record<string, string>>({});
+    const [allocRows, setAllocRows] = useState<AllocationInventoryRow[]>([]);
+    const [isPreviewingAllocation, setIsPreviewingAllocation] = useState(false);
     const [checkingSessionId, setCheckingSessionId] = useState('');
     const [notes, setNotes] = useState('');
     const [cancelNotes, setCancelNotes] = useState('');
     const [isPending, setIsPending] = useState(false);
 
-    const saleOrderId = record.saleOrderId || record.id;
-    const companyDebtorId = record.companyDebtorId;
-    const version = record.lifecycleVersion ?? 0;
-    const nextVersion = version + 1;
-    const clientEventId = `${record.clientDocumentId || record.id}-${kind.toUpperCase()}-${Date.now()}`;
-    const okMessage = ACTION_OK_MESSAGES[kind] || 'Action successful';
-    const actionLabel = ACTION_TITLES[kind] || 'Order action';
+    // Load the FEFO/FIFO allocation preview (the inventory records the backend
+    // would reserve) whenever the allocate dialog opens.
+    useEffect(() => {
+        if (kind !== 'allocate') return;
+
+        setIsPreviewingAllocation(true);
+        allocationPreview
+            .mutateAsync({ saleOrderId, ...(companyDebtorId ? { companyDebtorId } : {}) })
+            .then((resData) => {
+                const data = resData?.data;
+                const rows: AllocationPreviewItem[] = Array.isArray(data)
+                    ? data
+                    : (data?.rows as AllocationPreviewItem[]) || (data?.items as AllocationPreviewItem[]) || [];
+
+                const byProduct: Record<string, AllocationPreviewItem[]> = {};
+                rows.forEach((r) => {
+                    if (!r.companyStockDetailId) return;
+                    (byProduct[r.companyStockDetailId] ||= []).push(r);
+                });
+
+                const next: AllocationInventoryRow[] = [];
+                allocLines.forEach((line) => {
+                    const inventory = byProduct[line.companyStockDetailId] || [];
+                    let remaining = line.quantity;
+                    inventory.forEach((r) => {
+                        const available = r.availableQuantity ?? 0;
+                        const take = Math.max(0, Math.min(remaining, available));
+                        next.push({
+                            companyStockDetailId: line.companyStockDetailId,
+                            companyStockInventoryId: r.companyStockInventoryId || '',
+                            description: line.description,
+                            itemCode: line.itemCode,
+                            batchNumber: r.batchNumber,
+                            expiryDate: r.expiryDate,
+                            warehouseName: r.warehouseName || r.warehouseId,
+                            availableQuantity: available,
+                            quantity: take,
+                        });
+                        remaining -= take;
+                    });
+                });
+                setAllocRows(next);
+            })
+            .catch((error) => {
+                // @ts-ignore
+                toast.error(error?.response?.data?.message || 'Could not load allocation preview');
+            })
+            .finally(() => setIsPreviewingAllocation(false));
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [kind, saleOrderId]);
 
     const execute = (approvalToken?: string) => {
         const base = { saleOrderId, companyDebtorId, lifecycleVersion: version, clientEventId };
@@ -696,20 +898,26 @@ const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleActionDialogP
             });
         }
         if (kind === 'allocate') {
-            const items = allocLines
-                .filter((l) => l.quantity > 0 && warehouseMap[l.companyStockDetailId])
-                .map((l) => ({ id: l.id, quantity: l.quantity, companyStockInventoryId: warehouseMap[l.companyStockDetailId] }));
+            const items = allocRows
+                .filter((r) => r.quantity > 0 && r.companyStockInventoryId)
+                .map((r) => ({ quantity: r.quantity, companyStockInventoryId: r.companyStockInventoryId }));
             return allocateMut.mutateAsync({ ...base, items });
         }
         if (kind === 'pick') {
-            const items = pickLines.filter((l) => l.quantity > 0).map((l) => ({ id: l.id, quantity: l.quantity }));
+            const items = pickLines
+                .filter((l) => l.quantity > 0)
+                .map((l) => ({ id: l.id, companyStockDetailId: l.companyStockDetailId, quantity: l.quantity }));
             return pickMut.mutateAsync({ ...base, items });
         }
         if (kind === 'dispatch') {
             return dispatchMut.mutateAsync({
                 ...base,
                 invoiceCheckingSessionId: checkingSessionId,
-                items: dispatchLines.map((l) => ({ id: l.id, quantity: l.quantity })),
+                items: dispatchLines.map((l) => ({
+                    id: l.id,
+                    companyStockDetailId: l.companyStockDetailId,
+                    quantity: l.quantity,
+                })),
                 approvalToken,
             });
         }
@@ -718,7 +926,12 @@ const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleActionDialogP
                 ...base,
                 invoiceCheckingSessionId: checkingSessionId,
                 notes: notes || undefined,
-                items: deliveryLines.map((l) => ({ id: l.id, quantity: l.quantity, rejectedQuantity: l.rejectedQuantity ?? 0 })),
+                items: deliveryLines.map((l) => ({
+                    id: l.id,
+                    companyStockDetailId: l.companyStockDetailId,
+                    quantity: l.quantity,
+                    rejectedQuantity: l.rejectedQuantity ?? 0,
+                })),
                 approvalToken,
             });
         }
@@ -735,7 +948,7 @@ interface LifecycleActionResponse {
 }
 
 const handleSuccess = (data?: LifecycleActionResponse) => {
-    if (data?.success) {
+        if (data?.success) {
             toast.success(okMessage);
             onClose();
         } else {
@@ -778,18 +991,20 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
 
     const handleActions = () => {
         if (kind === 'schedule' && !scheduleDate) return toast.error('Select a scheduled delivery date');
-        if (kind === 'allocate' && !allocLines.some((l) => l.quantity > 0 && warehouseMap[l.companyStockDetailId]))
-            return toast.error('Allocate at least one item to a warehouse');
+        if (kind === 'allocate' && !allocRows.some((r) => r.quantity > 0 && r.companyStockInventoryId))
+            return toast.error('Allocate at least one inventory record with a quantity');
+        if (kind === 'dispatch' && !checkingSessionId) return toast.error('Enter the posted outgoing check session id');
+        if (kind === 'delivery' && !checkingSessionId) return toast.error('Enter the posted incoming check session id');
         run();
     };
 
     const handleCheckingTemplate = (direction: 'OUTGOING' | 'INCOMING') => {
         const clientDocumentId = `${record.clientDocumentId || record.id}-${direction}-${Date.now()}`;
         checkingTemplate
-            .mutateAsync({ saleOrderId, companyDebtorId: companyDebtorId || '', direction, clientDocumentId })
+            .mutateAsync({ saleOrderId, direction, clientDocumentId, ...(companyDebtorId ? { companyDebtorId } : {}) })
             .then((resData) => {
                 if (resData?.success) {
-                    toast.info('Checking template generated — send it to the invoice-checking flow');
+                    toast.info('Checking template generated — use it with the invoice-checking open flow');
                 } else {
                     toast.error(resData?.message || 'Could not generate template');
                 }
@@ -808,13 +1023,19 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
         setDeliveryLines((list) => list.map((l, i) => (i === index ? { ...l, rejectedQuantity: qty } : l)));
     };
 
+    const setAllocRowQty = (index: number, qty: number) => {
+        setAllocRows((list) => list.map((r, i) => (i === index ? { ...r, quantity: qty } : r)));
+    };
+
+    const fmtDate = (value?: string) => (value ? new Date(value).toLocaleDateString() : '—');
+
     return (
         <Dialog open onOpenChange={onClose}>
             <DialogContent className="sm:max-w-3xl">
                 <DialogHeader>
                     <DialogTitle>{ACTION_TITLES[kind]}</DialogTitle>
                     <DialogDescription>
-                        {record.clientDocumentId || '—'} • v{version} → v{nextVersion}. Quantities are cumulative totals.
+                        {record.clientDocumentId || '—'} • {isRefreshing ? 'syncing…' : ''} v{version} → v{nextVersion}. Quantities are cumulative totals.
                     </DialogDescription>
                 </DialogHeader>
 
@@ -844,36 +1065,52 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                     {kind === 'allocate' && (
                         <div className="space-y-3">
                             <p className="text-xs text-muted-foreground">
-                                Assign each item to a warehouse/inventory. Inventory is reserved during allocation.
+                                These are the warehouse batches / inventory records the backend reserves for this order
+                                (FEFO/FIFO according to the store&apos;s configuration). Adjust the quantity to allocate per
+                                record. Quantities are cumulative totals.
                             </p>
-                            <table className="w-full text-sm">
-                                <thead>
-                                    <tr className="border-b text-left text-xs text-muted-foreground">
-                                        <th className="py-1">Product</th>
-                                        <th className="py-1 text-right">Qty</th>
-                                        <th className="py-1">Warehouse</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {allocLines.map((l, i) => (
-                                        <tr key={i} className="border-b">
-                                            <td className="py-1">{l.description || l.itemCode || '—'}</td>
-                                            <td className="py-1 text-right">
-                                                <Input type="number" min={0} className="h-7 w-20 ml-auto" value={l.quantity} onChange={(e) => setLineQty(allocLines, setAllocLines, i, Number(e.target.value) || 0)} />
-                                            </td>
-                                            <td className="py-1">
-                                                <SelectPopover
-                                                    title="Warehouse"
-                                                    onlyTitle="Select warehouse"
-                                                    selectedValue={warehouseMap[l.companyStockDetailId] || ''}
-                                                    options={warehouses.map((w) => ({ label: w.warehouse || w.name, value: w.id }))}
-                                                    onSelect={(value) => setWarehouseMap((m) => ({ ...m, [l.companyStockDetailId]: String(value || '') }))}
-                                                />
-                                            </td>
+                            {isPreviewingAllocation ? (
+                                <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
+                                    <Loader2 className="h-4 w-4 animate-spin" /> Loading allocation preview…
+                                </div>
+                            ) : allocRows.length ? (
+                                <table className="w-full text-sm">
+                                    <thead>
+                                        <tr className="border-b text-left text-xs text-muted-foreground">
+                                            <th className="py-1">Product</th>
+                                            <th className="py-1">Batch</th>
+                                            <th className="py-1">Expiry</th>
+                                            <th className="py-1">Warehouse</th>
+                                            <th className="py-1 text-right">Available</th>
+                                            <th className="py-1 text-right">Allocate Qty</th>
                                         </tr>
-                                    ))}
-                                </tbody>
-                            </table>
+                                    </thead>
+                                    <tbody>
+                                        {allocRows.map((r, i) => (
+                                            <tr key={`${r.companyStockInventoryId || r.companyStockDetailId}-${i}`} className="border-b align-top">
+                                                <td className="py-1">{r.description || r.itemCode || '—'}</td>
+                                                <td className="py-1 font-mono text-xs">{r.batchNumber || '—'}</td>
+                                                <td className="py-1">{fmtDate(r.expiryDate)}</td>
+                                                <td className="py-1">{r.warehouseName || '—'}</td>
+                                                <td className="py-1 text-right tabular-nums">{r.availableQuantity}</td>
+                                                <td className="py-1 text-right">
+                                                    <Input
+                                                        type="number"
+                                                        min={0}
+                                                        className="h-7 w-20 ml-auto"
+                                                        value={r.quantity}
+                                                        onChange={(e) => setAllocRowQty(i, Number(e.target.value) || 0)}
+                                                    />
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            ) : (
+                                <p className="py-4 text-sm text-muted-foreground">
+                                    No inventory is available to allocate for this order. Confirm stock levels and try again.
+                                </p>
+                            )}
                         </div>
                     )}
 

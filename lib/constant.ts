@@ -26,11 +26,13 @@ export {  AUTH_TOKEN_KEY };
 
 export const TENDER_TYPES = {
     CASH: 'CASH',
+    CARD: 'CARD',
     CREDIT_CARD: 'CREDIT_CARD',
     CHEQUE: 'CHEQUE',
     COUPON: 'COUPON',
     VOUCHER: 'VOUCHER',
-    DEBIT_CARD:'DEBIT_CARD'
+    DEBIT_CARD:'DEBIT_CARD',
+    EFT: 'EFT',
 };
 
 export const DISCOUNT_TYPES = {

@@ -15,6 +15,7 @@ import {
     useDeleteCompanyDebtorOrderConfiguration,
     COMPANY_DEBTOR_ORDER_SOURCES,
     DELIVERY_FREQUENCIES,
+    BATCH_ALLOCATION_STRATEGIES,
     type CompanyDebtorOrderConfiguration,
 } from '@/api-queries/company-debtor-orders';
 import { useDebtorList } from '@/api-queries/debtor';
@@ -77,6 +78,11 @@ const Configuration = () => {
             cell: ({ row }) => row.original.deliveryFrequency || '—',
         },
         {
+            accessorKey: 'batchAllocationStrategy',
+            header: 'Allocation',
+            cell: ({ row }) => row.original.batchAllocationStrategy || '—',
+        },
+        {
             accessorKey: 'deliveryDayOne',
             header: 'Delivery Days',
             cell: ({ row }) => {
@@ -137,6 +143,7 @@ const Configuration = () => {
         deliveryDayOne: 2,
         deliveryDayTwo: 5,
         leadTimeDays: 1,
+        batchAllocationStrategy: 'FEFO' as (typeof BATCH_ALLOCATION_STRATEGIES)[number],
         responsibleUserId: '',
         defaultWarehouseId: '',
     });
@@ -156,6 +163,7 @@ const Configuration = () => {
             deliveryDayOne: c.deliveryDayOne || 2,
             deliveryDayTwo: c.deliveryDayTwo ?? 5,
             leadTimeDays: c.leadTimeDays ?? 1,
+            batchAllocationStrategy: c.batchAllocationStrategy || 'FEFO',
             responsibleUserId: c.responsibleUserId || '',
             defaultWarehouseId: c.defaultWarehouseId || '',
             allowedPassword: true,
@@ -185,6 +193,7 @@ const Configuration = () => {
             deliveryDayOne: 2,
             deliveryDayTwo: 5,
             leadTimeDays: 1,
+            batchAllocationStrategy: 'FEFO',
             responsibleUserId: '',
             defaultWarehouseId: '',
         });
@@ -212,6 +221,7 @@ const Configuration = () => {
                 deliveryDayOne: Number(form.deliveryDayOne),
                 deliveryDayTwo: form.deliveryFrequency === 'TWICE_WEEKLY' || form.deliveryFrequency === 'WEEKLY' ? Number(form.deliveryDayTwo) : undefined,
                 leadTimeDays: Number(form.leadTimeDays),
+                batchAllocationStrategy: form.batchAllocationStrategy,
                 responsibleUserId: form.responsibleUserId || undefined,
                 defaultWarehouseId: form.defaultWarehouseId || undefined,
             },
@@ -381,6 +391,21 @@ const Configuration = () => {
                                         selectedValue={String(form.deliveryDayTwo ?? 0)}
                                         options={DAYS}
                                         onSelect={(value) => setForm((prev) => ({ ...prev, deliveryDayTwo: Number(value) }))}
+                                    />
+                                </div>
+                                <div>
+                                    <div className="mb-1 text-sm font-medium text-muted-foreground">Batch Allocation Strategy</div>
+                                    <SelectPopover
+                                        title="Strategy"
+                                        onlyTitle="Select strategy"
+                                        selectedValue={form.batchAllocationStrategy}
+                                        options={BATCH_ALLOCATION_STRATEGIES.map((s) => ({ label: s, value: s }))}
+                                        onSelect={(value) =>
+                                            setForm((prev) => ({
+                                                ...prev,
+                                                batchAllocationStrategy: ((value as (typeof BATCH_ALLOCATION_STRATEGIES)[number]) || 'FEFO'),
+                                            }))
+                                        }
                                     />
                                 </div>
                             </div>

@@ -57,6 +57,11 @@ import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
 import { AppliedPromotionDetails } from '@/api-queries/promotions';
 import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
 import { useGetStockDispositions, StockDisposition } from '@/api-queries/nst';
+import {
+    useCheckCashOfficePaymentRouting,
+    CashOfficePaymentRoutingResult,
+} from '@/api-queries/cash-office';
+import { useRouter } from 'next/router';
 
 export interface SplitPaymentEntry {
     tenderTypeId: string;
@@ -83,6 +88,7 @@ export interface PaymentSuccessType {
 
 export default function POSScreen() {
     const queryClient = useQueryClient();
+    const router = useRouter();
     const [isLoading, setIsLoading] = useState(false);
 
     const isOnline = useNetworkStore((state) => state?.online);
@@ -136,9 +142,13 @@ export default function POSScreen() {
     const [fastScanMode, setFastScanMode] = useState(true);
     const [pendingBarcode, setPendingBarcode] = useState('');
     const [showPaymentScreen, setShowPaymentScreen] = useState(false);
+    const [cashOfficeRouting, setCashOfficeRouting] = useState<CashOfficePaymentRoutingResult | null>(null);
+    const [isCheckingCashOfficeRouting, setIsCheckingCashOfficeRouting] = useState(false);
     console.log("cartitems",cartItems)
 
     const { mutate: createCashSales, isPending } = useCreateCashSales(isOnline);
+    const { mutate: checkCashOfficePaymentRouting, isPending: isCashOfficeRoutingPending } =
+        useCheckCashOfficePaymentRouting();
     const debounceRef = useRef<NodeJS.Timeout | null>(null);
     const createVoidedSale = useCreateVoidedSales();
     const createSuspendedSale = useCreateSuspendedSale();
@@ -903,8 +913,42 @@ const handleConfirmQuickAdd = useCallback(() => {
             toast.error('Cart is empty. Please add products before accepting payment.');
             return;
         }
-        setShowPaymentScreen(true);
-    }, [cartItems.length]);
+        if (isCheckingCashOfficeRouting) {
+            return;
+        }
+
+        // Before collecting the payment, check whether the amount must be
+        // routed to the Cash Office (amount above invoicePaymentThresholdAmount).
+        if (!isOnline) {
+            setShowPaymentScreen(true);
+            return;
+        }
+
+        setIsCheckingCashOfficeRouting(true);
+        checkCashOfficePaymentRouting(
+            {
+                invoiceAmount: total,
+                ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
+            },
+            {
+                onSuccess: (res) => {
+                    setIsCheckingCashOfficeRouting(false);
+                    const result = res?.data;
+                    if (result?.route === 'CASH_OFFICE') {
+                        setCashOfficeRouting(result);
+                        return;
+                    }
+                    setShowPaymentScreen(true);
+                },
+                onError: () => {
+                    // Fail-open: when routing cannot be determined the POS
+                    // collection is still allowed.
+                    setIsCheckingCashOfficeRouting(false);
+                    setShowPaymentScreen(true);
+                },
+            },
+        );
+    }, [cartItems.length, isOnline, total, selectedDebtor, isCheckingCashOfficeRouting, checkCashOfficePaymentRouting]);
 
     const handleResetAllSaleState = useCallback(() => {
         setCartItems([]);
@@ -919,6 +963,8 @@ const handleConfirmQuickAdd = useCallback(() => {
         setAppliedPromotionDiscount(0);
         setBarcodeSessionActive(false);
         setFastScanMode(false);
+        setCashOfficeRouting(null);
+        setIsCheckingCashOfficeRouting(false);
     }, []);
 
     const getAppliedDiscountObj = (data: CashSalesDetails) => ({
@@ -1952,8 +1998,11 @@ const handleConfirmQuickAdd = useCallback(() => {
                                     className="flex-1 bg-green-600 text-white hover:bg-green-700"
                                     size="lg"
                                     onClick={handleAcceptPayment}
+                                    disabled={isCashOfficeRoutingPending || isCheckingCashOfficeRouting}
                                 >
-                                    Accept
+                                    {isCashOfficeRoutingPending || isCheckingCashOfficeRouting
+                                        ? 'Checking...'
+                                        : 'Accept'}
                                 </Button>
 
                                 <SuspendSale onClick={handleSuspendPayment} isCartEmpty={cartItems?.length || 0} />
@@ -2244,6 +2293,48 @@ const handleConfirmQuickAdd = useCallback(() => {
                     </div>
                 </DialogContent>
             </Dialog>
+
+            {cashOfficeRouting && (
+                <Dialog
+                    open={!!cashOfficeRouting}
+                    onOpenChange={(open) => {
+                        if (!open) setCashOfficeRouting(null);
+                    }}
+                >
+                    <DialogContent className="sm:max-w-md">
+                        <DialogHeader>
+                            <DialogTitle>Payment must be collected at Cash Office</DialogTitle>
+                        </DialogHeader>
+                        <div className="space-y-4 py-4">
+                            <p className="text-sm text-muted-foreground">
+                                This sale of <span className="font-semibold">{currencySymbol} {cashOfficeRouting.invoiceAmount.toFixed(2)}</span>{' '}
+                                exceeds the Cash Office payment threshold of{' '}
+                                <span className="font-semibold">{currencySymbol} {cashOfficeRouting.thresholdAmount.toFixed(2)}</span>.
+                                Payment cannot be collected at this till.
+                            </p>
+
+                            <div className="mt-4 flex gap-2">
+                                <Button
+                                    variant="outline"
+                                    className="flex-1"
+                                    onClick={() => setCashOfficeRouting(null)}
+                                >
+                                    Close
+                                </Button>
+                                <Button
+                                    className="flex-1"
+                                    onClick={() => {
+                                        setCashOfficeRouting(null);
+                                        router.push('/operations/cash-office/dashboard');
+                                    }}
+                                >
+                                    Go to Cash Office
+                                </Button>
+                            </div>
+                        </div>
+                    </DialogContent>
+                </Dialog>
+            )}
         </PageLoader>
     );
 }

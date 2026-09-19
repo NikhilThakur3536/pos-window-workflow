@@ -309,6 +309,84 @@ export const useChangeCashOfficeConfigurationStatus = () => {
     });
 };
 
+// --------------------------------------- PAYMENT ROUTING & PAYMENT METHODS ---------------------------------------
+// Before collecting an invoice/cart payment the POS calls payment-routing/check.
+// Route "POS" keeps the payment at the checkout; route "CASH_OFFICE" means the
+// payment must be collected at the Cash Office (amount exceeded the threshold).
+// Payment methods are listed through payment-method/list instead of directly
+// reading tender masters.
+
+export type CashOfficePaymentRoute = 'POS' | 'CASH_OFFICE';
+
+export interface CashOfficePaymentRoutingCheckPayload {
+    invoiceAmount: number;
+    companyDebtorId?: string;
+    companyWarehouseId?: string;
+}
+
+export interface CashOfficePaymentRoutingResult {
+    route: CashOfficePaymentRoute;
+    cashOfficeRequired: boolean;
+    invoiceAmount: number;
+    thresholdAmount: number;
+    cashOffice?: Record<string, unknown> | null;
+}
+
+export interface CashOfficePaymentMethod {
+    id: string;
+    type: string;
+    code?: string;
+    name?: string;
+    description?: string;
+    status?: 'ACTIVE' | 'INACTIVE';
+    parentTenderId?: string | null;
+    isParentNull?: boolean;
+    isDiscountParent?: boolean;
+    [key: string]: unknown;
+}
+
+export async function checkCashOfficePaymentRouting(
+    data: CashOfficePaymentRoutingCheckPayload,
+): Promise<MutateCashOfficeResponse<CashOfficePaymentRoutingResult>> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.paymentRoutingCheck.url,
+            method: apiUrls.cashOffice.paymentRoutingCheck.method,
+            data,
+        })
+    ).data;
+}
+
+export const useCheckCashOfficePaymentRouting = () => {
+    return useMutation({ mutationFn: checkCashOfficePaymentRouting });
+};
+
+export async function getCashOfficePaymentMethods(props: {
+    limit?: number;
+    offset?: number;
+    search?: string;
+    status?: string;
+}): Promise<GetCashOfficeListResponse<CashOfficePaymentMethod>> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.paymentMethodList.url,
+            method: apiUrls.cashOffice.paymentMethodList.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useGetCashOfficePaymentMethods = (
+    props: { limit?: number; offset?: number; search?: string; status?: string },
+    enabled: boolean = true,
+) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.cashOffice), 'payment-methods', props],
+        queryFn: async () => await getCashOfficePaymentMethods(props),
+        enabled,
+    });
+};
+
 // --------------------------------------- SESSION (3201) ---------------------------------------
 
 export interface OpenSessionPreviewInput {

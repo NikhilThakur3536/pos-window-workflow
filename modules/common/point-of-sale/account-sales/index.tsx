@@ -1632,6 +1632,10 @@ import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
 import { COLOR_CODES_FOR_INVOICE_FORMS } from '@/lib/constant';
 import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approval-required';
 import ApprovalDialog from '@/components/approval/ApprovalDialog';
+import {
+    useCheckCashOfficePaymentRouting,
+    CashOfficePaymentRoutingResult,
+} from '@/api-queries/cash-office';
 
 // ADDED: mirrors the shape used by the (now removed) inline COD block in InvoiceDetailsForm
 interface PaymentSplitRow {
@@ -1659,6 +1663,7 @@ const AccountSales = () => {
     const { mutate: createAccountSale, isPending: isAccountSalePending } = useCreateAccountSale(isOnline);
     const { mutate: createSaleOrder, isPending: isSaleOrderPending } = useCreateSaleOrder(isOnline);
     const { mutate: createQuotation, isPending: isQuotationPending } = useCreateQuotation(isOnline);
+    const { mutate: checkCashOfficePaymentRouting } = useCheckCashOfficePaymentRouting();
 
     // Quantity Override state
     const recommendationMutation = useQuantityRecommendation();
@@ -1776,6 +1781,10 @@ const AccountSales = () => {
 
     // ADDED: controls the new "COD Payment" popup that intercepts submission for COD debtors
     const [isCodPaymentDialogOpen, setIsCodPaymentDialogOpen] = useState(false);
+    // Payment routing: when the invoice amount exceeds the Cash Office threshold
+    // the payment must be collected at the Cash Office, not at the POS.
+    const [cashOfficeRouting, setCashOfficeRouting] = useState<CashOfficePaymentRoutingResult | null>(null);
+    const [isCheckingCashOfficeRouting, setIsCheckingCashOfficeRouting] = useState(false);
     // ----------------- Modals End -----------------
 
     const companyDebtorId = watch('companyDebtorId');
@@ -3129,6 +3138,35 @@ const AccountSales = () => {
                 toast.error('Cart is empty.');
                 return;
             }
+
+            // Before collecting the invoice payment, check whether the amount
+            // must be routed to the Cash Office (amount above the threshold).
+            if (isOnline && !isCheckingCashOfficeRouting) {
+                setIsCheckingCashOfficeRouting(true);
+                checkCashOfficePaymentRouting(
+                    {
+                        invoiceAmount: payableAmount,
+                        ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
+                    },
+                    {
+                        onSuccess: (res) => {
+                            setIsCheckingCashOfficeRouting(false);
+                            const result = res?.data;
+                            if (result?.route === 'CASH_OFFICE') {
+                                setCashOfficeRouting(result);
+                                return;
+                            }
+                            setIsCodPaymentDialogOpen(true);
+                        },
+                        onError: () => {
+                            setIsCheckingCashOfficeRouting(false);
+                            setIsCodPaymentDialogOpen(true);
+                        },
+                    },
+                );
+                return;
+            }
+
             setIsCodPaymentDialogOpen(true);
             return;
         }
@@ -3516,6 +3554,36 @@ const AccountSales = () => {
                                     Confirm &amp; Create
                                 </Button>
                             </DialogFooter>
+                        </DialogContent>
+                    </Dialog>
+                )}
+
+                {cashOfficeRouting && (
+                    <Dialog
+                        open={!!cashOfficeRouting}
+                        onOpenChange={(open) => {
+                            if (!open) setCashOfficeRouting(null);
+                        }}
+                    >
+                        <DialogContent className="sm:max-w-md">
+                            <DialogHeader>
+                                <DialogTitle>Payment must be collected at Cash Office</DialogTitle>
+                            </DialogHeader>
+                            <div className="space-y-4 py-4">
+                                <p className="text-sm text-muted-foreground">
+                                    This invoice of{' '}
+                                    <span className="font-semibold">{currencySymbol} {cashOfficeRouting.invoiceAmount.toFixed(2)}</span>{' '}
+                                    exceeds the Cash Office payment threshold of{' '}
+                                    <span className="font-semibold">{currencySymbol} {cashOfficeRouting.thresholdAmount.toFixed(2)}</span>.
+                                    Payment cannot be collected at this terminal.
+                                </p>
+
+                                <div className="mt-4 flex justify-end gap-2">
+                                    <Button variant="outline" onClick={() => setCashOfficeRouting(null)}>
+                                        Close
+                                    </Button>
+                                </div>
+                            </div>
                         </DialogContent>
                     </Dialog>
                 )}
