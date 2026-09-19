@@ -36,7 +36,8 @@ import {
     UserX,
     Wallet,
     Wrench,
-    ScrollText,
+ScrollText,
+    RefreshCw,
     Users,
     ShoppingCartIcon,
     BuildingIcon,
@@ -112,8 +113,15 @@ export const getMenuData = (
         SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.CONFIGURATION.code,
     ];
     const isCashOfficeMenuPermission = () => isAnyMenuPermission(...CASH_OFFICE_SUBMENU_CODES);
+
+    const SYNCHRONIZATION_SUBMENU_CODES = [
+        SYSTEM_MODULES.OPERATIONS.SYNCHRONIZATION.code,
+        SYSTEM_MODULES.OPERATIONS.SYNCHRONIZATION.SYNC_MONITORING.code,
+    ];
+    const isSynchronizationMenuPermission = () => isAnyMenuPermission(...SYNCHRONIZATION_SUBMENU_CODES);
+
     const isOperationsMenuPermission = () =>
-        isMenuPermission(SYSTEM_MODULES.OPERATIONS.code) || isCashOfficeMenuPermission();
+        isMenuPermission(SYSTEM_MODULES.OPERATIONS.code) || isCashOfficeMenuPermission() || isSynchronizationMenuPermission();
 
     const cashOfficeSubmenu: SubmenuAction[] = [
         ...(isMenuPermission(SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.DASHBOARD.code)
@@ -159,6 +167,13 @@ export const getMenuData = (
             ? [{ label: 'Configuration', href: '/operations/cash-office/configuration', icon: Settings }]
             : []),
     ];
+
+    const syncSubmenu: SubmenuAction[] = [
+        ...(isMenuPermission(SYSTEM_MODULES.OPERATIONS.SYNCHRONIZATION.SYNC_MONITORING.code)
+            ? [{ label: 'Sync Monitoring', href: '/operations/sync-monitoring', icon: RefreshCw }]
+            : []),
+    ];
+
     console.log("user permissions",userGroupPermissions)
     console.log("auth user type",authUserType)
 
@@ -819,6 +834,15 @@ export const getMenuData = (
                                     },
                                 ]
                               : []),
+                          ...(isSynchronizationMenuPermission() && syncSubmenu.length
+                              ? [
+                                    {
+                                        label: 'Synchronization',
+                                        icon: RefreshCw,
+                                        subMenuItems: syncSubmenu,
+                                    },
+                                ]
+                              : []),
                       ],
                   }
                 : {
@@ -1058,12 +1082,23 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.STATEMENTS.code)
                               ? [{ label: 'Statements', href: '/debtors/statements', icon: ScrollText }]
                               : []),
-                           ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION.code)
+                           ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION.code) ||
+                          isMenuPermission(SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION_LOG.code)
                               ? [
                                     {
-                                        label: 'Group Allocation',
-                                        href: '/debtors/group-allocation',
-                                        icon: UsersRound,
+                                        label: 'Receipts & Allocations',
+                                        icon: ArrowRightLeft,
+                                        subMenuItems: [
+                                            ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION_LOG.code)
+                                                ? [
+                                                      {
+                                                          label: 'Group Payment Allocation',
+                                                          href: '/debtors/group-allocation',
+                                                          icon: UsersRound,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
                                     },
                                 ]
                               : []),
@@ -1616,7 +1651,7 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.Z_REPORT.code)
                               ? [
                                     {
-                                        label: 'Z-Report & Close Day',
+                                        label: 'Z-Report & Trading-Day Close',
                                         href: '/point-of-sale/z-report',
                                         icon: FileBarChart,
                                     },
@@ -1660,6 +1695,15 @@ export const getMenuData = (
                                         label: 'Cash Office',
                                         icon: Wallet,
                                         subMenuItems: cashOfficeSubmenu,
+                                    },
+                                ]
+                              : []),
+                          ...(isSynchronizationMenuPermission() && syncSubmenu.length
+                              ? [
+                                    {
+                                        label: 'Synchronization',
+                                        icon: RefreshCw,
+                                        subMenuItems: syncSubmenu,
                                     },
                                 ]
                               : []),

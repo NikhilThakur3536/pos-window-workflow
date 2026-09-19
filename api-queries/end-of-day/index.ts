@@ -74,10 +74,66 @@ export interface EndOfDayPreviewInput {
     companyWarehouseId?: string | null;
 }
 
+export interface EndOfDayCountSummary {
+    documentCount?: number;
+    totalQuantity?: number;
+    totalAmount?: number;
+}
+
+export interface EndOfDayCashUp {
+    count?: number;
+    expectedCash?: number;
+    declaredCash?: number;
+    variance?: number;
+}
+
+export interface EndOfDayBlockers {
+    openShifts?: Array<unknown>;
+    missingCashUp?: boolean;
+    unresolvedVariance?: boolean;
+}
+
+export interface EndOfDayPreviewScope {
+    companyId?: string | null;
+    domainId?: string | null;
+    terminalId?: string | null;
+    tradingDate?: string;
+    companyDebtorId?: string | null;
+    companyWarehouseId?: string | null;
+    [key: string]: unknown;
+}
+
+export interface EndOfDayPreviewData {
+    scope?: EndOfDayPreviewScope;
+    sales?: EndOfDayCountSummary;
+    refunds?: EndOfDayCountSummary;
+    netSalesAmount?: number;
+    tenders?: EndOfDayTenderTotals[];
+    cashUp?: EndOfDayCashUp;
+    blockers?: EndOfDayBlockers;
+    calculatedAt?: string | null;
+    closeStatus?: EndOfDayCloseStatus;
+    closeVersion?: number;
+    canClose?: boolean;
+    [key: string]: unknown;
+}
+
 export interface EndOfDayPreviewResponse {
     success: boolean;
     message?: string;
-    data?: EndOfDaySnapshot | null;
+    data?: EndOfDayPreviewData | null;
+}
+
+export function toNumber(value: unknown): number {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : 0;
+}
+
+export function toText(value: unknown): string {
+    if (value === null || value === undefined) return '';
+    if (typeof value === 'string' || typeof value === 'number') return String(value);
+    if (value instanceof Date) return value.toISOString();
+    return '';
 }
 
 export async function getEndOfDayPreview(props: EndOfDayPreviewInput): Promise<EndOfDayPreviewResponse> {
@@ -202,10 +258,11 @@ export async function getEndOfDayList(props: EndOfDayListInput): Promise<EndOfDa
     ).data;
 }
 
-export const useGetEndOfDayList = (props: EndOfDayListInput) => {
+export const useGetEndOfDayList = (props: EndOfDayListInput | null) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.endOfDay.all.url), props],
-        queryFn: async () => await getEndOfDayList(props),
+        enabled: !!(props?.fromDate && props?.toDate),
+        queryFn: async () => await getEndOfDayList(props as EndOfDayListInput),
     });
 };
 

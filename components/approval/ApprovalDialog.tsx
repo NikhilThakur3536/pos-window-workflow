@@ -13,6 +13,7 @@ import { z } from 'zod';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { useApproveApproval, type AuthMethod } from '@/api-queries/security';
 import { toast } from 'sonner';
+import { Fingerprint, Loader2 } from 'lucide-react';
 
 const approvalFormSchema = z
     .object({
@@ -35,7 +36,7 @@ const approvalFormSchema = z
                 ctx.addIssue({
                     code: z.ZodIssueCode.custom,
                     path: ['templateReference'],
-                    message: 'Biometric template reference is required',
+                    message: 'Biometric scan is required',
                 });
             }
             if (!data.deviceId || !data.deviceId.trim()) {
@@ -64,6 +65,8 @@ const ApprovalDialog = ({
     onApproved,
 }: ApprovalDialogProps) => {
     const [method, setMethod] = useState<AuthMethod>('PASSWORD');
+    const [fingerprintStatus, setFingerprintStatus] = useState<'idle' | 'scanning' | 'scanned' | 'error'>('idle');
+    const [fingerprintError, setFingerprintError] = useState<string | null>(null);
 
     const approveMutation = useApproveApproval();
 
@@ -72,6 +75,8 @@ const ApprovalDialog = ({
             const available = allowedMethods && allowedMethods.length ? allowedMethods : (['PASSWORD', 'FINGERPRINT'] as AuthMethod[]);
             setMethod(available[0] === 'FINGERPRINT' ? 'FINGERPRINT' : 'PASSWORD');
             form.reset({ authenticationMethod: available[0] === 'FINGERPRINT' ? 'FINGERPRINT' : 'PASSWORD' });
+            setFingerprintStatus('idle');
+            setFingerprintError(null);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, allowedMethods]);
@@ -90,6 +95,50 @@ const ApprovalDialog = ({
     const handleMethodChange = (value: AuthMethod) => {
         setMethod(value);
         form.setValue('authenticationMethod', value);
+        setFingerprintStatus('idle');
+        setFingerprintError(null);
+        form.setValue('templateReference', '');
+        form.setValue('deviceId', '');
+    };
+
+    const handleFingerprintScan = async () => {
+        const electronAPI = (window as any).electronAPI;
+
+        if (!electronAPI?.fingerprintLogin) {
+            toast.error('Fingerprint scanner is only available in the desktop app.');
+            return;
+        }
+
+        setFingerprintStatus('scanning');
+        setFingerprintError(null);
+
+        try {
+            const deviceId = electronAPI.getDeviceId ? await electronAPI.getDeviceId() : undefined;
+
+            const result = await electronAPI.fingerprintLogin({
+                domainId: undefined,
+                deviceId,
+                terminalId: localStorage.getItem('terminalId') || undefined,
+            });
+
+            if (result.success) {
+                const templateRef = result.data?.templateReference || result.data?.user?.fingerprintTemplateReference || '';
+                const devId = deviceId || result.data?.deviceId || '';
+
+                form.setValue('templateReference', templateRef);
+                form.setValue('deviceId', devId);
+                setFingerprintStatus('scanned');
+                toast.success('Fingerprint captured successfully');
+            } else {
+                setFingerprintStatus('error');
+                setFingerprintError(result.error || 'Fingerprint not recognized');
+                toast.error(result.error || 'Fingerprint not recognized');
+            }
+        } catch (err: any) {
+            setFingerprintStatus('error');
+            setFingerprintError(err?.message || 'Fingerprint scan failed');
+            toast.error(err?.message || 'Fingerprint scan failed');
+        }
     };
 
     const onSubmit = (values: ApprovalFormValues) => {
@@ -207,47 +256,42 @@ const ApprovalDialog = ({
                                 </div>
                             </>
                         ) : (
-                            <>
+                            <div className="space-y-4">
                                 <div className="flex items-start gap-4">
                                     <Label className="min-w-[160px] text-sm font-medium">
-                                        Template Reference <MandatoryField />
+                                        Fingerprint <MandatoryField />
                                     </Label>
-                                    <div className="flex-1">
-                                        <FormField
-                                            control={form.control}
-                                            name="templateReference"
-                                            render={({ field }) => (
-                                                <FormItem>
-                                                    <FormControl>
-                                                        <Input placeholder="Registered biometric device reference" {...field} />
-                                                    </FormControl>
-                                                    <FormMessage className="!-mt-1 !text-xs" />
-                                                </FormItem>
+                                    <div className="flex-1 space-y-2">
+                                        <Button
+                                            type="button"
+                                            variant={fingerprintStatus === 'scanned' ? 'default' : 'outline'}
+                                            className={`w-full ${fingerprintStatus === 'scanned' ? 'bg-green-600 hover:bg-green-700' : ''}`}
+                                            onClick={handleFingerprintScan}
+                                            disabled={fingerprintStatus === 'scanning'}
+                                        >
+                                            {fingerprintStatus === 'scanning' ? (
+                                                <>
+                                                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                                    Place finger on reader...
+                                                </>
+                                            ) : fingerprintStatus === 'scanned' ? (
+                                                <>
+                                                    <Fingerprint className="mr-2 h-4 w-4" />
+                                                    Fingerprint captured
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <Fingerprint className="mr-2 h-4 w-4" />
+                                                    Scan Fingerprint
+                                                </>
                                             )}
-                                        />
+                                        </Button>
+                                        {fingerprintError && (
+                                            <p className="text-xs text-red-500">{fingerprintError}</p>
+                                        )}
                                     </div>
                                 </div>
-
-                                <div className="flex items-start gap-4">
-                                    <Label className="min-w-[160px] text-sm font-medium">
-                                        Device ID <MandatoryField />
-                                    </Label>
-                                    <div className="flex-1">
-                                        <FormField
-                                            control={form.control}
-                                            name="deviceId"
-                                            render={({ field }) => (
-                                                <FormItem>
-                                                    <FormControl>
-                                                        <Input placeholder="Device id" {...field} />
-                                                    </FormControl>
-                                                    <FormMessage className="!-mt-1 !text-xs" />
-                                                </FormItem>
-                                            )}
-                                        />
-                                    </div>
-                                </div>
-                            </>
+                            </div>
                         )}
 
                         <DialogFooter>
@@ -257,7 +301,7 @@ const ApprovalDialog = ({
                             <Button
                                 type="submit"
                                 className="bg-blue-600 hover:bg-blue-700"
-                                disabled={approveMutation.isPending}
+                                disabled={approveMutation.isPending || (method === 'FINGERPRINT' && fingerprintStatus !== 'scanned')}
                             >
                                 {approveMutation.isPending ? 'Approving...' : 'Approve'}
                             </Button>

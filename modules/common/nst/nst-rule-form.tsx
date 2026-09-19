@@ -11,6 +11,10 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { cleanDataPayload } from '@/utils/helpers';
+import SelectPopover from '@/components/select-popover';
+import { useGetCategories } from '@/api-queries/categories';
+import { useGetSubCategories } from '@/api-queries/categories/sub-categories';
+import { useGetWarehouses } from '@/api-queries/warehouse';
 import {
     DispositionRule,
     DispositionRuleCreateSchema,
@@ -36,6 +40,21 @@ const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
     const isEditing = !!editData;
     const createRule = useCreateDispositionRule();
     const updateRule = useUpdateDispositionRule();
+
+    const categories = useGetCategories({ limit: 100 })?.data?.data?.rows;
+    const subCategories = useGetSubCategories({ limit: 100 })?.data?.data?.rows;
+    const warehouseRes = useGetWarehouses({ limit: 100 })?.data?.data;
+    const warehouses: { id: string; name: string }[] = Array.isArray(warehouseRes)
+        ? (warehouseRes as { id: string; name: string }[])
+        : ((
+              warehouseRes as
+                  | { rows?: { id: string; name: string }[] }
+                  | undefined
+          )?.rows) || [];
+
+    const categoryOptions = (categories || []).map((c) => ({ value: c.id, label: c.name }));
+    const subCategoryOptions = (subCategories || []).map((s) => ({ value: s.id, label: s.name }));
+    const warehouseOptions = (warehouses || []).map((w) => ({ value: w.id, label: w.name }));
 
     const form = useForm<DispositionRuleCreateSchema>({
         resolver: zodResolver(dispositionRuleCreateSchema) as Resolver<DispositionRuleCreateSchema>,
@@ -114,7 +133,11 @@ const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
 
     const onScopeChange = (index: number, field: 'scopeType' | 'scopeId', value: string) => {
         const next = [...(scopes || [])];
-        next[index] = { ...next[index], [field]: value };
+        if (field === 'scopeType') {
+            next[index] = { scopeType: value as (typeof NST_SCOPE_TYPES)[number] };
+        } else {
+            next[index] = { ...next[index], [field]: value };
+        }
         setValue('scopes', next);
     };
 
@@ -492,12 +515,38 @@ const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
                                     </div>
                                     {scope.scopeType !== 'ALL' ? (
                                         <div className="col-span-6">
-                                            <Input
-                                                className="h-7 text-xs"
-                                                placeholder="Scope id"
-                                                value={scope.scopeId || ''}
-                                                onChange={(e) => onScopeChange(index, 'scopeId', e.target.value)}
-                                            />
+                                            {scope.scopeType === 'CATEGORY' ? (
+                                                <SelectPopover
+                                                    title="category"
+                                                    selectedValue={scope.scopeId || null}
+                                                    options={categoryOptions}
+                                                    onSelect={(v) => onScopeChange(index, 'scopeId', v || '')}
+                                                    selectClass="h-7 text-xs"
+                                                />
+                                            ) : scope.scopeType === 'SUBCATEGORY' ? (
+                                                <SelectPopover
+                                                    title="subcategory"
+                                                    selectedValue={scope.scopeId || null}
+                                                    options={subCategoryOptions}
+                                                    onSelect={(v) => onScopeChange(index, 'scopeId', v || '')}
+                                                    selectClass="h-7 text-xs"
+                                                />
+                                            ) : scope.scopeType === 'WAREHOUSE' ? (
+                                                <SelectPopover
+                                                    title="warehouse"
+                                                    selectedValue={scope.scopeId || null}
+                                                    options={warehouseOptions}
+                                                    onSelect={(v) => onScopeChange(index, 'scopeId', v || '')}
+                                                    selectClass="h-7 text-xs"
+                                                />
+                                            ) : (
+                                                <Input
+                                                    className="h-7 text-xs"
+                                                    placeholder="Scope id"
+                                                    value={scope.scopeId || ''}
+                                                    onChange={(e) => onScopeChange(index, 'scopeId', e.target.value)}
+                                                />
+                                            )}
                                         </div>
                                     ) : null}
                                     <div className={scope.scopeType === 'ALL' ? 'col-span-7' : 'col-span-1'}>

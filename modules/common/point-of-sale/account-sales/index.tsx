@@ -1567,7 +1567,7 @@
 // };
 
 // export default AccountSales;
-import React, { useState, useMemo, useEffect, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import InvoiceDetailsForm from './invoice-details-form';
 import { useForm, UseFormReturn } from 'react-hook-form';
@@ -1599,6 +1599,9 @@ import {
     AccountSalesDetails,
     GetAccountSaleResponse,
     AccountSaleCreateSchema,
+    useQuantityRecommendation,
+    type QuantityRecommendationItem,
+    type AccountSaleApprovalTokens,
 } from '@/api-queries/point-of-sale/account-sales/account-sales';
 import { SaleOrderCreateSchema, useCreateSaleOrder } from '@/api-queries/point-of-sale/account-sales/sale-order';
 import { QuotationCreateSchema, useCreateQuotation } from '@/api-queries/point-of-sale/account-sales/quotations';
@@ -1627,6 +1630,8 @@ import { AppliedPromotionDetails, useAutoApplyPromotion, useValidatePromotion } 
 import { PromotionDialog } from '../../hoc/promotion-dialog';
 import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
 import { COLOR_CODES_FOR_INVOICE_FORMS } from '@/lib/constant';
+import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approval-required';
+import ApprovalDialog from '@/components/approval/ApprovalDialog';
 
 // ADDED: mirrors the shape used by the (now removed) inline COD block in InvoiceDetailsForm
 interface PaymentSplitRow {
@@ -1654,6 +1659,16 @@ const AccountSales = () => {
     const { mutate: createAccountSale, isPending: isAccountSalePending } = useCreateAccountSale(isOnline);
     const { mutate: createSaleOrder, isPending: isSaleOrderPending } = useCreateSaleOrder(isOnline);
     const { mutate: createQuotation, isPending: isQuotationPending } = useCreateQuotation(isOnline);
+
+    // Quantity Override state
+    const recommendationMutation = useQuantityRecommendation();
+    const { approval, openApproval, closeApproval, setApproval } = useApprovalRequired();
+    const [recommendedItems, setRecommendedItems] = useState<Map<string, QuantityRecommendationItem>>(new Map());
+    const pendingApprovalRef = useRef<{
+        payload: AccountSaleCreateSchema;
+        approvedTokens: AccountSaleApprovalTokens;
+        isOnline: boolean;
+    } | null>(null);
 
     const cartItemsRef = useRef<AccountSaleCartItem[]>([]);
 
@@ -1774,6 +1789,55 @@ const AccountSales = () => {
     }, [selectedDebtor]);
 
     const [editingPriceLevelItem, setEditingPriceLevelItem] = useState<string>('');
+
+    // --------------------------------------- QUANTITY OVERRIDE ---------------------------------------
+    const hasQuantityOverride = useMemo(() => {
+        return cartItems.some((item) => {
+            const rec = recommendedItems.get(item.id);
+            return rec && rec.overrideRequired;
+        });
+    }, [cartItems, recommendedItems]);
+
+    const fetchQuantityRecommendations = useCallback(() => {
+        const debtorId = form.getValues('companyDebtorId');
+        if (!debtorId || !cartItems.length) return;
+
+        recommendationMutation.mutate(
+            {
+                companyDebtorId: debtorId,
+                items: cartItems.map((item) => ({
+                    companyStockDetailId: item.id,
+                    quantity: item.quantity,
+                })),
+            },
+            {
+                onSuccess: (response) => {
+                    const items: QuantityRecommendationItem[] = response?.data?.items || [];
+                    if (!items.length) return;
+                    const newMap = new Map<string, QuantityRecommendationItem>();
+                    items.forEach((item) => newMap.set(item.companyStockDetailId, item));
+                    setRecommendedItems(newMap);
+                },
+                onError: () => {},
+            },
+        );
+    }, [cartItems, recommendationMutation, form]);
+
+    // Auto-fetch recommendations when cart items or debtor change
+    useEffect(() => {
+        const debtorId = form.getValues('companyDebtorId');
+        if (!debtorId || !cartItems.length) {
+            setRecommendedItems(new Map());
+            return;
+        }
+        const timer = setTimeout(fetchQuantityRecommendations, 500);
+        return () => clearTimeout(timer);
+    }, [cartItems, companyDebtorId]);
+
+    const generateSecurityReference = (): string => {
+        return `ASQR-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+    };
+    // --------------------------------------- END QUANTITY OVERRIDE ---------------------------------------
 
     useEffect(() => {
         const formattedCartItems: CartItemReponse[] = cartItems.map((item) => ({
@@ -2758,150 +2822,174 @@ const AccountSales = () => {
 
         if ('invoiceDate' in values) {
             const asValues = cleanedPayload as AccountSaleCreateSchema;
+            const createPayload = {
+                ...asValues,
+                items: cartItemsWithFreeQuantity(),
+                ...(loyaltyPointRes?.loyaltyCardNumber
+                    ? { loyaltyCardNumber: loyaltyPointRes?.loyaltyCardNumber }
+                    : {}),
+                ...(loyaltyPointRes ? { loyaltyDiscountAmount: loyaltyPointRes?.redeemableValue } : {}),
+                ...(supervisorDetails ? { approvedById: supervisorDetails?.id } : {}),
+                ...selectedPromotionPayload,
+            };
 
+            // If there's a quantity override, add reason and securityRequestReference
+            const payloadWithOverride = hasQuantityOverride
+                ? {
+                    ...createPayload,
+                    reason: 'Additional stock required',
+                    securityRequestReference: generateSecurityReference(),
+                }
+                : createPayload;
+
+            const onSuccessHandler = async (data: any) => {
+                if (data.success) {
+                    toast.success('Account Sale created successfully');
+                    if (isOnline) {
+                        setPendingPrintData({
+                            accountSales: data.data,
+                            cartItems: data.data.DebtorInvoicingOrderItems,
+                            accountNumber: data.data.CompanyDebtor.accountNumber,
+                        });
+                        setShowPrintPrompt(true);
+                    } else {
+                        setPendingPrintData({
+                            accountSales: asValues,
+                            cartItems: cartItems.map((item) => {
+                                const {
+                                    quantity,
+                                    discount,
+                                    unitPrice,
+                                    freeQuantity,
+                                    isFree,
+                                    promotionalPrice,
+                                    companyStockPricingId,
+                                    type,
+                                    selectedPricing,
+                                    ...product
+                                } = item;
+                                return {
+                                    quantity,
+                                    discount,
+                                    unitPrice,
+                                    ...(selectedPromotion ? { freeQuantity, isFree, promotionalPrice } : {}),
+                                    lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
+                                    companyStockPricingId,
+                                    type: item?.type,
+                                    selectedPricing,
+                                    CompanyStockDetail: product,
+                                };
+                            }),
+                            accountNumber: selectedDebtor?.accountNumber,
+                        });
+                        setShowPrintPrompt(true);
+
+                        const offlineAccountSalesData = (await getDBData(
+                            getIDBKey(apiUrls.accountSales),
+                        )) as GetAccountSaleResponse;
+
+                        const offlineAccountSale: AccountSalesDetails = {
+                            ...(cleanedPayload as AccountSaleCreateSchema),
+                            CompanyDebtor: selectedDebtor,
+                            outstandingAmount: values.goodsTotal,
+                            id: generateUUIDForData(),
+                            DebtorInvoicingOrderItems: cartItems.map((item) => {
+                                const {
+                                    quantity,
+                                    discount,
+                                    unitPrice,
+                                    freeQuantity,
+                                    isFree,
+                                    promotionalPrice,
+                                    companyStockPricingId,
+                                    type,
+                                    selectedPricing,
+                                    ...product
+                                } = item;
+                                return {
+                                    quantity,
+                                    discount,
+                                    unitPrice,
+                                    ...(selectedPromotion ? { freeQuantity, isFree, promotionalPrice } : {}),
+                                    lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
+                                    companyStockPricingId,
+                                    type: item?.type,
+                                    selectedPricing,
+                                    CompanyStockDetail: product,
+                                };
+                            }),
+                            createdAt: asValues.invoiceDate,
+                            notSynced: true,
+                            ...(selectedRep ? { representativeId: selectedRep.id } : {}),
+                            ...(selectedRep ? { SalesRepresentative: selectedRep } : {}),
+                        };
+
+                        const updateOfflineAccountSalesData: GetAccountSaleResponse = {
+                            success: true,
+                            message: 'Account Sale created successfully',
+                            data: {
+                                rows: [offlineAccountSale, ...offlineAccountSalesData.data.rows],
+                                count: offlineAccountSalesData?.data?.count + 1,
+                            },
+                        };
+
+                        await setDBData(getIDBKey(apiUrls.accountSales), updateOfflineAccountSalesData);
+                        queryClient.setQueryData(
+                            [getIDBKey(apiUrls.accountSales), false],
+                            updateOfflineAccountSalesData,
+                        );
+
+                        const offlineStockDetailsData = (await getDBData(
+                            getIDBKey(apiUrls.stocks),
+                        )) as CompanyStockDetailsListResponse;
+
+                        const updatedStockDetailsData: CompanyStockDetailsListResponse = {
+                            ...offlineStockDetailsData,
+                            data: {
+                                count: offlineStockDetailsData?.data?.count,
+                                rows: offlineStockDetailsData?.data?.rows?.map((row) => {
+                                    const cartItem = (cleanedPayload as AccountSaleCreateSchema).items.find(
+                                        (item) => item.companyStockDetailId === row.id,
+                                    );
+                                    if (cartItem)
+                                        return {
+                                            ...row,
+                                            stockOnHand: row.stockOnHand - cartItem.quantity,
+                                        };
+                                    else return row;
+                                }),
+                            },
+                        };
+
+                        await setDBData(getIDBKey(apiUrls.stocks), updatedStockDetailsData);
+                        queryClient.setQueryData([getIDBKey(apiUrls.stocks), false], updatedStockDetailsData);
+                    }
+                    resetFormAndStatesAfterSubmission(form);
+                } else {
+                    toast.error('Account Sales creation failed');
+                }
+            };
+
+            const onErrorHandler = (error: any) => {
+                const approvalInfo = isApprovalRequiredError(error);
+                if (approvalInfo) {
+                    pendingApprovalRef.current = {
+                        payload: payloadWithOverride,
+                        approvedTokens: {},
+                        isOnline,
+                    };
+                    setApproval({ ...approvalInfo, actionLabel: 'Create Account Sale' });
+                } else {
+                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                }
+            };
+
+            // Direct call (no approval token)
             createAccountSale(
+                { data: payloadWithOverride },
                 {
-                    ...asValues,
-                    items: cartItemsWithFreeQuantity(),
-                    ...(loyaltyPointRes?.loyaltyCardNumber
-                        ? { loyaltyCardNumber: loyaltyPointRes?.loyaltyCardNumber }
-                        : {}),
-                    ...(loyaltyPointRes ? { loyaltyDiscountAmount: loyaltyPointRes?.redeemableValue } : {}),
-                    ...(supervisorDetails ? { approvedById: supervisorDetails?.id } : {}),
-                    ...selectedPromotionPayload,
-                },
-                {
-                    onSuccess: async (data) => {
-                        if (data.success) {
-                            toast.success('Account Sale created successfully');
-                            if (isOnline) {
-                                setPendingPrintData({
-                                    accountSales: data.data,
-                                    cartItems: data.data.DebtorInvoicingOrderItems,
-                                    accountNumber: data.data.CompanyDebtor.accountNumber,
-                                });
-                                setShowPrintPrompt(true);
-                            } else {
-                                setPendingPrintData({
-                                    accountSales: asValues,
-                                    cartItems: cartItems.map((item) => {
-                                        const {
-                                            quantity,
-                                            discount,
-                                            unitPrice,
-                                            freeQuantity,
-                                            isFree,
-                                            promotionalPrice,
-                                            companyStockPricingId,
-                                            type,
-                                            selectedPricing,
-                                            ...product
-                                        } = item;
-                                        return {
-                                            quantity,
-                                            discount,
-                                            unitPrice,
-                                            ...(selectedPromotion ? { freeQuantity, isFree, promotionalPrice } : {}),
-                                            lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
-                                            companyStockPricingId,
-                                            type: item?.type,
-                                            selectedPricing,
-                                            CompanyStockDetail: product,
-                                        };
-                                    }),
-                                    accountNumber: selectedDebtor?.accountNumber,
-                                });
-                                setShowPrintPrompt(true);
-
-                                const offlineAccountSalesData = (await getDBData(
-                                    getIDBKey(apiUrls.accountSales),
-                                )) as GetAccountSaleResponse;
-
-                                const offlineAccountSale: AccountSalesDetails = {
-                                    ...(cleanedPayload as AccountSaleCreateSchema),
-                                    CompanyDebtor: selectedDebtor,
-                                    outstandingAmount: values.goodsTotal,
-                                    id: generateUUIDForData(),
-                                    DebtorInvoicingOrderItems: cartItems.map((item) => {
-                                        const {
-                                            quantity,
-                                            discount,
-                                            unitPrice,
-                                            freeQuantity,
-                                            isFree,
-                                            promotionalPrice,
-                                            companyStockPricingId,
-                                            type,
-                                            selectedPricing,
-                                            ...product
-                                        } = item;
-                                        return {
-                                            quantity,
-                                            discount,
-                                            unitPrice,
-                                            ...(selectedPromotion ? { freeQuantity, isFree, promotionalPrice } : {}),
-                                            lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
-                                            companyStockPricingId,
-                                            type: item?.type,
-                                            selectedPricing,
-                                            CompanyStockDetail: product,
-                                        };
-                                    }),
-                                    createdAt: asValues.invoiceDate,
-                                    notSynced: true,
-                                    ...(selectedRep ? { representativeId: selectedRep.id } : {}),
-                                    ...(selectedRep ? { SalesRepresentative: selectedRep } : {}),
-                                };
-
-                                const updateOfflineAccountSalesData: GetAccountSaleResponse = {
-                                    success: true,
-                                    message: 'Account Sale created successfully',
-                                    data: {
-                                        rows: [offlineAccountSale, ...offlineAccountSalesData.data.rows],
-                                        count: offlineAccountSalesData?.data?.count + 1,
-                                    },
-                                };
-
-                                await setDBData(getIDBKey(apiUrls.accountSales), updateOfflineAccountSalesData);
-                                queryClient.setQueryData(
-                                    [getIDBKey(apiUrls.accountSales), false],
-                                    updateOfflineAccountSalesData,
-                                );
-
-                                const offlineStockDetailsData = (await getDBData(
-                                    getIDBKey(apiUrls.stocks),
-                                )) as CompanyStockDetailsListResponse;
-
-                                const updatedStockDetailsData: CompanyStockDetailsListResponse = {
-                                    ...offlineStockDetailsData,
-                                    data: {
-                                        count: offlineStockDetailsData?.data?.count,
-                                        rows: offlineStockDetailsData?.data?.rows?.map((row) => {
-                                            const cartItem = (cleanedPayload as AccountSaleCreateSchema).items.find(
-                                                (item) => item.companyStockDetailId === row.id,
-                                            );
-                                            if (cartItem)
-                                                return {
-                                                    ...row,
-                                                    stockOnHand: row.stockOnHand - cartItem.quantity,
-                                                };
-                                            else return row;
-                                        }),
-                                    },
-                                };
-
-                                await setDBData(getIDBKey(apiUrls.stocks), updatedStockDetailsData);
-                                queryClient.setQueryData([getIDBKey(apiUrls.stocks), false], updatedStockDetailsData);
-                            }
-                            resetFormAndStatesAfterSubmission(form);
-                        } else {
-                            toast.error('Account Sales creation failed');
-                        }
-                    },
-                    onError: (error) => {
-                        // @ts-ignore
-                        toast.error(error?.response?.data?.message || 'Internal Server Error!');
-                    },
+                    onSuccess: onSuccessHandler,
+                    onError: onErrorHandler,
                 },
             );
         }
@@ -2970,6 +3058,62 @@ const AccountSales = () => {
             );
         }
     }
+
+    const handleApproved = (token: string) => {
+        const meta = pendingApprovalRef.current;
+        if (!meta) {
+            closeApproval();
+            return;
+        }
+
+        const hasQuantity = hasQuantityOverride;
+        const ruleKeys: string[] = [];
+        if (hasQuantity) ruleKeys.push('ACCOUNT_SALE_QUANTITY_OVERRIDE');
+
+        const usedKeys = Object.keys(meta.approvedTokens);
+        const nextKey = ruleKeys.find((key) => !usedKeys.includes(key)) || ruleKeys[0] || 'ACCOUNT_SALE_QUANTITY_OVERRIDE';
+
+        const approvedTokens: AccountSaleApprovalTokens = { ...meta.approvedTokens, [nextKey]: token };
+        const needsBodyTokens = usedKeys.length + 1 > 1;
+
+        createAccountSale(
+            {
+                data: meta.payload,
+                headers: { 'X-Approval-Token': token },
+            },
+            {
+                onSuccess: async (data: any) => {
+                    pendingApprovalRef.current = null;
+                    closeApproval();
+                    if (data.success) {
+                        toast.success('Account Sale created successfully');
+                        if (meta.isOnline) {
+                            setPendingPrintData({
+                                accountSales: data.data,
+                                cartItems: data.data.DebtorInvoicingOrderItems,
+                                accountNumber: data.data.CompanyDebtor.accountNumber,
+                            });
+                            setShowPrintPrompt(true);
+                        }
+                        resetFormAndStatesAfterSubmission(form);
+                    } else {
+                        toast.error('Account Sales creation failed');
+                    }
+                },
+                onError: (error: any) => {
+                    const approvalInfo = isApprovalRequiredError(error);
+                    if (approvalInfo) {
+                        pendingApprovalRef.current = { ...meta, approvedTokens };
+                        setApproval({ ...approvalInfo, actionLabel: 'Create Account Sale' });
+                    } else {
+                        pendingApprovalRef.current = null;
+                        closeApproval();
+                        toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                    }
+                },
+            },
+        );
+    };
 
     const handleShowHints = () => {
         console.log('Show Hints clicked for account sales');
@@ -3193,6 +3337,14 @@ const AccountSales = () => {
                                     <p className="text-xs text-red-500">{errors.items.message}</p>
                                 </div>
                             )}
+
+                            {hasQuantityOverride && (
+                                <div className="px-4 py-2">
+                                    <span className="text-xs text-amber-600">
+                                        Approval required: quantity differs from recommendation
+                                    </span>
+                                </div>
+                            )}
                         </div>
 
                         <AcceptHintActions onShowHints={handleShowHints} onAccept={handleAccept} />
@@ -3413,6 +3565,15 @@ const AccountSales = () => {
                         }))}
                     />
                 )}
+
+                <ApprovalDialog
+                    open={openApproval}
+                    onClose={closeApproval}
+                    approvalRequestId={approval?.approvalRequestId || undefined}
+                    allowedMethods={approval?.allowedMethods}
+                    actionLabel={approval?.actionLabel}
+                    onApproved={handleApproved}
+                />
             </div>
         </PageLoader>
     );

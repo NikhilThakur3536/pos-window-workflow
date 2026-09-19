@@ -3,12 +3,11 @@ import GroupAllocationModule from '@/modules/debtors/group-allocation';
 import PermissionGuard from '@/components/permission-guards/PermissionGuard';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 
+const GROUP_ALLOCATION_LOG_CODE = SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION_LOG.code;
+
 const GroupAllocationPage: NextPageWithLayout = () => (
-    <PermissionGuard
-        module={SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION.code}
-        permission={[SYSTEM_PERMISSIONS.READ]}
-    >
-        <GroupAllocationModule moduleCode={SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION.code} />
+    <PermissionGuard module={GROUP_ALLOCATION_LOG_CODE} permission={[SYSTEM_PERMISSIONS.READ]}>
+        <GroupAllocationModule moduleCode={GROUP_ALLOCATION_LOG_CODE} />
     </PermissionGuard>
 );
 

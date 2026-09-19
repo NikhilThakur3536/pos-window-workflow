@@ -39,7 +39,7 @@ interface NSTFormProps {
 
 const NSTForm = ({ open, onClose, preselectedCandidate, companyDebtorId, candidateMode }: NSTFormProps) => {
     const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data?.rows;
-    const stockDetails = useCompanyStockDetailsList({})?.data?.data?.rows;
+    const inventories = useGetStockInventories({ limit: 100 })?.data?.data?.rows;
     const create = useCreateStockDisposition();
     const uploadPhoto = useUploadImportFile();
     const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
@@ -68,7 +68,6 @@ const NSTForm = ({ open, onClose, preselectedCandidate, companyDebtorId, candida
 
     const { handleSubmit, control, watch, setValue } = form;
     const companyStockDetailId = watch('companyStockDetailId');
-    const photoUrls = watch('photoUrls') || [];
 
     useEffect(() => {
         if (open) {
@@ -110,12 +109,12 @@ const NSTForm = ({ open, onClose, preselectedCandidate, companyDebtorId, candida
 
     const productOptions = candidates?.length
         ? candidates.map((c) => ({
-              value: c.companyStockDetailId,
-              label: `${c.description || c.CompanyStockDetail?.description || 'Product'} (${c.itemCode || c.CompanyStockDetail?.itemCode || ''})`,
+              value: c.companyStockInventoryId,
+              label: `${c.description || c.CompanyStockDetail?.description || 'Product'} (${c.itemCode || c.CompanyStockDetail?.itemCode || ''})${c.batchNumber ? ` - Batch ${c.batchNumber}` : ''}`,
           }))
-        : stockDetails?.map((s) => ({
-              value: s.id,
-              label: `${s.description} (${s.itemCode})`,
+        : (inventories || []).map((inv) => ({
+              value: inv.id,
+              label: `${inv.CompanyStockDetail?.description || 'Product'} (${inv.CompanyStockDetail?.itemCode || ''})${inv.batchNumber ? ` - Batch ${inv.batchNumber}` : ''}`,
           })) || [];
 
     const handleProductSelectField = (v?: string) => {
@@ -207,11 +206,11 @@ const NSTForm = ({ open, onClose, preselectedCandidate, companyDebtorId, candida
 
                             <FormField
                                 control={control}
-                                name="companyStockDetailId"
+                                name="companyStockInventoryId"
                                 render={({ field }) => (
                                     <FormItem className="gap-1">
                                         <Label className="gap-1 text-xs">
-                                            Product <MandatoryField parentFontSize />
+                                            Product / Batch <MandatoryField parentFontSize />
                                         </Label>
                                         <FormControl>
                                             <SelectPopover

@@ -133,7 +133,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                     <div className="relative">
                         <div
                             ref={menubarRef}
-                            className="overflow-x-auto border-b border-gray-300 bg-gray-100 px-4 py-1"
+                            className="overflow-x-auto border-b border-gray-300 bg-gray-100 px-4 py-1 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden"
                         >
                             <Menubar className="h-auto border-0 bg-transparent p-0 py-1 shadow-none">
                                 {MENU_DATA?.topMenuItems?.map((item) => {
@@ -179,7 +179,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                             </Menubar>
                         </div>
                         {isSubmenuOpen && activeTabId && (
-                            <div className="absolute top-12 right-0 left-0 z-30 flex items-start space-x-2 bg-[#E0EEF9] px-4 py-1 shadow-inner">
+                            <div className="absolute top-12 right-0 left-0 z-30 flex items-start space-x-2 overflow-x-auto bg-[#E0EEF9] px-4 py-1 shadow-inner [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden">
                                 {currentTabActions.map((action) => {
                                     const Icon = action.icon;
                                     const isActive =

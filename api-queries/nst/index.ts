@@ -65,7 +65,7 @@ export interface DispositionRule {
 export interface GetDispositionRuleListResponse {
     success: boolean;
     message: string;
-    data: { count: number; rows: DispositionRule[] };
+    data: DispositionRule[];
 }
 
 const scopeSchema = z.object({
@@ -382,7 +382,7 @@ export const useGetStockDispositionById = (props: GetStockDispositionByIdProps |
 export const stockDispositionCreateSchema = z.object({
     companyDebtorId: z.string().optional(),
     companyStockDetailId: z.string().min(1, 'Product is required'),
-    companyStockInventoryId: z.string().optional(),
+    companyStockInventoryId: z.string().min(1, 'Product inventory is required'),
     stockDispositionRuleId: z.string().optional(),
     dispositionType: z.enum(NST_DISPOSITION_TYPES),
     sourceType: z.enum(NST_SOURCE_TYPES),

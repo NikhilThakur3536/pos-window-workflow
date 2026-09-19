@@ -37,8 +37,8 @@ const NSTRules = () => {
 
     const query = useGetDispositionRules({ status: 'ACTIVE' });
     const { data, isLoading } = query;
-    const totalRowCount = data?.data?.count || 0;
-    const rules = useMemo(() => data?.data?.rows || [], [data?.data?.rows]);
+    const totalRowCount = data?.data?.length || 0;
+    const rules = useMemo(() => data?.data || [], [data?.data]);
 
     const { mutate: deleteRule } = useDeleteDispositionRule();
 

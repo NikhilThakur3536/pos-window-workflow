@@ -2665,13 +2665,6 @@ security: {
     tillManagementReport: {
         report: { url: '/api/company/reports/till-management', method: 'post' },
     },
-    zReport: {
-        preview: { url: '/api/company/reports/z-report/preview', method: 'post' },
-        close: { url: '/api/company/tradingDay/close', method: 'post' },
-        get: { url: '/api/company/tradingDay/get', method: 'post' },
-        list: { url: '/api/company/tradingDay/list', method: 'post' },
-        reopen: { url: '/api/company/tradingDay/reopen', method: 'post' },
-    },
     // 3020 - Z-Report & Trading-Day Close (endOfDay, keyed by tradingDate)
     endOfDay: {
         preview: { url: '/api/company/endOfDay/preview', method: 'post' },
@@ -2679,13 +2672,6 @@ security: {
         get: { url: '/api/company/endOfDay/get', method: 'post' },
         all: { url: '/api/company/endOfDay/all', method: 'post' },
         reopen: { url: '/api/company/endOfDay/reopen', method: 'post' },
-    },
-    groupAllocation: {
-        eligible: { url: '/api/company/groupAllocation/eligible', method: 'post' },
-        allocate: { url: '/api/company/groupAllocation/allocate', method: 'post' },
-        list: { url: '/api/company/groupAllocation/list', method: 'post' },
-        get: { url: '/api/company/groupAllocation/get', method: 'post' },
-        reverse: { url: '/api/company/groupAllocation/reverse', method: 'post' },
     },
     // 3022 - Group Debtor Payment Allocation (one receipt allocated across invoices of a debtor group)
     debtorReceiptAllocationGroup: {

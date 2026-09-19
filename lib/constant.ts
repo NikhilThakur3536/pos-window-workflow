@@ -227,8 +227,11 @@ export const SYSTEM_MODULES = {
         code: '98000',
     },
     OPERATIONS: {
-        code: '90100',
-        SYNC_MONITORING: { code: '90110' },
+        code: '90000',
+        SYNCHRONIZATION: {
+            code: '90100',
+            SYNC_MONITORING: { code: '90110' },
+        },
         CASH_OFFICE: {
             code: '90050',
             DASHBOARD: { code: '90051' },

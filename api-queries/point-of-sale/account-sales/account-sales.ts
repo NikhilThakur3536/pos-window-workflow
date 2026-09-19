@@ -255,12 +255,16 @@ export type MutateAccountSaleResponse = {
     data: AccountSalesDetails;
 };
 
-export async function createAccountSale(data: AccountSaleCreateSchema): Promise<MutateAccountSaleResponse> {
+export async function createAccountSale(
+    data: AccountSaleCreateSchema,
+    options?: { headers?: Record<string, string> },
+): Promise<MutateAccountSaleResponse> {
     return (
         await axiosInstance({
             url: apiUrls.accountSales.create.url,
             method: apiUrls.accountSales.create.method,
             data,
+            ...(options?.headers ? { headers: options.headers } : {}),
         })
     ).data;
 }
@@ -272,9 +276,15 @@ export const useCreateAccountSale = (isOnline: boolean) => {
     const userId = authData?.user?.id;
 
     return useMutation({
-        mutationFn: async (data: AccountSaleCreateSchema) => {
+        mutationFn: async ({
+            data,
+            headers,
+        }: {
+            data: AccountSaleCreateSchema;
+            headers?: Record<string, string>;
+        }) => {
             if (isOnline) {
-                return await createAccountSale(data);
+                return await createAccountSale(data, { headers });
             } else {
                 const offlineData = {
                     companyId,
@@ -363,5 +373,138 @@ export const useSearchDebtors = (
         queryKey: ['search-debtors', props],
         queryFn: async () => await getDebtorList(props),
         enabled: !!props.search,
+    });
+};
+
+// --------------------------------------- QUANTITY OVERRIDE ---------------------------------------
+
+export const ACCOUNT_SALE_APPROVAL_TYPES = [
+    'ACCOUNT_SALE_QUANTITY_OVERRIDE',
+    'ACCOUNT_SALE_DISCOUNT_OVERRIDE',
+] as const;
+export type AccountSaleApprovalType = (typeof ACCOUNT_SALE_APPROVAL_TYPES)[number];
+export type AccountSaleApprovalTokens = Partial<Record<AccountSaleApprovalType, string>>;
+
+export interface QuantityRecommendationLine {
+    companyStockDetailId: string;
+    quantity: number;
+    description?: string;
+    itemCode?: string;
+}
+
+export interface QuantityRecommendationRequest {
+    companyDebtorId: string;
+    items: QuantityRecommendationLine[];
+}
+
+export interface QuantityRecommendationItem {
+    companyStockDetailId: string;
+    destinationCompanyStockDetailId?: string;
+    destinationCompanyId?: string;
+    retailUnitFactor?: number;
+    currentInventory: number;
+    salesLast7Days?: number;
+    salesLast30Days?: number;
+    dailySalesRate: number;
+    lookbackDays?: number;
+    targetStockDays?: number;
+    seasonalUpliftPercent?: number;
+    targetInventory?: number;
+    recommendedQuantity: number;
+    requestedQuantity: number;
+    overrideRequired: boolean;
+}
+
+export interface GetQuantityRecommendationResponse {
+    success: boolean;
+    message: string;
+    data?: {
+        applicable: boolean;
+        companyDebtorId: string;
+        storeCompanyId?: string;
+        storeName?: string;
+        policy?: {
+            lookbackDays?: number;
+            targetStockDays?: number;
+            seasonalUpliftPercent?: number;
+            startMonth?: number;
+            endMonth?: number;
+            isSeasonal?: boolean;
+        };
+        items: QuantityRecommendationItem[];
+    } | null;
+}
+
+export async function getQuantityRecommendation(payload: QuantityRecommendationRequest) {
+    return (
+        await axiosInstance({
+            url: apiUrls.accountSales.quantityRecommendation.url,
+            method: apiUrls.accountSales.quantityRecommendation.method,
+            data: payload,
+        })
+    ).data;
+}
+
+export const useQuantityRecommendation = () => {
+    return useMutation({
+        mutationFn: getQuantityRecommendation,
+    });
+};
+
+// Protected create with approval token support
+
+export interface CreateAccountSaleWithOverrideInput extends AccountSaleCreateSchema {
+    approvalToken?: string;
+    approvalTokens?: AccountSaleApprovalTokens;
+    reason?: string;
+    securityRequestReference?: string;
+}
+
+export type MutateAccountSaleWithOverrideResponse = {
+    success: boolean;
+    message?: string;
+    data?: AccountSalesDetails | null;
+};
+
+async function submitAccountSaleWithOverride(
+    data: CreateAccountSaleWithOverrideInput,
+): Promise<MutateAccountSaleWithOverrideResponse> {
+    const { approvalToken, approvalTokens, reason, securityRequestReference, ...payload } = data;
+    const approvalTokenStr = typeof approvalToken === 'string' && approvalToken ? approvalToken : undefined;
+    const approvalTokensObj: AccountSaleApprovalTokens | undefined =
+        approvalTokens && typeof approvalTokens === 'object'
+            ? (approvalTokens as AccountSaleApprovalTokens)
+            : undefined;
+
+    const requestData: Record<string, unknown> = {
+        ...payload,
+        ...(reason ? { reason } : {}),
+        ...(securityRequestReference ? { securityRequestReference } : {}),
+        ...(approvalTokensObj && Object.keys(approvalTokensObj).length
+            ? { approvalTokens: approvalTokensObj }
+            : {}),
+    };
+
+    return (
+        await axiosInstance({
+            url: apiUrls.accountSales.create.url,
+            method: apiUrls.accountSales.create.method,
+            data: requestData,
+            ...(approvalTokenStr ? { headers: { 'X-Approval-Token': approvalTokenStr } } : {}),
+        })
+    ).data;
+}
+
+export async function createAccountSaleWithOverride(data: CreateAccountSaleWithOverrideInput) {
+    return submitAccountSaleWithOverride(data);
+}
+
+export const useCreateAccountSaleWithOverride = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: createAccountSaleWithOverride,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.accountSales)] });
+        },
     });
 };
