@@ -1,5 +1,5 @@
 import { apiUrls, axiosDownloadCSV, axiosInstance, handleError, queryKeys } from '@/api-queries';
-import { CompanyCreditor } from '@/types';
+import { BaseBankingInfo, CompanyCreditor } from '@/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 export interface CreditorListResponse {
@@ -46,8 +46,13 @@ export function useCreditor(id: string, enabled = true) {
     });
 }
 
-export const createCreditorFn = async (payload: any) => {
-    return (await axiosInstance.post('/api/company/creditor/create', payload)).data;
+export type CreateCreditorInput = Partial<CompanyCreditor> & {
+    creditorId?: string;
+    bankingInfo?: Partial<BaseBankingInfo>;
+};
+
+export const createCreditorFn = async (payload: CreateCreditorInput) => {
+    return (await axiosInstance.post(apiUrls.creditors.create.url, payload)).data;
 };
 
 export const useCreateCreditorFn = () => {
@@ -63,8 +68,13 @@ export const useCreateCreditorFn = () => {
     });
 };
 
-export const updateCreditorFn = async (payload: any) => {
-    return (await axiosInstance.post('/api/company/creditor/update', payload)).data;
+export type UpdateCreditorInput = Partial<CompanyCreditor> & {
+    creditorId?: string;
+    bankingInfo?: Partial<BaseBankingInfo>;
+};
+
+export const updateCreditorFn = async (payload: UpdateCreditorInput) => {
+    return (await axiosInstance.post(apiUrls.creditors.update.url, payload)).data;
 };
 
 export const useUpdateCreditorFn = () => {

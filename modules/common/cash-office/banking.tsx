@@ -17,7 +17,7 @@ import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approv
 import {
     useGetCashOfficeConfigurations,
     useGetCashOfficeSessionCurrent,
-    useGetCashOfficeTransactions,
+    useGetCashOfficeBankList,
     useCreateCashOfficeBank,
     usePostCashOfficeBank,
     useConfirmCashOfficeWithdrawal,
@@ -37,7 +37,7 @@ const BankingModule = () => {
     const isDebtorUser = userType === 'COMPANY-DEBTOR-USER';
     const isWarehouseUser = userType === 'WAREHOUSE-USER';
 
-    const initialFilters = { cashOfficeId: '', bankType: '' };
+    const initialFilters = { cashOfficeId: '', bankType: '', dateFrom: '', dateTo: '' };
     const { filters, handleFilters, clearFilters, appliedFilters, showClearButton, pagination, setPagination } =
         useTableFilters<typeof initialFilters>(initialFilters);
 
@@ -49,17 +49,22 @@ const BankingModule = () => {
     });
     const configs: CashOfficeConfiguration[] = configsQuery?.data?.data?.rows || [];
 
-    const listQuery = useGetCashOfficeTransactions({
-        ...(appliedFilters.cashOfficeId ? { cashOfficeId: appliedFilters.cashOfficeId } : {}),
-        ...(appliedFilters.bankType ? { transactionType: appliedFilters.bankType } : {}),
+    const currentSession = useGetCashOfficeSessionCurrent(appliedFilters.cashOfficeId);
+    const openSessionId = currentSession?.data?.data?.status === 'OPEN' ? currentSession.data.data.id : null;
+
+    const listQuery = useGetCashOfficeBankList({
+        ...(appliedFilters.cashOfficeId && openSessionId ? { cashOfficeSessionId: openSessionId } : {}),
+        ...(appliedFilters.dateFrom ? { dateFrom: appliedFilters.dateFrom } : {}),
+        ...(appliedFilters.dateTo ? { dateTo: appliedFilters.dateTo } : {}),
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
     });
-    const rows: CashOfficeTransaction[] = listQuery?.data?.data?.rows || [];
-    const totalRowCount = listQuery?.data?.data?.count || 0;
-
-    const currentSession = useGetCashOfficeSessionCurrent(appliedFilters.cashOfficeId);
-    const openSessionId = currentSession?.data?.data?.status === 'OPEN' ? currentSession.data.data.id : null;
+    const serverRows: CashOfficeTransaction[] = listQuery?.data?.data?.rows || [];
+    const serverTotalRowCount = listQuery?.data?.data?.count || 0;
+    const rows = appliedFilters.bankType
+        ? serverRows.filter((row) => row.transactionType === appliedFilters.bankType)
+        : serverRows;
+    const totalRowCount = appliedFilters.bankType ? rows.length : serverTotalRowCount;
 
     const createMut = useCreateCashOfficeBank();
     const postMut = usePostCashOfficeBank();
@@ -293,6 +298,24 @@ const BankingModule = () => {
                                 ]}
                                 onSelect={(val) => handleFilters({ ...filters, bankType: String(val || '') })}
                             />
+                            <div className="flex items-center gap-1">
+                                <Label className="text-xs text-muted-foreground">From</Label>
+                                <Input
+                                    type="date"
+                                    className="h-8 w-[150px]"
+                                    value={filters.dateFrom}
+                                    onChange={(e) => handleFilters({ ...filters, dateFrom: e.target.value })}
+                                />
+                            </div>
+                            <div className="flex items-center gap-1">
+                                <Label className="text-xs text-muted-foreground">To</Label>
+                                <Input
+                                    type="date"
+                                    className="h-8 w-[150px]"
+                                    value={filters.dateTo}
+                                    onChange={(e) => handleFilters({ ...filters, dateTo: e.target.value })}
+                                />
+                            </div>
                             <FilterActionButtons
                                 onApplyFilters={() => handleFilters(filters)}
                                 onClearClick={() => clearFilters()}
