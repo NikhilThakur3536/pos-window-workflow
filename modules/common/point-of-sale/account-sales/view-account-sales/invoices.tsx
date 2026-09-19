@@ -136,7 +136,7 @@ const ViewAccountSalesInvoice = () => {
             accessorKey: 'accountNumber',
             header: (data) => <TableHeaderToggle {...data}>Account Number</TableHeaderToggle>,
             cell: ({ row }) => {
-                const accountNo = `${row.original.CompanyDebtor.accountNumber}`;
+                const accountNo = `${row.original.CompanyDebtor?.accountNumber || 'N/A'}`;
                 return (
                     <div className="flex items-center gap-2">
                         <CreditCard className="!h-4 !w-4" />
@@ -307,7 +307,7 @@ const ViewAccountSalesInvoice = () => {
         setPrintData({
             accountSales: data,
             cartItems: data.DebtorInvoicingOrderItems,
-            accountNumber: data.CompanyDebtor.accountNumber,
+            accountNumber: data.CompanyDebtor?.accountNumber,
         });
     };
 
