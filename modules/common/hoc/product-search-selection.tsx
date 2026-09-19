@@ -111,7 +111,7 @@ export function ProductSearchSelection({
             return;
         }
 
-        let productOnHand = product?.stockOnHand || 0;
+        let productOnHand = product?.availableStock ?? (product?.stockOnHand || 0);
 
         if (product?.reportToItemChildren && product?.reportToItemChildren?.length !== 0) {
             productOnHand -= product.reportToItemChildren?.reduce(
@@ -201,7 +201,7 @@ export function ProductSearchSelection({
                     products.data.rows.map((p) => ({
                         itemCode: p.itemCode,
                         barcode: p.barcode,
-                        stock: p.stockOnHand,
+                        stock: p.availableStock ?? p.stockOnHand,
                     }))
                 );
 
@@ -294,7 +294,7 @@ export function ProductSearchSelection({
                             ) : products?.data?.rows && products.data.rows.length > 0 ? (
                                 <div className="p-0">
                                     {products.data.rows.map((product) => {
-                                        let stockOnHand = +product?.stockOnHand;
+                                        let stockOnHand = product?.availableStock ?? +product?.stockOnHand;
 
                                         if (
                                             product.reportToItemChildren &&

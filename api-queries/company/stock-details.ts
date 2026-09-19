@@ -127,6 +127,7 @@ export interface StockDetails {
     allowSellingIntoNegative: boolean;
     allowDiscount: boolean;
     stockOnHand: number;
+    availableStock?: number;
     itemOnHold: boolean;
     dormantDays: number | null;
     scaleItem: boolean | null;

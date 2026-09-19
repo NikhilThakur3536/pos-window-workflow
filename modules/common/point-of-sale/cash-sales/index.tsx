@@ -670,7 +670,7 @@ const handleConfirmQuickAdd = useCallback(() => {
             const updatedItems = [...prevItems];
             const existingItem = updatedItems[existingItemIndex];
 
-            if (existingItem.quantity === formProduct.stockOnHand && !supervisorDetails) {
+            if (existingItem.quantity === (formProduct.availableStock ?? formProduct.stockOnHand) && !supervisorDetails) {
                 toast.error('Max limit reached');
                 return prevItems;
             }
@@ -1226,6 +1226,7 @@ const handleConfirmQuickAdd = useCallback(() => {
                                             return {
                                                 ...row,
                                                 stockOnHand: row.stockOnHand - cartItem.quantity,
+                                                availableStock: (row.availableStock ?? row.stockOnHand) - cartItem.quantity,
                                             };
                                         else return row;
                                     }),
@@ -1407,7 +1408,7 @@ const handleConfirmQuickAdd = useCallback(() => {
                                 className="h-6 w-6 bg-transparent"
                                 onClick={(e) => {
                                     e.preventDefault();
-                                    if (item.stockOnHand === item.quantity && !supervisorDetails) {
+                                    if ((item.availableStock ?? item.stockOnHand) === item.quantity && !supervisorDetails) {
                                         setIsInventoryZero(true);
                                         toast.error('Max limit reached');
                                     } else {

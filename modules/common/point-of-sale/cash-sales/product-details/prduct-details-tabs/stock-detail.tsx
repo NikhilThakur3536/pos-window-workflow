@@ -30,7 +30,7 @@ export default function StockDetail({ product }: StockDetailProps) {
               //   futureCost: 0.0,
               //   managerCost: 0.0,
               posSales: 0.0,
-              availableOnhand: 0.0,
+              availableOnhand: product.availableStock ?? 0,
           }
         : DUMMY_STOCK_DETAILS;
 

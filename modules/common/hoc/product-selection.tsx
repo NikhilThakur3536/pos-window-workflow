@@ -81,7 +81,7 @@ export function ProductSelection({
                 label: 'Stock',
                 className: 'text-center',
                 render: (item: StockDetails) => {
-                    let stockOnHand = +item?.stockOnHand;
+                    const stockOnHand = item?.availableStock ?? +item?.stockOnHand;
 
                     // if (item.reportToItemChildren && item.reportToItemChildren?.length !== 0) {
                     //     stockOnHand -= item.reportToItemChildren?.reduce(
@@ -181,7 +181,7 @@ export function ProductSelection({
             return;
         }
 
-        let productOnHand = selectedProductInModal.stockOnHand;
+        let productOnHand = selectedProductInModal.availableStock ?? selectedProductInModal.stockOnHand;
         // if (selectedProductInModal.reportToItemChildren && selectedProductInModal.reportToItemChildren?.length !== 0) {
         //     productOnHand -= selectedProductInModal.reportToItemChildren?.reduce(
         //         (sum, prod) => sum + (prod.stockOnHand || 0) * (prod.packSize || 0),
