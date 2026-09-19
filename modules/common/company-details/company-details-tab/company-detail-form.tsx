@@ -22,7 +22,7 @@ import {
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
-import { bankAccountTypes } from '@/lib/constant';
+import BankAccountTypeSelect from '@/components/custom-components/bank-account-type-select';
 import { LanguageDetails, useGetLanguages } from '@/api-queries/system/languages';
 import { CharacterSetDetails, useGetCharacterSets } from '@/api-queries/system/character-sets';
 import { useGetCompanyStates } from '@/api-queries/locations/state';
@@ -348,18 +348,11 @@ const CompanyDetailForm = ({
                                                     Type <MandatoryField parentFontSize={true} />
                                                 </Label>
                                                 <FormControl>
-                                                    <Select onValueChange={field.onChange} value={field.value}>
-                                                        <SelectTrigger className="!h-7 text-xs">
-                                                            <SelectValue placeholder="Select bank account type" />
-                                                        </SelectTrigger>
-                                                        <SelectContent>
-                                                            {bankAccountTypes?.map((data) => (
-                                                                <SelectItem key={data} value={data}>
-                                                                    {data}
-                                                                </SelectItem>
-                                                            ))}
-                                                        </SelectContent>
-                                                    </Select>
+                                                    <BankAccountTypeSelect
+                                                        value={field.value}
+                                                        onValueChange={field.onChange}
+                                                        className="h-7 w-full text-xs"
+                                                    />
                                                 </FormControl>
                                                 <FormMessage className="text-[10px]" />
                                             </FormItem>

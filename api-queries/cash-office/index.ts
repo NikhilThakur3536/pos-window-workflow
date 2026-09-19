@@ -1071,6 +1071,33 @@ export const useConfirmCashOfficeWithdrawal = () => {
     });
 };
 
+export type CashOfficeBankListInput = {
+    cashOfficeSessionId?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    limit?: number;
+    offset?: number;
+};
+
+export async function getCashOfficeBankList(
+    props: CashOfficeBankListInput,
+): Promise<GetCashOfficeListResponse<CashOfficeTransaction>> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.bankList.url,
+            method: apiUrls.cashOffice.bankList.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useGetCashOfficeBankList = (props: CashOfficeBankListInput) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.cashOffice), 'bank-list', props],
+        queryFn: async () => await getCashOfficeBankList(props),
+    });
+};
+
 // --------------------------------------- RECONCILIATION (3207) ---------------------------------------
 
 export async function getCashOfficeReconciliationPreview(data: {

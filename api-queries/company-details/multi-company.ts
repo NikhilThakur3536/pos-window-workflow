@@ -112,7 +112,8 @@ export const useCreateCompanyData = () => {
 
 // Company Data - Update
 export async function updateCompanyData(data: CompanyUpdateSchema): Promise<MutateCompanyResponse> {
-    const { id, ...payload } = data;
+    const { id, bankAccountNumber, ...payload } = data;
+    void bankAccountNumber;
     return (
         await axiosInstance({
             url: apiUrls.company.data.update.url(id),

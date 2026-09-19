@@ -8,6 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import { UpdatedCompanyCreditor } from '@/types/creditor.types';
 import { useUpdateCreditorFn } from '@/api-queries/creditor';
+import BankAccountTypeSelect from '@/components/custom-components/bank-account-type-select';
 import { toast } from 'sonner';
 
 interface PaymentSettingsFormData {
@@ -131,16 +132,11 @@ const PaymentSettings = ({ creditor, onClose }: { creditor: UpdatedCompanyCredit
                                     name="bankAccountType"
                                     control={control}
                                     render={({ field }) => (
-                                        <Select onValueChange={field.onChange} value={field.value}>
-                                            <SelectTrigger className="col-span-2 h-8 w-full">
-                                                <SelectValue placeholder="Select account type" />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value="Cheque">Cheque</SelectItem>
-                                                <SelectItem value="Savings">Savings</SelectItem>
-                                                <SelectItem value="Credit">Credit</SelectItem>
-                                            </SelectContent>
-                                        </Select>
+                                        <BankAccountTypeSelect
+                                            value={field.value}
+                                            onValueChange={field.onChange}
+                                            className="col-span-2 h-8 w-full"
+                                        />
                                     )}
                                 />
                             </div>

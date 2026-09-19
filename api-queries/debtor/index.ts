@@ -1,5 +1,5 @@
 import { apiUrls, axiosDownloadCSV, axiosInstance, axiosNetworkInstance, handleError } from '@/api-queries';
-import { CompanyCreditor, CompanyDebtorType } from '@/types';
+import { BaseBankingInfo, CompanyCreditor, CompanyDebtorType } from '@/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getApiKey, getIDBKey } from '@/utils/helpers';
 import { getDBData, setDBData } from '@/offline/db';
@@ -80,7 +80,11 @@ export function useDebtor(id: string, enabled = true) {
 }
 
 // Debtor Create
-export const createDebtorFn = async (payload: Partial<CompanyCreditor>) => {
+export type CreateDebtorInput = Partial<CompanyCreditor> & {
+    bankingInfo?: Partial<BaseBankingInfo>;
+};
+
+export const createDebtorFn = async (payload: CreateDebtorInput) => {
     return (await axiosInstance.post(apiUrls.debtors.create.url, payload)).data;
 };
 

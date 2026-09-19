@@ -11,6 +11,7 @@ import { useCreateCreditorFn, useUpdateCreditorFn } from '@/api-queries/creditor
 import { toast } from 'sonner';
 import moment from 'moment-timezone';
 import { cleanDataPayload } from '@/utils/helpers';
+import BankAccountTypeSelect from '@/components/custom-components/bank-account-type-select';
 
 interface AccountInformationFormData {
     accountNumber: string;
@@ -39,6 +40,11 @@ interface AccountInformationFormData {
     deliveryAddressPostalCode?: string;
     deliveryRoute?: string;
     picture?: FileList | null;
+    bankName?: string;
+    bankAccount?: string;
+    bankBranchCode?: string;
+    bankAccountType?: string;
+    bankEftNumber?: string;
 }
 
 const AccountInformation = ({
@@ -75,19 +81,27 @@ const AccountInformation = ({
             deliveryAddress: creditor?.deliveryAddress || '',
             deliveryAddressPostalCode: creditor?.deliveryAddressPostalCode || '',
             deliveryRoute: creditor?.deliveryAddress || '',
+            bankName: creditor?.CompanyCreditorBankingInfo?.bankName || '',
+            bankAccount: creditor?.CompanyCreditorBankingInfo?.bankAccount || '',
+            bankBranchCode: creditor?.CompanyCreditorBankingInfo?.bankBranchCode || '',
+            bankAccountType: creditor?.CompanyCreditorBankingInfo?.bankAccountType || '',
+            bankEftNumber: creditor?.CompanyCreditorBankingInfo?.bankEftNumber || '',
         },
     });
     const { mutate: createCreditor } = useCreateCreditorFn();
     const { mutate: updateCreditor } = useUpdateCreditorFn();
 
     const onSubmit = (data: AccountInformationFormData) => {
-        const payload = cleanDataPayload(data);
+        const { bankName, bankAccount, bankBranchCode, bankAccountType, bankEftNumber, ...rest } = data;
+        const bankingInfo = cleanDataPayload({ bankName, bankAccount, bankBranchCode, bankAccountType, bankEftNumber });
+        const payload = cleanDataPayload(rest);
 
         if (creditor) {
             updateCreditor(
                 {
                     creditorId: creditor?.id,
                     ...payload,
+                    bankingInfo,
                 },
                 {
                     onSuccess: () => {
@@ -106,6 +120,7 @@ const AccountInformation = ({
                 {
                     ...payload,
                     timezone: moment.tz.guess(),
+                    bankingInfo,
                 },
                 {
                     onSuccess: () => {
@@ -431,6 +446,54 @@ const AccountInformation = ({
                                     </Select>
                                     <Input {...register('deliveryRoute')} className="h-8 flex-1" />
                                 </div>
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    <Card className="flex-1 gap-0 overflow-hidden py-0 pb-2">
+                        <CardHeader className="mb-2 gap-0 bg-white px-4 py-1">
+                            <CardTitle className="text-sm">Banking Information</CardTitle>
+                        </CardHeader>
+                        <CardContent className="grid gap-2 p-4 py-0">
+                            <div className="grid grid-cols-3 items-center gap-2">
+                                <Label htmlFor="bankName" className="text-sm">
+                                    Bank Name
+                                </Label>
+                                <Input id="bankName" {...register('bankName')} className="col-span-2 h-8" />
+                            </div>
+                            <div className="grid grid-cols-3 items-center gap-2">
+                                <Label htmlFor="bankAccount" className="text-sm">
+                                    Bank Account
+                                </Label>
+                                <Input id="bankAccount" {...register('bankAccount')} className="col-span-2 h-8" />
+                            </div>
+                            <div className="grid grid-cols-3 items-center gap-2">
+                                <Label htmlFor="bankBranchCode" className="text-sm">
+                                    Branch Code
+                                </Label>
+                                <Input id="bankBranchCode" {...register('bankBranchCode')} className="col-span-2 h-8" />
+                            </div>
+                            <div className="grid grid-cols-3 items-center gap-2">
+                                <Label htmlFor="bankAccountType" className="text-sm">
+                                    Bank Account Type
+                                </Label>
+                                <Controller
+                                    name="bankAccountType"
+                                    control={control}
+                                    render={({ field }) => (
+                                        <BankAccountTypeSelect
+                                            value={field.value}
+                                            onValueChange={field.onChange}
+                                            className="col-span-2 h-8 w-full"
+                                        />
+                                    )}
+                                />
+                            </div>
+                            <div className="grid grid-cols-3 items-center gap-2">
+                                <Label htmlFor="bankEftNumber" className="text-sm">
+                                    Bank EFT Number
+                                </Label>
+                                <Input id="bankEftNumber" {...register('bankEftNumber')} className="col-span-2 h-8" />
                             </div>
                         </CardContent>
                     </Card>
