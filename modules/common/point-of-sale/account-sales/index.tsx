@@ -2548,7 +2548,7 @@ const AccountSales = () => {
                                 className="h-6 w-6 bg-transparent"
                                 onClick={(e) => {
                                     e.preventDefault();
-                                    if (item.stockOnHand === item.quantity && !supervisorDetails) {
+                                    if ((item.availableStock ?? item.stockOnHand) === item.quantity && !supervisorDetails) {
                                         setIsInventoryZero(true);
                                         toast.error('Max limit reached');
                                     } else {
@@ -2955,6 +2955,7 @@ const AccountSales = () => {
                                         return {
                                             ...row,
                                             stockOnHand: row.stockOnHand - cartItem.quantity,
+                                            availableStock: (row.availableStock ?? row.stockOnHand) - cartItem.quantity,
                                         };
                                     else return row;
                                 }),
