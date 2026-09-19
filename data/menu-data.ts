@@ -470,6 +470,11 @@ export const getMenuData = (
                                                           href: '/processing/nst',
                                                           icon: Percent,
                                                       },
+                                                      {
+                                                          label: 'Near-Expiry Candidates',
+                                                          href: '/processing/nst/candidates',
+                                                          icon: CalendarClock,
+                                                      },
                                                   ]
                                                 : []),
                                             ...(isMenuPermission(
@@ -972,16 +977,51 @@ export const getMenuData = (
                            ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.MAINTENANCE.code)
                               ? [{ label: 'Maintenance', href: '/debtors/maintenance', icon: UserCog }]
                               : []),
-                          ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.RECEIPTS.code)
-                              ? [{ label: 'Receipts', href: '/debtors/receipts', icon: Receipt }]
-                              : []),
-                          // { label: 'Cash Deposits', href: '/', icon: Wallet },
-                          // { label: 'Deposit Refunds', href: '/', icon: HandCoins },
-                          // { label: 'Journals', href: '/', icon: Calculator },
-                          ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.ALLOCATIONS.code)
-                              ? [{ label: 'Allocations', href: '/debtors/allocations', icon: ArrowRightLeft }]
-                              : []),
-                          ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.TRANSACTIONS.code)
+                          ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.RECEIPTS.code) ||
+                           isMenuPermission(SYSTEM_MODULES.DEBTORS.ALLOCATIONS.code) ||
+                           isMenuPermission(SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION.code) ||
+                           isMenuPermission(SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION_LOG.code)
+                               ? [
+                                     {
+                                         label: 'Receipts & Allocations',
+                                         icon: Wallet,
+                                         subMenuItems: [
+                                             ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.RECEIPTS.code)
+                                                 ? [
+                                                       {
+                                                           label: 'Receipts',
+                                                           href: '/debtors/receipts',
+                                                           icon: Receipt,
+                                                       },
+                                                   ]
+                                                 : []),
+                                             ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.ALLOCATIONS.code)
+                                                 ? [
+                                                       {
+                                                           label: 'Allocations',
+                                                           href: '/debtors/allocations',
+                                                           icon: ArrowRightLeft,
+                                                       },
+                                                   ]
+                                                 : []),
+                                             ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION_LOG.code) ||
+                                             isMenuPermission(SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION.code)
+                                                 ? [
+                                                       {
+                                                           label: 'Group Payment Allocation',
+                                                           href: '/debtors/group-allocation',
+                                                           icon: UsersRound,
+                                                       },
+                                                   ]
+                                                 : []),
+                                         ],
+                                     },
+                                 ]
+                               : []),
+                           // { label: 'Cash Deposits', href: '/', icon: Wallet },
+                           // { label: 'Deposit Refunds', href: '/', icon: HandCoins },
+                           // { label: 'Journals', href: '/', icon: Calculator },
+                           ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.TRANSACTIONS.code)
                               ? [{ label: 'Transactions', href: '/debtors/transactions', icon: CreditCard }]
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.ENQUIRIES.code) ||
@@ -1157,6 +1197,11 @@ export const getMenuData = (
                                                           label: 'NST Disposition Workspace',
                                                           href: '/processing/nst',
                                                           icon: Percent,
+                                                      },
+                                                      {
+                                                          label: 'Near-Expiry Candidates',
+                                                          href: '/processing/nst/candidates',
+                                                          icon: CalendarClock,
                                                       },
                                                   ]
                                                 : []),

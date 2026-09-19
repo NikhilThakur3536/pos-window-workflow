@@ -41,6 +41,7 @@ import { useNetworkStore } from '@/stores/network.store';
 import { useInvoiceCountState } from '@/stores/invoice-count.store';
 import { generateInvoiceNumber } from '@/utils/helpers';
 import moment from 'moment-timezone';
+import { useGetStockDispositions, StockDisposition } from '@/api-queries/nst';
 
 const QUANTITY_APPROVAL_KEY = 'ACCOUNT_SALE_QUANTITY_OVERRIDE' as const;
 const DISCOUNT_APPROVAL_KEY = 'ACCOUNT_SALE_DISCOUNT_OVERRIDE' as const;
@@ -67,6 +68,11 @@ interface RecommendationCartItem {
     accountSaleTargetStockDays?: number;
     accountSaleSeasonalUpliftPercent?: number;
     accountSaleQuantityOverride?: boolean;
+    stockDispositionId?: string;
+    stockDispositionVersion?: number;
+    dispositionType?: string;
+    originalUnitPrice?: number;
+    dispositionDiscountAmount?: number;
 }
 
 const Orders = () => {
@@ -305,6 +311,25 @@ const CreateOrderDialog = ({ open, onClose }: CreateOrderDialogProps) => {
     const { asInvoiceCount, setASInvoiceCount } = useInvoiceCountState();
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
+    // Active stock-disposition (NST) batches. Only ACTIVE dispositions are sellable.
+    const activeDispositions: StockDisposition[] =
+        useGetStockDispositions({ status: 'ACTIVE', limit: 500 })?.data?.data?.rows || [];
+
+    const dispositionByProduct = useMemo(() => {
+        const map: Record<string, StockDisposition> = {};
+        for (const d of activeDispositions) {
+            if (!d.companyStockDetailId) continue;
+            if (map[d.companyStockDetailId]) {
+                if ((d.remainingQuantity ?? 0) < (map[d.companyStockDetailId].remainingQuantity ?? 0)) {
+                    map[d.companyStockDetailId] = d;
+                }
+            } else {
+                map[d.companyStockDetailId] = d;
+            }
+        }
+        return map;
+    }, [activeDispositions]);
+
     const { data: debtorRes } = useDebtorList({ companyDebtorType: 'COMPANY_OWNED', limit: 1000, offset: 0 });
     const stores = debtorRes?.data?.rows || [];
 
@@ -350,12 +375,20 @@ const CreateOrderDialog = ({ open, onClose }: CreateOrderDialogProps) => {
         }
         setIsProductSelectionOpen(false);
 
-        const unitPrice = companyStockPrice.priceInclusive || 0;
+        const baseUnitPrice = companyStockPrice.priceInclusive || 0;
         const existing = items.find((item) => item.id === product.id);
         if (existing) {
             toast.error('This item is already on the order.');
             return;
         }
+
+        const disposition = dispositionByProduct[product.id];
+        const discountPct = disposition?.discountPercentage ?? 0;
+        const unitPrice = disposition?.unitPrice != null
+            ? disposition.unitPrice
+            : disposition
+              ? Math.round(baseUnitPrice * (1 - discountPct / 100) * 100) / 100
+              : baseUnitPrice;
 
         const newItem: RecommendationCartItem = {
             id: product.id,
@@ -371,6 +404,15 @@ const CreateOrderDialog = ({ open, onClose }: CreateOrderDialogProps) => {
             requestedQuantity: 1,
             discount: 0,
             lineTotal: unitPrice,
+            ...(disposition
+                ? {
+                      stockDispositionId: disposition.id,
+                      stockDispositionVersion: disposition.stockDispositionVersion ?? 1,
+                      dispositionType: disposition.dispositionType,
+                      originalUnitPrice: baseUnitPrice,
+                      dispositionDiscountAmount: Math.round((baseUnitPrice - unitPrice) * 100) / 100,
+                  }
+                : {}),
         };
         setItems((prev) => [...prev, newItem]);
     };
@@ -477,6 +519,12 @@ const CreateOrderDialog = ({ open, onClose }: CreateOrderDialogProps) => {
                 unitPrice: item.unitPrice,
                 discount: item.discount,
                 lineTotal: +item.lineTotal.toFixed(2),
+                ...(item.stockDispositionId
+                    ? {
+                          stockDispositionId: item.stockDispositionId,
+                          stockDispositionVersion: item.stockDispositionVersion,
+                      }
+                    : {}),
             })),
         };
     };
@@ -632,7 +680,17 @@ const CreateOrderDialog = ({ open, onClose }: CreateOrderDialogProps) => {
                                     {items.map((item, index) => (
                                         <tr key={item.id} className="border-b align-top">
                                             <td className="p-2 font-mono text-xs">{item.itemCode}</td>
-                                            <td className="max-w-[180px] truncate p-2">{item.description}</td>
+                                            <td className="max-w-[180px] p-2">
+                                                <div className="truncate">{item.description}</div>
+                                                {item.stockDispositionId ? (
+                                                    <span className="mt-0.5 inline-flex items-center rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-700">
+                                                        {(item.dispositionType || 'NST').replace(/_/g, ' ')}
+                                                        {item.originalUnitPrice != null && item.dispositionDiscountAmount != null
+                                                            ? ` was ${currencySymbol}${item.originalUnitPrice.toFixed(2)} · save ${currencySymbol}${item.dispositionDiscountAmount.toFixed(2)}`
+                                                            : ''}
+                                                    </span>
+                                                ) : null}
+                                            </td>
                                             <td className="p-2 text-right">{item.stockOnHand}</td>
                                             <td className="p-2 text-right">
                                                 {item.recommendedQuantity != null ? (

@@ -61,6 +61,11 @@ export interface AccountSaleCartItemBase {
     taxPercent?: number;
     taxAmount?: number;
     taxableAmount?: number;
+    stockDispositionId?: string;
+    stockDispositionVersion?: number;
+    dispositionType?: string;
+    originalUnitPrice?: number;
+    dispositionDiscountAmount?: number;
 }
 
 export type AccountSaleCartItem = AccountSaleCartItemBase & StockDetails;
@@ -177,6 +182,8 @@ export const cartItemSchema = z.object({
     freeQuantity: z.number().optional(),
     discount: z.number().optional(),
     lineTotal: z.number().nonnegative(),
+    stockDispositionId: z.string().optional(),
+    stockDispositionVersion: z.number().optional(),
 });
 
 export const paymentSchema = z.object({

@@ -70,7 +70,12 @@ export interface CashSaleCartItemBase {
     taxName?: string;
     taxPercent?: number;
     companyTaxRateId?: string | null;
-    taxRateId?:string
+    taxRateId?:string;
+    stockDispositionId?: string;
+    stockDispositionVersion?: number;
+    dispositionType?: string;
+    originalUnitPrice?: number;
+    dispositionDiscountAmount?: number;
 }
 
 export type CashSaleCartItem = CashSaleCartItemBase & StockDetails;
@@ -197,6 +202,8 @@ export const cartItemSchema = z.object({
     isFree: z.boolean().optional(),
     discount: z.number().nonnegative(),
     lineTotal: z.number().nonnegative(),
+    stockDispositionId: z.string().optional(),
+    stockDispositionVersion: z.number().optional(),
 });
 
 export const cashSalesBaseSchema = z.object({

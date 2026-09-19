@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Box, Plus, QrCode, ShieldCheck, XCircle, PackageX, Truck, Eye } from 'lucide-react';
+import { Box, Plus, QrCode, ShieldCheck, XCircle, PackageX, Truck, FileText, UserCheck } from 'lucide-react';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -113,12 +113,102 @@ const NSTIndex = () => {
         {
             accessorKey: 'values',
             header: 'Values',
-            cell: ({ row }) => (
-                <div className="space-y-1">
-                    <div>Original: {currencySymbol} {(row.original.originalValue ?? 0).toFixed(2)}</div>
-                    <div>Realised: {currencySymbol} {(row.original.realisedValue ?? 0).toFixed(2)}</div>
-                </div>
-            ),
+            cell: ({ row }) => {
+                const d = row.original;
+                const discount = d.discountPercentage ?? 0;
+                const finalPrice =
+                    d.unitPrice != null ? d.unitPrice : d.originalValue != null ? (d.originalValue / (d.allocatedQuantity || 1)) * (1 - discount / 100) : undefined;
+                const originalPrice = d.unitPrice != null && discount > 0 ? d.unitPrice / (1 - discount / 100) : d.originalValue && d.allocatedQuantity ? d.originalValue / d.allocatedQuantity : undefined;
+                return (
+                    <div className="space-y-1">
+                        <div>
+                            Original: {currencySymbol} {(originalPrice ?? (d.originalValue ?? 0)).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        </div>
+                        {discount > 0 ? (
+                            <div>
+                                Discount: <span className="font-medium text-green-600">{discount}%</span>
+                            </div>
+                        ) : null}
+                        {finalPrice != null ? (
+                            <div>
+                                Final Price: {currencySymbol} {finalPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                            </div>
+                        ) : null}
+                    </div>
+                );
+            },
+        },
+        {
+            accessorKey: 'detail',
+            header: 'Detail',
+            cell: ({ row }) => {
+                const d = row.original;
+                const photos = d.photoUrls || [];
+                const ruleName = d.Rule?.name || d.stockDispositionRuleName || 'N/A';
+                return (
+                    <div className="max-w-[220px] space-y-1">
+                        {ruleName !== 'N/A' ? (
+                            <div className="flex items-center gap-1 text-xs">
+                                <ShieldCheck className="h-3 w-3 text-blue-500" />
+                                <span className="truncate">{ruleName}</span>
+                            </div>
+                        ) : null}
+                        {d.reason ? <div className="break-words text-xs text-muted-foreground">Reason: {d.reason}</div> : null}
+                        {d.batchNumber || d.expiryDate ? (
+                            <div className="text-xs text-muted-foreground">
+                                {d.batchNumber ? `Batch: ${d.batchNumber}` : ''}
+                                {d.batchNumber && d.expiryDate ? ' · ' : ''}
+                                {d.expiryDate ? `Expiry: ${moment(d.expiryDate).format('DD MMM, YY')}` : ''}
+                            </div>
+                        ) : null}
+                        {photos.length ? (
+                            <div className="flex items-center gap-1">
+                                <button
+                                    type="button"
+                                    className="relative h-8 w-8 overflow-hidden rounded-md border"
+                                    title={photos[0]}
+                                    onClick={() => window.open(photos[0], '_blank')}
+                                >
+                                    <img src={photos[0]} alt="NST" className="h-full w-full object-cover" />
+                                </button>
+                                {photos.slice(1, 4).map((url, i) => (
+                                    <button
+                                        key={i}
+                                        type="button"
+                                        className="relative h-8 w-8 overflow-hidden rounded-md border"
+                                        title={url}
+                                        onClick={() => window.open(url, '_blank')}
+                                    >
+                                        <img src={url} alt="NST" className="h-full w-full object-cover" />
+                                    </button>
+                                ))}
+                            </div>
+                        ) : null}
+                    </div>
+                );
+            },
+        },
+        {
+            accessorKey: 'approval',
+            header: 'Approval',
+            cell: ({ row }) => {
+                const d = row.original;
+                if (d.status === 'PENDING_APPROVAL') return <Badge className="bg-amber-100 text-xs text-amber-700">Approval required</Badge>;
+                if (d.approvedBy || d.approvedAt) {
+                    return (
+                        <div className="space-y-1">
+                            <div className="flex items-center gap-1 text-xs">
+                                <UserCheck className="h-3 w-3 text-green-600" />
+                                {d.approvedBy || 'Approved'}
+                            </div>
+                            {d.approvedAt ? (
+                                <div className="text-xs text-muted-foreground">{moment(d.approvedAt).format('DD MMM, YY HH:mm')}</div>
+                            ) : null}
+                        </div>
+                    );
+                }
+                return <div className="text-xs text-muted-foreground">—</div>;
+            },
         },
         {
             accessorKey: 'status',
@@ -158,9 +248,9 @@ const NSTIndex = () => {
                             </Button>
                         </>
                     ) : null}
-                    {row.original.status === 'APPROVED' && row.original.pdfUrl ? (
-                        <Button variant="ghost" size="sm" className="h-8 w-8 p-0" title="View label" onClick={() => window.open(row.original.pdfUrl as string, '_blank')}>
-                            <Eye className="h-4 w-4 text-blue-600" />
+                    {['APPROVED', 'ACTIVE'].includes(row.original.status) && (row.original.labelUrl || row.original.pdfUrl) ? (
+                        <Button variant="ghost" size="sm" className="h-8 w-8 p-0" title="View label" onClick={() => window.open((row.original.labelUrl || row.original.pdfUrl) as string, '_blank')}>
+                            <FileText className="h-4 w-4 text-blue-600" />
                         </Button>
                     ) : null}
                 </div>

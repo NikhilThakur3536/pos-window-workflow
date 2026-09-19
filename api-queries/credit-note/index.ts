@@ -33,6 +33,8 @@ export interface CartItemReponse {
     unitPrice: number;
     lineTotal: number;
     discount: number;
+    stockDispositionId?: string;
+    stockDispositionVersion?: number;
 }
 
 export interface CreditNoteCartItemBase {
@@ -43,6 +45,8 @@ export interface CreditNoteCartItemBase {
     unitPrice: number;
     isNewRow?: boolean;
     companyStockPricingId?: string;
+    stockDispositionId?: string;
+    stockDispositionVersion?: number;
     type: {
         name: string;
     };
@@ -157,6 +161,8 @@ export const cartItemSchema = z.object({
     unitPrice: z.number().nonnegative(),
     discount: z.number().optional(),
     lineTotal: z.number().nonnegative(),
+    stockDispositionId: z.string().optional(),
+    stockDispositionVersion: z.number().optional(),
 });
 
 export const creditNoteBaseSchema = z.object({

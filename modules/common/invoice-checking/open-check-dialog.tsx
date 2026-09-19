@@ -204,8 +204,9 @@ const OpenInvoiceCheckDialog = ({ open, onClose }: OpenInvoiceCheckDialogProps) 
                     <DialogHeader>
                         <DialogTitle>Open Invoice Check</DialogTitle>
                         <DialogDescription>
-                            Start a new invoice-checking session from a source document. The session must be recorded (checked),
-                            resolved, approved and posted before the goods are accepted.
+                            Start a new invoice-checking session from a source document. The received goods are counted
+                            (checked), discrepancies are resolved and the session is approved by a manager before the goods
+                            are accepted.
                         </DialogDescription>
                     </DialogHeader>
 

@@ -38,7 +38,7 @@ interface ResolveCheckDialogProps {
     onClose: () => void;
 }
 
-const LINKED_DOCUMENT_TYPES = ['SUPPLIER_RETURN', 'CREDIT_NOTE', 'RETURN_ORDER', 'OTHER'] as const;
+const LINKED_DOCUMENT_TYPES = ['CREDIT_NOTE_REQ', 'RETURN_NOTE', 'CREDIT_NOTE', 'RETURN_ORDER', 'OTHER'] as const;
 
 const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps) => {
     const resolveMutation = useResolveInvoiceCheck();

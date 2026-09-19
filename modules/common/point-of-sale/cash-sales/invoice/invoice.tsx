@@ -285,6 +285,18 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                                             {(item as CashSaleInvoiceType['cartItems'][number])?.isFree
                                                 ? '(Free)'
                                                 : ''}
+                                            {item.stockDispositionId ? (
+                                                <>
+                                                    <br />
+                                                    <span style={{ fontSize: FS.tiny, fontWeight: FW.bold }}>
+                                                        NST{' '}
+                                                        {(item.dispositionType || '').replace(/_/g, ' ')}
+                                                        {item.originalUnitPrice != null
+                                                            ? ` (was ${currencySymbol}${item.originalUnitPrice.toFixed(2)})`
+                                                            : ''}
+                                                    </span>
+                                                </>
+                                            ) : null}
                                         </TableCell>
 
                                         <TableCell

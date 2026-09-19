@@ -56,6 +56,7 @@ import BarcodeScanner from '../../hoc/bar-code-scanner';
 import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
 import { AppliedPromotionDetails } from '@/api-queries/promotions';
 import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
+import { useGetStockDispositions, StockDisposition } from '@/api-queries/nst';
 
 export interface SplitPaymentEntry {
     tenderTypeId: string;
@@ -88,6 +89,44 @@ export default function POSScreen() {
 
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
     const isCompanyDebtor = useAuthUser((state) => state.user?.userType) === 'COMPANY-DEBTOR-USER';
+
+    // Active stock-disposition (NST) batches. Only ACTIVE dispositions are sellable.
+    const activeDispositions: StockDisposition[] =
+        useGetStockDispositions({ status: 'ACTIVE', limit: 500 })?.data?.data?.rows || [];
+
+    const dispositionByProduct = useMemo(() => {
+        const map: Record<string, StockDisposition> = {};
+        for (const d of activeDispositions) {
+            if (!d.companyStockDetailId) continue;
+            if (map[d.companyStockDetailId]) {
+                if ((d.remainingQuantity ?? 0) < (map[d.companyStockDetailId].remainingQuantity ?? 0)) {
+                    map[d.companyStockDetailId] = d;
+                }
+            } else {
+                map[d.companyStockDetailId] = d;
+            }
+        }
+        return map;
+    }, [activeDispositions]);
+
+    const buildDispositionAttach = useCallback(
+        (productId: string, baseUnitPrice: number) => {
+            const d = dispositionByProduct[productId];
+            if (!d) return null;
+            const discountPct = d.discountPercentage ?? 0;
+            const discountedPrice =
+                d.unitPrice != null ? d.unitPrice : Math.round(baseUnitPrice * (1 - discountPct / 100) * 100) / 100;
+            return {
+                stockDispositionId: d.id,
+                stockDispositionVersion: d.stockDispositionVersion ?? 1,
+                dispositionType: d.dispositionType,
+                originalUnitPrice: baseUnitPrice,
+                dispositionDiscountAmount: Math.round((baseUnitPrice - discountedPrice) * 100) / 100,
+                unitPrice: discountedPrice,
+            };
+        },
+        [dispositionByProduct],
+    );
 
     const isElectronApp = process.env.NEXT_PUBLIC_IS_ELECTRON_APP === 'true';
     const screenHeight = isElectronApp ? 'h-[75vh]' : 'h-[81vh]';
@@ -320,29 +359,39 @@ const lineTotal = useMemo(() => calculateLineTotal(), [calculateLineTotal]);
                     return updatedItems;
                 }
 
-                const baseAmount = pricing.priceInclusive * quantityToAdd
+                const disp = buildDispositionAttach(product.id, pricing.priceInclusive);
+                const unitPrice = disp ? disp.unitPrice : pricing.priceInclusive;
+                const baseAmount = unitPrice * quantityToAdd;
 
                 return [
                     ...prevItems,
                     {
                         ...product,
                         quantity: quantityToAdd,
-                        discount: finalDiscount,
-                        unitPrice:
-                            pricing.priceInclusive,
-                        lineTotal:baseAmount - finalDiscount,
+                        discount: 0,
+                        unitPrice,
+                        lineTotal: baseAmount,
                         comment: '',
                         lineComment: '',
                         companyStockPricingId:
                             pricing.id,
                         selectedPricing: pricing,
+                        ...(disp
+                            ? {
+                                  stockDispositionId: disp.stockDispositionId,
+                                  stockDispositionVersion: disp.stockDispositionVersion,
+                                  dispositionType: disp.dispositionType,
+                                  originalUnitPrice: disp.originalUnitPrice,
+                                  dispositionDiscountAmount: disp.dispositionDiscountAmount,
+                              }
+                            : {}),
                     },
                 ];
             });
 
 
         },
-        []
+        [buildDispositionAttach]
     );
 
     const handleQuickAddFromScan = useCallback((product: StockDetails | null, pricing: CartItemPricingType | null) => {
@@ -642,9 +691,11 @@ const handleConfirmQuickAdd = useCallback(() => {
         }
 
         // New item
-        const baseAmount = formPrice.priceInclusive * quantityToAdd;
+        const disp = buildDispositionAttach(formProduct.id, formPrice.priceInclusive);
+        const unitPrice = disp ? disp.unitPrice : formPrice.priceInclusive;
+        const baseAmount = unitPrice * quantityToAdd;
         const manualDiscountAmount = baseAmount * (manualDiscountPercent / 100);
-        const finalDiscount = discountAmount || manualDiscountAmount;
+        const finalDiscount = disp ? 0 : discountAmount || manualDiscountAmount;
 
         return [
             ...prevItems,
@@ -652,12 +703,21 @@ const handleConfirmQuickAdd = useCallback(() => {
                 ...formProduct,
                 quantity: quantityToAdd,
                 discount: finalDiscount,
-                unitPrice: formPrice.priceInclusive,
+                unitPrice,
                 lineTotal: baseAmount - finalDiscount,
                 comment: formComment,
                 lineComment: formLineComment,
                 companyStockPricingId: formPrice?.id,
                 selectedPricing: formPrice,
+                ...(disp
+                    ? {
+                          stockDispositionId: disp.stockDispositionId,
+                          stockDispositionVersion: disp.stockDispositionVersion,
+                          dispositionType: disp.dispositionType,
+                          originalUnitPrice: disp.originalUnitPrice,
+                          dispositionDiscountAmount: disp.dispositionDiscountAmount,
+                      }
+                    : {}),
             },
         ];
     });
@@ -675,6 +735,7 @@ const handleConfirmQuickAdd = useCallback(() => {
     isOnline,
     supervisorDetails,
     currencySymbol,
+    buildDispositionAttach,
 ]);
 
     // const handleSelectSerialNumber = useCallback(
@@ -1255,6 +1316,20 @@ const handleConfirmQuickAdd = useCallback(() => {
                         </Tooltip>
                     </TooltipProvider>
                 ),
+            },
+            {
+                key: 'nst',
+                label: 'NST',
+                className: 'w-[110px]',
+                render: (item: CashSaleCartItem) =>
+                    item.stockDispositionId ? (
+                        <span className="inline-flex items-center rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-700">
+                            {(item.dispositionType || 'NST').replace(/_/g, ' ')}
+                            {item.dispositionDiscountAmount != null
+                                ? ` -${currencySymbol}${item.dispositionDiscountAmount.toFixed(2)}`
+                                : ''}
+                        </span>
+                    ) : null,
             },
             {
                 key: 'quantity',

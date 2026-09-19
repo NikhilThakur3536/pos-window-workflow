@@ -45,6 +45,7 @@ export interface CashRefundsDetails extends CashRefundCreateSchema {
 
 export interface CashRefundCartItemBase {
     companyStockPricingId: string;
+    posCashSaleOrderItemId?: string;
     quantity: number;
     selectedSerialNumber?: string;
     unitPrice: number;
@@ -165,6 +166,7 @@ export type CashRefundCustomerSchema = z.infer<typeof cashSaleCustomerSchema>;
 export const cartItemSchema = z.object({
     companyStockDetailId: z.string().min(1, 'Product is required'),
     companyStockPricingId: z.string().min(1, 'Invalid or no pricing found'),
+    posCashSaleOrderItemId: z.string().optional(),
     description: z.string().optional(),
     quantity: z.number().min(1, 'Quantity must be at least 1'),
     unitPrice: z.number().nonnegative(),

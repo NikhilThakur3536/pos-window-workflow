@@ -123,6 +123,28 @@ export const useGetDispositionRules = (props?: GetDispositionRuleListProps) => {
     });
 };
 
+export interface GetDispositionRuleByIdProps {
+    id: string;
+}
+
+export async function getDispositionRuleById(props: GetDispositionRuleByIdProps): Promise<{ success: boolean; data: DispositionRule }> {
+    return (
+        await axiosInstance({
+            url: apiUrls.stockDisposition.rules.get.url,
+            method: apiUrls.stockDisposition.rules.get.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useGetDispositionRuleById = (props: GetDispositionRuleByIdProps | null) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.stockDisposition), 'rules', 'get', props],
+        enabled: !!props?.id,
+        queryFn: async () => await getDispositionRuleById(props as GetDispositionRuleByIdProps),
+    });
+};
+
 export async function createDispositionRule(data: DispositionRuleCreateSchema) {
     return (
         await axiosInstance({
@@ -285,6 +307,9 @@ export interface StockDisposition {
     photoUrls?: string[];
     pdfUrl?: string;
     labelUrl?: string;
+    batchNumber?: string;
+    expiryDate?: string;
+    stockDispositionRuleName?: string;
     status: NSTStatus;
     stockDispositionVersion?: number;
     approvalId?: string;

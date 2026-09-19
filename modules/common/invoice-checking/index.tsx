@@ -12,7 +12,7 @@ import { DataTable } from '@/components/dynamic-table/data-table';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { toast } from 'sonner';
-import { Plus, Eye, ClipboardCheck, Handshake, CheckCircle2, Send, XCircle, Loader2 } from 'lucide-react';
+import { Plus, Eye, ClipboardCheck, Handshake, CheckCircle2, XCircle, Loader2 } from 'lucide-react';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
@@ -20,7 +20,6 @@ import type { ColumnDef } from '@tanstack/react-table';
 import {
     useGetInvoiceCheckList,
     useApproveInvoiceCheck,
-    usePostInvoiceCheck,
     useCancelInvoiceCheck,
     type InvoiceCheckingSession,
     type InvoiceCheckStatus,
@@ -37,15 +36,14 @@ import ViewCheckDialog from './view-check-dialog';
 const MODULE_CODE = SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.code;
 
 const STATUS_VARIANTS: Record<string, string> = {
+    OPEN: 'bg-emerald-100 text-emerald-800',
     CHECKING: 'bg-blue-100 text-blue-800',
-    CHECKED: 'bg-amber-100 text-amber-800',
-    RESOLVED: 'bg-violet-100 text-violet-800',
+    REVIEW: 'bg-violet-100 text-violet-800',
     APPROVED: 'bg-cyan-100 text-cyan-800',
-    POSTED: 'bg-green-100 text-green-800',
     CANCELLED: 'bg-red-100 text-red-800',
 };
 
-type LifecycleType = 'approve' | 'post' | 'cancel';
+type LifecycleType = 'approve' | 'cancel';
 
 const InvoiceChecking = () => {
     const userGroupPermissions = useUsersPermissions();
@@ -77,7 +75,6 @@ const InvoiceChecking = () => {
     const totalRowCount = query?.data?.data?.count || 0;
 
     const approveMutation = useApproveInvoiceCheck();
-    const postMutation = usePostInvoiceCheck();
     const cancelMutation = useCancelInvoiceCheck();
     const { approval, openApproval, closeApproval, setApproval } = useApprovalRequired();
 
@@ -93,11 +90,11 @@ const InvoiceChecking = () => {
     };
 
     const lifecycleMutation = (type: LifecycleType) =>
-        type === 'approve' ? approveMutation : type === 'post' ? postMutation : cancelMutation;
+        type === 'approve' ? approveMutation : cancelMutation;
 
     const handleLifecycleSuccess = (type: LifecycleType, data: { success: boolean; message?: string }) => {
         if (data?.success) {
-            toast.success(type === 'approve' ? 'Invoice check approved' : type === 'post' ? 'Invoice check posted' : 'Invoice check cancelled');
+            toast.success(type === 'approve' ? 'Invoice check approved' : 'Invoice check cancelled');
         } else {
             toast.error(data?.message || 'Action failed');
         }
@@ -117,7 +114,7 @@ const InvoiceChecking = () => {
             .catch((error) => {
                 const info = isApprovalRequiredError(error);
                 if (info) {
-                    const label = type === 'approve' ? 'Approve' : type === 'post' ? 'Post' : 'Cancel';
+                    const label = type === 'approve' ? 'Approve' : 'Cancel';
                     setApproval({ ...info, actionLabel: `${label} Invoice Check` });
                 } else {
                     pendingLifecycleRef.current = null;
@@ -144,7 +141,7 @@ const InvoiceChecking = () => {
             .catch((error) => {
                 const info = isApprovalRequiredError(error);
                 if (info) {
-                    const label = meta.type === 'approve' ? 'Approve' : meta.type === 'post' ? 'Post' : 'Cancel';
+                    const label = meta.type === 'approve' ? 'Approve' : 'Cancel';
                     setApproval({ ...info, actionLabel: `${label} Invoice Check` });
                 } else {
                     closeApproval();
@@ -263,7 +260,7 @@ const InvoiceChecking = () => {
                                 <Eye className="h-4 w-4" />
                             </Button>
 
-                            {status === 'CHECKING' && (
+                            {status === 'OPEN' && (
                                 <Button
                                     variant="ghost"
                                     size="sm"
@@ -278,12 +275,12 @@ const InvoiceChecking = () => {
                                 </Button>
                             )}
 
-                            {status === 'CHECKED' && (
+                            {status === 'CHECKING' && (
                                 <Button
                                     variant="ghost"
                                     size="sm"
                                     className="h-8 w-8 p-0"
-                                    title="Resolve"
+                                    title="Resolve discrepancies"
                                     onClick={() => requireUpdate(() => {
                                         setResolveTarget(session);
                                         setRecordTarget(null);
@@ -293,7 +290,7 @@ const InvoiceChecking = () => {
                                 </Button>
                             )}
 
-                            {status === 'RESOLVED' && (
+                            {status === 'REVIEW' && (
                                 <Button
                                     variant="ghost"
                                     size="sm"
@@ -305,19 +302,7 @@ const InvoiceChecking = () => {
                                 </Button>
                             )}
 
-                            {status === 'APPROVED' && (
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    className="h-8 w-8 p-0 text-green-700"
-                                    title="Post"
-                                    onClick={() => requireUpdate(() => runLifecycle('post', session.id))}
-                                >
-                                    <Send className="h-4 w-4" />
-                                </Button>
-                            )}
-
-                            {status === 'CHECKING' || status === 'CHECKED' || status === 'APPROVED' ? (
+                            {status === 'OPEN' || status === 'CHECKING' || status === 'REVIEW' ? (
                                 <Button
                                     variant="ghost"
                                     size="sm"

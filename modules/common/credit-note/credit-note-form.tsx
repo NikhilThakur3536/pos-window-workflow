@@ -129,6 +129,8 @@ const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
             discount: item.discount,
             unitPrice: item.unitPrice,
             lineTotal: item.lineTotal,
+            stockDispositionId: item.stockDispositionId,
+            stockDispositionVersion: item.stockDispositionVersion,
         }));
 
         setValue('items', formattedCartItems);
@@ -527,7 +529,9 @@ function QuantityCell({
                             type="number"
                             defaultValue={item.unitPrice.toFixed(2)}
                             step="0.01"
-                            className="h-6 w-full p-0 text-right text-xs"
+                            readOnly={!!item.stockDispositionId}
+                            title={item.stockDispositionId ? 'Controlled disposition price - cannot be edited' : ''}
+                            className={`h-6 w-full p-0 text-right text-xs ${item.stockDispositionId ? 'bg-muted cursor-not-allowed' : ''}`}
                             onBlur={(e) => {
                                 const parsed = parseFloat(e.target.value);
                                 if (!isNaN(parsed)) {
@@ -553,6 +557,8 @@ function QuantityCell({
                         <Input
                             type="number"
                             defaultValue={item.discount.toFixed(2)}
+                            readOnly={!!item.stockDispositionId}
+                            title={item.stockDispositionId ? 'Controlled disposition price - cannot be edited' : ''}
                             onBlur={(e) => {
                                 const parsed = parseFloat(e.target.value);
                                 if (!isNaN(parsed)) {
@@ -560,7 +566,7 @@ function QuantityCell({
                                 }
                             }}
                             step="0.01"
-                            className="h-6 w-full p-0 text-right text-xs"
+                            className={`h-6 w-full p-0 text-right text-xs ${item.stockDispositionId ? 'bg-muted cursor-not-allowed' : ''}`}
                         />
                     );
                 },
@@ -671,6 +677,8 @@ function QuantityCell({
                                     unitPrice,
                                     lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
                                     companyStockPricingId,
+                                    stockDispositionId: item.stockDispositionId,
+                                    stockDispositionVersion: item.stockDispositionVersion,
                                     type: item?.type,
                                     CompanyStockDetail: product,
                                 };
@@ -697,6 +705,8 @@ function QuantityCell({
                                     unitPrice,
                                     lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
                                     companyStockPricingId,
+                                    stockDispositionId: item.stockDispositionId,
+                                    stockDispositionVersion: item.stockDispositionVersion,
                                     type: item?.type,
                                     CompanyStockDetail: product,
                                 };
@@ -775,6 +785,8 @@ function QuantityCell({
                     companyStockPricingId: item.companyStockPricingId,
                     companyTaxRateId:item?.taxRateId || '',
                     type: { name: item?.selectedPricing?.type?.name || 'No Price' },
+                    stockDispositionId: item.stockDispositionId,
+                    stockDispositionVersion: item.stockDispositionVersion,
                 })),
             );
         } else {

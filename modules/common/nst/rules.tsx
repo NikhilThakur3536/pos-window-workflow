@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Edit, Plus, Trash2 } from 'lucide-react';
+import { Edit, Eye, Plus, Trash2 } from 'lucide-react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -12,6 +13,7 @@ import ConfirmDialog from '@/components/confirm-dialog';
 import {
     DispositionRule,
     useGetDispositionRules,
+    useGetDispositionRuleById,
     useDeleteDispositionRule,
 } from '@/api-queries/nst';
 import NSTRuleForm from './nst-rule-form';
@@ -28,6 +30,10 @@ const NSTRules = () => {
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 
     const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
+
+    const [viewRuleId, setViewRuleId] = useState<string | null>(null);
+    const detailQuery = useGetDispositionRuleById(viewRuleId ? { id: viewRuleId } : null);
+    const viewRule = detailQuery.data?.data;
 
     const query = useGetDispositionRules({ status: 'ACTIVE' });
     const { data, isLoading } = query;
@@ -113,6 +119,15 @@ const NSTRules = () => {
             header: () => <div className="text-center">Actions</div>,
             cell: ({ row }) => (
                 <div className="flex items-center justify-center gap-1">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 w-8 p-0"
+                        title="View Rule"
+                        onClick={() => setViewRuleId(row.original.id)}
+                    >
+                        <Eye className="h-4 w-4" />
+                    </Button>
                     <Button
                         variant="ghost"
                         size="sm"
@@ -231,6 +246,102 @@ const NSTRules = () => {
                     editData={editData}
                     key={editData?.id || 'new'}
                 />
+            )}
+
+            {viewRuleId && (
+                <PageLoader isLoading={detailQuery.isLoading}>
+                    <Dialog open={!!viewRuleId} onOpenChange={() => setViewRuleId(null)}>
+                        <DialogContent className="max-h-[85vh] overflow-auto sm:max-w-[640px]">
+                            <DialogHeader>
+                                <DialogTitle className="font-semibold">NST Rule Details</DialogTitle>
+                            </DialogHeader>
+                            {viewRule ? (
+                                <div className="space-y-3 text-xs">
+                                    <div className="grid grid-cols-2 gap-3">
+                                        <div>
+                                            <div className="text-muted-foreground">Code</div>
+                                            <div className="font-semibold">{viewRule.code || 'N/A'}</div>
+                                        </div>
+                                        <div>
+                                            <div className="text-muted-foreground">Name</div>
+                                            <div className="font-semibold">{viewRule.name || 'N/A'}</div>
+                                        </div>
+                                        <div>
+                                            <div className="text-muted-foreground">Disposition Type</div>
+                                            <div>{viewRule.dispositionType.replace(/_/g, ' ')}</div>
+                                        </div>
+                                        <div>
+                                            <div className="text-muted-foreground">Trigger Mode</div>
+                                            <div>{viewRule.triggerMode}</div>
+                                        </div>
+                                        <div>
+                                            <div className="text-muted-foreground">Near-Expiry Window (days)</div>
+                                            <div>
+                                                {viewRule.nearExpiryFromDays} - {viewRule.nearExpiryToDays}
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <div className="text-muted-foreground">Action</div>
+                                            <div>{viewRule.actionType.replace(/_/g, ' ')}</div>
+                                        </div>
+                                        <div>
+                                            <div className="text-muted-foreground">Discount</div>
+                                            <div>
+                                                {viewRule.discountValue != null
+                                                    ? `${viewRule.discountValue}${viewRule.discountType === 'PERCENTAGE' ? '%' : currencySymbol}`
+                                                    : 'N/A'}
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <div className="text-muted-foreground">Max Discount %</div>
+                                            <div>{viewRule.maximumDiscountPercentage ?? 'N/A'}</div>
+                                        </div>
+                                        <div>
+                                            <div className="text-muted-foreground">Min Margin %</div>
+                                            <div>{viewRule.minimumMarginPercentage ?? 'N/A'}</div>
+                                        </div>
+                                        <div>
+                                            <div className="text-muted-foreground">Priority</div>
+                                            <div>{viewRule.priority}</div>
+                                        </div>
+                                        <div>
+                                            <div className="text-muted-foreground">Status</div>
+                                            <div>{viewRule.status}</div>
+                                        </div>
+                                        <div>
+                                            <div className="text-muted-foreground">Approval</div>
+                                            <div>
+                                                {viewRule.requireApproval
+                                                    ? `Required (Level ${viewRule.minimumApproverLevel})`
+                                                    : 'Not required'}
+                                            </div>
+                                        </div>
+                                        <div>
+                                            <div className="text-muted-foreground">Allow Sale</div>
+                                            <div>{viewRule.allowSale ? 'Yes' : 'No'}</div>
+                                        </div>
+                                        <div>
+                                            <div className="text-muted-foreground">Promotion Stacking</div>
+                                            <div>{viewRule.allowPromotionStacking ? 'Yes' : 'No'}</div>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <div className="text-muted-foreground">Scopes</div>
+                                        <div className="flex flex-wrap gap-1 pt-1">
+                                            {(viewRule.scopes || []).map((s, i) => (
+                                                <Badge key={i} variant="secondary" className="text-[10px]">
+                                                    {s.scopeType}
+                                                    {s.scopeId ? `: ${s.scopeId}` : ''}
+                                                </Badge>
+                                            ))}
+                                            {(viewRule.scopes || []).length === 0 ? 'N/A' : null}
+                                        </div>
+                                    </div>
+                                </div>
+                            ) : null}
+                        </DialogContent>
+                    </Dialog>
+                </PageLoader>
             )}
 
             {isDeleteOpen && (

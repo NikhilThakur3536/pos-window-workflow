@@ -349,18 +349,21 @@ export const useDeleteReasonMaster = () => {
 
 // --------------------------------------- Invoice Checking Workflow ---------------------------------------
 //
-// An invoice-check change session moves through a lifecycle:
-//   OPEN -> CHECKED -> RESOLVED -> APPROVED -> POSTED   (or CANCELLED)
-// Check / resolve / approve / post / cancel are protected actions and may respond
-// with HTTP 428 APPROVAL_REQUIRED; resubmit with an X-Approval-Token header.
+// An invoice-check session moves through the delivery status flow:
+//   OPEN -> CHECKING -> REVIEW -> APPROVED   (or CANCELLED)
+// Opening the check creates the session (OPEN). Physical counting (check) moves
+// it to CHECKING, or straight to REVIEW when no discrepancies exist. Resolving
+// all discrepancies moves it to REVIEW. Manager sign-off moves it to APPROVED.
+// Check / resolve / approve / cancel are protected actions and may respond with
+// HTTP 428 APPROVAL_REQUIRED; resubmit with an X-Approval-Token header.
 
 export const INVOICE_CHECK_DIRECTIONS = ['INCOMING', 'OUTGOING'] as const;
 export type InvoiceCheckDirection = (typeof INVOICE_CHECK_DIRECTIONS)[number];
 
-export const INVOICE_CHECK_STATUSES = ['OPEN', 'CHECKING', 'CHECKED', 'RESOLVED', 'APPROVED', 'POSTED', 'CANCELLED'] as const;
+export const INVOICE_CHECK_STATUSES = ['OPEN', 'CHECKING', 'REVIEW', 'APPROVED', 'CANCELLED'] as const;
 export type InvoiceCheckStatus = (typeof INVOICE_CHECK_STATUSES)[number];
 
-export const INVOICE_DISCREPANCY_ACTIONS = ['RETURN', 'REPLACE', 'KEEP', 'WRITE_OFF'] as const;
+export const INVOICE_DISCREPANCY_ACTIONS = ['CLAIM', 'RETURN', 'REJECT'] as const;
 export type InvoiceDiscrepancyAction = (typeof INVOICE_DISCREPANCY_ACTIONS)[number];
 
 export const INVOICE_DISCREPANCY_TYPES = ['SHORT', 'EXCESS', 'DAMAGED', 'WRONG_ITEM', 'PRICE', 'EXPIRY'] as const;

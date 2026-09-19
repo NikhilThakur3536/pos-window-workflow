@@ -94,6 +94,7 @@ export default function CashRefundScreen() {
             lineTotal: item.lineTotal,
 
             companyStockPricingId: item.companyStockPricingId,
+            posCashSaleOrderItemId: (item as { id?: string })?.id,
             selectedPricing: item.selectedPricing,
             companyTaxRateId: item.taxRateId,
 
@@ -353,6 +354,7 @@ export default function CashRefundScreen() {
                     companyStockDetailId: item.id,
                     companyStockPricingId: item.selectedPricing.id,
                     companyTaxRateId: item.companyTaxRateId,
+                    posCashSaleOrderItemId: item.posCashSaleOrderItemId,
                     quantity: item.quantity,
                     unitPrice: item.unitPrice,
                     lineTotal: item.lineTotal,
@@ -395,6 +397,7 @@ export default function CashRefundScreen() {
                                     return {
                                         quantity: quantity,
                                         companyStockPricingId,
+                                        posCashSaleOrderItemId: item.posCashSaleOrderItemId,
                                         isRestocked,
                                         unitPrice: item.unitPrice,
                                         lineTotal,
@@ -433,6 +436,7 @@ export default function CashRefundScreen() {
                                     } = item;
                                     return {
                                         companyStockPricingId,
+                                        posCashSaleOrderItemId: item.posCashSaleOrderItemId,
                                         quantity: quantity,
                                         unitPrice: item.unitPrice,
                                         lineTotal,

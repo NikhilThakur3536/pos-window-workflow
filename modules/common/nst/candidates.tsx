@@ -184,6 +184,8 @@ const NSTCandidates = () => {
                         setSelectedCandidate(null);
                     }}
                     companyDebtorId={undefined}
+                    preselectedCandidate={selectedCandidate}
+                    candidateMode
                 />
             )}
 
