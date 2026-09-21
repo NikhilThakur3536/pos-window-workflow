@@ -6,9 +6,13 @@ import ActionPolicy from './action-policy';
 import ApprovalsList from './approvals-list';
 import ApprovalsSummary from './approvals-summary';
 
-const Security = () => {
+interface SecurityProps {
+    initialGroupId?: string;
+}
+
+const Security = ({ initialGroupId }: SecurityProps) => {
     return (
-        <div className="m-6 space-y-3">
+        <div className="m-2 space-y-4 px-2">
             <Tabs defaultValue="group-actions">
                 <TabsList className="flex w-max flex-wrap h-auto">
                     <TabsTrigger value="group-actions">Group Action Permissions</TabsTrigger>
@@ -17,7 +21,7 @@ const Security = () => {
                     <TabsTrigger value="summary">Approval Summary</TabsTrigger>
                 </TabsList>
                 <TabsContent value="group-actions">
-                    <GroupActions />
+                    <GroupActions initialGroupId={initialGroupId} />
                 </TabsContent>
                 <TabsContent value="action-policy">
                     <ActionPolicy />
