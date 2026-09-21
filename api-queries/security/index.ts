@@ -177,6 +177,24 @@ export interface GroupActionPermissionItem {
     status: GroupActionPermissionStatus;
 }
 
+interface GroupPermissionRecord {
+    canRequest?: boolean;
+    canExecute?: boolean;
+    canApprove?: boolean;
+    status?: GroupActionPermissionStatus;
+}
+
+interface GroupActionEntry {
+    action?: { code?: string } | null;
+    permission?: GroupPermissionRecord | null;
+}
+
+interface RawGetGroupActionsResponse {
+    success?: boolean;
+    message?: string;
+    data?: GroupActionEntry[];
+}
+
 export interface GetGroupActionsResponse {
     success: boolean;
     message: string;
@@ -184,13 +202,29 @@ export interface GetGroupActionsResponse {
 }
 
 export async function getGroupActions(groupId: string): Promise<GetGroupActionsResponse> {
-    return (
+    const res: RawGetGroupActionsResponse = (
         await axiosInstance({
             url: apiUrls.security.groupActions.url,
             method: apiUrls.security.groupActions.method,
             data: { groupId },
         })
     ).data;
+
+    const data: GroupActionPermissionItem[] = (res?.data ?? [])
+        .filter((entry) => Boolean(entry?.action?.code))
+        .map((entry) => ({
+            actionCode: entry.action?.code as string,
+            canRequest: Boolean(entry.permission?.canRequest),
+            canExecute: Boolean(entry.permission?.canExecute),
+            canApprove: Boolean(entry.permission?.canApprove),
+            status: entry.permission?.status ?? 'ACTIVE',
+        }));
+
+    return {
+        success: res?.success ?? true,
+        message: res?.message ?? '',
+        data,
+    };
 }
 
 export const useGetGroupActions = (groupId: string | null) => {
@@ -219,7 +253,15 @@ export const useUpdateGroupActions = () => {
     return useMutation({
         mutationFn: ({ groupId, permissions }: { groupId: string; permissions: GroupActionPermissionItem[] }) =>
             updateGroupActions(groupId, permissions),
-        onSuccess: () => {
+        onSuccess: (_data, variables) => {
+            queryClient.setQueryData<GetGroupActionsResponse>(
+                [getApiKey(apiUrls.security), 'group-actions', variables.groupId],
+                (old) => ({
+                    success: true,
+                    message: old?.message ?? '',
+                    data: variables.permissions,
+                }),
+            );
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.security)] });
         },
     });
