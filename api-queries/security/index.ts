@@ -506,3 +506,167 @@ export const useGetApprovalsSummary = (props: ApprovalSummaryFilters) => {
         queryFn: async () => await getApprovalsSummary(props),
     });
 };
+
+// --------------------------------------- Discount Override Notifications ---------------------------------------
+
+export const DISCOUNT_OVERRIDE_NOTIFICATION_STATES = ['PENDING', 'READ', 'ACKNOWLEDGED', 'RESOLVED'] as const;
+export type DiscountOverrideNotificationState = (typeof DISCOUNT_OVERRIDE_NOTIFICATION_STATES)[number];
+
+export const DISCOUNT_OVERRIDE_ACTION_CODES = [
+    'POS_DISCOUNT_OVERRIDE',
+    'ACCOUNT_SALE_DISCOUNT_OVERRIDE',
+] as const;
+export type DiscountOverrideActionCode = (typeof DISCOUNT_OVERRIDE_ACTION_CODES)[number];
+
+export const DISCOUNT_OVERRIDE_SOURCE_TYPES = ['POS_CASH_SALE', 'ACCOUNT_SALE', 'SALE_ORDER'] as const;
+export type DiscountOverrideSourceType = (typeof DISCOUNT_OVERRIDE_SOURCE_TYPES)[number];
+
+export interface DiscountOverrideNotificationRecord {
+    id: string;
+    notificationId?: string;
+    approvalRequestId?: string;
+    actionCode?: DiscountOverrideActionCode | string;
+    sourceType?: DiscountOverrideSourceType | string;
+    notificationState?: DiscountOverrideNotificationState | string;
+    companyDebtorId?: string;
+    companyDebtorName?: string;
+    orderId?: string;
+    orderNumber?: string;
+    invoiceNumber?: string;
+    discountAmount?: number;
+    discountPercentage?: number;
+    totalAmount?: number;
+    currency?: string;
+    requestedByUserId?: string;
+    requestedByName?: string;
+    approvedByUserId?: string;
+    approvedByName?: string;
+    note?: string;
+    read?: boolean;
+    acknowledged?: boolean;
+    acknowledgedAt?: string;
+    readAt?: string;
+    approvedAt?: string;
+    createdAt?: string;
+    updatedAt?: string;
+}
+
+export interface DiscountOverrideNotificationsFilterProps {
+    notificationState?: DiscountOverrideNotificationState | string;
+    actionCode?: DiscountOverrideActionCode | string;
+    sourceType?: DiscountOverrideSourceType | string;
+    companyDebtorId?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    read?: boolean;
+    acknowledged?: boolean;
+    limit?: number;
+    offset?: number;
+}
+
+export interface GetDiscountOverrideNotificationsResponse {
+    success: boolean;
+    message: string;
+    data: {
+        count: number;
+        rows: DiscountOverrideNotificationRecord[];
+    };
+}
+
+export async function getDiscountOverrideNotifications(
+    props: DiscountOverrideNotificationsFilterProps,
+): Promise<GetDiscountOverrideNotificationsResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.discountOverrides.notifications.url,
+            method: apiUrls.discountOverrides.notifications.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useGetDiscountOverrideNotifications = (props: DiscountOverrideNotificationsFilterProps) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.security), 'discount-overrides-notifications', props],
+        queryFn: async () => await getDiscountOverrideNotifications(props),
+    });
+};
+
+export interface DiscountOverrideNotificationsSummaryData {
+    total?: number;
+    pending?: number;
+    read?: number;
+    acknowledged?: number;
+    unacknowledged?: number;
+    totalDiscountAmount?: number;
+    byActionCode?: Record<string, number>;
+    bySourceType?: Record<string, number>;
+}
+
+export interface GetDiscountOverrideNotificationsSummaryResponse {
+    success: boolean;
+    message: string;
+    data?: DiscountOverrideNotificationsSummaryData;
+}
+
+export async function getDiscountOverrideNotificationsSummary(): Promise<GetDiscountOverrideNotificationsSummaryResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.discountOverrides.notificationsSummary.url,
+            method: apiUrls.discountOverrides.notificationsSummary.method,
+        })
+    ).data;
+}
+
+export const useGetDiscountOverrideNotificationsSummary = () => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.security), 'discount-overrides-notifications-summary'],
+        queryFn: async () => await getDiscountOverrideNotificationsSummary(),
+    });
+};
+
+export async function markDiscountOverrideNotificationRead(
+    id: string,
+): Promise<{ success: boolean; message: string }> {
+    return (
+        await axiosInstance({
+            url: apiUrls.discountOverrides.notificationsRead.url,
+            method: apiUrls.discountOverrides.notificationsRead.method,
+            data: { id },
+        })
+    ).data;
+}
+
+export const useMarkDiscountOverrideNotificationRead = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (id: string) => markDiscountOverrideNotificationRead(id),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.security)] });
+        },
+    });
+};
+
+export async function acknowledgeDiscountOverrideNotification(
+    id: string,
+    note?: string,
+): Promise<{ success: boolean; message: string }> {
+    return (
+        await axiosInstance({
+            url: apiUrls.discountOverrides.notificationsAcknowledge.url,
+            method: apiUrls.discountOverrides.notificationsAcknowledge.method,
+            data: { id, ...(note ? { note } : {}) },
+        })
+    ).data;
+}
+
+export const useAcknowledgeDiscountOverrideNotification = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: ({ id, note }: { id: string; note?: string }) =>
+            acknowledgeDiscountOverrideNotification(id, note),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.security)] });
+        },
+    });
+};

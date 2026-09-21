@@ -79,6 +79,7 @@ export const SYSTEM_MODULES = {
         COMPANY_DEBTOR_ORDER_SETUP: { code: '50511' },
         DELIVERY_SCHEDULE: { code: '50512' },
         DISPATCH_AND_RECEIPT: { code: '50513' },
+        REPLENISHMENT_RECOMMENDATIONS: { code: '50518' },
     },
     POINT_OF_SALE: {
         code: '80000',
@@ -112,6 +113,7 @@ export const SYSTEM_MODULES = {
             PROMOTION_RULES: { code: '80410' },
             QUANTITY_PROMOTIONS: { code: '80411' },
             PRICE_DISCOUNT_LIMITS: { code: '80412' },
+            DISCOUNT_OVERRIDE_NOTIFICATIONS: { code: '80413' },
         },
         SALES_DISCOUNT: { code: '80500' },
         SCHEDULED_PRICING: { code: '30230' },
@@ -183,6 +185,7 @@ export const SYSTEM_MODULES = {
                 RULES: { code: '30162' },
                 REPORTS: { code: '30163' },
             },
+            SUPPLIER_PRICING: { code: '30170' },
         },
         PRICE_MAINTENANCE: {
             code: '30200',

@@ -61,6 +61,8 @@ import {
     useCheckCashOfficePaymentRouting,
     CashOfficePaymentRoutingResult,
 } from '@/api-queries/cash-office';
+import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approval-required';
+import ApprovalDialog from '@/components/approval/ApprovalDialog';
 import { useRouter } from 'next/router';
 
 export interface SplitPaymentEntry {
@@ -149,6 +151,8 @@ export default function POSScreen() {
     const { mutate: createCashSales, isPending } = useCreateCashSales(isOnline);
     const { mutate: checkCashOfficePaymentRouting, isPending: isCashOfficeRoutingPending } =
         useCheckCashOfficePaymentRouting();
+    const { approval, openApproval, closeApproval, setApproval } = useApprovalRequired();
+    const pendingApprovalRef = useRef<{ args: PaymentSuccessType } | null>(null);
     const debounceRef = useRef<NodeJS.Timeout | null>(null);
     const createVoidedSale = useCreateVoidedSales();
     const createSuspendedSale = useCreateSuspendedSale();
@@ -975,20 +979,21 @@ const handleConfirmQuickAdd = useCallback(() => {
     });
 
     const handlePaymentSuccess = useCallback(
-        ({
-            netAmountToPay,
-            changeDue,
-            selectedPaymentMethod,
-            bankAccountNumber,
-            chequeReference,
-            cardNumber,
-            cardExpiryDate,
-            manualDiscount,
-            appliedDiscount,
-            loyaltyPointRes,
-            isSplitPayment,
-            payments,
-        }: PaymentSuccessType) => {
+        (paymentArgs: PaymentSuccessType, approvalToken?: string) => {
+            const {
+                netAmountToPay,
+                changeDue,
+                selectedPaymentMethod,
+                bankAccountNumber,
+                chequeReference,
+                cardNumber,
+                cardExpiryDate,
+                manualDiscount,
+                appliedDiscount,
+                loyaltyPointRes,
+                isSplitPayment,
+                payments,
+            } = paymentArgs;
             const selectedPromotion = appliedPromotion?.promotion;
 
             const payload: CashSaleCreateSchema = {
@@ -1095,6 +1100,11 @@ const handleConfirmQuickAdd = useCallback(() => {
                           promotionId: selectedPromotion?.id,
                           promotionName: selectedPromotion?.promotionDescription,
                           promotionDiscountAmount: +appliedPromotionDiscount || 0,
+                      }
+                    : {}),
+                ...(approvalToken
+                    ? {
+                          approvalTokens: { POS_DISCOUNT_OVERRIDE: approvalToken },
                       }
                     : {}),
             };
@@ -1243,12 +1253,32 @@ const handleConfirmQuickAdd = useCallback(() => {
                     }
                 },
                 onError: (error) => {
-                    // @ts-ignore
-                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                    const approvalInfo = isApprovalRequiredError(error);
+                    if (approvalInfo) {
+                        pendingApprovalRef.current = { args: paymentArgs };
+                        setApproval({ ...approvalInfo, actionLabel: 'Create Cash Sale' });
+                    } else {
+                        // @ts-ignore
+                        toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                    }
                 },
             });
         },
         [cartItems, customerData, appliedPromotion],
+    );
+
+    const handleCashSaleApproved = useCallback(
+        (token: string) => {
+            const meta = pendingApprovalRef.current;
+            if (!meta) {
+                closeApproval();
+                return;
+            }
+            pendingApprovalRef.current = null;
+            closeApproval();
+            handlePaymentSuccess(meta.args, token);
+        },
+        [handlePaymentSuccess, closeApproval],
     );
 
     function onCloseInvoice() {
@@ -1644,7 +1674,7 @@ const handleConfirmQuickAdd = useCallback(() => {
         const freeQuantity = selectedPromotion?.freeQuantity;
 
         const updatedItems = cartItems.map((item) => {
-            let updatedItem = { ...item };
+            const updatedItem = { ...item };
 
             if (promotionType !== 'SP' && promotionType !== 'BMF') {
                 delete updatedItem.promotionalPrice;
@@ -2343,6 +2373,15 @@ const handleConfirmQuickAdd = useCallback(() => {
                     </DialogContent>
                 </Dialog>
             )}
+
+            <ApprovalDialog
+                open={openApproval}
+                onClose={closeApproval}
+                approvalRequestId={approval?.approvalRequestId || undefined}
+                allowedMethods={approval?.allowedMethods}
+                actionLabel={approval?.actionLabel}
+                onApproved={handleCashSaleApproved}
+            />
         </PageLoader>
     );
 }

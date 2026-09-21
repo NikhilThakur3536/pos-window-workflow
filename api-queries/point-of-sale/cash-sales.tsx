@@ -250,6 +250,11 @@ export const cashSalesBaseSchema = z.object({
 export const cashSalesCreateSchema = cashSalesBaseSchema
     .extend({
         timezone: z.string(),
+        approvalTokens: z
+            .object({
+                POS_DISCOUNT_OVERRIDE: z.string().optional(),
+            })
+            .optional(),
     })
     .refine((data) => validTimezones.includes(data.timezone), {
         path: ['timezone'],
@@ -269,6 +274,28 @@ export async function createCashSales(data: CashSaleCreateSchema): Promise<Mutat
         await axiosInstance({
             url: apiUrls.cashSales.create.url,
             method: apiUrls.cashSales.create.method,
+            data,
+        })
+    ).data;
+}
+
+export async function mtCreateCashSales(data: CashSaleCreateSchema): Promise<MutateCashSaleResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashSales.mtCreate.url,
+            method: apiUrls.cashSales.mtCreate.method,
+            data,
+        })
+    ).data;
+}
+
+export async function updateCashSales(
+    data: CashSaleCreateSchema & { posCashSaleOrderId: string },
+): Promise<MutateCashSaleResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashSales.update.url,
+            method: apiUrls.cashSales.update.method,
             data,
         })
     ).data;
