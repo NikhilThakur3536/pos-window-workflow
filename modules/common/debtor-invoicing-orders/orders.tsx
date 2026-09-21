@@ -43,9 +43,6 @@ import { generateInvoiceNumber } from '@/utils/helpers';
 import moment from 'moment-timezone';
 import { useGetStockDispositions, StockDisposition } from '@/api-queries/nst';
 
-const QUANTITY_APPROVAL_KEY = 'ACCOUNT_SALE_QUANTITY_OVERRIDE' as const;
-const DISCOUNT_APPROVAL_KEY = 'ACCOUNT_SALE_DISCOUNT_OVERRIDE' as const;
-
 interface RecommendationCartItem {
     id: string;
     itemCode: string;
@@ -566,7 +563,7 @@ const CreateOrderDialog = ({ open, onClose }: CreateOrderDialogProps) => {
         submitWithToken(buildPayload());
     };
 
-    const handleApproved = (token: string) => {
+    const handleApproved = (token: string, tokens?: Record<string, string>) => {
         setIsPending(true);
         const meta = pendingMetaRef.current;
         if (!meta) {
@@ -575,21 +572,19 @@ const CreateOrderDialog = ({ open, onClose }: CreateOrderDialogProps) => {
             return;
         }
 
-        const ruleKeys: string[] = [];
-        if (hasQuantityOverride) ruleKeys.push(QUANTITY_APPROVAL_KEY);
-        if (hasDiscountOverride) ruleKeys.push(DISCOUNT_APPROVAL_KEY);
-
-        const usedKeys = Object.keys(meta.approvedTokens);
-        const nextKey = ruleKeys.find((key) => !usedKeys.includes(key)) || ruleKeys[0] || QUANTITY_APPROVAL_KEY;
-
-        const approvedTokens: AccountSaleApprovalTokens = { ...meta.approvedTokens, [nextKey]: token };
-        const needsBodyTokens = usedKeys.length + 1 > 1;
+        // The 428 may bundle multiple approvals; the dialog approves each
+        // approvalRequestId and returns actionCode -> approvalToken. Submit once
+        // with every token in the approvalTokens body.
+        const approvedTokens: AccountSaleApprovalTokens = { ...meta.approvedTokens, ...(tokens || {}) };
+        const tokenValues = Object.values(approvedTokens).filter(Boolean) as string[];
+        const needsBodyTokens = tokenValues.length > 1;
+        const headerToken = needsBodyTokens ? '' : token || tokenValues[0] || '';
 
         createMutation
             .mutateAsync({
                 ...meta.payload,
                 ...(needsBodyTokens ? { approvalTokens: approvedTokens } : {}),
-                approvalToken: token,
+                ...(headerToken ? { approvalToken: headerToken } : {}),
             })
             .then((data) => {
                 setIsPending(false);
@@ -790,6 +785,7 @@ const CreateOrderDialog = ({ open, onClose }: CreateOrderDialogProps) => {
                 open={openApproval}
                 onClose={closeApproval}
                 approvalRequestId={approval?.approvalRequestId || undefined}
+                approvals={approval?.approvals}
                 allowedMethods={approval?.allowedMethods}
                 actionLabel={approval?.actionLabel}
                 onApproved={handleApproved}

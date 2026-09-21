@@ -135,19 +135,34 @@ export const useDeletePricingPolicy = () => {
 // Resolve
 export interface PricingMatrixResolveItem {
     companyStockDetailId: string;
+    companyStockPricingId?: string;
+    companyStockPricingTypeId?: string;
     quantity: number;
     unitPrice?: number;
+    discount?: number;
     discountPercentage?: number;
+    isDiscountOverride?: boolean;
+    isPriceOverride?: boolean;
+    originalUnitPrice?: number;
 }
 
 export interface PricingMatrixResolvePayload {
     transactionType: string;
     companyDebtorId?: string;
     companyWarehouseId?: string | null;
+    discountAmount?: number;
     items: PricingMatrixResolveItem[];
 }
 
-export async function resolvePricingMatrix(data: PricingMatrixResolvePayload): Promise<unknown> {
+export interface PricingMatrixResolveResponse {
+    success?: boolean;
+    message?: string;
+    requiredActions?: string[];
+}
+
+export async function resolvePricingMatrix(
+    data: PricingMatrixResolvePayload,
+): Promise<PricingMatrixResolveResponse> {
     return (
         await axiosInstance({
             url: apiUrls.pricingMatrix.resolve.url,
@@ -156,3 +171,9 @@ export async function resolvePricingMatrix(data: PricingMatrixResolvePayload): P
         })
     ).data;
 }
+
+export const useResolvePricingMatrix = () => {
+    return useMutation({
+        mutationFn: resolvePricingMatrix,
+    });
+};
