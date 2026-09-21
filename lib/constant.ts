@@ -69,7 +69,7 @@ export const SYSTEM_MODULES = {
         DEBIT_NOTE: { code: '50506' },
         SUPPLIER_DEALS: { code: '50507' },
         SIMPLE_PROMOTION_RETAIL: { code: '50507' },
-        PURCHASE_ORDERS: { code: '50514' },
+        PURCHASE_ORDERS: { code: '50519' },
         INVOICE_CHECKING: {
             code: '50509',
             DISCREPANCY_REPORTS: { code: '50515' },
@@ -79,6 +79,7 @@ export const SYSTEM_MODULES = {
         COMPANY_DEBTOR_ORDER_SETUP: { code: '50511' },
         DELIVERY_SCHEDULE: { code: '50512' },
         DISPATCH_AND_RECEIPT: { code: '50513' },
+        STOCK_BATCH_ALLOCATION: { code: '50514' },
         REPLENISHMENT_RECOMMENDATIONS: { code: '50518' },
     },
     POINT_OF_SALE: {

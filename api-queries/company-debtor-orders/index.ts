@@ -40,16 +40,30 @@ export const ORDER_LIFECYCLE_STATUSES = [
 ] as const;
 export type OrderLifecycleStatus = (typeof ORDER_LIFECYCLE_STATUSES)[number];
 
-export const DELIVERY_FREQUENCIES = ['DAILY', 'TWICE_WEEKLY', 'WEEKLY', 'MONTHLY'] as const;
+export const DELIVERY_FREQUENCIES = ['DAILY', 'ONCE_WEEKLY', 'TWICE_WEEKLY', 'WEEKLY', 'MONTHLY'] as const;
 export type DeliveryFrequency = (typeof DELIVERY_FREQUENCIES)[number];
 
-export const BATCH_ALLOCATION_STRATEGIES = ['FEFO', 'FIFO'] as const;
+export const BATCH_ALLOCATION_STRATEGIES = ['AUTO', 'FEFO', 'FIFO'] as const;
 export type BatchAllocationStrategy = (typeof BATCH_ALLOCATION_STRATEGIES)[number];
 
 export const CHECK_DIRECTION = ['OUTGOING', 'INCOMING'] as const;
 export type CheckDirection = (typeof CHECK_DIRECTION)[number];
 
 // --------------------------------------- Types ---------------------------------------
+
+export interface StockDispatchAllocation {
+    id?: string;
+    companyStockInventoryId?: string;
+    batchNumber?: string;
+    expiryDate?: string;
+    receivedDate?: string;
+    warehouseId?: string;
+    warehouseName?: string;
+    allocatedQuantity?: number;
+    pickedQuantity?: number;
+    dispatchedQuantity?: number;
+    deliveredQuantity?: number;
+}
 
 export interface CompanyDebtorOrderItem {
     id?: string;
@@ -68,6 +82,8 @@ export interface CompanyDebtorOrderItem {
     pickedQuantity?: number;
     dispatchedQuantity?: number;
     deliveredQuantity?: number;
+    batchAllocations?: Array<{ companyStockInventoryId: string; quantity: number }>;
+    stockDispatchAllocations?: StockDispatchAllocation[];
 }
 
 export interface CompanyDebtorOrderFulfilmentEvent {
@@ -192,6 +208,26 @@ export const mapCompanyDebtorOrder = (raw: Partial<CompanyDebtorOrder> & Record<
             pickedQuantity: toNumber(it?.pickedQuantity),
             dispatchedQuantity: toNumber(it?.dispatchedQuantity),
             deliveredQuantity: toNumber(it?.deliveredQuantity),
+            stockDispatchAllocations: Array.isArray(it?.stockDispatchAllocations)
+                ? (it.stockDispatchAllocations as any[]).map((a) => {
+                      const batch = (a?.batch || a?.Batch) as Record<string, unknown> | null | undefined;
+                      return {
+                          id: a?.id,
+                          companyStockInventoryId: a?.companyStockInventoryId,
+                          batchNumber: toText(a?.batchNumber) || toText(batch?.batchNumber),
+                          expiryDate: toText(a?.expiryDate) || toText(batch?.expiryDate),
+                          receivedDate: toText(a?.receivedDate) || toText(batch?.receivedDate),
+                          warehouseId: a?.warehouseId || (batch?.warehouseId as string | undefined),
+                          warehouseName:
+                              toText(a?.warehouseName) ||
+                              toText((batch?.warehouse as Record<string, unknown> | null | undefined)?.warehouse),
+                          allocatedQuantity: toNumber(a?.allocatedQuantity),
+                          pickedQuantity: toNumber(a?.pickedQuantity),
+                          dispatchedQuantity: toNumber(a?.dispatchedQuantity),
+                          deliveredQuantity: toNumber(a?.deliveredQuantity),
+                      };
+                  })
+                : undefined,
         };
     });
 
@@ -252,6 +288,7 @@ export interface CompanyDebtorOrderConfiguration {
     cutoffTime: string;
     timezone: string;
     allowAfterCutoff: boolean;
+    allowExpiredStockDispatch?: boolean;
     deliveryFrequency: DeliveryFrequency;
     deliveryDayOne: number;
     deliveryDayTwo: number;
@@ -470,43 +507,56 @@ export const useUpdateCompanyDebtorOrder = () => {
 // that the backend would reserve for the order according to the store's configured
 // batch-allocation strategy before allocation is confirmed.
 export interface AllocationPreviewItem {
+    id?: string;
     companyStockDetailId: string;
     companyStockInventoryId?: string;
     batchNumber?: string;
     expiryDate?: string;
+    receivedDate?: string;
     warehouseId?: string;
     warehouseName?: string;
+    location?: string;
     stockOnHand?: number;
     availableQuantity: number;
+    recommendedQuantity?: number;
     quantity?: number;
+    shortageQuantity?: number;
+}
+
+export interface AllocationPreviewInput {
+    saleOrderId: string;
+    companyDebtorId?: string;
+    strategy?: BatchAllocationStrategy;
+    items?: Array<{ id?: string; quantity: number }>;
 }
 
 export interface AllocationPreviewResponse {
     success: boolean;
     message: string;
+    appliedStrategy?: BatchAllocationStrategy;
     data?:
-        | { rows?: AllocationPreviewItem[]; items?: AllocationPreviewItem[] }
+        | {
+              rows?: AllocationPreviewItem[];
+              items?: AllocationPreviewItem[];
+              appliedStrategy?: BatchAllocationStrategy;
+          }
         | AllocationPreviewItem[]
         | null;
 }
 
-export async function getAllocationPreview(
-    saleOrderId: string,
-    companyDebtorId?: string,
-): Promise<AllocationPreviewResponse> {
+export async function getAllocationPreview(data: AllocationPreviewInput): Promise<AllocationPreviewResponse> {
     return (
         await axiosInstance({
             url: apiUrls.companyDebtorOrder.allocationPreview.url,
             method: apiUrls.companyDebtorOrder.allocationPreview.method,
-            data: { saleOrderId, ...(companyDebtorId ? { companyDebtorId } : {}) },
+            data,
         })
     ).data;
 }
 
 export const useGetAllocationPreview = () => {
     return useMutation({
-        mutationFn: ({ saleOrderId, companyDebtorId }: { saleOrderId: string; companyDebtorId?: string }) =>
-            getAllocationPreview(saleOrderId, companyDebtorId),
+        mutationFn: (data: AllocationPreviewInput) => getAllocationPreview(data),
     });
 };
 
@@ -541,22 +591,37 @@ export const useScheduleDelivery = () => {
     });
 };
 
+export interface AllocateBatchAllocation {
+    companyStockInventoryId: string;
+    quantity: number;
+}
+
 export interface AllocateInventoryInput {
     saleOrderId: string;
     companyDebtorId?: string;
     lifecycleVersion: number;
     clientEventId: string;
-    items: Array<{ id?: string; quantity: number; companyStockInventoryId: string }>;
+    overrideBatchAllocation?: boolean;
+    overrideReason?: string;
+    items: Array<{
+        id?: string;
+        quantity: number;
+        companyStockInventoryId?: string;
+        batchAllocations?: AllocateBatchAllocation[];
+    }>;
+    approvalToken?: string;
 }
 
 export async function allocateInventory(
     data: AllocateInventoryInput,
 ): Promise<{ success: boolean; message: string; data?: CompanyDebtorOrder }> {
+    const { approvalToken, ...payload } = data;
     return (
         await axiosInstance({
             url: apiUrls.companyDebtorOrder.allocate.url,
             method: apiUrls.companyDebtorOrder.allocate.method,
-            data,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
         })
     ).data;
 }
@@ -743,6 +808,7 @@ export const companyDebtorOrderConfigurationSchema = z.object({
     cutoffTime: z.string().min(1, 'Cutoff time is required'),
     timezone: z.string().min(1, 'Timezone is required'),
     allowAfterCutoff: z.boolean(),
+    allowExpiredStockDispatch: z.boolean().optional(),
     deliveryFrequency: z.enum(DELIVERY_FREQUENCIES),
     deliveryDayOne: z.number().min(1).max(7),
     deliveryDayTwo: z.number().min(1).max(7).optional(),

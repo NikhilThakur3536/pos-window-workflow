@@ -20,7 +20,9 @@ import {
     useGetAllocationPreview,
     ORDER_LIFECYCLE_STATUSES,
     COMPANY_DEBTOR_ORDER_SOURCES,
+    BATCH_ALLOCATION_STRATEGIES,
     type AllocationPreviewItem,
+    type BatchAllocationStrategy,
     type CompanyDebtorOrder,
     type CompanyDebtorOrderItem,
     type CompanyDebtorOrderSource,
@@ -541,7 +543,7 @@ const UpdateOrderDialog = ({ record, onClose }: { record: CompanyDebtorOrder; on
 
 // --------------------------------------- View ---------------------------------------
 
-const OrderViewDialog = ({
+export const OrderViewDialog = ({
     record,
     onClose,
     storeName,
@@ -697,6 +699,50 @@ const OrderViewDialog = ({
                             <OrderItemsEditor items={order.items || []} onChange={() => {}} readonly />
                         </div>
 
+                        {(() => {
+                            const itemsWithBatches = (order.items || []).filter(
+                                (i) => (i.stockDispatchAllocations?.length ?? 0) > 0,
+                            );
+                            if (!itemsWithBatches.length) return null;
+                            return (
+                                <div>
+                                    <div className="mb-1 text-sm font-medium">Batch Allocations</div>
+                                    <div className="max-h-64 overflow-y-auto rounded-md border">
+                                        <table className="w-full text-sm">
+                                            <thead className="border-b text-xs text-muted-foreground">
+                                                <tr className="text-left">
+                                                    <th className="p-2">Product</th>
+                                                    <th className="p-2">Batch</th>
+                                                    <th className="p-2">Expiry</th>
+                                                    <th className="p-2">Warehouse</th>
+                                                    <th className="p-2 text-right">Allocated</th>
+                                                    <th className="p-2 text-right">Picked</th>
+                                                    <th className="p-2 text-right">Dispatched</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {itemsWithBatches.flatMap((item, idx) =>
+                                                    (item.stockDispatchAllocations || []).map((a, j) => (
+                                                        <tr key={`${item.id || idx}-${a.id || j}`} className="border-b">
+                                                            <td className="p-2">{item.description || item.itemCode || '—'}</td>
+                                                            <td className="p-2 font-mono text-xs">{a.batchNumber || '—'}</td>
+                                                            <td className="p-2">{fmtDate(a.expiryDate)}</td>
+                                                            <td className="p-2">{a.warehouseName || '—'}</td>
+                                                            <td className="p-2 text-right tabular-nums">{a.allocatedQuantity ?? '—'}</td>
+                                                            <td className="p-2 text-right tabular-nums">{a.pickedQuantity ?? '—'}</td>
+                                                            <td className="p-2 text-right tabular-nums">
+                                                                {a.dispatchedQuantity ?? '—'}
+                                                            </td>
+                                                        </tr>
+                                                    )),
+                                                )}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            );
+                        })()}
+
                         {events.length > 0 && (
                             <div>
                                 <div className="mb-1 text-sm font-medium">Fulfilment History</div>
@@ -755,18 +801,23 @@ interface ActionLine {
 }
 
 interface AllocationInventoryRow {
+    itemId?: string;
     companyStockDetailId: string;
     companyStockInventoryId: string;
     description?: string;
     itemCode?: string;
     batchNumber?: string;
     expiryDate?: string;
+    receivedDate?: string;
     warehouseName?: string;
+    location?: string;
     availableQuantity: number;
+    recommendedQuantity?: number;
+    shortageQuantity?: number;
     quantity: number;
 }
 
-const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleActionDialogProps) => {
+export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleActionDialogProps) => {
     const scheduleMut = useScheduleDelivery();
     const allocateMut = useAllocateInventory();
     const pickMut = useConfirmPicked();
@@ -836,25 +887,49 @@ const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleActionDialogP
         })),
     );
     const [allocRows, setAllocRows] = useState<AllocationInventoryRow[]>([]);
+    const [allocStrategy, setAllocStrategy] = useState<BatchAllocationStrategy>('AUTO');
+    const [appliedStrategy, setAppliedStrategy] = useState<BatchAllocationStrategy | null>(null);
+    const [allocMode, setAllocMode] = useState<'auto' | 'manual'>('auto');
+    const [allocQty, setAllocQty] = useState<Record<string, number>>(() => {
+        const map: Record<string, number> = {};
+        (record.items || []).forEach((i) => {
+            if (i.id) map[i.id] = i.quantity;
+        });
+        return map;
+    });
+    const [overrideReason, setOverrideReason] = useState('');
     const [isPreviewingAllocation, setIsPreviewingAllocation] = useState(false);
     const [checkingSessionId, setCheckingSessionId] = useState('');
     const [notes, setNotes] = useState('');
     const [cancelNotes, setCancelNotes] = useState('');
     const [isPending, setIsPending] = useState(false);
 
-    // Load the FEFO/FIFO allocation preview (the inventory records the backend
-    // would reserve) whenever the allocate dialog opens.
+    const allocKey = (line: ActionLine) => line.id || line.companyStockDetailId;
+    const autoQty = (line: ActionLine) => allocQty[allocKey(line)] ?? line.quantity;
+
+    // Load the allocation preview (the inventory batches the backend would reserve
+    // for the selected strategy) whenever the allocate dialog opens or the strategy
+    // / allocation mode changes.
     useEffect(() => {
         if (kind !== 'allocate') return;
 
         setIsPreviewingAllocation(true);
         allocationPreview
-            .mutateAsync({ saleOrderId, ...(companyDebtorId ? { companyDebtorId } : {}) })
+            .mutateAsync({
+                saleOrderId,
+                ...(companyDebtorId ? { companyDebtorId } : {}),
+                strategy: allocStrategy,
+                items: allocLines.map((line) => ({ id: line.id, quantity: autoQty(line) })),
+            })
             .then((resData) => {
                 const data = resData?.data;
                 const rows: AllocationPreviewItem[] = Array.isArray(data)
                     ? data
                     : (data?.rows as AllocationPreviewItem[]) || (data?.items as AllocationPreviewItem[]) || [];
+
+                setAppliedStrategy(
+                    resData?.appliedStrategy ?? (Array.isArray(data) ? null : data?.appliedStrategy) ?? null,
+                );
 
                 const byProduct: Record<string, AllocationPreviewItem[]> = {};
                 rows.forEach((r) => {
@@ -865,19 +940,25 @@ const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleActionDialogP
                 const next: AllocationInventoryRow[] = [];
                 allocLines.forEach((line) => {
                     const inventory = byProduct[line.companyStockDetailId] || [];
-                    let remaining = line.quantity;
+                    let remaining = autoQty(line);
                     inventory.forEach((r) => {
                         const available = r.availableQuantity ?? 0;
-                        const take = Math.max(0, Math.min(remaining, available));
+                        const recommended = r.recommendedQuantity ?? Math.max(0, Math.min(remaining, available));
+                        const take = Math.max(0, Math.min(recommended, available));
                         next.push({
+                            itemId: line.id,
                             companyStockDetailId: line.companyStockDetailId,
                             companyStockInventoryId: r.companyStockInventoryId || '',
                             description: line.description,
                             itemCode: line.itemCode,
                             batchNumber: r.batchNumber,
                             expiryDate: r.expiryDate,
+                            receivedDate: r.receivedDate,
                             warehouseName: r.warehouseName || r.warehouseId,
+                            location: r.location,
                             availableQuantity: available,
+                            recommendedQuantity: recommended,
+                            shortageQuantity: r.shortageQuantity,
                             quantity: take,
                         });
                         remaining -= take;
@@ -890,8 +971,7 @@ const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleActionDialogP
                 toast.error(error?.response?.data?.message || 'Could not load allocation preview');
             })
             .finally(() => setIsPreviewingAllocation(false));
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [kind, saleOrderId]);
+    }, [kind, saleOrderId, allocStrategy, allocMode]);
 
     const execute = (approvalToken?: string) => {
         const base = { saleOrderId, companyDebtorId, lifecycleVersion: version, clientEventId };
@@ -903,10 +983,32 @@ const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleActionDialogP
             });
         }
         if (kind === 'allocate') {
-            const items = allocRows
-                .filter((r) => r.quantity > 0 && r.companyStockInventoryId)
-                .map((r) => ({ quantity: r.quantity, companyStockInventoryId: r.companyStockInventoryId }));
-            return allocateMut.mutateAsync({ ...base, items });
+            if (allocMode === 'manual') {
+                const items = allocLines.map((line) => ({
+                    id: line.id,
+                    quantity: autoQty(line),
+                    batchAllocations: allocRows
+                        .filter(
+                            (r) =>
+                                r.companyStockDetailId === line.companyStockDetailId &&
+                                r.quantity > 0 &&
+                                r.companyStockInventoryId,
+                        )
+                        .map((r) => ({
+                            companyStockInventoryId: r.companyStockInventoryId,
+                            quantity: r.quantity,
+                        })),
+                }));
+                return allocateMut.mutateAsync({
+                    ...base,
+                    overrideBatchAllocation: true,
+                    overrideReason: overrideReason || undefined,
+                    items,
+                    approvalToken,
+                });
+            }
+            const items = allocLines.map((line) => ({ id: line.id, quantity: autoQty(line) }));
+            return allocateMut.mutateAsync({ ...base, items, approvalToken });
         }
         if (kind === 'pick') {
             const items = pickLines
@@ -996,8 +1098,22 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
 
     const handleActions = () => {
         if (kind === 'schedule' && !scheduleDate) return toast.error('Select a scheduled delivery date');
-        if (kind === 'allocate' && !allocRows.some((r) => r.quantity > 0 && r.companyStockInventoryId))
-            return toast.error('Allocate at least one inventory record with a quantity');
+        if (kind === 'allocate' && allocMode === 'auto' && !allocLines.some((line) => autoQty(line) > 0))
+            return toast.error('Enter an allocation quantity for at least one item');
+        if (kind === 'allocate' && allocMode === 'manual') {
+            if (!overrideReason.trim()) return toast.error('A reason is required for a manual batch override');
+            for (const line of allocLines) {
+                const target = autoQty(line);
+                if (target <= 0) continue;
+                const allocated = allocRows
+                    .filter((r) => r.companyStockDetailId === line.companyStockDetailId)
+                    .reduce((sum, r) => sum + (r.quantity || 0), 0);
+                if (allocated !== target)
+                    return toast.error(
+                        `Batch allocations for ${line.description || line.itemCode || 'an item'} must total ${target} (currently ${allocated})`,
+                    );
+            }
+        }
         if (kind === 'dispatch' && !checkingSessionId) return toast.error('Enter the posted outgoing check session id');
         if (kind === 'delivery' && !checkingSessionId) return toast.error('Enter the posted incoming check session id');
         if (kind === 'delivery' && deliveryLines.some((l) => (l.rejectedQuantity ?? 0) > 0) && !notes.trim())
@@ -1070,53 +1186,151 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                     )}
 
                     {kind === 'allocate' && (
-                        <div className="space-y-3">
+                        <div className="space-y-4">
+                            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                                <div>
+                                    <div className="mb-1 text-sm font-medium text-muted-foreground">Batch Allocation Strategy</div>
+                                    <SelectPopover
+                                        title="Strategy"
+                                        onlyTitle="Select strategy"
+                                        selectedValue={allocStrategy}
+                                        options={BATCH_ALLOCATION_STRATEGIES.map((s) => ({ label: s, value: s }))}
+                                        onSelect={(value) => setAllocStrategy((value as BatchAllocationStrategy) || 'AUTO')}
+                                    />
+                                    {appliedStrategy ? (
+                                        <p className="mt-1 text-xs text-muted-foreground">Applied by backend: {appliedStrategy}</p>
+                                    ) : null}
+                                </div>
+                                <div>
+                                    <div className="mb-1 text-sm font-medium text-muted-foreground">Allocation Mode</div>
+                                    <div className="flex gap-2">
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant={allocMode === 'auto' ? 'default' : 'outline'}
+                                            onClick={() => setAllocMode('auto')}
+                                        >
+                                            Automatic
+                                        </Button>
+                                        <Button
+                                            type="button"
+                                            size="sm"
+                                            variant={allocMode === 'manual' ? 'default' : 'outline'}
+                                            onClick={() => setAllocMode('manual')}
+                                        >
+                                            Manual override
+                                        </Button>
+                                    </div>
+                                </div>
+                            </div>
+
                             <p className="text-xs text-muted-foreground">
-                                These are the warehouse batches / inventory records the backend reserves for this order
-                                (FEFO/FIFO according to the store&apos;s configuration). Adjust the quantity to allocate per
-                                record. Quantities are cumulative totals.
+                                {allocMode === 'auto'
+                                    ? 'Enter the cumulative quantity per item. The backend selects the batches using the strategy above (AUTO = FEFO when expiry dates exist, otherwise FIFO).'
+                                    : 'Adjust the quantity per batch. Batch totals must equal the item target. Manual changes require a reason and supervisor approval.'}
                             </p>
+
                             {isPreviewingAllocation ? (
                                 <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
                                     <Loader2 className="h-4 w-4 animate-spin" /> Loading allocation preview…
                                 </div>
-                            ) : allocRows.length ? (
-                                <table className="w-full text-sm">
-                                    <thead>
-                                        <tr className="border-b text-left text-xs text-muted-foreground">
-                                            <th className="py-1">Product</th>
-                                            <th className="py-1">Batch</th>
-                                            <th className="py-1">Expiry</th>
-                                            <th className="py-1">Warehouse</th>
-                                            <th className="py-1 text-right">Available</th>
-                                            <th className="py-1 text-right">Allocate Qty</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        {allocRows.map((r, i) => (
-                                            <tr key={`${r.companyStockInventoryId || r.companyStockDetailId}-${i}`} className="border-b align-top">
-                                                <td className="py-1">{r.description || r.itemCode || '—'}</td>
-                                                <td className="py-1 font-mono text-xs">{r.batchNumber || '—'}</td>
-                                                <td className="py-1">{fmtDate(r.expiryDate)}</td>
-                                                <td className="py-1">{r.warehouseName || '—'}</td>
-                                                <td className="py-1 text-right tabular-nums">{r.availableQuantity}</td>
-                                                <td className="py-1 text-right">
-                                                    <Input
-                                                        type="number"
-                                                        min={0}
-                                                        className="h-7 w-20 ml-auto"
-                                                        value={r.quantity}
-                                                        onChange={(e) => setAllocRowQty(i, Number(e.target.value) || 0)}
-                                                    />
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
                             ) : (
-                                <p className="py-4 text-sm text-muted-foreground">
-                                    No inventory is available to allocate for this order. Confirm stock levels and try again.
-                                </p>
+                                <>
+                                    <table className="w-full text-sm">
+                                        <thead>
+                                            <tr className="border-b text-left text-xs text-muted-foreground">
+                                                <th className="py-1">Product</th>
+                                                {allocMode === 'manual' && <th className="py-1">Batch</th>}
+                                                {allocMode === 'manual' && <th className="py-1">Expiry</th>}
+                                                {allocMode === 'manual' && <th className="py-1">Warehouse</th>}
+                                                <th className="py-1 text-right">Available</th>
+                                                <th className="py-1 text-right">Shortage</th>
+                                                <th className="py-1 text-right">
+                                                    {allocMode === 'manual' ? 'Batch Qty' : 'Allocate Qty'}
+                                                </th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {allocMode === 'auto'
+                                                ? allocLines.map((line) => (
+                                                      <tr key={allocKey(line)} className="border-b">
+                                                          <td className="py-1">{line.description || line.itemCode || '—'}</td>
+                                                          <td className="py-1 text-right tabular-nums">
+                                                              {allocRows
+                                                                  .filter((r) => r.companyStockDetailId === line.companyStockDetailId)
+                                                                  .reduce((s, r) => s + (r.availableQuantity || 0), 0)}
+                                                          </td>
+                                                          <td className="py-1 text-right tabular-nums">
+                                                              {(() => {
+                                                                  const short = allocRows
+                                                                      .filter((r) => r.companyStockDetailId === line.companyStockDetailId)
+                                                                      .reduce((s, r) => Math.max(s, r.shortageQuantity || 0), 0);
+                                                                  return short > 0 ? short : '—';
+                                                              })()}
+                                                          </td>
+                                                          <td className="py-1 text-right">
+                                                              <Input
+                                                                  type="number"
+                                                                  min={0}
+                                                                  className="ml-auto h-7 w-20"
+                                                                  value={autoQty(line)}
+                                                                  onChange={(e) =>
+                                                                      setAllocQty((prev) => ({
+                                                                          ...prev,
+                                                                          [allocKey(line)]: Number(e.target.value) || 0,
+                                                                      }))
+                                                                  }
+                                                              />
+                                                          </td>
+                                                      </tr>
+                                                  ))
+                                                : allocRows.map((r, i) => (
+                                                      <tr
+                                                          key={`${r.companyStockInventoryId || r.companyStockDetailId}-${i}`}
+                                                          className="border-b align-top"
+                                                      >
+                                                          <td className="py-1">{r.description || r.itemCode || '—'}</td>
+                                                          <td className="py-1 font-mono text-xs">{r.batchNumber || '—'}</td>
+                                                          <td className="py-1">{fmtDate(r.expiryDate)}</td>
+                                                          <td className="py-1">{r.warehouseName || '—'}</td>
+                                                          <td className="py-1 text-right tabular-nums">{r.availableQuantity}</td>
+                                                          <td className="py-1 text-right tabular-nums">{r.shortageQuantity ?? '—'}</td>
+                                                          <td className="py-1 text-right">
+                                                              <Input
+                                                                  type="number"
+                                                                  min={0}
+                                                                  className="ml-auto h-7 w-20"
+                                                                  value={r.quantity}
+                                                                  onChange={(e) => setAllocRowQty(i, Number(e.target.value) || 0)}
+                                                              />
+                                                          </td>
+                                                      </tr>
+                                                  ))}
+                                        </tbody>
+                                    </table>
+
+                                    {!allocRows.length ? (
+                                        <p className="py-4 text-sm text-muted-foreground">
+                                            No inventory is available to allocate for this order. Confirm stock levels and try
+                                            again.
+                                        </p>
+                                    ) : null}
+
+                                    {allocMode === 'manual' ? (
+                                        <div>
+                                            <Label className="text-sm font-medium">Override Reason</Label>
+                                            <Input
+                                                className="mt-1"
+                                                value={overrideReason}
+                                                onChange={(e) => setOverrideReason(e.target.value)}
+                                                placeholder="e.g. Selected another batch due to damaged packaging"
+                                            />
+                                            <p className="mt-1 text-xs text-muted-foreground">
+                                                A supervisor approval token may be requested (428). Quantities are cumulative totals.
+                                            </p>
+                                        </div>
+                                    ) : null}
+                                </>
                             )}
                         </div>
                     )}
