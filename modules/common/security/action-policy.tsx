@@ -24,6 +24,13 @@ const ActionPolicy = () => {
     const { data: actionsRes, isLoading: actionsLoading } = useGetSecurityActions();
     const actions: SecurityAction[] = actionsRes?.data || [];
 
+    const actionOptions = actions
+        .filter((action) => !!action?.code)
+        .map((action) => ({
+            label: action.name || action.code,
+            value: action.code,
+        }));
+
     const policyQuery = useGetSecurityActionPolicy(actionCode || null);
     const policy: SecurityPolicyData | null = policyQuery?.data?.data || null;
 
@@ -115,10 +122,7 @@ const ActionPolicy = () => {
                             title="Action"
                             onlyTitle="Select an action"
                             selectedValue={actionCode}
-                            options={actions.map((a) => ({
-                                label: a.name || a.actionCode,
-                                value: a.actionCode,
-                            }))}
+                            options={actionOptions}
                             onSelect={(value) => onActionChange(String(value || ''))}
                         />
                     </div>
@@ -156,7 +160,7 @@ const ActionPolicy = () => {
                                         }
                                     />
                                     <p className="mt-1 text-xs text-muted-foreground">
-                                        A supervisor's group level must be at least this value to approve.
+                                        A supervisor&apos;s group level must be at least this value to approve.
                                     </p>
                                 </div>
                             </div>

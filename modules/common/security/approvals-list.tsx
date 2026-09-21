@@ -65,8 +65,8 @@ const ApprovalsList = () => {
         offset: pagination.pageIndex * pagination.pageSize,
     });
 
-    const rows: ApprovalRecord[] = query?.data?.data?.rows || [];
-    const totalRowCount = query?.data?.data?.count || 0;
+    const rows: ApprovalRecord[] = query?.data?.data || [];
+    const totalRowCount = rows.length;
 
     const rejectMutation = useRejectApproval();
     const cancelMutation = useCancelApproval();
@@ -133,8 +133,10 @@ const ApprovalsList = () => {
             header: 'Action',
             cell: ({ row }) => (
                 <div>
-                    <div>{row.original.actionName || row.original.actionCode}</div>
-                    <div className="font-mono text-xs text-muted-foreground">{row.original.actionCode}</div>
+                    <div>{row.original.action?.name || row.original.action?.code || '—'}</div>
+                    <div className="font-mono text-xs text-muted-foreground">
+                        {row.original.action?.code || row.original.actionId}
+                    </div>
                 </div>
             ),
         },
@@ -149,12 +151,22 @@ const ApprovalsList = () => {
         {
             accessorKey: 'requestedByName',
             header: 'Requested By',
-            cell: ({ row }) => row.original.requestedByName || '—',
+            cell: ({ row }) =>
+                row.original.requestedByUser
+                    ? [row.original.requestedByUser.firstName, row.original.requestedByUser.surname]
+                          .filter(Boolean)
+                          .join(' ') || row.original.requestedByUser.email || '—'
+                    : '—',
         },
         {
             accessorKey: 'approvedByName',
             header: 'Approved By',
-            cell: ({ row }) => row.original.approvedByName || '—',
+            cell: ({ row }) =>
+                row.original.approvedByUser
+                    ? [row.original.approvedByUser.firstName, row.original.approvedByUser.surname]
+                          .filter(Boolean)
+                          .join(' ') || row.original.approvedByUser.email || '—'
+                    : '—',
         },
         {
             accessorKey: 'authenticationMethod',
@@ -174,7 +186,7 @@ const ApprovalsList = () => {
         {
             accessorKey: 'requestedAt',
             header: 'Requested At',
-            cell: ({ row }) => (row.original.requestedAt ? new Date(row.original.requestedAt).toLocaleString() : '—'),
+            cell: ({ row }) => (row.original.createdAt ? new Date(row.original.createdAt).toLocaleString() : '—'),
         },
         {
             accessorKey: 'expiresAt',

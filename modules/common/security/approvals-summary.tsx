@@ -49,7 +49,9 @@ const ApprovalsSummary = () => {
     };
 
     const statusCounts = summary?.statusCounts || {};
-    const actionCounts = summary?.actionCounts || {};
+    const actionRows = summary?.byAction || [];
+
+    const totalByAction = actionRows.reduce((acc, row) => acc + (row.total || 0), 0);
 
     return (
         <PageLoader isLoading={query.isLoading}>
@@ -122,7 +124,13 @@ const ApprovalsSummary = () => {
                                 )}
                                 <div className="mt-2 flex items-center justify-between rounded-md border border-primary/30 bg-primary/5 px-3 py-2">
                                     <span className="text-sm font-semibold">Total</span>
-                                    <span className="text-lg font-bold tabular-nums">{summary?.total ?? 0}</span>
+                                    <span className="text-lg font-bold tabular-nums">{summary?.totalRequests ?? 0}</span>
+                                </div>
+                                <div className="flex items-center justify-between rounded-md border border-red-100 bg-red-50/60 px-3 py-2">
+                                    <span className="text-sm font-medium">Authentication failures</span>
+                                    <span className="text-lg font-bold tabular-nums text-red-600">
+                                        {summary?.authenticationFailureCount ?? 0}
+                                    </span>
                                 </div>
                             </div>
                         </CardContent>
@@ -133,17 +141,29 @@ const ApprovalsSummary = () => {
                             <CardTitle className="text-sm">Action-wise Counts</CardTitle>
                         </CardHeader>
                         <CardContent className="max-h-[320px] overflow-y-auto">
-                            {Object.keys(actionCounts).length ? (
+                            {actionRows.length ? (
                                 <div className="space-y-2">
-                                    {Object.entries(actionCounts).map(([action, count]) => (
+                                    {actionRows.map((row) => (
                                         <div
-                                            key={action}
-                                            className="flex items-center justify-between rounded-md border px-3 py-2"
+                                            key={row.actionId || row.actionCode}
+                                            className="rounded-md border px-3 py-2"
                                         >
-                                            <span className="font-mono text-xs">{action}</span>
-                                            <span className="text-base font-bold tabular-nums">{count}</span>
+                                            <div className="flex items-center justify-between">
+                                                <span className="text-sm font-medium">{row.actionName || '—'}</span>
+                                                <span className="text-base font-bold tabular-nums">{row.total ?? 0}</span>
+                                            </div>
+                                            <div className="mt-1 font-mono text-[10px] text-muted-foreground">
+                                                {row.actionCode} · pending {row.pending ?? 0} · approved{' '}
+                                                {row.approved ?? 0} · rejected {row.rejected ?? 0} · cancelled{' '}
+                                                {row.cancelled ?? 0} · expired {row.expired ?? 0} · consumed{' '}
+                                                {row.consumed ?? 0}
+                                            </div>
                                         </div>
                                     ))}
+                                    <div className="flex items-center justify-between rounded-md border bg-muted/40 px-3 py-2">
+                                        <span className="text-sm font-medium">Total</span>
+                                        <span className="text-base font-bold tabular-nums">{totalByAction}</span>
+                                    </div>
                                 </div>
                             ) : (
                                 <div className="py-6 text-center text-sm text-muted-foreground">No data</div>
@@ -157,15 +177,15 @@ const ApprovalsSummary = () => {
                                 <CardTitle className="text-sm">Requester Breakdown</CardTitle>
                             </CardHeader>
                             <CardContent>
-                                {summary?.requesterBreakdown?.length ? (
+                                {summary?.byRequestedBy?.length ? (
                                     <div className="space-y-2">
-                                        {summary.requesterBreakdown.slice(0, 10).map((row, idx) => (
+                                        {summary.byRequestedBy.slice(0, 10).map((row, idx) => (
                                             <div
                                                 key={idx}
                                                 className="flex items-center justify-between rounded-md border px-3 py-2"
                                             >
-                                                <span className="text-sm">{row.name || row.userId || '—'}</span>
-                                                <span className="text-base font-bold tabular-nums">{row.count ?? 0}</span>
+                                                <span className="text-sm">{row.name || row.email || row.userId || '—'}</span>
+                                                <span className="text-base font-bold tabular-nums">{row.total ?? 0}</span>
                                             </div>
                                         ))}
                                     </div>
@@ -180,15 +200,15 @@ const ApprovalsSummary = () => {
                                 <CardTitle className="text-sm">Approver Breakdown</CardTitle>
                             </CardHeader>
                             <CardContent>
-                                {summary?.approverBreakdown?.length ? (
+                                {summary?.byApprovedBy?.length ? (
                                     <div className="space-y-2">
-                                        {summary.approverBreakdown.slice(0, 10).map((row, idx) => (
+                                        {summary.byApprovedBy.slice(0, 10).map((row, idx) => (
                                             <div
                                                 key={idx}
                                                 className="flex items-center justify-between rounded-md border px-3 py-2"
                                             >
-                                                <span className="text-sm">{row.name || row.userId || '—'}</span>
-                                                <span className="text-base font-bold tabular-nums">{row.count ?? 0}</span>
+                                                <span className="text-sm">{row.name || row.email || row.userId || '—'}</span>
+                                                <span className="text-base font-bold tabular-nums">{row.total ?? 0}</span>
                                             </div>
                                         ))}
                                     </div>
@@ -200,14 +220,32 @@ const ApprovalsSummary = () => {
 
                         <Card>
                             <CardHeader>
-                                <CardTitle className="text-sm">Authentication Failures</CardTitle>
+                                <CardTitle className="text-sm">Authentication</CardTitle>
                             </CardHeader>
                             <CardContent>
-                                <div className="flex items-center justify-between rounded-md border border-red-200 bg-red-50 px-3 py-2">
-                                    <span className="text-sm font-medium">Total failed attempts</span>
-                                    <span className="text-lg font-bold tabular-nums text-red-600">
-                                        {summary?.authenticationFailureTotal ?? 0}
-                                    </span>
+                                <div className="space-y-2">
+                                    <div className="flex items-center justify-between rounded-md border border-red-200 bg-red-50 px-3 py-2">
+                                        <span className="text-sm font-medium">Failed requests</span>
+                                        <span className="text-lg font-bold tabular-nums text-red-600">
+                                            {summary?.failedRequestCount ?? 0}
+                                        </span>
+                                    </div>
+                                    <div className="rounded-md border px-3 py-2">
+                                        <div className="text-sm font-medium">By method</div>
+                                        {summary?.byAuthenticationMethod &&
+                                        Object.keys(summary.byAuthenticationMethod).length ? (
+                                            <div className="mt-1 space-y-1">
+                                                {Object.entries(summary.byAuthenticationMethod).map(([method, count]) => (
+                                                    <div key={method} className="flex items-center justify-between text-sm">
+                                                        <span className="text-muted-foreground">{method}</span>
+                                                        <span className="font-bold tabular-nums">{count}</span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <div className="py-2 text-xs text-muted-foreground">No data</div>
+                                        )}
+                                    </div>
                                 </div>
                             </CardContent>
                         </Card>
