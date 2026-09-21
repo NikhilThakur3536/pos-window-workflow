@@ -27,6 +27,8 @@ export const TRANSACTION_TYPE_META: Record<string, { label: string; className: s
     DP: { label: 'Deposit', className: 'bg-amber-100 text-amber-800' },
     RF: { label: 'Refund', className: 'bg-orange-100 text-orange-800' },
     CS: { label: 'Cash Sale', className: 'bg-violet-100 text-violet-800' },
+    DEBIT: { label: 'Debit Adjustment', className: 'bg-rose-100 text-rose-800' },
+    CREDIT: { label: 'Credit Adjustment', className: 'bg-teal-100 text-teal-800' },
 };
 
 export const getTransactionTypeMeta = (type?: string) =>
@@ -75,4 +77,19 @@ export const buildStatementPayload = (filters: StatementFilters) => ({
     ...(filters.toDate ? { dateTo: filters.toDate } : {}),
     asOfDate: filters.toDate || todayAsISO(),
     includeCashSales: filters.includeCashSales,
+});
+
+// Full statement / PDF: isPdf: false returns JSON, isPdf: true streams the PDF.
+export const buildStatementQueryPayload = (filters: StatementFilters) => ({
+    ...buildStatementPayload(filters),
+    isPdf: false,
+    download: false,
+});
+
+// Account summary does not accept includeCashSales.
+export const buildAccountSummaryPayload = (filters: StatementFilters) => ({
+    ...(filters.companyDebtorId ? { companyDebtorId: filters.companyDebtorId } : {}),
+    ...(filters.fromDate ? { dateFrom: filters.fromDate } : {}),
+    ...(filters.toDate ? { dateTo: filters.toDate } : {}),
+    asOfDate: filters.toDate || todayAsISO(),
 });

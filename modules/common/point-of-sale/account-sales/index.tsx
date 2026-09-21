@@ -1648,6 +1648,46 @@ interface PaymentSplitRow {
     remarks: string;
 }
 
+function LineDiscountInput({ value, onCommit }: { value: number; onCommit: (discount: number) => void }) {
+    const lastCommittedRef = useRef(value);
+    const [draft, setDraft] = useState(() => (value ? value.toFixed(2) : ''));
+
+    useEffect(() => {
+        if (value !== lastCommittedRef.current) {
+            lastCommittedRef.current = value;
+            setDraft(value ? value.toFixed(2) : '');
+        }
+    }, [value]);
+
+    const commit = (raw: string) => {
+        const parsed = parseFloat(raw);
+        const next = isNaN(parsed) ? 0 : Math.max(0, parsed);
+        lastCommittedRef.current = next;
+        onCommit(next);
+    };
+
+    return (
+        <Input
+            type="number"
+            value={draft}
+            step="0.01"
+            className="h-6 w-full p-0 text-right text-xs"
+            onChange={(e) => {
+                setDraft(e.target.value);
+                commit(e.target.value);
+            }}
+            onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    commit(e.currentTarget.value);
+                    e.currentTarget.blur();
+                }
+            }}
+            onBlur={(e) => commit(e.target.value)}
+        />
+    );
+}
+
 const AccountSales = () => {
     const router = useRouter();
     const [asType, setASType] = useState<AccountSalesType>('INVOICE');
@@ -2628,27 +2668,11 @@ const AccountSales = () => {
 
                     return (
                         <>
-                            <Input
-                                type="number"
-                                defaultValue={item.discount.toFixed(2)}
-                                onKeyDown={(e) => {
-                                    if (e.key === 'Enter') {
-                                        e.preventDefault();
-                                        const parsed = parseFloat(e.currentTarget.value);
-                                        if (!isNaN(parsed)) {
-                                            handleUpdateLineDiscount(item.id, parsed, item.selectedSerialNumber);
-                                            e.currentTarget.blur();
-                                        }
-                                    }
-                                }}
-                                onBlur={(e) => {
-                                    const parsed = parseFloat(e.target.value);
-                                    if (!isNaN(parsed)) {
-                                        handleUpdateLineDiscount(item.id, parsed, item.selectedSerialNumber);
-                                    }
-                                }}
-                                step="0.01"
-                                className="h-6 w-full p-0 text-right text-xs"
+                            <LineDiscountInput
+                                value={item.discount}
+                                onCommit={(discount) =>
+                                    handleUpdateLineDiscount(item.id, discount, item.selectedSerialNumber)
+                                }
                             />
 
                             {isDiscountPercent(item.id) ? (
@@ -2659,6 +2683,25 @@ const AccountSales = () => {
                         </>
                     );
                 },
+            },
+            {
+                key: 'vatAmount',
+                label: 'VAT Amount',
+                className: 'w-[80px] text-right',
+                render: (item: AccountSaleCartItem) =>
+                    item.isNewRow ? (
+                        <div className="h-6 w-full justify-end text-sm font-semibold">
+                            {currencySymbol} {taxAmount.toFixed(2)}
+                        </div>
+                    ) : (
+                        <div className="w-full text-right text-xs text-muted-foreground">
+                            {currencySymbol}{' '}
+                            {calculateTaxDetails(
+                                (item.unitPrice || 0) * item.quantity,
+                                +item?.subCategory?.taxRate?.taxRatePercent || 0,
+                            ).taxAmount.toFixed(2)}
+                        </div>
+                    ),
             },
             {
                 key: 'lineTotal',
@@ -2735,6 +2778,7 @@ const AccountSales = () => {
         handleUpdatePriceLevel,
         watch,
         discountAmount,
+        taxAmount,
         appliedPromotion,
         appliedPromotionDiscount,
     ]);

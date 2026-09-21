@@ -97,6 +97,7 @@ export interface StatementData {
     issuerCompany?: StatementCompany;
     billingCompany?: StatementCompany;
     broughtForward?: number;
+    totalDue?: number;
     rows?: StatementTransactionRow[];
     ageing?: AgeBuckets;
     totals?: StatementTotals;
@@ -211,7 +212,7 @@ export const useGetDebtorAgeAnalysis = (props: StatementFilterProps) => {
 // Account Summary
 
 export interface StatementAccountSummary extends StatementData {
-    debtor?: StatementDebtor | CompanyCreditor | null;
+    debtor?: StatementDebtor | null;
     paymentMode?: 'COD' | 'CREDIT' | string;
     creditTermDays?: number;
     creditLimit?: number;
@@ -220,6 +221,8 @@ export interface StatementAccountSummary extends StatementData {
     broughtForward?: number;
     ageing?: AgeBuckets;
     totalDue?: number;
+    outstandingInvoiceAmount?: number;
+    unallocatedCredits?: number;
 }
 
 export interface GetDebtorAccountSummaryResponse {
