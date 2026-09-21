@@ -193,9 +193,7 @@ export const getMenuData = (
                           ? [{ id: 'debtors', label: 'Debtors' }]
                           : []),
                       ...(isMenuPermission(SYSTEM_MODULES.STOCK.code) ? [{ id: 'stock', label: 'Stock' }] : []),
-                      ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.code)
-                          ? [{ id: 'utilities', label: 'Utilities' }]
-                          : []),
+                      { id: 'utilities', label: 'Utilities' },
                       ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.code)
                           ? [{ id: 'point-of-sale', label: 'Point of Sale' }]
                           : []),
@@ -213,10 +211,9 @@ export const getMenuData = (
                           : []),
                       ...(isMenuPermission(SYSTEM_MODULES.STOCK.code) ? [{ id: 'stock', label: 'Stock' }] : []),
                       //   { id: 'ledger', label: 'Ledger' },
-                      ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.code) &&
-                        (authUserType === 'COMPANY-USER' || authUserType !== 'WAREHOUSE-USER')
-                        ? [{ id: 'utilities', label: 'Utilities' }]
-                        : []),
+                      ...(authUserType === 'COMPANY-USER' || authUserType !== 'WAREHOUSE-USER'
+                          ? [{ id: 'utilities', label: 'Utilities' }]
+                          : []),
                       ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.code)
                           ? [{ id: 'point-of-sale', label: 'Point of Sale' }]
                           : []),
@@ -1141,27 +1138,7 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.STATEMENTS.code)
                               ? [{ label: 'Statements', href: '/debtors/statements', icon: ScrollText }]
                               : []),
-                           ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION.code) ||
-                          isMenuPermission(SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION_LOG.code)
-                              ? [
-                                    {
-                                        label: 'Receipts & Allocations',
-                                        icon: ArrowRightLeft,
-                                        subMenuItems: [
-                                            ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION_LOG.code)
-                                                ? [
-                                                      {
-                                                          label: 'Group Payment Allocation',
-                                                          href: '/debtors/group-allocation',
-                                                          icon: UsersRound,
-                                                      },
-                                                  ]
-                                                : []),
-                                        ],
-                                    },
-                                ]
-                              : []),
-                          ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.RECONCILIATION.code)
+                           ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.RECONCILIATION.code)
                               ? [
                                     {
                                         label: 'Reconciliation',

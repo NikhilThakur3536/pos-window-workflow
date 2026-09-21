@@ -12,12 +12,31 @@ import { getApiKey } from '@/utils/helpers';
 
 export type AuthMethod = 'PASSWORD' | 'FINGERPRINT';
 
+export interface SecurityActionModule {
+    id?: string;
+    name?: string;
+    code?: string;
+}
+
 export interface SecurityAction {
-    actionCode: string;
+    id: string;
+    domainId: string;
+    companyId?: string | null;
+    moduleId: string;
+    code: string;
     name: string;
     description?: string;
-    module?: string;
-    resourceType?: string;
+    supportsOverride?: boolean;
+    minimumApproverLevel?: number;
+    allowedAuthMethods?: AuthMethod[];
+    sameStoreOnly?: boolean;
+    requireReason?: boolean;
+    approvalTtlSeconds?: number;
+    conditions?: Record<string, unknown>;
+    status?: string;
+    createdAt?: string;
+    updatedAt?: string;
+    module?: SecurityActionModule;
 }
 
 export interface GetSecurityActionsResponse {
@@ -45,14 +64,17 @@ export const useGetSecurityActions = () => {
 
 // Actions grouped by module (tree)
 
-export interface SecurityActionNode extends SecurityAction {
-    children?: SecurityActionNode[];
+export interface SecurityModuleActions {
+    moduleId: string;
+    moduleName: string;
+    moduleCode: string;
+    actions: SecurityAction[];
 }
 
 export interface GetSecurityActionsTreeResponse {
     success: boolean;
     message: string;
-    data: SecurityActionNode[];
+    data: SecurityModuleActions[];
 }
 
 export async function getSecurityActionsTree(): Promise<GetSecurityActionsTreeResponse> {
@@ -382,7 +404,7 @@ export const useCancelApproval = () => {
 
 // --------------------------------------- Approvals List & Summary ---------------------------------------
 
-export const APPROVAL_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED', 'EXPIRED'] as const;
+export const APPROVAL_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'CANCELLED', 'EXPIRED', 'CONSUMED'] as const;
 export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number];
 
 export interface ApprovalListFilterProps {
@@ -405,37 +427,67 @@ export interface ApprovalListFilterProps {
     offset?: number;
 }
 
+export interface ApprovalActionSummary {
+    id?: string;
+    code?: string;
+    name?: string;
+    minimumApproverLevel?: number;
+    allowedAuthMethods?: AuthMethod[];
+}
+
+export interface ApprovalUserSummary {
+    id?: string;
+    staffNumber?: number;
+    firstName?: string;
+    surname?: string;
+    email?: string;
+}
+
+export interface ApprovalAuditEntry {
+    event?: string;
+    reason?: string;
+    timestamp?: string;
+    terminalId?: string;
+    actorUserId?: string;
+}
+
 export interface ApprovalRecord {
     id: string;
-    approvalId: string;
-    actionCode: string;
-    actionName?: string;
-    status: ApprovalStatus;
-    requestedByUserId?: string;
-    requestedByName?: string;
-    approvedByUserId?: string;
-    approvedByName?: string;
-    authenticationMethod?: AuthMethod;
-    authFailedCount?: number;
-    requestedAt?: string;
-    approvedAt?: string;
-    expiresAt?: string;
-    reason?: string;
+    domainId?: string;
+    companyId?: string;
     companyStoreId?: string;
     terminalId?: string;
+    actionId?: string;
+    requestedByUserId?: string;
+    approvedByUserId?: string;
+    approvalGroupId?: string;
     resourceType?: string;
     resourceId?: string;
     requestReference?: string;
-    approvalGroupId?: string;
+    reason?: string;
+    context?: Record<string, unknown>;
+    contextHash?: string;
+    status: ApprovalStatus;
+    authenticationMethod?: AuthMethod;
+    credentialId?: string;
+    approvalTokenHash?: string;
+    expiresAt?: string;
+    approvedAt?: string;
+    consumedAt?: string;
+    authFailedCount?: number;
+    auditHistory?: ApprovalAuditEntry[];
+    createdAt?: string;
+    updatedAt?: string;
+    action?: ApprovalActionSummary;
+    requestedByUser?: ApprovalUserSummary;
+    approvedByUser?: ApprovalUserSummary | null;
+    approvalGroup?: string | null;
 }
 
 export interface GetApprovalsListResponse {
     success: boolean;
     message: string;
-    data: {
-        count: number;
-        rows: ApprovalRecord[];
-    };
+    data: ApprovalRecord[];
 }
 
 export async function getApprovalsList(props: ApprovalListFilterProps): Promise<GetApprovalsListResponse> {
@@ -473,13 +525,38 @@ export interface ApprovalSummaryFilters {
     search?: string;
 }
 
-export interface ApprovalSummaryData {
-    statusCounts?: Record<string, number>;
-    actionCounts?: Record<string, number>;
-    requesterBreakdown?: Array<{ userId?: string; name?: string; count?: number }>;
-    approverBreakdown?: Array<{ userId?: string; name?: string; count?: number }>;
-    authenticationFailureTotal?: number;
+export interface ApprovalByActionRow {
+    actionId?: string;
+    actionCode?: string;
+    actionName?: string;
     total?: number;
+    pending?: number;
+    approved?: number;
+    rejected?: number;
+    cancelled?: number;
+    expired?: number;
+    consumed?: number;
+    authenticationFailures?: number;
+}
+
+export interface ApprovalUserBreakdown {
+    userId?: string;
+    staffNumber?: number;
+    name?: string;
+    email?: string;
+    total?: number;
+}
+
+export interface ApprovalSummaryData {
+    totalRequests?: number;
+    authenticationFailureCount?: number;
+    failedRequestCount?: number;
+    statusCounts?: Record<string, number>;
+    byAction?: ApprovalByActionRow[];
+    byRequestedBy?: ApprovalUserBreakdown[];
+    byApprovedBy?: ApprovalUserBreakdown[];
+    byAuthenticationMethod?: Record<string, number>;
+    appliedFilters?: Record<string, unknown>;
 }
 
 export interface GetApprovalsSummaryResponse {

@@ -10,6 +10,8 @@ import {
     useUpdateGroupActions,
     type GroupActionPermissionItem,
     type GroupActionPermissionStatus,
+    type SecurityModuleActions,
+    type SecurityAction,
 } from '@/api-queries/security';
 import { useGetUserGroups, type UserGroupDetails } from '@/api-queries/user-groups';
 import SelectPopover from '@/components/select-popover';
@@ -165,12 +167,7 @@ const GroupActions = () => {
 };
 
 interface ActionTreeProps {
-    nodes: Array<{
-        actionCode?: string;
-        name?: string;
-        description?: string;
-        children?: ActionTreeProps['nodes'];
-    }>;
+    nodes: SecurityModuleActions[];
     getEffective: (actionCode: string) => GroupActionPermissionItem;
     onToggle: (actionCode: string, field: 'canRequest' | 'canExecute' | 'canApprove' | 'status') => void;
 }
@@ -178,34 +175,23 @@ interface ActionTreeProps {
 const ActionTree = ({ nodes, getEffective, onToggle }: ActionTreeProps) => {
     return (
         <div className="space-y-3">
-            {nodes.map((node, idx) => {
-                const children = node.children || [];
-                const hasChildren = children.length > 0;
-
-                if (!hasChildren && node.actionCode) {
-                    return <ActionRow key={node.actionCode} node={node} getEffective={getEffective} onToggle={onToggle} />;
-                }
-
-                return (
-                    <div key={idx} className="rounded-md border">
-                        <div className="bg-muted/40 px-3 py-2 text-sm font-semibold">{node.name}</div>
-                        <div className="space-y-1 p-2">
-                            {children.map((child) =>
-                                child.children && child.children.length ? (
-                                    <ActionTree
-                                        key={child.name}
-                                        nodes={[child]}
-                                        getEffective={getEffective}
-                                        onToggle={onToggle}
-                                    />
-                                ) : (
-                                    <ActionRow key={child.actionCode} node={child} getEffective={getEffective} onToggle={onToggle} />
-                                ),
-                            )}
-                        </div>
+            {nodes.map((module) => (
+                <div key={module.moduleId} className="rounded-md border">
+                    <div className="bg-muted/40 px-3 py-2 text-sm font-semibold">
+                        {module.moduleName}
+                        <span className="ml-2 font-mono text-xs text-muted-foreground">{module.moduleCode}</span>
                     </div>
-                );
-            })}
+                    <div className="space-y-1 p-2">
+                        {module.actions.length ? (
+                            module.actions.map((action) => (
+                                <ActionRow key={action.code} node={action} getEffective={getEffective} onToggle={onToggle} />
+                            ))
+                        ) : (
+                            <div className="py-2 text-center text-xs text-muted-foreground">No actions</div>
+                        )}
+                    </div>
+                </div>
+            ))}
         </div>
     );
 };
@@ -215,11 +201,11 @@ const ActionRow = ({
     getEffective,
     onToggle,
 }: {
-    node: { actionCode?: string; name?: string; description?: string };
+    node: SecurityAction;
     getEffective: (actionCode: string) => GroupActionPermissionItem;
     onToggle: (actionCode: string, field: 'canRequest' | 'canExecute' | 'canApprove' | 'status') => void;
 }) => {
-    const actionCode = node.actionCode as string;
+    const actionCode = node.code;
     const perm = getEffective(actionCode);
 
     const Cell = ({ label, field }: { label: string; field: 'canRequest' | 'canExecute' | 'canApprove' }) => (
