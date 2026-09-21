@@ -21,6 +21,7 @@ import {
 import { useDebtorList } from '@/api-queries/debtor';
 import { useGetWarehouses, type WarehouseDetails } from '@/api-queries/warehouse';
 import { useGetUsers, type UserDetails } from '@/api-queries/user';
+import { useAuthUser } from '@/stores/auth-user.store';
 import { toast } from 'sonner';
 import { Save, Trash2, Building2, Check } from 'lucide-react';
 import { DataTable } from '@/components/dynamic-table/data-table';
@@ -39,6 +40,9 @@ const DAYS = [
 ];
 
 const Configuration = () => {
+    const currentUser = useAuthUser((state) => state.user);
+    const isStoreUser = currentUser?.userType === 'COMPANY-DEBTOR-USER';
+
     const initialFilters = { search: '' };
     const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton, pagination, setPagination } =
         useTableFilters(initialFilters);
@@ -261,6 +265,16 @@ const Configuration = () => {
     };
 
     const isLoading = configsLoading || conLoading;
+
+    if (isStoreUser) {
+        return (
+            <Card className="m-4">
+                <CardContent className="py-10 text-center text-sm text-muted-foreground">
+                    Company debtor order configuration is managed by the head office. Store users cannot modify it.
+                </CardContent>
+            </Card>
+        );
+    }
 
     return (
         <PageLoader isLoading={isLoading}>

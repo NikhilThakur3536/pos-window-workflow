@@ -16,7 +16,7 @@ import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { cleanDataPayload } from '@/utils/helpers';
 import { useDebtorList } from '@/api-queries/debtor';
 import SelectPopover from '@/components/select-popover';
-import { useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
+import { useGetStockInventories } from '@/api-queries/company/stock-inventories';
 import { useUploadImportFile } from '@/api-queries/s3upload';
 import {
     NST_DISPOSITION_TYPES,
@@ -44,7 +44,7 @@ const NSTForm = ({ open, onClose, preselectedCandidate, companyDebtorId, candida
     const uploadPhoto = useUploadImportFile();
     const [isUploadingPhoto, setIsUploadingPhoto] = useState(false);
 
-    const rules = useGetDispositionRules({})?.data?.data?.rows;
+    const rules = useGetDispositionRules({})?.data?.data;
 
     const candidates = useGetDispositionCandidates({
         ...(companyDebtorId ? { companyDebtorId } : {}),
@@ -68,6 +68,7 @@ const NSTForm = ({ open, onClose, preselectedCandidate, companyDebtorId, candida
 
     const { handleSubmit, control, watch, setValue } = form;
     const companyStockDetailId = watch('companyStockDetailId');
+    const photoUrls = watch('photoUrls') || [];
 
     useEffect(() => {
         if (open) {
@@ -123,10 +124,14 @@ const NSTForm = ({ open, onClose, preselectedCandidate, companyDebtorId, candida
 
     const fieldProductChange = (v?: string) => {
         const value = v || '';
-        form.setValue('companyStockDetailId', value);
-        const candidate = candidates?.find((c) => c.companyStockDetailId === value);
-        if (candidate?.companyStockInventoryId) {
-            form.setValue('companyStockInventoryId', candidate.companyStockInventoryId);
+        if (!value) return;
+        form.setValue('companyStockInventoryId', value);
+        const candidate = candidates?.find((c) => c.companyStockInventoryId === value);
+        const inventory = (inventories || []).find((inv) => inv.id === value);
+        if (candidate?.companyStockDetailId) {
+            form.setValue('companyStockDetailId', candidate.companyStockDetailId);
+        } else if (inventory?.companyStockDetailId) {
+            form.setValue('companyStockDetailId', inventory.companyStockDetailId);
         }
         if (candidate?.ruleId) {
             form.setValue('stockDispositionRuleId', candidate.ruleId);

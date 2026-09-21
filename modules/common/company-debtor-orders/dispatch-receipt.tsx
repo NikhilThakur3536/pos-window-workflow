@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -27,9 +27,14 @@ type ViewKind = 'dispatch' | 'receipt';
 const DispatchReceipt = () => {
     const currentUser = useAuthUser((state) => state.user);
     const myDebtorId = currentUser?.companyDebtorId || '';
+    const isStoreUser = currentUser?.userType === 'COMPANY-DEBTOR-USER';
 
     const [viewKind, setViewKind] = useState<ViewKind>('dispatch');
     const [viewTarget, setViewTarget] = useState<CompanyDebtorOrder | null>(null);
+
+    useEffect(() => {
+        if (isStoreUser) setViewKind('receipt');
+    }, [isStoreUser]);
 
     const initialFilters: { store: string } = { store: myDebtorId };
     const { filters, appliedFilters, handleFilters, pagination, setPagination } = useTableFilters(initialFilters);
@@ -122,16 +127,18 @@ const DispatchReceipt = () => {
                     <div className="space-y-3">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                             <div className="flex items-center gap-2">
-                                <Button
-                                    size="sm"
-                                    variant={viewKind === 'dispatch' ? 'default' : 'outline'}
-                                    onClick={() => {
-                                        setViewKind('dispatch');
-                                        setPagination((prev) => ({ ...prev, pageIndex: 0 }));
-                                    }}
-                                >
-                                    <Truck className="mr-1 h-4 w-4" /> Dispatch
-                                </Button>
+                                {!isStoreUser && (
+                                    <Button
+                                        size="sm"
+                                        variant={viewKind === 'dispatch' ? 'default' : 'outline'}
+                                        onClick={() => {
+                                            setViewKind('dispatch');
+                                            setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+                                        }}
+                                    >
+                                        <Truck className="mr-1 h-4 w-4" /> Dispatch
+                                    </Button>
+                                )}
                                 <Button
                                     size="sm"
                                     variant={viewKind === 'receipt' ? 'default' : 'outline'}
@@ -146,13 +153,21 @@ const DispatchReceipt = () => {
                             <div className="min-w-[200px]">
                                 <Label className="text-xs">Store</Label>
                                 <div className="mt-1">
-                                    <SelectPopover
-                                        title="Store"
-                                        onlyTitle={myDebtorId ? 'My store' : 'All stores'}
-                                        selectedValue={filters.store || ''}
-                                        options={[{ label: 'All stores', value: '' }, ...stores.map((s) => ({ label: s.name || s.tradingAs || s.id, value: s.id }))]}
-                                        onSelect={(value) => handleFilters({ ...filters, store: String(value || '') })}
-                                    />
+                                    {isStoreUser && myDebtorId ? (
+                                        <div className="flex h-10 items-center rounded-md border bg-muted px-3 text-sm text-muted-foreground">
+                                            {stores.find((s) => s.id === myDebtorId)?.name ||
+                                                stores.find((s) => s.id === myDebtorId)?.tradingAs ||
+                                                'My store'}
+                                        </div>
+                                    ) : (
+                                        <SelectPopover
+                                            title="Store"
+                                            onlyTitle={myDebtorId ? 'My store' : 'All stores'}
+                                            selectedValue={filters.store || ''}
+                                            options={[{ label: 'All stores', value: '' }, ...stores.map((s) => ({ label: s.name || s.tradingAs || s.id, value: s.id }))]}
+                                            onSelect={(value) => handleFilters({ ...filters, store: String(value || '') })}
+                                        />
+                                    )}
                                 </div>
                             </div>
                         </div>

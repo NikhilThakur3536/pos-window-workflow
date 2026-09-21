@@ -24,6 +24,7 @@ export interface CashOfficeConfiguration {
     companyWarehouseId?: string | null;
     safeId?: string | null;
     cashThresholdAmount: number;
+    invoicePaymentThresholdAmount: number;
     autoHandoverEnabled: boolean;
     manualHandoverEnabled: boolean;
     varianceApprovalLimit: number;
@@ -97,10 +98,13 @@ export interface CashOfficeTransaction {
         | 'REFUND'
         | 'TRANSFER'
         | 'BANK_DEPOSIT'
-        | 'BANK_WITHDRAWAL';
+        | 'BANK_WITHDRAWAL'
+        | 'RECEIPT';
     cashAmount?: number;
     chequeAmount?: number;
     amount?: number;
+    tenderType?: string;
+    tenderTypeId?: string;
     status?: 'DRAFT' | 'SUBMITTED' | 'POSTED' | 'IN_TRANSIT' | 'REVERSED';
     recipientType?: string | null;
     recipientId?: string | null;
@@ -191,6 +195,7 @@ export interface CashOfficeConfigurationInput {
     companyWarehouseId?: string | null;
     safeId?: string | null;
     cashThresholdAmount: number;
+    invoicePaymentThresholdAmount: number;
     autoHandoverEnabled: boolean;
     manualHandoverEnabled: boolean;
     varianceApprovalLimit: number;
@@ -206,6 +211,7 @@ export interface UpdateCashOfficeConfigurationInput {
     companyWarehouseId?: string | null;
     safeId?: string | null;
     cashThresholdAmount?: number;
+    invoicePaymentThresholdAmount?: number;
     autoHandoverEnabled?: boolean;
     manualHandoverEnabled?: boolean;
     varianceApprovalLimit?: number;
@@ -802,7 +808,7 @@ export const useReverseCashOfficeHandover = () => {
 
 // --------------------------------------- TRANSACTIONS (3204) ---------------------------------------
 
-export const CASH_OFFICE_PAYMENT_TYPES = ['PAYOUT', 'EXPENSE', 'WAGE', 'SUPPLIER_PAYMENT', 'REFUND'];
+export const CASH_OFFICE_PAYMENT_TYPES = ['PAYOUT', 'EXPENSE', 'WAGE', 'SUPPLIER_PAYMENT', 'REFUND', 'RECEIPT'];
 
 export interface CreateCashOfficeTransactionInput {
     cashOfficeSessionId: string;
@@ -810,6 +816,8 @@ export interface CreateCashOfficeTransactionInput {
     cashAmount: number;
     chequeAmount: number;
     amount: number;
+    tenderType?: string;
+    tenderTypeId?: string;
     sourceDocumentType?: string;
     sourceDocumentId?: string;
     recipientType?: string;

@@ -25,6 +25,7 @@ import { useAuthUser } from '@/stores/auth-user.store';
 const DeliverySchedule = () => {
     const currentUser = useAuthUser((state) => state.user);
     const myDebtorId = currentUser?.companyDebtorId || '';
+    const isStoreUser = currentUser?.userType === 'COMPANY-DEBTOR-USER';
 
     const [viewTarget, setViewTarget] = useState<CompanyDebtorOrder | null>(null);
 
@@ -104,13 +105,21 @@ const DeliverySchedule = () => {
                             <div className="min-w-[200px]">
                                 <Label className="text-xs">Store</Label>
                                 <div className="mt-1">
-                                    <SelectPopover
-                                        title="Store"
-                                        onlyTitle={myDebtorId ? 'My store' : 'All stores'}
-                                        selectedValue={filters.store || ''}
-                                        options={[{ label: 'All stores', value: '' }, ...stores.map((s) => ({ label: s.name || s.tradingAs || s.id, value: s.id }))]}
-                                        onSelect={(value) => handleFilters({ ...filters, store: String(value || '') })}
-                                    />
+                                    {isStoreUser && myDebtorId ? (
+                                        <div className="flex h-10 items-center rounded-md border bg-muted px-3 text-sm text-muted-foreground">
+                                            {stores.find((s) => s.id === myDebtorId)?.name ||
+                                                stores.find((s) => s.id === myDebtorId)?.tradingAs ||
+                                                'My store'}
+                                        </div>
+                                    ) : (
+                                        <SelectPopover
+                                            title="Store"
+                                            onlyTitle={myDebtorId ? 'My store' : 'All stores'}
+                                            selectedValue={filters.store || ''}
+                                            options={[{ label: 'All stores', value: '' }, ...stores.map((s) => ({ label: s.name || s.tradingAs || s.id, value: s.id }))]}
+                                            onSelect={(value) => handleFilters({ ...filters, store: String(value || '') })}
+                                        />
+                                    )}
                                 </div>
                             </div>
                         </div>

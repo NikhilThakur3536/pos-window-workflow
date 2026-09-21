@@ -33,8 +33,9 @@ import {
 } from '@/api-queries/cash-office';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { CashOfficeStatusBadge, formatMoney, formatDateTime } from './shared';
+import PaymentCollection from './payment-collection';
 
-type Tab = 'PAYMENTS' | 'TRANSFERS';
+type Tab = 'PAYMENTS' | 'TRANSFERS' | 'COLLECTION';
 
 const PaymentsTransfersModule = () => {
     const userType = useAuthUser((state) => state.user?.userType);
@@ -480,15 +481,20 @@ const PaymentsTransfersModule = () => {
                         <Button variant={tab === 'TRANSFERS' ? 'default' : 'outline'} className={tab === 'TRANSFERS' ? 'bg-blue-600 hover:bg-blue-700' : ''} onClick={() => setTab('TRANSFERS')}>
                             <ArrowLeftRight className="mr-1 h-4 w-4" /> Transfers
                         </Button>
+                        <Button variant={tab === 'COLLECTION' ? 'default' : 'outline'} className={tab === 'COLLECTION' ? 'bg-blue-600 hover:bg-blue-700' : ''} onClick={() => setTab('COLLECTION')}>
+                            <Wallet className="mr-1 h-4 w-4" /> Payment Collection
+                        </Button>
                     </div>
                     {tab === 'PAYMENTS' ? (
                         <Button className="bg-blue-600 hover:bg-blue-700" onClick={() => setCreateOpen(true)}>
                             <Plus className="mr-1 h-4 w-4" /> New Payment
                         </Button>
-                    ) : (
+                    ) : tab === 'TRANSFERS' ? (
                         <Button className="bg-blue-600 hover:bg-blue-700" onClick={() => setTransferOpen(true)}>
                             <Plus className="mr-1 h-4 w-4" /> New Transfer
                         </Button>
+                    ) : (
+                        <div />
                     )}
                 </div>
 
@@ -530,7 +536,7 @@ const PaymentsTransfersModule = () => {
                         </div>
                         <div className="text-lg font-bold">Cash Office Payments</div>
                     </DataTable>
-                ) : (
+                ) : tab === 'TRANSFERS' ? (
                     <DataTable
                         query={transfersQuery}
                         data={transfers}
@@ -558,6 +564,8 @@ const PaymentsTransfersModule = () => {
                         </div>
                         <div className="text-lg font-bold">Cash Office Transfers</div>
                     </DataTable>
+                ) : (
+                    <PaymentCollection />
                 )}
             </div>
 

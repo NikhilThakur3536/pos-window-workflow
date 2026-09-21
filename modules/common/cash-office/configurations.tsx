@@ -40,6 +40,7 @@ interface ConfigForm {
     companyWarehouseId: string;
     safeId: string;
     cashThresholdAmount: string;
+    invoicePaymentThresholdAmount: string;
     autoHandoverEnabled: boolean;
     manualHandoverEnabled: boolean;
     varianceApprovalLimit: string;
@@ -55,6 +56,7 @@ const emptyForm: ConfigForm = {
     companyWarehouseId: '',
     safeId: '',
     cashThresholdAmount: '0',
+    invoicePaymentThresholdAmount: '500',
     autoHandoverEnabled: false,
     manualHandoverEnabled: false,
     varianceApprovalLimit: '0',
@@ -154,6 +156,7 @@ const CashOfficeConfigurations = () => {
             companyWarehouseId: row.companyWarehouseId || myWarehouseId,
             safeId: row.safeId || '',
             cashThresholdAmount: String(row.cashThresholdAmount ?? 0),
+            invoicePaymentThresholdAmount: String(row.invoicePaymentThresholdAmount ?? 500),
             autoHandoverEnabled: !!row.autoHandoverEnabled,
             manualHandoverEnabled: !!row.manualHandoverEnabled,
             varianceApprovalLimit: String(row.varianceApprovalLimit ?? 0),
@@ -178,6 +181,7 @@ const CashOfficeConfigurations = () => {
             companyWarehouseId,
             safeId: form.safeId.trim() || null,
             cashThresholdAmount: Number(form.cashThresholdAmount) || 0,
+            invoicePaymentThresholdAmount: Number(form.invoicePaymentThresholdAmount) || 500,
             autoHandoverEnabled: form.autoHandoverEnabled,
             manualHandoverEnabled: form.manualHandoverEnabled,
             varianceApprovalLimit: Number(form.varianceApprovalLimit) || 0,
@@ -274,6 +278,11 @@ const CashOfficeConfigurations = () => {
             accessorKey: 'cashThresholdAmount',
             header: 'Cash Threshold',
             cell: ({ row }) => <div>{formatMoney(row.original.cashThresholdAmount || 0)}</div>,
+        },
+        {
+            accessorKey: 'invoicePaymentThresholdAmount',
+            header: 'Payment Threshold',
+            cell: ({ row }) => <div>{formatMoney(row.original.invoicePaymentThresholdAmount ?? 500)}</div>,
         },
         {
             accessorKey: 'varianceApprovalLimit',
@@ -485,6 +494,20 @@ const CashOfficeConfigurations = () => {
                                     onChange={(e) => setForm({ ...form, receiptPrefix: e.target.value })}
                                     placeholder="CO01"
                                 />
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-4">
+                            <div>
+                                <Label>Invoice Payment Threshold</Label>
+                                <Input
+                                    type="number"
+                                    value={form.invoicePaymentThresholdAmount}
+                                    onChange={(e) => setForm({ ...form, invoicePaymentThresholdAmount: e.target.value })}
+                                />
+                                <p className="mt-1 text-xs text-muted-foreground">
+                                    Invoice amounts above this threshold must be collected at the Cash Office.
+                                </p>
                             </div>
                         </div>
 

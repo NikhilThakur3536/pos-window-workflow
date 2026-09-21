@@ -2326,7 +2326,14 @@ const handleConfirmQuickAdd = useCallback(() => {
                                     className="flex-1"
                                     onClick={() => {
                                         setCashOfficeRouting(null);
-                                        router.push('/operations/cash-office/dashboard');
+                                        router.push({
+                                            pathname: '/operations/cash-office/payment-collection',
+                                            query: {
+                                                invoiceAmount: cashOfficeRouting.invoiceAmount.toFixed(2),
+                                                ...(selectedDebtor?.id ? { companyDebtorId: selectedDebtor.id } : {}),
+                                                ...(selectedDebtor?.name ? { debtorName: selectedDebtor.name } : {}),
+                                            },
+                                        });
                                     }}
                                 >
                                     Go to Cash Office

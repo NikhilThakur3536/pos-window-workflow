@@ -245,6 +245,7 @@ export const SYSTEM_MODULES = {
             REPORTS: { code: '90057' },
             CONFIGURATION: { code: '90058' },
             SESSION_OPEN: { code: '90059' },
+            PAYMENT_COLLECTION: { code: '90060' },
         },
     },
 } as const;

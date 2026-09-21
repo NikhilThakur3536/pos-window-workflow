@@ -205,22 +205,22 @@ const Orders = () => {
                                 <PenLine className="h-4 w-4 text-gray-600" />
                             </Button>
                         )}
-                        {status === 'REQUESTED' && (
+                        {status === 'REQUESTED' && !isStoreUser && (
                             <Button variant="ghost" size="sm" className="h-8 w-8 p-0" title="Schedule delivery" onClick={() => openLifecycle(r, 'schedule')}>
                                 <CalendarClock className="h-4 w-4 text-indigo-600" />
                             </Button>
                         )}
-                        {['SCHEDULED', 'PART_ALLOCATED'].includes(status) && (
+                        {['SCHEDULED', 'PART_ALLOCATED'].includes(status) && !isStoreUser && (
                             <Button variant="ghost" size="sm" className="h-8 w-8 p-0" title="Allocate inventory" onClick={() => openLifecycle(r, 'allocate')}>
                                 <PackageCheck className="h-4 w-4 text-violet-600" />
                             </Button>
                         )}
-                        {['ALLOCATED', 'PART_PICKED'].includes(status) && (
+                        {['ALLOCATED', 'PART_PICKED'].includes(status) && !isStoreUser && (
                             <Button variant="ghost" size="sm" className="h-8 w-8 p-0" title="Confirm picked" onClick={() => openLifecycle(r, 'pick')}>
                                 <ClipboardList className="h-4 w-4 text-amber-600" />
                             </Button>
                         )}
-                        {['PICKED', 'PART_DISPATCHED'].includes(status) && (
+                        {['PICKED', 'PART_DISPATCHED'].includes(status) && !isStoreUser && (
                             <Button variant="ghost" size="sm" className="h-8 w-8 p-0" title="Dispatch" onClick={() => openLifecycle(r, 'dispatch')}>
                                 <Truck className="h-4 w-4 text-blue-600" />
                             </Button>
@@ -452,7 +452,8 @@ const UpdateOrderDialog = ({ record, onClose }: { record: CompanyDebtorOrder; on
     );
 
     const version = liveOrder.lifecycleVersion ?? 0;
-    const clientEventId = `${liveOrder.clientDocumentId || saleOrderId}-UPDATE-${Date.now()}`;
+    // Stable per edit-session so a retry reuses the same clientEventId (idempotent updates).
+    const [clientEventId] = useState(() => `${liveOrder.clientDocumentId || saleOrderId}-UPDATE-${Date.now()}`);
     const storeName = res?.data?.companyDebtorName || record.companyDebtorName || '—';
 
     const handleUpdate = () => {
@@ -789,7 +790,11 @@ const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleActionDialogP
     const fresh = freshRes?.data || record;
     const version = fresh?.lifecycleVersion ?? record.lifecycleVersion ?? 0;
     const nextVersion = version + 1;
-    const clientEventId = `${record.clientDocumentId || record.id}-${kind.toUpperCase()}-${Date.now()}`;
+    // The clientEventId is generated once per dialog so that retrying the same
+    // action (e.g. after a network error) reuses the same event id. The backend
+    // de-duplicates workflow events by clientEventId while the lifecycleVersion is
+    // unchanged, which keeps retries idempotent.
+    const [clientEventId] = useState(() => `${record.clientDocumentId || record.id}-${kind.toUpperCase()}-${Date.now()}`);
     const okMessage = ACTION_OK_MESSAGES[kind] || 'Action successful';
     const actionLabel = ACTION_TITLES[kind] || 'Order action';
 
@@ -995,6 +1000,8 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
             return toast.error('Allocate at least one inventory record with a quantity');
         if (kind === 'dispatch' && !checkingSessionId) return toast.error('Enter the posted outgoing check session id');
         if (kind === 'delivery' && !checkingSessionId) return toast.error('Enter the posted incoming check session id');
+        if (kind === 'delivery' && deliveryLines.some((l) => (l.rejectedQuantity ?? 0) > 0) && !notes.trim())
+            return toast.error('Notes are required when any quantity is rejected');
         run();
     };
 

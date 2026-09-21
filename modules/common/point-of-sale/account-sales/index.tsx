@@ -1636,6 +1636,7 @@ import {
     useCheckCashOfficePaymentRouting,
     CashOfficePaymentRoutingResult,
 } from '@/api-queries/cash-office';
+import { useRouter } from 'next/router';
 
 // ADDED: mirrors the shape used by the (now removed) inline COD block in InvoiceDetailsForm
 interface PaymentSplitRow {
@@ -1648,6 +1649,7 @@ interface PaymentSplitRow {
 }
 
 const AccountSales = () => {
+    const router = useRouter();
     const [asType, setASType] = useState<AccountSalesType>('INVOICE');
     const queryClient = useQueryClient();
     const [isLoading, setIsLoading] = useState(false);
@@ -3582,6 +3584,21 @@ const AccountSales = () => {
                                 <div className="mt-4 flex justify-end gap-2">
                                     <Button variant="outline" onClick={() => setCashOfficeRouting(null)}>
                                         Close
+                                    </Button>
+                                    <Button
+                                        onClick={() => {
+                                            setCashOfficeRouting(null);
+                                            router.push({
+                                                pathname: '/operations/cash-office/payment-collection',
+                                                query: {
+                                                    invoiceAmount: cashOfficeRouting.invoiceAmount.toFixed(2),
+                                                    ...(selectedDebtor?.id ? { companyDebtorId: selectedDebtor.id } : {}),
+                                                    ...(selectedDebtor?.name ? { debtorName: selectedDebtor.name } : {}),
+                                                },
+                                            });
+                                        }}
+                                    >
+                                        Go to Cash Office
                                     </Button>
                                 </div>
                             </div>
