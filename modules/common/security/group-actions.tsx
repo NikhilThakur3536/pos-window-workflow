@@ -15,12 +15,15 @@ import {
 } from '@/api-queries/security';
 import { useGetUserGroups, type UserGroupDetails } from '@/api-queries/user-groups';
 import SelectPopover from '@/components/select-popover';
-import { Checkbox } from '@/components/ui/checkbox';
 import { toast } from 'sonner';
-import { Save } from 'lucide-react';
+import { Save, Check, X } from 'lucide-react';
 
-const GroupActions = () => {
-    const [groupId, setGroupId] = useState<string>('');
+interface GroupActionsProps {
+    initialGroupId?: string;
+}
+
+const GroupActions = ({ initialGroupId }: GroupActionsProps) => {
+    const [groupId, setGroupId] = useState<string>(initialGroupId || '');
 
     const { data: groupsRes, isLoading: groupsLoading } = useGetUserGroups({ limit: 1000 });
     const groups: UserGroupDetails[] = groupsRes?.data || [];
@@ -174,24 +177,34 @@ interface ActionTreeProps {
 
 const ActionTree = ({ nodes, getEffective, onToggle }: ActionTreeProps) => {
     return (
-        <div className="space-y-3">
-            {nodes.map((module) => (
-                <div key={module.moduleId} className="rounded-md border">
-                    <div className="bg-muted/40 px-3 py-2 text-sm font-semibold">
-                        {module.moduleName}
-                        <span className="ml-2 font-mono text-xs text-muted-foreground">{module.moduleCode}</span>
-                    </div>
-                    <div className="space-y-1 p-2">
+        <div className="rounded-md border">
+            <div
+                role="row"
+                className="bg-muted/60 text-muted-foreground grid grid-cols-[2fr_repeat(3,1fr)_auto] items-center gap-x-2 px-3 py-2 text-xs font-semibold"
+            >
+                <div>Action</div>
+                <div className="text-center">REQUEST</div>
+                <div className="text-center">EXECUTE</div>
+                <div className="text-center">APPROVE</div>
+                <div className="text-center">STATUS</div>
+            </div>
+            <div role="rowgroup">
+                {nodes.map((module) => (
+                    <div key={module.moduleId} className="border-t">
+                        <div className="bg-muted/40 text-muted-foreground px-3 py-2 text-xs font-semibold">
+                            {module.moduleName}
+                            <span className="ml-2 font-mono text-[10px]">{module.moduleCode}</span>
+                        </div>
                         {module.actions.length ? (
                             module.actions.map((action) => (
                                 <ActionRow key={action.code} node={action} getEffective={getEffective} onToggle={onToggle} />
                             ))
                         ) : (
-                            <div className="py-2 text-center text-xs text-muted-foreground">No actions</div>
+                            <div className="text-muted-foreground px-3 py-3 text-center text-xs">No actions</div>
                         )}
                     </div>
-                </div>
-            ))}
+                ))}
+            </div>
         </div>
     );
 };
@@ -208,30 +221,43 @@ const ActionRow = ({
     const actionCode = node.code;
     const perm = getEffective(actionCode);
 
-    const Cell = ({ label, field }: { label: string; field: 'canRequest' | 'canExecute' | 'canApprove' }) => (
-        <div className="flex items-center gap-2">
-            <Checkbox checked={Boolean(perm[field])} onCheckedChange={() => onToggle(actionCode, field)} />
-            <span className="text-xs text-muted-foreground">{label}</span>
-        </div>
+    const ToggleCell = ({ field }: { field: 'canRequest' | 'canExecute' | 'canApprove' }) => (
+        <button
+            type="button"
+            onClick={() => onToggle(actionCode, field)}
+            className="hover:bg-muted flex items-center justify-center rounded"
+            aria-label={`Toggle ${field}`}
+        >
+            {perm[field] ? (
+                <Check size={18} className="text-green-600" aria-label="Allowed" />
+            ) : (
+                <X size={18} className="text-red-500" aria-label="Not allowed" />
+            )}
+        </button>
     );
 
     return (
-        <div className="grid grid-cols-[2fr_1fr_1fr_1fr_auto] items-center gap-2 rounded-md border px-3 py-2 hover:bg-muted/30">
+        <div
+            role="row"
+            className="hover:bg-muted/30 grid grid-cols-[2fr_repeat(3,1fr)_auto] items-center gap-x-2 border-t px-3 py-2"
+        >
             <div>
                 <div className="text-sm font-medium">{node.name}</div>
-                <div className="font-mono text-xs text-muted-foreground">{actionCode}</div>
+                <div className="font-mono text-[10px] text-muted-foreground">{actionCode}</div>
             </div>
-            <Cell label="Request" field="canRequest" />
-            <Cell label="Execute" field="canExecute" />
-            <Cell label="Approve" field="canApprove" />
-            <Button
-                size="sm"
-                variant={perm.status === 'ACTIVE' ? 'default' : 'outline'}
-                className="h-7 text-xs"
-                onClick={() => onToggle(actionCode, 'status')}
-            >
-                {perm.status}
-            </Button>
+            <ToggleCell field="canRequest" />
+            <ToggleCell field="canExecute" />
+            <ToggleCell field="canApprove" />
+            <div className="flex justify-center">
+                <Button
+                    size="sm"
+                    variant={perm.status === 'ACTIVE' ? 'default' : 'outline'}
+                    className="h-7 text-xs"
+                    onClick={() => onToggle(actionCode, 'status')}
+                >
+                    {perm.status}
+                </Button>
+            </div>
         </div>
     );
 };

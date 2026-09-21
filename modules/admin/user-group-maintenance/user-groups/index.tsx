@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Edit, Trash2, Plus, UserCog, Check, X } from 'lucide-react';
+import { Edit, Trash2, Plus, UserCog, Check, X, ShieldCheck } from 'lucide-react';
 import UserGroupForm from './user-group-form';
+import UserGroupSecurity from './user-group-security';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef } from '@tanstack/react-table';
 import { useGetUserGroups, useRemoveUserGroup, UserGroupDetails } from '@/api-queries/user-groups';
@@ -28,6 +29,7 @@ const UserGroups = () => {
     const [selectedItem, setSelectedItem] = useState<UserGroupDetails | null>(null);
     // const [isDeleteOpen, setIsDeleteOpen] = useState(false);
     const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+    const [isSecurityOpen, setIsSecurityOpen] = useState(false);
 
     const initialFilters = {
         search: '',
@@ -115,6 +117,40 @@ const UserGroups = () => {
                     </div>
                 );
             },
+        },
+        {
+            id: 'security',
+            header: () => <div className="text-center">Security</div>,
+            cell: ({ row }) => (
+                <div className="flex justify-center">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        title="Security Actions"
+                        onClick={(e) => {
+                            if (
+                                hasPermission(
+                                    userGroupPermissions,
+                                    SYSTEM_MODULES.UTILITIES.SETUP.MODULE_PARAMETERS.USER_GROUP_AND_MAINTENANCE
+                                        .USER_GROUP_SETTINGS.code,
+                                    [SYSTEM_PERMISSIONS.READ, SYSTEM_PERMISSIONS.CREATE],
+                                    true,
+                                    authUser?.toLowerCase() === 'admin',
+                                )
+                            ) {
+                                e.stopPropagation();
+                                handleSecurity(row.original);
+                            } else {
+                                setIsPermissionDeniedOpen(true);
+                                return;
+                            }
+                        }}
+                        className="h-8 w-8 p-0"
+                    >
+                        <ShieldCheck className="h-4 w-4" />
+                    </Button>
+                </div>
+            ),
         },
         {
             id: 'actions',
@@ -229,6 +265,16 @@ const UserGroups = () => {
         setIsSettingsOpen(true);
     };
 
+    const handleSecurity = (group: UserGroupDetails) => {
+        setSelectedItem(group);
+        setIsSecurityOpen(true);
+    };
+
+    const handleSecurityClose = () => {
+        setSelectedItem(null);
+        setIsSecurityOpen(false);
+    };
+
     const handleSettingsClose = () => {
         setSelectedItem(null);
         setIsSettingsOpen(false);
@@ -269,7 +315,13 @@ const UserGroups = () => {
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-4 px-2">
-                {isSettingsOpen && selectedItem ? (
+                {isSecurityOpen && selectedItem ? (
+                    <UserGroupSecurity
+                        onSecurityClose={handleSecurityClose}
+                        selectedUserGroup={selectedItem}
+                        key={selectedItem?.id}
+                    />
+                ) : isSettingsOpen && selectedItem ? (
                     <UserGroupSettings
                         onSettingsClose={handleSettingsClose}
                         selectedUserGroup={selectedItem}
