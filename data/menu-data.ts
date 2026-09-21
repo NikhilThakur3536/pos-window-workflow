@@ -63,6 +63,8 @@ ScrollText,
     Settings2,
     Barcode,
     DollarSign,
+    Scale,
+    PackageSearch,
 } from 'lucide-react';
 
 export interface TopMenuItem {
@@ -338,6 +340,15 @@ export const getMenuData = (
                                       },
                                   ]
                                 : []),
+                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.REPLENISHMENT_RECOMMENDATIONS.code)
+                                ? [
+                                      {
+                                          label: 'Replenishment Recommendations',
+                                          href: '/processing/replenishment',
+                                          icon: PackageSearch,
+                                      },
+                                  ]
+                                : []),
                             ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.code) ||
                             isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REPORTS.code) ||
                             isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REASONS.code)
@@ -520,6 +531,20 @@ export const getMenuData = (
                               : []),
 ...(isMenuPermission(SYSTEM_MODULES.STOCK.CONTRACT_PRICE_MAINTENANCE.code)
                                ? [{ label: 'Contract Price Maintenance', href: '/stocks/contract-prices', icon: File }]
+                               : []),
+                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.SUPPLIER_PRICING.code)
+                               ? [
+                                     {
+                                         label: 'Supplier Pricing',
+                                         href: '/stocks/supplier-pricing',
+                                         icon: Truck,
+                                     },
+                                     {
+                                         label: 'Supplier Cost Comparison',
+                                         href: '/stocks/supplier-cost-comparison',
+                                         icon: Scale,
+                                     },
+                                 ]
                                : []),
                            ...(isMenuPermission(SYSTEM_MODULES.STOCK.PRICE_MAINTENANCE.DISCOUNT_AND_PRICING_MATRIX.code)
                                ? [
@@ -811,9 +836,34 @@ export const getMenuData = (
                                     },
                                 ]
                               : []),
-                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.code)
-                              ? [{ label: 'Promotions', href: '/promotions', icon: Star }]
-                              : []),
+                          ...(isMenuPermission(
+                              SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.DISCOUNT_OVERRIDE_NOTIFICATIONS.code,
+                          )
+                              ? [
+                                    {
+                                        label: 'Promotions',
+                                        icon: Star,
+                                        subMenuItems: [
+                                            ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.code)
+                                                ? [
+                                                      {
+                                                          label: 'Promotions',
+                                                          href: '/promotions',
+                                                          icon: Star,
+                                                      },
+                                                  ]
+                                                : []),
+                                            {
+                                                label: 'Discount Override Notifications',
+                                                href: '/promotions/discount-override-notifications',
+                                                icon: Bell,
+                                            },
+                                        ],
+                                    },
+                                ]
+                              : isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.code)
+                                ? [{ label: 'Promotions', href: '/promotions', icon: Star }]
+                                : []),
                           ...(isMenuPermission(SYSTEM_MODULES.EFT_NOTIFICATION.code)
                               ? [
                                     {
@@ -950,6 +1000,15 @@ export const getMenuData = (
                                           label: 'Purchase Orders',
                                           href: '/processing/purchase-orders',
                                           icon: ClipboardList,
+                                      },
+                                  ]
+                                : []),
+                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.REPLENISHMENT_RECOMMENDATIONS.code)
+                                ? [
+                                      {
+                                          label: 'Replenishment Recommendations',
+                                          href: '/processing/replenishment',
+                                          icon: PackageSearch,
                                       },
                                   ]
                                 : []),
@@ -1271,6 +1330,20 @@ export const getMenuData = (
                               : []),
 ...(isMenuPermission(SYSTEM_MODULES.STOCK.CONTRACT_PRICE_MAINTENANCE.code)
                                ? [{ label: 'Contract Price Maintenance', href: '/stocks/contract-prices', icon: File }]
+                               : []),
+                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.SUPPLIER_PRICING.code)
+                               ? [
+                                     {
+                                         label: 'Supplier Pricing',
+                                         href: '/stocks/supplier-pricing',
+                                         icon: Truck,
+                                     },
+                                     {
+                                         label: 'Supplier Cost Comparison',
+                                         href: '/stocks/supplier-cost-comparison',
+                                         icon: Scale,
+                                     },
+                                 ]
                                : []),
                            ...(isMenuPermission(SYSTEM_MODULES.STOCK.PRICE_MAINTENANCE.DISCOUNT_AND_PRICING_MATRIX.code)
                                ? [
@@ -1645,9 +1718,34 @@ export const getMenuData = (
                                     },
                                 ]
                               : []),
-                          ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.code)
-                              ? [{ label: 'Promotions', href: '/promotions', icon: Star }]
-                              : []),
+                          ...(isMenuPermission(
+                              SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.DISCOUNT_OVERRIDE_NOTIFICATIONS.code,
+                          )
+                              ? [
+                                    {
+                                        label: 'Promotions',
+                                        icon: Star,
+                                        subMenuItems: [
+                                            ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.code)
+                                                ? [
+                                                      {
+                                                          label: 'Promotions',
+                                                          href: '/promotions',
+                                                          icon: Star,
+                                                      },
+                                                  ]
+                                                : []),
+                                            {
+                                                label: 'Discount Override Notifications',
+                                                href: '/promotions/discount-override-notifications',
+                                                icon: Bell,
+                                            },
+                                        ],
+                                    },
+                                ]
+                              : isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.PROMOTIONS.code)
+                                ? [{ label: 'Promotions', href: '/promotions', icon: Star }]
+                                : []),
                           ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.Z_REPORT.code)
                               ? [
                                     {

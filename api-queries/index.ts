@@ -1670,6 +1670,21 @@ export const apiUrls = {
             method: 'post',
         },
     },
+    supplierPricing: {
+        create: { url: '/api/company/supplierPricing/create', method: 'post' },
+        update: { url: '/api/company/supplierPricing/update', method: 'post' },
+        list: { url: '/api/company/supplierPricing/list', method: 'post' },
+        get: { url: '/api/company/supplierPricing/get', method: 'post' },
+        delete: { url: '/api/company/supplierPricing/delete', method: 'post' },
+        compare: { url: '/api/company/supplierPricing/compare', method: 'post' },
+        setPrimary: { url: '/api/company/supplierPricing/setPrimary', method: 'post' },
+    },
+    replenishment: {
+        recommend: { url: '/api/company/replenishment/recommend', method: 'post' },
+        save: { url: '/api/company/replenishment/save', method: 'post' },
+        approve: { url: '/api/company/replenishment/approve', method: 'post' },
+        conversionPayload: { url: '/api/company/replenishment/conversionPayload', method: 'post' },
+    },
     invoiceChecking: {
         all: {
             url: '/api/company/invoiceChecking/all',
@@ -1995,6 +2010,18 @@ export const apiUrls = {
         },
         get: {
             url: '/api/company/posCashSaleOrder/get',
+            method: 'post',
+        },
+        mtCreate: {
+            url: '/api/company/posCashSaleOrder/mt/create',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/posCashSaleOrder/update',
+            method: 'post',
+        },
+        mtUpdate: {
+            url: '/api/company/posCashSaleOrder/mt/update',
             method: 'post',
         },
     },
@@ -2600,6 +2627,21 @@ security: {
     approvalsList: { url: '/api/company/security/approvals/list', method: 'post' },
     approvalsSummary: { url: '/api/company/security/approvals/summary', method: 'post' },
 },
+    discountOverrides: {
+        notifications: { url: '/api/company/security/discount-overrides/notifications', method: 'post' },
+        notificationsSummary: {
+            url: '/api/company/security/discount-overrides/notifications/summary',
+            method: 'post',
+        },
+        notificationsRead: {
+            url: '/api/company/security/discount-overrides/notifications/read',
+            method: 'post',
+        },
+        notificationsAcknowledge: {
+            url: '/api/company/security/discount-overrides/notifications/acknowledge',
+            method: 'post',
+        },
+    },
     eftNotification: {
         all: { url: '/api/company/eftNotification/all', method: 'post' },
         resolve: { url: '/api/company/eftNotification/resolve', method: 'post' },
