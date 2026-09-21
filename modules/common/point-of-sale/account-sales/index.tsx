@@ -1649,41 +1649,59 @@ interface PaymentSplitRow {
 }
 
 function LineDiscountInput({ value, onCommit }: { value: number; onCommit: (discount: number) => void }) {
-    const lastCommittedRef = useRef(value);
-    const [draft, setDraft] = useState(() => (value ? value.toFixed(2) : ''));
+    const isFocusedRef = useRef(false);
+    const [draft, setDraft] = useState(() => (value ? String(value) : ''));
 
     useEffect(() => {
-        if (value !== lastCommittedRef.current) {
-            lastCommittedRef.current = value;
-            setDraft(value ? value.toFixed(2) : '');
+        if (!isFocusedRef.current) {
+            setDraft(value ? String(value) : '');
         }
     }, [value]);
+
+    const sanitize = (raw: string) => {
+        let cleaned = raw.replace(/[^0-9.]/g, '');
+        const firstDot = cleaned.indexOf('.');
+        if (firstDot !== -1) {
+            cleaned =
+                cleaned.slice(0, firstDot + 1) + cleaned.slice(firstDot + 1).replace(/\./g, '');
+            const [intPart, decPart] = cleaned.split('.');
+            cleaned = `${intPart}.${decPart.slice(0, 2)}`;
+        }
+        return cleaned;
+    };
 
     const commit = (raw: string) => {
         const parsed = parseFloat(raw);
         const next = isNaN(parsed) ? 0 : Math.max(0, parsed);
-        lastCommittedRef.current = next;
         onCommit(next);
     };
 
     return (
         <Input
-            type="number"
+            type="text"
+            inputMode="decimal"
             value={draft}
-            step="0.01"
             className="h-6 w-full p-0 text-right text-xs"
+            onFocus={() => {
+                isFocusedRef.current = true;
+            }}
             onChange={(e) => {
-                setDraft(e.target.value);
-                commit(e.target.value);
+                setDraft(sanitize(e.target.value));
             }}
             onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                     e.preventDefault();
-                    commit(e.currentTarget.value);
+                    commit(draft);
+                    isFocusedRef.current = false;
                     e.currentTarget.blur();
                 }
             }}
-            onBlur={(e) => commit(e.target.value)}
+            onBlur={() => {
+                isFocusedRef.current = false;
+                commit(draft);
+                const parsed = parseFloat(draft);
+                setDraft(isNaN(parsed) || parsed === 0 ? '' : String(parsed));
+            }}
         />
     );
 }
