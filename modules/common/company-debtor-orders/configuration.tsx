@@ -143,11 +143,12 @@ const Configuration = () => {
         cutoffTime: '16:00',
         timezone: 'Asia/Kolkata',
         allowAfterCutoff: false,
+        allowExpiredStockDispatch: false,
         deliveryFrequency: 'TWICE_WEEKLY' as (typeof DELIVERY_FREQUENCIES)[number],
         deliveryDayOne: 2,
         deliveryDayTwo: 5,
         leadTimeDays: 1,
-        batchAllocationStrategy: 'FEFO' as (typeof BATCH_ALLOCATION_STRATEGIES)[number],
+        batchAllocationStrategy: 'AUTO' as (typeof BATCH_ALLOCATION_STRATEGIES)[number],
         responsibleUserId: '',
         defaultWarehouseId: '',
     });
@@ -163,11 +164,12 @@ const Configuration = () => {
             cutoffTime: c.cutoffTime || '16:00',
             timezone: c.timezone || 'Asia/Kolkata',
             allowAfterCutoff: c.allowAfterCutoff ?? false,
+            allowExpiredStockDispatch: c.allowExpiredStockDispatch ?? false,
             deliveryFrequency: c.deliveryFrequency || 'TWICE_WEEKLY',
             deliveryDayOne: c.deliveryDayOne || 2,
             deliveryDayTwo: c.deliveryDayTwo ?? 5,
             leadTimeDays: c.leadTimeDays ?? 1,
-            batchAllocationStrategy: c.batchAllocationStrategy || 'FEFO',
+            batchAllocationStrategy: c.batchAllocationStrategy || 'AUTO',
             responsibleUserId: c.responsibleUserId || '',
             defaultWarehouseId: c.defaultWarehouseId || '',
             allowedPassword: true,
@@ -193,11 +195,12 @@ const Configuration = () => {
             cutoffTime: '16:00',
             timezone: 'Asia/Kolkata',
             allowAfterCutoff: false,
+            allowExpiredStockDispatch: false,
             deliveryFrequency: 'TWICE_WEEKLY',
             deliveryDayOne: 2,
             deliveryDayTwo: 5,
             leadTimeDays: 1,
-            batchAllocationStrategy: 'FEFO',
+            batchAllocationStrategy: 'AUTO',
             responsibleUserId: '',
             defaultWarehouseId: '',
         });
@@ -221,6 +224,7 @@ const Configuration = () => {
                 cutoffTime: form.cutoffTime,
                 timezone: form.timezone,
                 allowAfterCutoff: form.allowAfterCutoff,
+                allowExpiredStockDispatch: form.allowExpiredStockDispatch,
                 deliveryFrequency: form.deliveryFrequency,
                 deliveryDayOne: Number(form.deliveryDayOne),
                 deliveryDayTwo: form.deliveryFrequency === 'TWICE_WEEKLY' || form.deliveryFrequency === 'WEEKLY' ? Number(form.deliveryDayTwo) : undefined,
@@ -366,12 +370,23 @@ const Configuration = () => {
                                 </div>
                             </div>
 
-                            <div className="flex items-center gap-2">
-                                <Checkbox
-                                    checked={form.allowAfterCutoff}
-                                    onCheckedChange={(v) => setForm((prev) => ({ ...prev, allowAfterCutoff: Boolean(v) }))}
-                                />
-                                <span className="text-sm">Allow orders after cutoff</span>
+                            <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                                <label className="flex items-center gap-2 text-sm">
+                                    <Checkbox
+                                        checked={form.allowAfterCutoff}
+                                        onCheckedChange={(v) => setForm((prev) => ({ ...prev, allowAfterCutoff: Boolean(v) }))}
+                                    />
+                                    Allow orders after cutoff
+                                </label>
+                                <label className="flex items-center gap-2 text-sm">
+                                    <Checkbox
+                                        checked={form.allowExpiredStockDispatch}
+                                        onCheckedChange={(v) =>
+                                            setForm((prev) => ({ ...prev, allowExpiredStockDispatch: Boolean(v) }))
+                                        }
+                                    />
+                                    Allow dispatch of expired stock
+                                </label>
                             </div>
 
                             <div className="grid grid-cols-1 gap-4 md:grid-cols-3">

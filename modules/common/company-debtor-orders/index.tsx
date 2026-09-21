@@ -6,9 +6,15 @@ import Orders from './orders';
 import Configuration from './configuration';
 import DeliverySchedule from './delivery-schedule';
 import DispatchReceipt from './dispatch-receipt';
+import StockBatchAllocation from './stock-batch-allocation';
 import { useRouter } from 'next/router';
 
-export type CompanyDebtorOrdersTab = 'orders' | 'setup' | 'delivery-schedule' | 'dispatch-receipt';
+export type CompanyDebtorOrdersTab =
+    | 'orders'
+    | 'setup'
+    | 'delivery-schedule'
+    | 'dispatch-receipt'
+    | 'stock-batch-allocation';
 
 const CompanyDebtorOrders = ({ initialTab }: { initialTab?: CompanyDebtorOrdersTab }) => {
     const router = useRouter();
@@ -28,7 +34,9 @@ const CompanyDebtorOrders = ({ initialTab }: { initialTab?: CompanyDebtorOrdersT
                   ? `${base}/delivery-schedule`
                   : value === 'dispatch-receipt'
                     ? `${base}/dispatch-receipt`
-                    : base,
+                    : value === 'stock-batch-allocation'
+                      ? `${base}/stock-batch-allocation`
+                      : base,
             undefined,
             { shallow: true },
         );
@@ -42,6 +50,7 @@ const CompanyDebtorOrders = ({ initialTab }: { initialTab?: CompanyDebtorOrdersT
                     <TabsTrigger value="setup">Company Debtor Order Setup</TabsTrigger>
                     <TabsTrigger value="delivery-schedule">Delivery Schedule</TabsTrigger>
                     <TabsTrigger value="dispatch-receipt">Dispatch & Receipt</TabsTrigger>
+                    <TabsTrigger value="stock-batch-allocation">Stock Batch Allocation</TabsTrigger>
                 </TabsList>
                 <TabsContent value="orders">
                     <Orders />
@@ -54,6 +63,9 @@ const CompanyDebtorOrders = ({ initialTab }: { initialTab?: CompanyDebtorOrdersT
                 </TabsContent>
                 <TabsContent value="dispatch-receipt">
                     <DispatchReceipt />
+                </TabsContent>
+                <TabsContent value="stock-batch-allocation">
+                    <StockBatchAllocation />
                 </TabsContent>
             </Tabs>
         </div>
