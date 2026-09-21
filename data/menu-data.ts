@@ -602,11 +602,6 @@ export const getMenuData = (
                                           ]
                                         : []),
                                     {
-                                        label: 'Group / Supervisor Security',
-                                        href: '/security',
-                                        icon: ShieldCheck,
-                                    },
-                                    {
                                         label: 'Fingerprint Enrollment',
                                         href: '/security/fingerprint',
                                         icon: Fingerprint,
@@ -1397,11 +1392,6 @@ export const getMenuData = (
                                         label: 'Settings',
                                         href: '/utilities/settings',
                                         icon: Settings2,
-                                    },
-                                    {
-                                        label: 'Group / Supervisor Security',
-                                        href: '/security',
-                                        icon: ShieldCheck,
                                     },
                                     {
                                         label: 'Fingerprint Enrollment',
