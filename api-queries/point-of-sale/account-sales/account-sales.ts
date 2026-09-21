@@ -66,6 +66,10 @@ export interface AccountSaleCartItemBase {
     dispositionType?: string;
     originalUnitPrice?: number;
     dispositionDiscountAmount?: number;
+    discountOverride?: boolean;
+    isDiscountOverride?: boolean;
+    priceOverride?: boolean;
+    isPriceOverride?: boolean;
 }
 
 export type AccountSaleCartItem = AccountSaleCartItemBase & StockDetails;

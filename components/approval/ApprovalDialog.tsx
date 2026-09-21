@@ -12,6 +12,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { useApproveApproval, type AuthMethod } from '@/api-queries/security';
+import type { ApprovalAction } from '@/hooks/use-approval-required';
 import { toast } from 'sonner';
 import { Fingerprint, Loader2 } from 'lucide-react';
 
@@ -51,15 +52,17 @@ export interface ApprovalDialogProps {
     open: boolean;
     onClose: () => void;
     approvalRequestId?: string;
+    approvals?: ApprovalAction[];
     allowedMethods?: AuthMethod[];
     actionLabel?: string;
-    onApproved?: (approvalToken: string) => void;
+    onApproved?: (approvalToken: string, tokens?: Record<string, string>) => void;
 }
 
 const ApprovalDialog = ({
     open,
     onClose,
     approvalRequestId,
+    approvals,
     allowedMethods = ['PASSWORD', 'FINGERPRINT'],
     actionLabel,
     onApproved,
@@ -141,34 +144,52 @@ const ApprovalDialog = ({
         }
     };
 
-    const onSubmit = (values: ApprovalFormValues) => {
-        if (!approvalRequestId) return;
-        approveMutation.mutate(
-            {
-                approvalId: approvalRequestId,
-                authenticationMethod: values.authenticationMethod,
-                ...(values.authenticationMethod === 'PASSWORD'
-                    ? { staffNumber: values.staffNumber, password: values.password }
-                    : { templateReference: values.templateReference, deviceId: values.deviceId }),
-            },
-            {
-                onSuccess: (data) => {
-                    if (data.success) {
-                        toast.success('Approval granted');
-                        const token = data.data?.approvalToken;
-                        if (token && onApproved) onApproved(token);
-                        form.reset();
-                        onClose();
-                    } else {
-                        toast.error(data.message || 'Approval failed');
-                    }
-                },
-                onError: (error) => {
-                    // @ts-ignore
-                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
-                },
-            },
-        );
+    const onSubmit = async (values: ApprovalFormValues) => {
+        const targets: ApprovalAction[] =
+            approvals && approvals.length
+                ? approvals
+                : approvalRequestId
+                  ? [{ actionCode: '', approvalRequestId }]
+                  : [];
+        if (!targets.length) return;
+
+        const authPayload =
+            values.authenticationMethod === 'PASSWORD'
+                ? {
+                    authenticationMethod: values.authenticationMethod,
+                    staffNumber: values.staffNumber,
+                    password: values.password,
+                }
+                : {
+                    authenticationMethod: values.authenticationMethod,
+                    templateReference: values.templateReference,
+                    deviceId: values.deviceId,
+                };
+
+        try {
+            const tokens: Record<string, string> = {};
+            for (const target of targets) {
+                const data = await approveMutation.mutateAsync({
+                    approvalId: target.approvalRequestId,
+                    ...authPayload,
+                });
+                if (data.success && data.data?.approvalToken) {
+                    tokens[target.actionCode || `APPROVAL_${Object.keys(tokens).length + 1}`] =
+                        data.data.approvalToken;
+                } else {
+                    toast.error(data.message || 'Approval failed');
+                    return;
+                }
+            }
+
+            toast.success('Approval granted');
+            const firstToken = Object.values(tokens)[0] || '';
+            if (onApproved) onApproved(firstToken, tokens);
+            form.reset();
+            onClose();
+        } catch (error: any) {
+            toast.error(error?.response?.data?.message || 'Internal Server Error!');
+        }
     };
 
     const passwordAllowed = allowedMethods.includes('PASSWORD');

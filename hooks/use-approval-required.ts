@@ -8,15 +8,23 @@ import type { AuthMethod } from '@/api-queries/security';
 // an approval request id and the auth methods the approver may use. After completing
 // the supervisor/fingerprint approval the action is resent with the approval token.
 
+export interface ApprovalAction {
+    actionCode: string;
+    approvalRequestId: string;
+}
+
 export interface ApprovalRequiredInfo {
     approvalRequestId: string;
     allowedMethods: AuthMethod[];
     actionLabel?: string;
+    approvals: ApprovalAction[];
 }
 
 export interface ApprovalRequiredPayload {
-    approvalRequestId: string;
+    approvalRequestId?: string;
     allowedMethods?: AuthMethod[];
+    approvals?: ApprovalAction[];
+    approvalRequestIds?: Record<string, string>;
     [key: string]: unknown;
 }
 
@@ -30,13 +38,33 @@ export const isApprovalRequiredError = (error: unknown): ApprovalRequiredInfo | 
     if (response?.data?.code !== 'APPROVAL_REQUIRED') return null;
 
     const payload = response?.data?.data;
-    if (!payload?.approvalRequestId) return null;
+
+    let approvals: ApprovalAction[] = [];
+    if (Array.isArray(payload?.approvals) && payload.approvals.length) {
+        approvals = payload.approvals
+            .filter((item) => !!item?.approvalRequestId)
+            .map((item) => ({ actionCode: item.actionCode || '', approvalRequestId: item.approvalRequestId }));
+    }
+
+    if (!approvals.length && payload?.approvalRequestIds && typeof payload.approvalRequestIds === 'object') {
+        approvals = Object.entries(payload.approvalRequestIds)
+            .filter(([, id]) => !!id)
+            .map(([actionCode, id]) => ({ actionCode, approvalRequestId: String(id) }));
+    }
+
+    if (!approvals.length && payload?.approvalRequestId) {
+        approvals = [{ actionCode: '', approvalRequestId: payload.approvalRequestId }];
+    }
+
+    if (!approvals.length) return null;
 
     return {
-        approvalRequestId: payload.approvalRequestId,
-        allowedMethods: payload.allowedMethods && payload.allowedMethods.length
-            ? payload.allowedMethods
-            : (['PASSWORD', 'FINGERPRINT'] as AuthMethod[]),
+        approvalRequestId: approvals[0].approvalRequestId,
+        allowedMethods:
+            payload?.allowedMethods && payload.allowedMethods.length
+                ? payload.allowedMethods
+                : (['PASSWORD', 'FINGERPRINT'] as AuthMethod[]),
+        approvals,
     };
 };
 

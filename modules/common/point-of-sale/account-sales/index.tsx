@@ -1603,6 +1603,7 @@ import {
     type QuantityRecommendationItem,
     type AccountSaleApprovalTokens,
 } from '@/api-queries/point-of-sale/account-sales/account-sales';
+import { useResolvePricingMatrix } from '@/api-queries/pricing-policy';
 import { SaleOrderCreateSchema, useCreateSaleOrder } from '@/api-queries/point-of-sale/account-sales/sale-order';
 import { QuotationCreateSchema, useCreateQuotation } from '@/api-queries/point-of-sale/account-sales/quotations';
 import { CompanyStockDetailsListResponse, StockDetails } from '@/api-queries/company/stock-details';
@@ -1727,8 +1728,11 @@ const AccountSales = () => {
 
     // Quantity Override state
     const recommendationMutation = useQuantityRecommendation();
+    const pricingMatrixMutation = useResolvePricingMatrix();
     const { approval, openApproval, closeApproval, setApproval } = useApprovalRequired();
     const [recommendedItems, setRecommendedItems] = useState<Map<string, QuantityRecommendationItem>>(new Map());
+    const [hasDiscountOverride, setHasDiscountOverride] = useState(false);
+    const hasDiscountOverrideRef = useRef(false);
     const pendingApprovalRef = useRef<{
         payload: AccountSaleCreateSchema;
         approvedTokens: AccountSaleApprovalTokens;
@@ -1907,6 +1911,97 @@ const AccountSales = () => {
         return `ASQR-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
     };
     // --------------------------------------- END QUANTITY OVERRIDE ---------------------------------------
+
+    // --------------------------------------- DISCOUNT / PRICE OVERRIDE ---------------------------------------
+    const isItemDiscounted = (item: AccountSaleCartItem) => {
+        if (item.isDiscountOverride || item.discountOverride) return true;
+        return (item.discount || 0) > 0 || (item.dispositionDiscountAmount || 0) > 0;
+    };
+
+    const isItemPriceOverridden = (item: AccountSaleCartItem) => {
+        if (item.isPriceOverride || item.priceOverride) return true;
+        const basePrice = item.selectedPricing?.priceInclusive;
+        if (basePrice === undefined || basePrice === null) return false;
+        return Number(item.unitPrice) !== Number(basePrice);
+    };
+
+    const invoiceDiscountPercentage = watch('invoiceDiscountPercentage');
+
+    // Resolve is only needed when the invoice actually carries a discount or a
+    // changed/overridden price. A plain invoice on the backend price with zero
+    // discount can skip it (checkout still re-checks as a safety net).
+    const hasPricingOverride = useMemo(() => {
+        const hasDocumentDiscount =
+            Number(invoiceDiscountPercentage || 0) > 0 ||
+            Number(appliedPromotionDiscount || 0) > 0 ||
+            Number(loyaltyPointRes?.redeemableValue || 0) > 0;
+        const hasLineOverride = cartItems.some((item) => isItemDiscounted(item) || isItemPriceOverridden(item));
+        return hasDocumentDiscount || hasLineOverride;
+    }, [cartItems, invoiceDiscountPercentage, appliedPromotionDiscount, loyaltyPointRes]);
+
+    const checkDiscountOverride = async () => {
+        const debtorId = form.getValues('companyDebtorId');
+        const items = cartItemsRef.current;
+        if (!debtorId || !items.length) {
+            hasDiscountOverrideRef.current = false;
+            setHasDiscountOverride(false);
+            return false;
+        }
+
+        try {
+            const response = await pricingMatrixMutation.mutateAsync({
+                transactionType: 'ACCOUNT_SALE',
+                companyDebtorId: debtorId,
+                discountAmount: items.reduce((sum, item) => sum + (item.discount || 0), 0),
+                items: items.map((item) => ({
+                    companyStockDetailId: item.id,
+                    ...(item.companyStockPricingId ? { companyStockPricingId: item.companyStockPricingId } : {}),
+                    ...(item.companyStockPricingTypeId
+                        ? { companyStockPricingTypeId: item.companyStockPricingTypeId }
+                        : {}),
+                    quantity: item.quantity,
+                    unitPrice: item.unitPrice,
+                    discount: item.discount || 0,
+                    isDiscountOverride: isItemDiscounted(item),
+                    isPriceOverride: isItemPriceOverridden(item),
+                    ...(item.selectedPricing?.priceInclusive !== undefined
+                        ? { originalUnitPrice: item.selectedPricing.priceInclusive }
+                        : {}),
+                })),
+            });
+            const required = (response?.requiredActions || []).includes('ACCOUNT_SALE_DISCOUNT_OVERRIDE');
+            hasDiscountOverrideRef.current = required;
+            setHasDiscountOverride(required);
+            return required;
+        } catch {
+            hasDiscountOverrideRef.current = false;
+            setHasDiscountOverride(false);
+            return false;
+        }
+    };
+
+    useEffect(() => {
+        const debtorId = form.getValues('companyDebtorId');
+        if (!debtorId || !cartItems.length || !hasPricingOverride) {
+            hasDiscountOverrideRef.current = false;
+            setHasDiscountOverride(false);
+            return;
+        }
+
+        const timer = setTimeout(() => {
+            void checkDiscountOverride();
+        }, 200);
+
+        return () => clearTimeout(timer);
+    }, [
+        cartItems,
+        companyDebtorId,
+        hasPricingOverride,
+        invoiceDiscountPercentage,
+        appliedPromotionDiscount,
+        loyaltyPointRes,
+    ]);
+    // --------------------------------------- END DISCOUNT / PRICE OVERRIDE ---------------------------------------
 
     useEffect(() => {
         const formattedCartItems: CartItemReponse[] = cartItems.map((item) => ({
@@ -2906,11 +3001,15 @@ const AccountSales = () => {
                 ...selectedPromotionPayload,
             };
 
-            // If there's a quantity override, add reason and securityRequestReference
-            const payloadWithOverride = hasQuantityOverride
+            // If a quantity and/or discount override is required, add reason and securityRequestReference
+            const overrideReasons = [
+                hasQuantityOverride ? 'Additional stock required' : null,
+                hasDiscountOverrideRef.current ? 'Discount override requested' : null,
+            ].filter(Boolean);
+            const payloadWithOverride = overrideReasons.length
                 ? {
                     ...createPayload,
-                    reason: 'Additional stock required',
+                    reason: overrideReasons.join('; '),
                     securityRequestReference: generateSecurityReference(),
                 }
                 : createPayload;
@@ -3133,27 +3232,29 @@ const AccountSales = () => {
         }
     }
 
-    const handleApproved = (token: string) => {
+    const handleApproved = (token: string, tokens?: Record<string, string>) => {
         const meta = pendingApprovalRef.current;
         if (!meta) {
             closeApproval();
             return;
         }
 
-        const hasQuantity = hasQuantityOverride;
-        const ruleKeys: string[] = [];
-        if (hasQuantity) ruleKeys.push('ACCOUNT_SALE_QUANTITY_OVERRIDE');
-
-        const usedKeys = Object.keys(meta.approvedTokens);
-        const nextKey = ruleKeys.find((key) => !usedKeys.includes(key)) || ruleKeys[0] || 'ACCOUNT_SALE_QUANTITY_OVERRIDE';
-
-        const approvedTokens: AccountSaleApprovalTokens = { ...meta.approvedTokens, [nextKey]: token };
-        const needsBodyTokens = usedKeys.length + 1 > 1;
+        // The 428 response may carry multiple approvals; the dialog approves each
+        // approvalRequestId and returns a map of actionCode -> approvalToken. Submit
+        // once with every token in the approvalTokens body.
+        const approvedTokens: AccountSaleApprovalTokens = { ...meta.approvedTokens, ...(tokens || {}) };
+        const tokenValues = Object.values(approvedTokens).filter(Boolean) as string[];
+        const needsBodyTokens = tokenValues.length > 1;
+        const headerToken = needsBodyTokens ? '' : token || tokenValues[0] || '';
+        const retryPayload = {
+            ...meta.payload,
+            ...(needsBodyTokens ? { approvalTokens: approvedTokens } : {}),
+        } as AccountSaleCreateSchema;
 
         createAccountSale(
             {
-                data: meta.payload,
-                headers: { 'X-Approval-Token': token },
+                data: retryPayload,
+                ...(headerToken ? { headers: { 'X-Approval-Token': headerToken } } : {}),
             },
             {
                 onSuccess: async (data: any) => {
@@ -3193,7 +3294,9 @@ const AccountSales = () => {
         console.log('Show Hints clicked for account sales');
     };
 
-    const handleAccept = () => {
+    const handleAccept = async () => {
+        await checkDiscountOverride();
+
         if (isCodDebtor) {
             if (!selectedDebtor) {
                 toast.error('Please select a debtor first.');
@@ -3441,11 +3544,18 @@ const AccountSales = () => {
                                 </div>
                             )}
 
-                            {hasQuantityOverride && (
-                                <div className="px-4 py-2">
-                                    <span className="text-xs text-amber-600">
-                                        Approval required: quantity differs from recommendation
-                                    </span>
+                            {(hasQuantityOverride || hasDiscountOverride) && (
+                                <div className="flex flex-col gap-1 px-4 py-2">
+                                    {hasQuantityOverride && (
+                                        <span className="text-xs text-amber-600">
+                                            Approval required: quantity differs from recommendation
+                                        </span>
+                                    )}
+                                    {hasDiscountOverride && (
+                                        <span className="text-xs text-amber-600">
+                                            Approval required: a line discount exceeds the allowed limit
+                                        </span>
+                                    )}
                                 </div>
                             )}
                         </div>
@@ -3718,6 +3828,7 @@ const AccountSales = () => {
                     open={openApproval}
                     onClose={closeApproval}
                     approvalRequestId={approval?.approvalRequestId || undefined}
+                    approvals={approval?.approvals}
                     allowedMethods={approval?.allowedMethods}
                     actionLabel={approval?.actionLabel}
                     onApproved={handleApproved}
