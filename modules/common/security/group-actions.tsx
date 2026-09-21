@@ -39,7 +39,9 @@ const GroupActions = ({ initialGroupId }: GroupActionsProps) => {
     const permissionMap = useMemo(() => {
         const map: Record<string, GroupActionPermissionItem> = {};
         for (const item of groupActions) {
-            map[item.actionCode] = item;
+            if (item?.actionCode) {
+                map[item.actionCode] = item;
+            }
         }
         return map;
     }, [groupActions]);
@@ -75,20 +77,28 @@ const GroupActions = ({ initialGroupId }: GroupActionsProps) => {
 
     const handleSave = () => {
         if (!groupId) return;
-        const permissions = Object.values(effectiveMap).map((item) => ({
-            actionCode: item.actionCode,
-            canRequest: Boolean(item.canRequest),
-            canExecute: Boolean(item.canExecute),
-            canApprove: Boolean(item.canApprove),
-            status: item.status,
-        }));
+        const permissions = Object.values(effectiveMap)
+            .filter((item) => Boolean(item?.actionCode && item.actionCode.trim()))
+            .map((item) => ({
+                actionCode: item.actionCode,
+                canRequest: Boolean(item.canRequest),
+                canExecute: Boolean(item.canExecute),
+                canApprove: Boolean(item.canApprove),
+                status: item.status,
+            }));
+
+        if (!permissions.length) {
+            toast.error('No action permissions to save');
+            return;
+        }
 
         updateMutation.mutate(
             { groupId, permissions },
             {
-                onSuccess: (data) => {
+                onSuccess: async (data) => {
                     if (data.success) {
                         toast.success('Group action permissions saved');
+                        await groupActionsQuery.refetch();
                         setLocalMap({});
                     } else {
                         toast.error(data.message || 'Save failed');
