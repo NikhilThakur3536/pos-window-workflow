@@ -7,7 +7,7 @@ import {
 } from '@/api-queries/debtor/statements';
 import {
     AGE_BUCKETS,
-    buildStatementPayload,
+    buildAccountSummaryPayload,
     StatementFilters,
     useCurrencySymbol,
     formatAmount,
@@ -29,10 +29,7 @@ const DetailRow = ({ label, value }: { label: string; value?: string | number | 
 const AccountSummaryTab = ({ filters }: AccountSummaryTabProps) => {
     const currency = useCurrencySymbol();
 
-    const { data, isLoading, isFetching } = useGetDebtorAccountSummary({
-        ...buildStatementPayload(filters),
-        asOfDate: filters.toDate || todayAsISO(),
-    });
+    const { data, isLoading, isFetching } = useGetDebtorAccountSummary(buildAccountSummaryPayload(filters));
 
     const summary = data?.data as StatementAccountSummary | undefined;
     const debtor = summary?.debtor;
@@ -105,6 +102,18 @@ const AccountSummaryTab = ({ filters }: AccountSummaryTabProps) => {
                                 <DetailRow
                                     label="Brought Forward"
                                     value={`${currency} ${formatAmount(summary?.broughtForward)}`}
+                                />
+                                <DetailRow
+                                    label="Outstanding Invoices"
+                                    value={`${currency} ${formatAmount(
+                                        summary?.totals?.totalOutstandingInvoices ?? summary?.outstandingInvoiceAmount,
+                                    )}`}
+                                />
+                                <DetailRow
+                                    label="Unallocated Credits"
+                                    value={`${currency} ${formatAmount(
+                                        summary?.totals?.unallocatedCredits ?? summary?.unallocatedCredits,
+                                    )}`}
                                 />
                                 <DetailRow
                                     label="Total Due"

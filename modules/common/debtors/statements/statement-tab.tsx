@@ -12,7 +12,7 @@ import {
     StatementTenderBreakdown,
 } from '@/api-queries/debtor/statements';
 import { statementTransactionColumns } from './transactions-columns';
-import { buildStatementPayload, StatementFilters, useCurrencySymbol, formatAmount, formatDate, AGE_BUCKETS, todayAsISO } from './shared';
+import { buildStatementPayload, buildStatementQueryPayload, StatementFilters, useCurrencySymbol, formatAmount, formatDate, AGE_BUCKETS, todayAsISO } from './shared';
 import { PdfPreviewOverlay } from './pdf-preview';
 import { toast } from 'sonner';
 
@@ -54,7 +54,7 @@ interface StatementTabProps {
 
 const StatementTab = ({ filters, debtorName, isCompanyDebtorUser }: StatementTabProps) => {
     const currency = useCurrencySymbol();
-    const statementQuery = useGetDebtorStatement(buildStatementPayload(filters));
+    const statementQuery = useGetDebtorStatement(buildStatementQueryPayload(filters));
     const { data, isLoading, refetch, isFetching } = statementQuery;
 
     const statement = getStatementData(data);
@@ -208,10 +208,30 @@ const StatementTab = ({ filters, debtorName, isCompanyDebtorUser }: StatementTab
                                 <SummaryTile label="Brought Forward" value={`${currency} ${formatAmount(statement?.broughtForward)}`} />
                                 <SummaryTile
                                     label="Total Due"
-                                    value={`${currency} ${formatAmount(statement?.totals?.totalDue)}`}
+                                    value={`${currency} ${formatAmount(statement?.totals?.totalDue ?? statement?.totalDue)}`}
                                     highlight
                                 />
+                                <SummaryTile
+                                    label="Outstanding Invoices"
+                                    value={`${currency} ${formatAmount(statement?.totals?.totalOutstandingInvoices)}`}
+                                />
+                                <SummaryTile
+                                    label="Unallocated Credits"
+                                    value={`${currency} ${formatAmount(statement?.totals?.unallocatedCredits)}`}
+                                />
                             </div>
+                            {(statement?.totals?.periodDebits != null || statement?.totals?.periodCredits != null) && (
+                                <div className="grid grid-cols-2 gap-2 pb-2">
+                                    <SummaryTile
+                                        label="Period Debits"
+                                        value={`${currency} ${formatAmount(statement?.totals?.periodDebits)}`}
+                                    />
+                                    <SummaryTile
+                                        label="Period Credits"
+                                        value={`${currency} ${formatAmount(statement?.totals?.periodCredits)}`}
+                                    />
+                                </div>
+                            )}
                             <DetailRow label="Payment Mode" value={paymentMode} />
                             <DetailRow label="Credit Term" value={creditTermDays ? `${creditTermDays} days` : '—'} />
                             <DetailRow

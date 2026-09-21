@@ -88,6 +88,10 @@ const columns = [
         label: 'Total',
     },
     {
+        key: 'vatAmount',
+        label: 'VAT Amount',
+    },
+    {
         key: 'sellingPriceToggle',
         label: 'Set Selling Price',
     },
@@ -1005,6 +1009,9 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
             additionalCost: 0,
             discount: discountAmount,
             isPriceLocked: false,
+            taxRateId: product.subCategory?.taxRate?.id,
+            taxName: product.subCategory?.taxRate?.name,
+            taxPercent: product.subCategory?.taxRate?.taxRatePercent || 0,
         };
 
         (newItem as any).companySupplierDeal = (product as any)?.companySupplierDeal || null;
@@ -1334,6 +1341,7 @@ function ProductList({
                     </div>
                 </TableCell>
                 <TableCell>{item.lineTotal.toFixed(2)}</TableCell>
+                <TableCell>{((item.lineTotal || 0) * ((item.taxPercent || 0) / 100)).toFixed(2)}</TableCell>
                 <TableCell>
                     <div className="flex items-center justify-center">
                         <Checkbox checked={showSellingPrice} onCheckedChange={handleSellingPriceToggle} />
