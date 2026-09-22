@@ -49,7 +49,7 @@ export async function getUserTills(props: FilterProps): Promise<GetUserTillRespo
         await axiosInstance({
             url: apiUrls.userTills.list.url,
             method: apiUrls.userTills.list.method,
-            data: props,
+            data: { filter: props },
         })
     ).data;
 }

@@ -283,7 +283,7 @@ const ViewAccountSalesInvoice = () => {
 
                                              setSelectedPrintPayload({
                                             documentType: DocumentType.DEBTOR_INVOICE,
-                                            invoiceId: row?.original?.id,
+                                            documentId: row?.original?.id,
                                             printType: item,
                                         });
                                         setIsConfirmOpen(true);

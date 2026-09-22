@@ -143,13 +143,15 @@ const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCredito
     const onSubmit = (data: AccountInformationFormData) => {
         const { bankName, bankAccount, bankBranchCode, bankAccountType, bankEftNumber, ...rest } = data;
         const bankingInfo = cleanDataPayload({ bankName, bankAccount, bankBranchCode, bankAccountType, bankEftNumber });
+        const hasBankingDetails = Boolean(bankingInfo?.bankName && bankingInfo?.bankAccount);
         const payload = cleanDataPayload(rest);
         if (debtor) {
             updateDebtor(
                 {
+                    ...debtor,
                     debtorId: debtor?.id,
                     ...payload,
-                    bankingInfo,
+                    ...(hasBankingDetails ? { bankingInfo } : {}),
                 },
                 {
                     onSuccess: () => {
@@ -168,7 +170,7 @@ const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCredito
                 {
                     ...payload,
                     timezone: moment.tz.guess(),
-                    bankingInfo,
+                    ...(hasBankingDetails ? { bankingInfo } : {}),
                 },
                 {
                     onSuccess: () => {

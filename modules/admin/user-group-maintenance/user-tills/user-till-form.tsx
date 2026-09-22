@@ -24,10 +24,20 @@ interface UserTillFormProps {
     onClose: () => void;
     editData: UserTillDetails | null;
     userId: string;
+    userType: string;
+    companyDebtorId?: string;
 }
 
-const UserTillForm = ({ open, editData, onClose, userId }: UserTillFormProps) => {
-    const tillsList = useGetTills({})?.data?.data?.rows;
+const UserTillForm = ({ open, editData, onClose, userId, userType, companyDebtorId }: UserTillFormProps) => {
+    const tillsList = useGetTills({ scope: 'ALL' })?.data?.data?.rows;
+
+    const isStoreCashier = userType === 'COMPANY-DEBTOR-USER';
+
+    // Store cashiers may only be assigned a store till mapped to their own
+    // companyDebtorId. Company/other cashiers may only be assigned company tills.
+    const assignableTills = (tillsList || []).filter((till: TillDetails) =>
+        isStoreCashier ? till.companyDebtorId === companyDebtorId : !till.companyDebtorId,
+    );
 
     const createItemData = useCreateUserTill();
     const updateItemData = useUpdateUserTill();
@@ -109,12 +119,18 @@ const UserTillForm = ({ open, editData, onClose, userId }: UserTillFormProps) =>
                                                     <SelectValue placeholder="Assign a till" />
                                                 </SelectTrigger>
                                                 <SelectContent>
-                                                    {tillsList &&
-                                                        tillsList.map((data: TillDetails) => (
-                                                            <SelectItem key={data.id} value={data.id}>
-                                                                {data.name} ({data.tillNumber})
-                                                            </SelectItem>
-                                                        ))}
+                                                    {assignableTills.map((data: TillDetails) => (
+                                                        <SelectItem key={data.id} value={data.id}>
+                                                            {data.name} ({data.tillNumber})
+                                                        </SelectItem>
+                                                    ))}
+                                                    {assignableTills.length === 0 && (
+                                                        <div className="px-2 py-2 text-xs text-muted-foreground">
+                                                            {isStoreCashier
+                                                                ? 'No store till exists for this cashier\'s store.'
+                                                                : 'No company till exists.'}
+                                                        </div>
+                                                    )}
                                                 </SelectContent>
                                             </Select>
                                         </FormControl>

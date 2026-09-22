@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Eye, Trash2, Plus, ShieldCheck } from 'lucide-react';
+import { Eye, Trash2, Plus, ShieldCheck, LogOut } from 'lucide-react';
 import CashUpForm from './form';
 import CashUpViewDialog from './view-dialog';
 import CashUpDecisionDialog from './decision-dialog';
@@ -16,6 +16,8 @@ import {
     useGetCashUps,
     useRemoveCashUp,
 } from '@/api-queries/till-management/cash-up';
+import { useCloseTillSession } from '@/api-queries/till-session';
+import { useTillSessionState } from '@/stores/till-session.store';
 import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
 import { toast } from 'sonner';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
@@ -35,6 +37,36 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
     const [viewData, setViewData] = useState<CashUpDetails | null>(null);
     const [decisionData, setDecisionData] = useState<CashUpDetails | null>(null);
+    const [closingCashUpId, setClosingCashUpId] = useState<string | null>(null);
+
+    const { mutate: closeTillSession, isPending: isClosingSession } = useCloseTillSession();
+
+    const handleCloseSession = (row: CashUpDetails) => {
+        const terminalId =
+            row.till?.terminalId ||
+            useTillSessionState.getState().tillSession?.till?.terminalId ||
+            '';
+        setClosingCashUpId(row.id);
+        closeTillSession(
+            { data: { cashUpId: row.id }, terminalId },
+            {
+                onSuccess: (res) => {
+                    setClosingCashUpId(null);
+                    if (res?.success) {
+                        useTillSessionState.getState().clearTillSession();
+                        toast.success('Till session closed successfully.');
+                    } else {
+                        toast.error(res?.message || 'Failed to close till session.');
+                    }
+                },
+                onError: (error) => {
+                    setClosingCashUpId(null);
+                    // @ts-ignore
+                    toast.error(error?.response?.data?.message || 'Failed to close till session.');
+                },
+            },
+        );
+    };
 
     const initialFilters: CashUpFilterProps = {
         search: '',
@@ -207,6 +239,18 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
                             className="h-8 w-8 p-0 text-cyan-700 hover:bg-cyan-50"
                         >
                             <ShieldCheck className="h-4 w-4" />
+                        </Button>
+                    )}
+                    {row.original.status === 'APPROVED' && (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleCloseSession(row.original)}
+                            disabled={isClosingSession && closingCashUpId === row.original.id}
+                            title="Close Till Session"
+                            className="h-8 w-8 p-0 text-purple-700 hover:bg-purple-50"
+                        >
+                            <LogOut className="h-4 w-4" />
                         </Button>
                     )}
                     <Button

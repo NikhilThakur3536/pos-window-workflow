@@ -1784,6 +1784,33 @@ ipcMain.handle('get-printers', async () => {
     }
 });
 
+ipcMain.handle('download-pdf', async (_event, { fileName = 'document.pdf', base64 } = {}) => {
+    try {
+        if (!base64) {
+            return { success: false, message: 'No PDF data provided' };
+        }
+
+        const result = await dialog.showSaveDialog({
+            title: 'Save PDF',
+            defaultPath: path.join(app.getPath('documents'), fileName),
+            filters: [{ name: 'PDF Files', extensions: ['pdf'] }],
+        });
+
+        if (result.canceled || !result.filePath) {
+            return { success: false, cancelled: true };
+        }
+
+        await fs.writeFile(result.filePath, Buffer.from(base64, 'base64'));
+
+        shell.showItemInFolder(result.filePath);
+
+        return { success: true, filePath: result.filePath };
+    } catch (error) {
+        console.error('Failed to save PDF:', error);
+        return { success: false, message: String(error.message || error) };
+    }
+});
+
 Object.assign(console, log.functions); 
 autoUpdater.logger = log;
 autoUpdater.logger.transports.file.level = 'info';

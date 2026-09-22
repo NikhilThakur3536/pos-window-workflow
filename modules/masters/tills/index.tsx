@@ -16,6 +16,13 @@ import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-g
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { Input } from '@/components/ui/input';
+import {
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+} from '@/components/ui/select';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 
 const TillsList = () => {
@@ -28,6 +35,7 @@ const TillsList = () => {
 
     const initialFilters = {
         search: '',
+        scope: 'ALL' as FilterProps['scope'],
     };
 
     const {
@@ -45,6 +53,7 @@ const TillsList = () => {
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        scope: appliedFilters?.scope || 'ALL',
     });
     const { data: tills, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
@@ -67,6 +76,27 @@ const TillsList = () => {
             accessorKey: 'terminalId',
             header: (data) => <TableHeaderToggle {...data}>Terminal ID</TableHeaderToggle>,
             cell: ({ row }) => <div>{row.getValue('terminalId')}</div>,
+        },
+        {
+            id: 'scope',
+            header: (data) => <TableHeaderToggle {...data}>Scope</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const isStore = !!row.original.companyDebtorId;
+                return isStore ? (
+                    <Badge variant="outline" className="bg-blue-50 text-blue-700">
+                        Store
+                    </Badge>
+                ) : (
+                    <Badge variant="outline" className="bg-gray-50 text-gray-700">
+                        Company
+                    </Badge>
+                );
+            },
+        },
+        {
+            id: 'companyDebtor',
+            header: (data) => <TableHeaderToggle {...data}>Store</TableHeaderToggle>,
+            cell: ({ row }) => <div>{row.original.companyDebtor?.name || '—'}</div>,
         },
         {
             accessorKey: 'cashThreshold',
@@ -232,6 +262,19 @@ const TillsList = () => {
                                 onKeyDown={handleKeyDown}
                                 className="!max-w-sm"
                             />
+                            <Select
+                                value={filters.scope || 'ALL'}
+                                onValueChange={(value) => setFilters({ ...filters, scope: value as FilterProps['scope'] })}
+                            >
+                                <SelectTrigger className="h-9 w-[150px]">
+                                    <SelectValue placeholder="All scopes" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="ALL">All scopes</SelectItem>
+                                    <SelectItem value="COMPANY">Company</SelectItem>
+                                    <SelectItem value="STORE">Store</SelectItem>
+                                </SelectContent>
+                            </Select>
                             <FilterActionButtons
                                 onApplyFilters={handleApplyFilters}
                                 onClearClick={handleClearSearch}

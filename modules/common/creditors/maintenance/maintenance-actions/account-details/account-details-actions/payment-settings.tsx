@@ -55,14 +55,14 @@ const PaymentSettings = ({ creditor, onClose }: { creditor: UpdatedCompanyCredit
     const { mutate: updateCreditorFn } = useUpdateCreditorFn();
 
     const onSubmit = (data: PaymentSettingsFormData) => {
+        const hasBankingDetails = Boolean(data.bankName && data.bankAccount);
         if (creditor) {
             updateCreditorFn(
                 {
                     ...creditor,
                     creditorId: creditor.id,
-                    bankingInfo: { ...data },
-                },
-                {
+                    ...(hasBankingDetails ? { bankingInfo: { ...data } } : {}),
+                },                {
                     onSuccess: () => {
                         toast.success('Creditor Info updated successfully');
                         reset();

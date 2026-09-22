@@ -10,6 +10,7 @@ import { SubCategoryDetails } from '../categories/sub-categories';
 import { TaxRateDetails } from '../company-details/tax-rates';
 import { CompanyStockCostType } from './stock-pricing';
 import { SupplierDealDetails } from '../goods-receiving/supplier-deals';
+import { StockVariantDetails } from '../masters/stock-variants';
 
 export interface StockDetailsQuery {
     limit?: number;
@@ -143,6 +144,8 @@ export interface StockDetails {
     category: CategoryDetails;
     subCategoryId: string;
     subCategory: SubCategoryDetails & { taxRate: TaxRateDetails };
+    variantId: string | null;
+    stockVariant?: StockVariantDetails | null;
     lastModifiedById: string;
     lastModifiedUser: {
         id: string;

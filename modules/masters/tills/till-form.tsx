@@ -1,10 +1,13 @@
 import moment from 'moment-timezone';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Form, FormItem, FormField, FormControl, FormMessage } from '@/components/ui/form';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useDebtorList } from '@/api-queries/debtor';
 
 // APIs & Types
 import {
@@ -26,11 +29,20 @@ interface TillFormProps {
     editData: TillDetails | null;
 }
 
+type TillScope = 'COMPANY' | 'STORE';
+
 const TillForm = ({ open, editData, onClose }: TillFormProps) => {
     const createItemData = useCreateTill();
     const updateItemData = useUpdateTill();
 
     const isEditing = !!editData;
+    const isStoreTill = !!editData?.companyDebtorId;
+
+    const { data: storeData } = useDebtorList({ limit: 1000, offset: 0 });
+    const stores = storeData?.data?.rows || [];
+
+    const [scope, setScope] = useState<TillScope>(isStoreTill ? 'STORE' : 'COMPANY');
+    const [companyDebtorId, setCompanyDebtorId] = useState(editData?.companyDebtorId || '');
 
     const form = useForm<TillCreateSchema | TillUpdateSchema>({
         resolver: zodResolver(isEditing ? tillUpdateSchema : tillCreateSchema),
@@ -49,10 +61,15 @@ const TillForm = ({ open, editData, onClose }: TillFormProps) => {
     const { handleSubmit, control } = form;
 
     function onSubmit(values: TillCreateSchema | TillUpdateSchema) {
+        const payload = {
+            ...values,
+            ...(scope === 'STORE' && companyDebtorId ? { companyDebtorId } : {}),
+        };
+
         if (editData) {
             if (!editData.id) return toast.error('Till ID is required');
 
-            return updateItemData.mutate(values as TillUpdateSchema, {
+            return updateItemData.mutate(payload as TillUpdateSchema, {
                 onSuccess: (data) => {
                     if (data.success) {
                         toast.success('Till updated successfully');
@@ -69,7 +86,7 @@ const TillForm = ({ open, editData, onClose }: TillFormProps) => {
             });
         }
 
-        createItemData.mutate(values as TillCreateSchema, {
+        createItemData.mutate(payload as TillCreateSchema, {
             onSuccess: (data) => {
                 if (data.success) {
                     toast.success('Till created successfully');
@@ -93,7 +110,7 @@ const TillForm = ({ open, editData, onClose }: TillFormProps) => {
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-[540px]">
+            <DialogContent className="sm:max-w-[560px]">
                 <DialogHeader>
                     <DialogTitle>{isEditing ? 'Edit Till' : 'Register New Till'}</DialogTitle>
                 </DialogHeader>
@@ -101,6 +118,47 @@ const TillForm = ({ open, editData, onClose }: TillFormProps) => {
                 <Form {...form}>
                     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
                         <div className="mb-0 grid gap-6 py-4">
+                            <div className="flex items-start gap-4">
+                                <Label className="min-w-[120px] text-sm font-medium">Till Scope</Label>
+                                <div className="flex-1">
+                                    <Select value={scope} onValueChange={(value) => setScope(value as TillScope)}>
+                                        <SelectTrigger className="h-9">
+                                            <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="COMPANY">Company Till</SelectItem>
+                                            <SelectItem value="STORE">Store Till</SelectItem>
+                                        </SelectContent>
+                                    </Select>
+                                    <p className="mt-1 text-xs text-muted-foreground">
+                                        Company tills are shared across the company. Store tills belong to a single store and
+                                        can only be accessed by that store&apos;s cashiers.
+                                    </p>
+                                </div>
+                            </div>
+
+                            {scope === 'STORE' && (
+                                <div className="flex items-start gap-4">
+                                    <Label className="mt-2 min-w-[120px] text-sm font-medium">
+                                        Store <MandatoryField />
+                                    </Label>
+                                    <div className="flex-1">
+                                        <Select value={companyDebtorId} onValueChange={setCompanyDebtorId}>
+                                            <SelectTrigger className="h-9">
+                                                <SelectValue placeholder="Select a store" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {stores.map((store) => (
+                                                    <SelectItem key={store.id} value={store.id}>
+                                                        {store.name || store.id}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    </div>
+                                </div>
+                            )}
+
                             <div className="flex items-start gap-4">
                                 <Label htmlFor="name" className="min-w-[120px] text-sm font-medium">
                                     Till Name <MandatoryField />

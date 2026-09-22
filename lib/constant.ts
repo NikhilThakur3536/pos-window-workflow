@@ -151,7 +151,8 @@ export const SYSTEM_MODULES = {
                 COST_PRICE_VARIANT_GROUPS: { code: '100060' },
                 WAREHOUSE: {code : '100070'},
                 CURRENCY: { code: '100080' },
-                STOCK_RANGES: { code: '100090' }
+                STOCK_RANGES: { code: '100090' },
+                STOCK_VARIANTS: { code: '100100' },
             },
             MENU_ACCESS_AND_SECURITY: {
                 code: '90000',

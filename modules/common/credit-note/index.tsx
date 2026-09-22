@@ -241,7 +241,7 @@ const CreditNote = () => {
 
                                           setSelectedPrintPayload({
                                             documentType: DocumentType.CREDIT_NOTE,
-                                            invoiceId: row?.original?.id,
+                                            documentId: row?.original?.id,
                                             printType: item,
                                         });
                                         setIsConfirmOpen(true);

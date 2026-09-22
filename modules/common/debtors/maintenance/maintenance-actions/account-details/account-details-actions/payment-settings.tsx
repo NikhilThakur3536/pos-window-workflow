@@ -55,12 +55,13 @@ const PaymentSettings = ({ debtor, onClose }: { debtor: UpdatedCompanyCreditor |
     const { mutate: updateDebtorFn } = useUpdateDebtorFn();
 
     const onSubmit = (data: PaymentSettingsFormData) => {
+        const hasBankingDetails = Boolean(data.bankName && data.bankAccount);
         if (debtor) {
             updateDebtorFn(
                 {
                     ...debtor,
-                    debtorId: debtor.id,
-                    bankingInfo: { ...data },
+                    debtorId: debtor?.id,
+                    ...(hasBankingDetails ? { bankingInfo: { ...data } } : {}),
                 },
                 {
                     onSuccess: () => {

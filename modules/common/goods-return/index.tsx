@@ -195,7 +195,7 @@ const DebitNote = () => {
                                     onClick={() => {
                                         setSelectedPrintPayload({
                                             documentType: DocumentType.DEBIT_NOTE, // change to DocumentType.GOODS_RETURN if available
-                                            invoiceId: row?.original?.id,
+                                            documentId: row?.original?.id,
                                             printType: item,
                                         });
                                         setIsConfirmOpen(true);

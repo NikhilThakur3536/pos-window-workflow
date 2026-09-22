@@ -26,6 +26,7 @@ import { toast } from 'sonner';
 import { CategoryDetails, useGetCategories } from '@/api-queries/categories';
 import { SubCategoryDetails, useGetSubCategories } from '@/api-queries/categories/sub-categories';
 import { StockRangeDetails, useGetStockRanges } from '@/api-queries/company/stock-ranges';
+import { StockVariantDetails, useGetStockVariants } from '@/api-queries/masters/stock-variants';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { ProductSelection } from '../hoc/product-selection';
 import { useNetworkStore } from '@/stores/network.store';
@@ -114,6 +115,7 @@ function StockDetailsWrapper({
             categoryId: initialData?.categoryId || '',
             subCategoryId: initialData?.subCategoryId || '',
             rangeId: initialData?.rangeId || '',
+            variantId: initialData?.variantId || '',
 
             taxes: initialData?.taxes || [],
         },
@@ -150,6 +152,7 @@ function StockDetailsWrapper({
     const stockRanges = useGetStockRanges(
         subCategoryId ? { subCategoryId, limit: 500 } : { limit: 500 },
     )?.data?.data?.rows;
+    const stockVariants = useGetStockVariants({ limit: 500, status: 'ACTIVE' })?.data?.data?.rows;
 
     useEffect(() => {
         setValue('subCategoryId', '');
@@ -445,6 +448,37 @@ function StockDetailsWrapper({
                                                             stockRanges.map((data: StockRangeDetails) => (
                                                                 <SelectItem key={data.id} value={data.id}>
                                                                     {data.name} ({data.code})
+                                                                </SelectItem>
+                                                            ))}
+                                                    </SelectContent>
+                                                </Select>
+                                            </FormControl>
+                                            <FormMessage className="!mt-1 !text-xs" />
+                                        </div>
+                                    </FormItem>
+                                )}
+                            />
+
+                            <FormField
+                                control={form.control}
+                                name="variantId"
+                                render={({ field }) => (
+                                    <FormItem className="flex items-start gap-2">
+                                        <FormLabel className="w-28 gap-0 text-xs">Variant</FormLabel>
+                                        <div className="w-full">
+                                            <FormControl>
+                                                <Select onValueChange={field.onChange} value={field.value}>
+                                                    <SelectTrigger
+                                                        className="!h-fit text-xs"
+                                                        disabled={isCompanyDebtor}
+                                                    >
+                                                        <SelectValue placeholder="Select a variant" />
+                                                    </SelectTrigger>
+                                                    <SelectContent>
+                                                        {stockVariants &&
+                                                            stockVariants.map((data: StockVariantDetails) => (
+                                                                <SelectItem key={data.id} value={data.id}>
+                                                                    {data.identifier}
                                                                 </SelectItem>
                                                             ))}
                                                     </SelectContent>

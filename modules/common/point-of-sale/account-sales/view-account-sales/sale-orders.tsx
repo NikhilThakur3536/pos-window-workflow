@@ -271,7 +271,7 @@ const ViewAccountSalesSaleOrder = () => {
 
                                          setSelectedPrintPayload({
                                             documentType: DocumentType.SALE_ORDER,
-                                            invoiceId: row?.original?.id,
+                                            documentId: row?.original?.id,
                                             printType: item,
                                         });
                                         setIsConfirmOpen(true);

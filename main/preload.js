@@ -37,5 +37,6 @@ contextBridge.exposeInMainWorld('electronAPI', {
     // print: (pdfUrl, options) => ipcRenderer.invoke('print-pdf', pdfUrl, options),
     printPdf: (payload) => ipcRenderer.invoke('print-pdf', payload),
     printPdfFromUrl: (payload) => ipcRenderer.invoke('print-pdf-from-url', payload),
-    printLabel: (payload) => ipcRenderer.invoke('print-label', payload)
+    printLabel: (payload) => ipcRenderer.invoke('print-label', payload),
+    downloadPdf: (payload) => ipcRenderer.invoke('download-pdf', payload)
 });
