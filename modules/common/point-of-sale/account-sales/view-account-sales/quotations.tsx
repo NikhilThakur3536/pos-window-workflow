@@ -272,7 +272,7 @@ const ViewAccountSalesQuotations = () => {
 
                                         setSelectedPrintPayload({
                                             documentType: DocumentType.QUOTATION,
-                                            invoiceId: row?.original?.id,
+                                            documentId: row?.original?.id,
                                             printType: item,
                                         });
                                         setIsConfirmOpen(true);

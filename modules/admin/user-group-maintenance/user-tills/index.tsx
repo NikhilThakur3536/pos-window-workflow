@@ -171,6 +171,8 @@ const UserTills = ({ user, onBack }: UserTillsProp) => {
                         open={open}
                         onClose={onClose}
                         userId={user?.id}
+                        userType={user?.userType}
+                        companyDebtorId={user?.companyDebtorId}
                         editData={editData}
                         key={editData?.id || null}
                     />

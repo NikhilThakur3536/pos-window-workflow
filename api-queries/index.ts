@@ -2,6 +2,7 @@ import { getApiBaseUrl } from '@/lib/constant';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { useNetworkStore } from '@/stores/network.store';
 import { useTerminalConfigsState } from '@/stores/terminal.store';
+import { useTillSessionState } from '@/stores/till-session.store';
 import axios, { AxiosError } from 'axios';
 import { toast } from 'sonner';
  
@@ -17,14 +18,15 @@ axiosInstance.interceptors.request.use((config) => {
  
     config.baseURL = getApiBaseUrl();
  
-    // When Online
+// When Online
     const token = useAuthUser.getState().user?.token;
     const companyId = useAuthUser.getState().company?.id;
-    const terminalId = useTerminalConfigsState.getState().uniqueDeviceId;
- 
+    const terminalId =
+        useTillSessionState.getState().tillSession?.till?.terminalId || useTerminalConfigsState.getState().uniqueDeviceId;
+
     if (token) config.headers.Authorization = `Bearer ${token}`;
     if (companyId) config.headers['Company-Id'] = companyId;
-    if (terminalId) config.headers['Terminal-Id'] = terminalId;
+    if (!config.headers['Terminal-Id'] && terminalId) config.headers['Terminal-Id'] = terminalId;
     return config;
 });
  
@@ -60,11 +62,12 @@ axiosFormDataInstance.interceptors.request.use((config) => {
  
     const token = useAuthUser.getState().user?.token;
     const companyId = useAuthUser.getState().company?.id;
-    const terminalId = useTerminalConfigsState.getState().uniqueDeviceId;
+    const terminalId =
+        useTillSessionState.getState().tillSession?.till?.terminalId || useTerminalConfigsState.getState().uniqueDeviceId;
  
     if (token) config.headers.Authorization = `Bearer ${token}`;
     if (companyId) config.headers['Company-Id'] = companyId;
-    if (terminalId) config.headers['Terminal-Id'] = terminalId;
+    if (!config.headers['Terminal-Id'] && terminalId) config.headers['Terminal-Id'] = terminalId;
  
     return config;
 });
@@ -238,6 +241,10 @@ export const apiUrls = {
             },
             delete: {
                 url: '/api/company/till/delete',
+                method: 'post',
+            },
+            balanceStatus: {
+                url: '/api/company/till/balance-status',
                 method: 'post',
             },
         },
@@ -1226,6 +1233,28 @@ export const apiUrls = {
             method: 'post',
         },
     },
+    stockVariants: {
+        list: {
+            url: '/api/company/companyStockVariant/all',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/companyStockVariant/get',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/companyStockVariant/create',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/companyStockVariant/update',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/companyStockVariant/delete',
+            method: 'post',
+        },
+    },
     contractPrices: {
         list: {
             url: '/api/company/companyStockContractPrice/all',
@@ -1562,6 +1591,20 @@ export const apiUrls = {
         cashToSafe: {
             url: '/api/company/till-to-safe-transfer',
             method: 'post',
+        },
+        session: {
+            active: {
+                url: '/api/company/tillAssign/session/active',
+                method: 'post',
+            },
+            open: {
+                url: '/api/company/tillAssign/session/open',
+                method: 'post',
+            },
+            close: {
+                url: '/api/company/tillAssign/session/close',
+                method: 'post',
+            },
         },
     },
     userGroupPermissions: {

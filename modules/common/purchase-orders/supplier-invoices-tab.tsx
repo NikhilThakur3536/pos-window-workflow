@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Eye, Plus, Trash2 } from 'lucide-react';
+import { Eye, Plus, Printer, Trash2 } from 'lucide-react';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -13,6 +13,14 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import SelectPopover from '@/components/select-popover';
+import {
+    DropdownMenu,
+    DropdownMenuContent,
+    DropdownMenuItem,
+    DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { DocumentType } from '@/api-queries/print';
+import { PdfViewerDialog, useDocumentPdf } from './pdf-viewer-dialog';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Form, FormItem, FormField, FormControl, FormMessage } from '@/components/ui/form';
 import { ProductSelection } from '../hoc/product-selection';
@@ -70,6 +78,8 @@ const SupplierInvoicesTab = () => {
 
     const { data, isLoading } = query;
     const totalRowCount = query?.data?.total || 0;
+
+    const { generate, pdfState, isLoading: isPdfLoading, close } = useDocumentPdf();
 
     const columns: ColumnDef<SupplierInvoiceDetails>[] = [
         {
@@ -131,6 +141,36 @@ const SupplierInvoicesTab = () => {
                     >
                         <Eye className="h-4 w-4" />
                     </Button>
+                    <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0 text-blue-600 hover:bg-blue-50 hover:text-blue-700"
+                                title="Print / PDF"
+                            >
+                                <Printer className="h-4 w-4" />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                            {(['ORIGINAL', 'DUPLICATE'] as const).map((item) => (
+                                <DropdownMenuItem
+                                    key={item}
+                                    onClick={() =>
+                                        generate(
+                                            DocumentType.SUPPLIER_INVOICE,
+                                            row.original.id,
+                                            item,
+                                            `${row.original.invoiceNumber || row.original.clientDocumentId || 'supplier-invoice'}.pdf`,
+                                            'Supplier Invoice PDF',
+                                        )
+                                    }
+                                >
+                                    {item}
+                                </DropdownMenuItem>
+                            ))}
+                        </DropdownMenuContent>
+                    </DropdownMenu>
                 </div>
             ),
         },
@@ -202,6 +242,22 @@ const SupplierInvoicesTab = () => {
 
                 <SupplierInvoiceForm open={isFormOpen} onClose={() => setIsFormOpen(false)} />
                 <SupplierInvoiceView invoiceId={selectedInvoiceId} onClose={() => setSelectedInvoiceId(null)} />
+
+                {isPdfLoading && (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30">
+                        <div className="rounded-lg bg-white px-6 py-4 shadow-lg">
+                            Generating PDF...
+                        </div>
+                    </div>
+                )}
+                <PdfViewerDialog
+                    open={pdfState ? true : false}
+                    onClose={close}
+                    pdfUrl={pdfState?.pdfUrl || null}
+                    base64={pdfState?.base64}
+                    fileName={pdfState?.fileName}
+                    title={pdfState?.title}
+                />
             </div>
 
             <ViewAccessDeniedDialog

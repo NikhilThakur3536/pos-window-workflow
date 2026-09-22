@@ -54,6 +54,7 @@ export const createStockBaseSchema = z.object({
     categories: z.string().optional(),
     ranges: z.string().optional(),
     rangeId: z.string().optional(),
+    variantId: z.string().optional(),
     cycle: z.string().optional(),
     taxRate: z.string().optional(),
     dcItemCode: z.string().optional(),

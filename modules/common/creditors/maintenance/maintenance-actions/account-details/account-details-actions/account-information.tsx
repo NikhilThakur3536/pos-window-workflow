@@ -94,6 +94,7 @@ const AccountInformation = ({
     const onSubmit = (data: AccountInformationFormData) => {
         const { bankName, bankAccount, bankBranchCode, bankAccountType, bankEftNumber, ...rest } = data;
         const bankingInfo = cleanDataPayload({ bankName, bankAccount, bankBranchCode, bankAccountType, bankEftNumber });
+        const hasBankingDetails = Boolean(bankingInfo?.bankName && bankingInfo?.bankAccount);
         const payload = cleanDataPayload(rest);
 
         if (creditor) {
@@ -101,7 +102,7 @@ const AccountInformation = ({
                 {
                     creditorId: creditor?.id,
                     ...payload,
-                    bankingInfo,
+                    ...(hasBankingDetails ? { bankingInfo } : {}),
                 },
                 {
                     onSuccess: () => {
@@ -120,7 +121,7 @@ const AccountInformation = ({
                 {
                     ...payload,
                     timezone: moment.tz.guess(),
-                    bankingInfo,
+                    ...(hasBankingDetails ? { bankingInfo: { ...bankingInfo } } : {}),
                 },
                 {
                     onSuccess: () => {

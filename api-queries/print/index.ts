@@ -11,11 +11,13 @@ export enum DocumentType {
     DEBIT_NOTE = 'DEBIT_NOTE',
     QUOTATION = 'QUOTATION',
     SALE_ORDER = 'SALE_ORDER',
+    SUPPLIER_QUOTATION = 'SUPPLIER_QUOTATION',
+    SUPPLIER_INVOICE = 'SUPPLIER_INVOICE',
 }
 
 export interface documentPrintPayload {
     documentType: DocumentType;
-    invoiceId: string;
+    documentId: string;
     printType: 'ORIGINAL' | 'DUPLICATE';
 }
 
@@ -35,3 +37,14 @@ export const useDocumentPrint = () => {
         mutationFn: documentPrintFn,
     });
 };
+
+export const blobToBase64 = (blob: Blob): Promise<string> =>
+    new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+            const result = reader.result as string;
+            resolve(result.split(',')[1] || '');
+        };
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(blob);
+    });

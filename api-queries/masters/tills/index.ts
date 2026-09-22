@@ -15,6 +15,8 @@ export type FilterProps = {
     offset?: number;
     search?: string;
     status?: string;
+    scope?: 'ALL' | 'COMPANY' | 'STORE';
+    companyDebtorId?: string;
 };
 
 export interface TillDetails {
@@ -29,6 +31,11 @@ export interface TillDetails {
     updatedAt: string;
     status: 'ACTIVE' | 'INACTIVE';
     cashThreshold?: number | string | null;
+    companyDebtorId?: string | null;
+    companyDebtor?: {
+        id?: string;
+        name?: string;
+    } | null;
     balanceStatus?: {
         isAboveThreshold: boolean;
         excess: number;
@@ -50,7 +57,7 @@ export async function getTills(props: FilterProps): Promise<GetTillResponse> {
         await axiosInstance({
             url: apiUrls.masters.tills.list.url,
             method: apiUrls.masters.tills.list.method,
-            data: props,
+            data: { filters: props },
         })
     ).data;
 }
@@ -91,6 +98,7 @@ export const tillBaseSchema = z.object({
     tillNumber: z.string().min(1, 'Till Number is required'),
     terminalId: z.string().min(1, 'Terminal ID is required'),
     cashThreshold: z.number().min(0).optional(),
+    companyDebtorId: z.string().nullable().optional(),
 });
 
 export const tillCreateSchema = tillBaseSchema

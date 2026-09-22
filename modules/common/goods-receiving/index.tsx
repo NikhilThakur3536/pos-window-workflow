@@ -237,7 +237,7 @@ const GoodsReceiving = () => {
 
                                           setSelectedPrintPayload({
                                             documentType: currentUser === "COMPANY-DEBTOR-USER"?DocumentType?.DEBTOR_GRV:DocumentType.CREDITOR_GRV,
-                                            invoiceId: row?.original?.id,
+                                            documentId: row?.original?.id,
                                             printType: item,
                                         });
                                         setIsConfirmOpen(true);

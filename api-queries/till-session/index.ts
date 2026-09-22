@@ -1,0 +1,144 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { apiUrls, axiosInstance } from '@/api-queries';
+import { getApiKey } from '@/utils/helpers';
+import { TillDetails } from '@/api-queries/masters/tills';
+
+// --------------------------------------- TILL SESSION ---------------------------------------
+//
+// Backlog 3023: each till session is bound to a till and opened on the terminal that
+// matches the till's mapped terminalId. The Terminal-Id header must always equal the
+// mapped till terminal id (open / POS cash sale / close), otherwise the backend rejects.
+
+export type TillSessionStatus = 'OPEN' | 'CLOSED';
+
+export interface TillSession {
+    id: string;
+    tillId: string;
+    userId: string;
+    companyId: string;
+    domainId?: string;
+    status: TillSessionStatus;
+    openingFloat?: number | string | null;
+    openedAt?: string;
+    closedAt?: string | null;
+    cashUpId?: string | null;
+    till?: TillDetails | null;
+    user?: { id?: string; firstName?: string; surname?: string } | null;
+    createdAt?: string;
+    updatedAt?: string;
+}
+
+export interface GetActiveTillSessionResponse {
+    success: boolean;
+    message?: string;
+    data?: TillSession | null;
+}
+
+export async function getActiveTillSession(): Promise<GetActiveTillSessionResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.userTills.session.active.url,
+            method: apiUrls.userTills.session.active.method,
+            data: {},
+        })
+    ).data;
+}
+
+export const useActiveTillSession = (enabled: boolean) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.userTills.session.active)],
+        queryFn: async () => await getActiveTillSession(),
+        enabled,
+    });
+};
+
+export interface OpenTillSessionInput {
+    tillId: string;
+    openingFloat?: number;
+}
+
+export async function openTillSession(
+    data: OpenTillSessionInput,
+    terminalId: string,
+): Promise<{ success: boolean; message?: string; data?: TillSession }> {
+    return (
+        await axiosInstance({
+            url: apiUrls.userTills.session.open.url,
+            method: apiUrls.userTills.session.open.method,
+            data,
+            headers: { 'Terminal-Id': terminalId },
+        })
+    ).data;
+}
+
+export const useOpenTillSession = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async ({ data, terminalId }: { data: OpenTillSessionInput; terminalId: string }) =>
+            openTillSession(data, terminalId),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.userTills.session.active)] });
+        },
+    });
+};
+
+export interface CloseTillSessionInput {
+    cashUpId: string;
+}
+
+export async function closeTillSession(
+    data: CloseTillSessionInput,
+    terminalId: string,
+): Promise<{ success: boolean; message?: string; data?: TillSession | null }> {
+    return (
+        await axiosInstance({
+            url: apiUrls.userTills.session.close.url,
+            method: apiUrls.userTills.session.close.method,
+            data,
+            headers: { 'Terminal-Id': terminalId },
+        })
+    ).data;
+}
+
+export const useCloseTillSession = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: async ({ data, terminalId }: { data: CloseTillSessionInput; terminalId: string }) =>
+            closeTillSession(data, terminalId),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.userTills.session.active)] });
+        },
+    });
+};
+
+// --------------------------------------- TILL BALANCE STATUS ---------------------------------------
+
+export interface TillBalanceStatus {
+    isAboveThreshold: boolean;
+    excess: number;
+    message?: string;
+}
+
+export interface GetTillBalanceStatusResponse {
+    success: boolean;
+    message?: string;
+    data?: TillBalanceStatus | null;
+}
+
+export async function getTillBalanceStatus(id: string): Promise<GetTillBalanceStatusResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.masters.tills.balanceStatus.url,
+            method: apiUrls.masters.tills.balanceStatus.method,
+            data: { id },
+        })
+    ).data;
+}
+
+export const useGetTillBalanceStatus = (id: string | null) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.masters.tills.balanceStatus), id],
+        queryFn: async () => await getTillBalanceStatus(id as string),
+        enabled: !!id,
+    });
+};

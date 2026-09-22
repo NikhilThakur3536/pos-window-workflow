@@ -64,6 +64,9 @@ import {
 import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approval-required';
 import ApprovalDialog from '@/components/approval/ApprovalDialog';
 import { useRouter } from 'next/router';
+import { useActiveTillSession, getTillBalanceStatus } from '@/api-queries/till-session';
+import { useTillSessionState } from '@/stores/till-session.store';
+import OpenTillDialog from './open-till-dialog';
 
 export interface SplitPaymentEntry {
     tenderTypeId: string;
@@ -97,6 +100,26 @@ export default function POSScreen() {
 
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
     const isCompanyDebtor = useAuthUser((state) => state.user?.userType) === 'COMPANY-DEBTOR-USER';
+
+    // Active till session: online checkouts must be recorded against an opened till session.
+    const activeTillSessionQuery = useActiveTillSession(isOnline);
+    const activeTillSession = activeTillSessionQuery.data?.data;
+
+    useEffect(() => {
+        if (!isOnline) return;
+        if (activeTillSession?.status === 'OPEN') {
+            const current = useTillSessionState.getState().tillSession;
+            const session = { ...activeTillSession };
+            if (!session.till?.terminalId && current?.till?.terminalId) {
+                session.till = current.till;
+            }
+            useTillSessionState.getState().setTillSession(session);
+        } else if (activeTillSessionQuery.isFetched) {
+            useTillSessionState.getState().clearTillSession();
+        }
+    }, [activeTillSession, activeTillSessionQuery.isFetched, isOnline]);
+
+    const [showOpenTillDialog, setShowOpenTillDialog] = useState(false);
 
     // Active stock-disposition (NST) batches. Only ACTIVE dispositions are sellable.
     const activeDispositions: StockDisposition[] =
@@ -921,10 +944,17 @@ const handleConfirmQuickAdd = useCallback(() => {
             return;
         }
 
-        // Before collecting the payment, check whether the amount must be
-        // routed to the Cash Office (amount above invoicePaymentThresholdAmount).
-        if (!isOnline) {
-            setShowPaymentScreen(true);
+        // Till session gate: checkout is blocked until the cashier has an assigned
+        // till with an opened session. Offline queue/session handling is not
+        // implemented as a separate flow, so the same rule applies regardless of
+        // connectivity.
+        const storeSession = useTillSessionState.getState().tillSession;
+        const sessionKnown = activeTillSessionQuery.isFetched && !activeTillSessionQuery.isError;
+        const hasOpenTillSession = sessionKnown
+            ? activeTillSession?.status === 'OPEN'
+            : storeSession?.status === 'OPEN';
+        if (!hasOpenTillSession) {
+            setShowOpenTillDialog(true);
             return;
         }
 
@@ -952,7 +982,17 @@ const handleConfirmQuickAdd = useCallback(() => {
                 },
             },
         );
-    }, [cartItems.length, isOnline, total, selectedDebtor, isCheckingCashOfficeRouting, checkCashOfficePaymentRouting]);
+    }, [
+        cartItems.length,
+        isOnline,
+        total,
+        selectedDebtor,
+        isCheckingCashOfficeRouting,
+        checkCashOfficePaymentRouting,
+        activeTillSessionQuery.isFetched,
+        activeTillSessionQuery.isError,
+        activeTillSession,
+    ]);
 
     const handleResetAllSaleState = useCallback(() => {
         setCartItems([]);
@@ -1248,6 +1288,28 @@ const handleConfirmQuickAdd = useCallback(() => {
                         }
 
                         toast.success('Payment confirmed! Sale successful.');
+
+                        if (isOnline) {
+                            const session = useTillSessionState.getState().tillSession;
+                            if (session?.tillId) {
+                                getTillBalanceStatus(session.tillId)
+                                    .then((res) => {
+                                        const balance = res?.data;
+                                        if (balance?.isAboveThreshold) {
+                                            toast.warning(
+                                                `Till balance is above the safe threshold (Safe drop required). Excess: ${currencySymbol}${Number(
+                                                    balance.excess || 0,
+                                                ).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+                                            );
+                                        } else if (balance?.message) {
+                                            toast.warning(balance.message);
+                                        }
+                                    })
+                                    .catch(() => {
+                                        // Balance status is a non-blocking safety check.
+                                    });
+                            }
+                        }
                     } else {
                         toast.error('Cash sales creation failed');
                     }
@@ -2053,6 +2115,12 @@ const handleConfirmQuickAdd = useCallback(() => {
                 <BarcodeScanner onScan={handleScannedProduct} active={true} />
 
                 {printData && <CashSaleInvoiceDialog printData={printData} onClose={onCloseInvoice} />}
+
+                <OpenTillDialog
+                    open={showOpenTillDialog}
+                    onOpenChange={setShowOpenTillDialog}
+                    onOpened={() => handleAcceptPayment()}
+                />
             </div>
             
            <Dialog open={showQuickAddDialog} onOpenChange={setShowQuickAddDialog}>

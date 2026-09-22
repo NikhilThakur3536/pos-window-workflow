@@ -160,7 +160,7 @@ const GoodsReceivingClaims = () => {
 
                                             setSelectedPrintPayload({
                                             documentType: DocumentType.GOODS_RECEIVING_CLAIM,
-                                            invoiceId: row?.original?.id,
+                                            documentId: row?.original?.id,
                                             printType: item,
                                         });
                                         setIsConfirmOpen(true);
