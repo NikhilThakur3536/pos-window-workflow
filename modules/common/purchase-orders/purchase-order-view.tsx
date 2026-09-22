@@ -21,7 +21,13 @@ import {
     useGetPurchaseOrderTrace,
     useGeneratePurchaseOrderPdf,
     useUpdatePurchaseOrder,
+    useApprovePurchaseOrder,
+    useSendPurchaseOrder,
+    useSupplierConfirmPurchaseOrder,
+    useCancelPurchaseOrder,
 } from '@/api-queries/purchase-orders';
+
+type PoAction = 'SEND' | 'CONFIRM' | 'CANCEL';
 
 interface PurchaseOrderViewProps {
     orderId: string | null;
@@ -31,6 +37,8 @@ interface PurchaseOrderViewProps {
 const PurchaseOrderView = ({ orderId, onClose }: PurchaseOrderViewProps) => {
     const [isStatusOpen, setIsStatusOpen] = useState(false);
     const [paymentTermsDraft, setPaymentTermsDraft] = useState('');
+    const [poAction, setPoAction] = useState<PoAction | null>(null);
+    const [actionValue, setActionValue] = useState('');
 
     const {
         data: getRes,
@@ -63,6 +71,84 @@ const PurchaseOrderView = ({ orderId, onClose }: PurchaseOrderViewProps) => {
     const commercialMap: TraceCommercialEntry[] = trace?.commercialTraceMap || [];
 
     const generatePdf = useGeneratePurchaseOrderPdf();
+    const approveMut = useApprovePurchaseOrder();
+    const sendMut = useSendPurchaseOrder();
+    const confirmMut = useSupplierConfirmPurchaseOrder();
+    const cancelMut = useCancelPurchaseOrder();
+
+    const handleApprove = () => {
+        if (!orderId) return;
+        approveMut.mutate(
+            { id: orderId },
+            {
+                onSuccess: (data) => {
+                    if (data?.success) {
+                        toast.success('Purchase order approved');
+                        refetch();
+                    } else {
+                        toast.error(data?.message || 'Approval failed');
+                        refetch();
+                    }
+                },
+                onError: (error) => {
+                    // @ts-ignore
+                    toast.error(error?.response?.data?.message || 'Approval failed');
+                    refetch();
+                },
+            },
+        );
+    };
+
+    const handleRunPoAction = (action: PoAction) => {
+        if (!orderId) return;
+        const run = () => {
+            if (action === 'SEND') {
+                sendMut.mutate(
+                    {
+                        id: orderId,
+                        sendMethod: 'PDF',
+                        recipient: actionValue.trim() || undefined,
+                    },
+                    { onSuccess: onActionSuccess, onError: onActionError },
+                );
+            } else if (action === 'CONFIRM') {
+                confirmMut.mutate(
+                    { id: orderId, confirmationNotes: actionValue.trim() || undefined },
+                    { onSuccess: onActionSuccess, onError: onActionError },
+                );
+            } else {
+                cancelMut.mutate(
+                    { id: orderId, cancelReason: actionValue.trim() || undefined },
+                    { onSuccess: onActionSuccess, onError: onActionError },
+                );
+            }
+        };
+        if (action === 'CANCEL') {
+            // @ts-ignore
+            if (window.confirm('Cancel this purchase order?')) run();
+        } else {
+            run();
+        }
+    };
+
+    const onActionSuccess = (data?: { success?: boolean; message?: string }) => {
+        if (data?.success) {
+            toast.success(data?.message || 'Purchase order updated');
+        } else {
+            toast.error(data?.message || 'Purchase order action failed');
+        }
+        setPoAction(null);
+        setActionValue('');
+        refetch();
+    };
+
+    const onActionError = (error: unknown) => {
+        // @ts-ignore
+        toast.error(error?.response?.data?.message || 'Purchase order action failed');
+        setPoAction(null);
+        setActionValue('');
+        refetch();
+    };
 
     const handleSavePaymentTerms = () => {
         if (!orderId || !order) return;
@@ -174,6 +260,53 @@ const PurchaseOrderView = ({ orderId, onClose }: PurchaseOrderViewProps) => {
                                     >
                                         <Printer className="h-3.5 w-3.5" /> PDF
                                     </Button>
+                                    {(order.status === 'DRAFT' || order.status === 'PENDING_APPROVAL') && (
+                                        <Button
+                                            size="sm"
+                                            className="h-7 text-xs"
+                                            disabled={approveMut.isPending}
+                                            onClick={handleApprove}
+                                        >
+                                            {approveMut.isPending ? 'Approving...' : 'Approve'}
+                                        </Button>
+                                    )}
+                                    {order.status === 'APPROVED' && (
+                                        <Button
+                                            size="sm"
+                                            className="h-7 text-xs"
+                                            onClick={() => {
+                                                setActionValue('');
+                                                setPoAction('SEND');
+                                            }}
+                                        >
+                                            Send
+                                        </Button>
+                                    )}
+                                    {order.status === 'SENT' && (
+                                        <Button
+                                            size="sm"
+                                            className="h-7 text-xs"
+                                            onClick={() => {
+                                                setActionValue('');
+                                                setPoAction('CONFIRM');
+                                            }}
+                                        >
+                                            Supplier Confirm
+                                        </Button>
+                                    )}
+                                    {order.status !== 'CANCELLED' && order.status !== 'COMPLETED' && (
+                                        <Button
+                                            size="sm"
+                                            variant="outline"
+                                            className="h-7 text-xs text-red-600"
+                                            onClick={() => {
+                                                setActionValue('');
+                                                setPoAction('CANCEL');
+                                            }}
+                                        >
+                                            Cancel
+                                        </Button>
+                                    )}
                                     {order.status !== 'CANCELLED' && order.status !== 'COMPLETED' && (
                                         <Button
                                             size="sm"
@@ -328,6 +461,55 @@ const PurchaseOrderView = ({ orderId, onClose }: PurchaseOrderViewProps) => {
                     order={order}
                 />
             )}
+
+            <Dialog open={!!poAction} onOpenChange={(o) => !o && setPoAction(null)}>
+                <DialogContent className="sm:max-w-[420px]">
+                    <DialogHeader>
+                        <DialogTitle className="font-semibold">
+                            {poAction === 'SEND'
+                                ? 'Send Purchase Order'
+                                : poAction === 'CONFIRM'
+                                  ? 'Supplier Confirmation'
+                                  : 'Cancel Purchase Order'}
+                        </DialogTitle>
+                    </DialogHeader>
+                    <div className="space-y-3">
+                        <Label className="text-xs">
+                            {poAction === 'SEND'
+                                ? 'Recipient (email) — optional'
+                                : poAction === 'CONFIRM'
+                                  ? 'Confirmation notes — optional'
+                                  : 'Cancel reason'}
+                        </Label>
+                        <Input
+                            className="border-input h-8 rounded-md border bg-white px-2 py-1 text-xs"
+                            value={actionValue}
+                            autoFocus
+                            onChange={(e) => setActionValue(e.target.value)}
+                            placeholder={
+                                poAction === 'SEND'
+                                    ? 'e.g. supplier@example.com'
+                                    : poAction === 'CONFIRM'
+                                      ? 'e.g. Confirmed by supplier on phone'
+                                      : 'e.g. Delivery no longer required'
+                            }
+                        />
+                        <div className="flex justify-end gap-2">
+                            <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => setPoAction(null)}>
+                                Close
+                            </Button>
+                            <Button
+                                size="sm"
+                                className="h-7 text-xs"
+                                disabled={(sendMut.isPending || confirmMut.isPending || cancelMut.isPending) && !!poAction}
+                                onClick={() => poAction && handleRunPoAction(poAction)}
+                            >
+                                Confirm
+                            </Button>
+                        </div>
+                    </div>
+                </DialogContent>
+            </Dialog>
         </Dialog>
     );
 };

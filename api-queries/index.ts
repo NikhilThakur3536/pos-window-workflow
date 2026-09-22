@@ -1669,6 +1669,47 @@ export const apiUrls = {
             url: '/api/company/purchaseOrder/trace',
             method: 'post',
         },
+        approve: {
+            url: '/api/company/purchaseOrder/approve',
+            method: 'post',
+        },
+        send: {
+            url: '/api/company/purchaseOrder/send',
+            method: 'post',
+        },
+        supplierConfirm: {
+            url: '/api/company/purchaseOrder/supplierConfirm',
+            method: 'post',
+        },
+        cancelPo: {
+            url: '/api/company/purchaseOrder/cancel',
+            method: 'post',
+        },
+    },
+    purchaseRequest: {
+        create: { url: '/api/company/purchaseRequest/create', method: 'post' },
+        get: { url: '/api/company/purchaseRequest/get', method: 'post' },
+        update: { url: '/api/company/purchaseRequest/update', method: 'post' },
+        list: { url: '/api/company/purchaseRequest/list', method: 'post' },
+        close: { url: '/api/company/purchaseRequest/close', method: 'post' },
+        cancel: { url: '/api/company/purchaseRequest/cancel', method: 'post' },
+    },
+    supplierQuotation: {
+        create: { url: '/api/company/supplierQuotation/create', method: 'post' },
+        get: { url: '/api/company/supplierQuotation/get', method: 'post' },
+        update: { url: '/api/company/supplierQuotation/update', method: 'post' },
+        list: { url: '/api/company/supplierQuotation/list', method: 'post' },
+        cancel: { url: '/api/company/supplierQuotation/cancel', method: 'post' },
+        compareQuotes: { url: '/api/company/supplierQuotation/compareQuotes', method: 'post' },
+        convertToPurchaseOrders: { url: '/api/company/supplierQuotation/convertToPurchaseOrders', method: 'post' },
+    },
+    supplierInvoice: {
+        create: { url: '/api/company/supplierInvoice/create', method: 'post' },
+        get: { url: '/api/company/supplierInvoice/get', method: 'post' },
+        update: { url: '/api/company/supplierInvoice/update', method: 'post' },
+        list: { url: '/api/company/supplierInvoice/list', method: 'post' },
+        post: { url: '/api/company/supplierInvoice/post', method: 'post' },
+        cancel: { url: '/api/company/supplierInvoice/cancel', method: 'post' },
     },
     supplierPricing: {
         create: { url: '/api/company/supplierPricing/create', method: 'post' },
@@ -2801,6 +2842,38 @@ security: {
         reportVariances: { url: '/api/company/cashOffice/report/variances', method: 'post' },
         reportAudit: { url: '/api/company/cashOffice/report/audit', method: 'post' },
         reportExport: { url: '/api/company/cashOffice/report/export', method: 'post' },
+    },
+    // Backlog 3024 - Product Publication (saleable/orderable listing with approval workflow)
+    productPublication: {
+        create: { url: '/api/company/productPublication/create', method: 'post' },
+        submit: { url: '/api/company/productPublication/submit', method: 'post' },
+        resolve: { url: '/api/company/productPublication/resolve', method: 'post' },
+        list: { url: '/api/company/productPublication/list', method: 'post' },
+        decide: { url: '/api/company/productPublication/decide', method: 'post' },
+        get: { url: '/api/company/productPublication/get', method: 'post' },
+        update: { url: '/api/company/productPublication/update', method: 'post' },
+        delete: { url: '/api/company/productPublication/delete', method: 'post' },
+    },
+    // Backlog 3024 - Menu & Program Shortcuts (menu + menuAccess + till shortcuts)
+    companyMenu: {
+        create: { url: '/api/company/menu/create', method: 'post' },
+        all: { url: '/api/company/menu/all', method: 'post' },
+        get: { url: '/api/company/menu/get', method: 'post' },
+        update: { url: '/api/company/menu/update', method: 'post' },
+        delete: { url: '/api/company/menu/delete', method: 'post' },
+    },
+    menuAccess: {
+        create: { url: '/api/company/menuAccess/create', method: 'post' },
+        all: { url: '/api/company/menuAccess/all', method: 'post' },
+        get: { url: '/api/company/menuAccess/get', method: 'post' },
+        update: { url: '/api/company/menuAccess/update', method: 'post' },
+        delete: { url: '/api/company/menuAccess/delete', method: 'post' },
+    },
+    shortcuts: {
+        create: { url: '/api/company/shortcuts/create', method: 'post' },
+        list: { url: '/api/company/shortcuts/list', method: 'post' },
+        get: { url: '/api/company/shortcuts/get', method: 'post' },
+        update: { url: '/api/company/shortcuts/update', method: 'post' },
     },
 } as const;
 

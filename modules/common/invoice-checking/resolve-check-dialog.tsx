@@ -11,7 +11,9 @@ import { Loader2 } from 'lucide-react';
 import {
     useResolveInvoiceCheck,
     useGetReasonMasterList,
+    useGetInvoiceCheckById,
     type InvoiceCheckingSession,
+    type InvoiceCheckResolution,
     type InvoiceCheckResolutionInput,
     type ResolveInvoiceCheckInput,
     INVOICE_DISCREPANCY_ACTIONS,
@@ -25,6 +27,7 @@ interface ResolveRow {
     description?: string;
     expectedQuantity?: number;
     action: string;
+    availableQty: number;
     quantity: number;
     reasonId?: string;
     reason: string;
@@ -44,6 +47,9 @@ const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps)
     const resolveMutation = useResolveInvoiceCheck();
     const { approval, openApproval, closeApproval, setApproval } = useApprovalRequired();
 
+    const { data: detailRes } = useGetInvoiceCheckById(open && session?.id ? session.id : null);
+    const detailSession = detailRes?.data || session;
+
     const { data: reasonRes } = useGetReasonMasterList({ limit: 200, status: 'ACTIVE' });
     const reasonOptions = useMemo(
         () => (reasonRes?.data || []).filter((r) => r.id && r.status !== 'INACTIVE'),
@@ -57,48 +63,37 @@ const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps)
     const pendingMetaRef = useRef<ResolveInvoiceCheckInput | null>(null);
 
     const buildRows = (): ResolveRow[] => {
-        let nextSequence = 1;
-        const fromDiscrepancies = (session?.discrepancies || [])
-            .filter((d) => d.quantity)
-            .map((d) => ({
+        const priorQty = (d: { resolutions?: InvoiceCheckResolution[] }) =>
+            (d.resolutions || []).reduce((sum, r) => sum + (Number(r.quantity) || 0), 0);
+
+        const rows = (detailSession?.discrepancies || []).map((d) => {
+            const expected = Number(d.expectedQuantity) || 0;
+            const accepted = Number(d.acceptedQuantity) || 0;
+            const variance = expected - accepted;
+            const rejected = Number(d.rejectedQuantity) || 0;
+            const unresolved = Number(d.unresolvedQuantity) || 0;
+            const other = Number(d.quantity) || 0;
+            const total = variance > 0 ? variance : rejected || unresolved || other;
+            const resolvedSoFar = priorQty({ resolutions: d.resolutions || [] });
+            const availableQty = Math.max(total - resolvedSoFar, 0);
+            const existingResolution = (d.resolutions || []).find((r) => r.linkedDocumentType);
+
+            return {
                 discrepancyId: d.id,
                 sequenceNo: d.sequenceNo,
-                description: d.description || d.companyStockDetailId || '',
-                expectedQuantity: Number(d.expectedQuantity ?? d.actualQuantity) || 0,
+                description: d.stockDetail?.description || d.description || d.itemCode || d.companyStockDetailId || '',
+                expectedQuantity: expected || Number(d.actualQuantity) || 0,
                 action: 'RETURN' as string,
-                quantity: Number(d.quantity) || 0,
+                availableQty,
+                quantity: availableQty,
                 reasonId: d.reasonId || '',
                 reason: d.reason || '',
-                linkedDocumentType: 'SUPPLIER_RETURN' as string,
-                linkedDocumentId: '',
-            }));
+                linkedDocumentType: existingResolution?.linkedDocumentType || '',
+                linkedDocumentId: existingResolution?.linkedDocumentId || '',
+            };
+        });
 
-        const fromItems = (session?.items || [])
-            .filter((it) => (it.rejectedQuantity || 0) > 0 || (it.unresolvedQuantity || 0) > 0)
-            .map((it) => ({
-                discrepancyId: undefined,
-                sequenceNo: it.sequenceNo ?? nextSequence++,
-                description: it.description || '',
-                expectedQuantity: it.expectedQuantity || 0,
-                action: 'RETURN' as string,
-                quantity: it.rejectedQuantity || it.unresolvedQuantity || 0,
-                reasonId: '',
-                reason: it.reason || '',
-                linkedDocumentType: 'SUPPLIER_RETURN' as string,
-                linkedDocumentId: '',
-            }));
-
-        const merged = [...fromDiscrepancies, ...fromItems];
-        const unique = merged.filter(
-            (row, index, self) =>
-                index ===
-                self.findIndex(
-                    (r) =>
-                        (r.discrepancyId && r.discrepancyId === row.discrepancyId) ||
-                        (!r.discrepancyId && r.sequenceNo === row.sequenceNo),
-                ),
-        );
-        return unique.length ? unique : [];
+        return rows.filter((r) => r.discrepancyId && r.availableQty > 0);
     };
 
     const totalResolved = useMemo(() => rows.reduce((sum, r) => sum + (r.quantity || 0), 0), [rows]);
@@ -109,7 +104,7 @@ const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps)
             setReason('');
             pendingMetaRef.current = null;
         }
-    }, [open, session?.id]);
+    }, [open, session?.id, detailSession?.id]);
 
     const updateRow = (index: number, patch: Partial<ResolveRow>) => {
         setRows((prev) => prev.map((row, idx) => (idx === index ? { ...row, ...patch } : row)));
@@ -123,7 +118,7 @@ const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps)
                 ...(r.discrepancyId ? { discrepancyId: r.discrepancyId } : {}),
                 action: r.action,
                 quantity: r.quantity || 0,
-                ...(r.reasonId ? { reasonId: r.reasonId } : {}),
+                reasonId: r.reasonId,
                 ...(r.reason ? { reason: r.reason } : {}),
                 ...(r.linkedDocumentType ? { linkedDocumentType: r.linkedDocumentType } : {}),
                 ...(r.linkedDocumentId ? { linkedDocumentId: r.linkedDocumentId } : {}),
@@ -166,6 +161,14 @@ const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps)
     const handleSubmit = () => {
         if (!session) return;
         if (!rows.length) return toast.error('No discrepancies to resolve');
+        for (const r of rows) {
+            const label = r.description || `discrepancy ${r.sequenceNo ?? ''}`.trim() || 'a discrepancy';
+            if (!r.quantity || r.quantity <= 0) return toast.error(`Enter the quantity to resolve for ${label}`);
+            if (r.quantity > r.availableQty) return toast.error(`Quantity exceeds the resolvable quantity for ${label}`);
+            if (!r.reasonId) return toast.error(`Select a resolution reason for ${label}`);
+            if (r.action === 'RETURN' && !r.linkedDocumentType)
+                return toast.error(`A linked document type (e.g. Return Note) is required for ${label}`);
+        }
         setIsPending(true);
         submitWithToken(buildPayload());
     };
@@ -235,6 +238,7 @@ const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps)
                                                 <div className="truncate">{row.description || '—'}</div>
                                                 <div className="text-xs text-muted-foreground">
                                                     {row.expectedQuantity ? `Expected ${row.expectedQuantity}` : ''}
+                                                    {row.availableQty ? ` · To resolve ${row.availableQty}` : ''}
                                                 </div>
                                             </td>
                                             <td className="p-2">
@@ -254,7 +258,8 @@ const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps)
                                             <td className="p-2">
                                                 <Input
                                                     type="number"
-                                                    min={0}
+                                                    min={1}
+                                                    max={row.availableQty}
                                                     className="h-8 w-24 text-right"
                                                     value={row.quantity || ''}
                                                     onChange={(e) => updateRow(index, { quantity: Number(e.target.value) || 0 })}
