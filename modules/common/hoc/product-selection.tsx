@@ -273,9 +273,13 @@ export function ProductSelection({
     return (
         <>
             <Dialog open={isOpen} onOpenChange={onClose}>
-                <DialogContent className="flex h-[95vh] w-[80vw] !max-w-none flex-col gap-2 overflow-hidden p-0" onOpenAutoFocus={(e) => e.preventDefault()}>
+                <DialogContent
+                    className="h-[95vh] w-[80vw] !max-w-none flex-col gap-2 overflow-hidden p-0"
+                    style={{ display: 'flex', maxHeight: 'calc(100vh - 0.5rem)' }}
+                    onOpenAutoFocus={(e) => e.preventDefault()}
+                >
                     {/* <PageLoader isLoading={isLoading && !scannedBarcode} width="w-[80vw]" height="h-[95vh]"> */}
-                        <DialogHeader className="mb-2 p-4 pb-0">
+                        <DialogHeader className="mb-2 shrink-0 p-4 pb-0">
                             <DialogTitle>Select Product</DialogTitle>
 
                             <div className="mt-2 space-y-2">
@@ -323,7 +327,7 @@ export function ProductSelection({
                             </div>
                         </DialogHeader>
 
-                        <div className="flex-1 overflow-hidden px-4">
+                        <div className="min-h-0 flex-1 overflow-hidden px-4">
                             <div className="h-full overflow-y-auto">
                                 <ListOnlyTable
                                     columns={productSelectionColumns}
@@ -365,7 +369,7 @@ export function ProductSelection({
                             />
                         )}
 
-                        <DialogFooter className="flex justify-between px-6 pt-2 pb-6">
+                        <DialogFooter className="flex shrink-0 justify-between px-6 pt-2 pb-6">
                             <Button variant="outline" onClick={onClose} className="h-8 gap-2 px-6 text-base">
                                 <X className="h-5 w-5" />
                                 Cancel

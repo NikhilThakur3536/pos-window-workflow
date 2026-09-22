@@ -64,7 +64,7 @@ import {
 import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approval-required';
 import ApprovalDialog from '@/components/approval/ApprovalDialog';
 import { useRouter } from 'next/router';
-import { useActiveTillSession, getTillBalanceStatus } from '@/api-queries/till-session';
+import { useActiveTillSession, getTillBalanceStatus, isTillSessionActive } from '@/api-queries/till-session';
 import { useTillSessionState } from '@/stores/till-session.store';
 import OpenTillDialog from './open-till-dialog';
 
@@ -107,7 +107,9 @@ export default function POSScreen() {
 
     useEffect(() => {
         if (!isOnline) return;
-        if (activeTillSession?.status === 'OPEN') {
+        // A session is open when the backend reports status ACTIVE (from
+        // /session/active and /session/open) or OPEN.
+        if (isTillSessionActive(activeTillSession)) {
             const current = useTillSessionState.getState().tillSession;
             const session = { ...activeTillSession };
             if (!session.till?.terminalId && current?.till?.terminalId) {
@@ -947,12 +949,13 @@ const handleConfirmQuickAdd = useCallback(() => {
         // Till session gate: checkout is blocked until the cashier has an assigned
         // till with an opened session. Offline queue/session handling is not
         // implemented as a separate flow, so the same rule applies regardless of
-        // connectivity.
+        // connectivity. The stored (localStorage-persisted) session is checked
+        // first so an already-open session never re-prompts the Open Till dialog;
+        // a fetched-but-closed session from the server falls through to the prompt.
         const storeSession = useTillSessionState.getState().tillSession;
         const sessionKnown = activeTillSessionQuery.isFetched && !activeTillSessionQuery.isError;
-        const hasOpenTillSession = sessionKnown
-            ? activeTillSession?.status === 'OPEN'
-            : storeSession?.status === 'OPEN';
+        const hasOpenTillSession =
+            isTillSessionActive(storeSession) || (sessionKnown && isTillSessionActive(activeTillSession));
         if (!hasOpenTillSession) {
             setShowOpenTillDialog(true);
             return;

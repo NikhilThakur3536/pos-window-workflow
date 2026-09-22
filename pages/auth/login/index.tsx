@@ -679,6 +679,8 @@ import { UserLoginResponse, useUserLogin } from '@/api-queries/auth';
 import { useGetDomains } from '@/api-queries/auth/domains';
 import { Company } from '@/api-queries/company-details';
 import { getCompanyContextFn } from '@/api-queries/child-company-context';
+import { getActiveTillSession, isTillSessionActive } from '@/api-queries/till-session';
+import { useTillSessionState } from '@/stores/till-session.store';
 import { CompanySelection } from '@/components/custom-components/layouts/company-selection';
 import { GetTerminalId } from '@/components/system-settings/terminal-id';
 import { Button } from '@/components/ui/button';
@@ -772,8 +774,25 @@ const LoginPage: NextPageWithLayout = () => {
             }
         } catch (error) {
             // Non-fatal: log and continue, login flow should not be blocked by this
-            // eslint-disable-next-line no-console
             console.error('Failed to fetch company context:', error);
+        }
+    };
+
+    // Helper: checks the server for an already-open till session just after login
+    // and syncs it into the (localStorage-persisted) till session store, so the
+    // cashier is not re-prompted to open a till that is already open on the server.
+    // Non-fatal: a failure simply leaves the store untouched.
+    const syncActiveTillSession = async () => {
+        try {
+            const res = await getActiveTillSession();
+            const session = res?.data;
+            if (isTillSessionActive(session)) {
+                useTillSessionState.getState().setTillSession(session);
+            } else {
+                useTillSessionState.getState().clearTillSession();
+            }
+        } catch (error) {
+            console.error('Failed to sync active till session:', error);
         }
     };
 
@@ -801,6 +820,7 @@ const LoginPage: NextPageWithLayout = () => {
         authStore.setCompany(user.company);
 
         await fetchAndStoreCompanyContext(user.company?.id);
+        await syncActiveTillSession();
 
         router.push('/');
     };
@@ -836,6 +856,7 @@ const LoginPage: NextPageWithLayout = () => {
 
             // Fetch and persist company context after admin finalizes company selection
             await fetchAndStoreCompanyContext(company?.id);
+            await syncActiveTillSession();
 
             router.push('/');
         }

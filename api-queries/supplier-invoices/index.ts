@@ -220,10 +220,14 @@ export async function getSupplierInvoiceList(
     ).data;
 }
 
-export const useGetSupplierInvoiceList = (props: SupplierInvoiceListFilters) => {
+export const useGetSupplierInvoiceList = (
+    props: SupplierInvoiceListFilters,
+    options?: { enabled?: boolean },
+) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.supplierInvoice), props],
         queryFn: async () => await getSupplierInvoiceList(props),
+        enabled: options?.enabled ?? true,
     });
 };
 

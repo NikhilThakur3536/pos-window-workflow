@@ -9,7 +9,7 @@ import { TillDetails } from '@/api-queries/masters/tills';
 // matches the till's mapped terminalId. The Terminal-Id header must always equal the
 // mapped till terminal id (open / POS cash sale / close), otherwise the backend rejects.
 
-export type TillSessionStatus = 'OPEN' | 'CLOSED';
+export type TillSessionStatus = 'ACTIVE' | 'OPEN' | 'CLOSED';
 
 export interface TillSession {
     id: string;
@@ -26,6 +26,12 @@ export interface TillSession {
     user?: { id?: string; firstName?: string; surname?: string } | null;
     createdAt?: string;
     updatedAt?: string;
+}
+
+// A till session is considered open when the backend reports it as ACTIVE (the
+// value returned by /api/company/tillAssign/session/active and /open) or OPEN.
+export function isTillSessionActive(session: TillSession | null | undefined): session is TillSession {
+    return !!session && (session.status === 'ACTIVE' || session.status === 'OPEN');
 }
 
 export interface GetActiveTillSessionResponse {

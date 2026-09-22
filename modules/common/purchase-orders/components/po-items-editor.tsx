@@ -210,7 +210,8 @@ const POItemsEditor = ({
                                 orderedQuantity: 1,
                                 agreedUnitCost: 0,
                                 discountPercentage: 0,
-                                taxPercentage: 0,
+                                taxPercentage: product.subCategory?.taxRate?.taxRatePercent || 0,
+                                companyTaxRateId: product.companyTaxRateId || '',
                             },
                         ]);
                     }

@@ -72,15 +72,18 @@ const ProductHistoryDialog = ({ open, onClose }: ProductHistoryDialogProps) => {
                             <div className="space-y-2">
                                 {rows.map((row) => {
                                     const recent = row.recentPurchases || [];
+                                    const product = products.find((p) => p.id === row.companyStockDetailId);
                                     return (
                                         <div key={row.companyStockDetailId} className="rounded-md border border-gray-300 bg-white p-2">
                                             <div className="flex flex-wrap items-center justify-between gap-2">
                                                 <div className="font-medium">
-                                                    {row.description || row.itemCode || row.companyStockDetailId}
+                                                    {product ? `${product.itemCode} — ${product.description}` : row.companyStockDetailId}
                                                 </div>
                                                 <div className="text-[10px] text-muted-foreground">
-                                                    {row.totalOrdered != null ? `Total ordered: ${row.totalOrdered} · ` : ''}
-                                                    {row.averageUnitCost != null ? `Avg unit cost: R ${Number(row.averageUnitCost).toFixed(2)}` : ''}
+                                                    {row.totalPurchaseCount != null ? `Total purchases: ${row.totalPurchaseCount} · ` : ''}
+                                                    {row.averagePurchasePrice != null ? `Avg unit cost: R ${Number(row.averagePurchasePrice).toFixed(2)}` : ''}
+                                                    {row.lowestPurchasePrice != null ? ` · Low: R ${Number(row.lowestPurchasePrice).toFixed(2)}` : ''}
+                                                    {row.highestPurchasePrice != null ? ` · High: R ${Number(row.highestPurchasePrice).toFixed(2)}` : ''}
                                                 </div>
                                             </div>
 
@@ -104,14 +107,14 @@ const ProductHistoryDialog = ({ open, onClose }: ProductHistoryDialogProps) => {
                                                             </tr>
                                                         )}
                                                         {recent.map((p, i) => (
-                                                            <tr key={String(p.grvId || `${row.companyStockDetailId}-${i}`)} className="border-t">
-                                                                <td className="px-2 py-1 font-mono">{p.grvNumber || p.grvId || '—'}</td>
+                                                            <tr key={String(p.grvNumber || `${row.companyStockDetailId}-${i}`)} className="border-t">
+                                                                <td className="px-2 py-1 font-mono">{p.grvNumber || '—'}</td>
                                                                 <td className="px-2 py-1">{p.supplierName || '—'}</td>
                                                                 <td className="px-2 py-1">
-                                                                    {p.receivedAt ? moment(p.receivedAt).format('DD MMM YYYY') : '—'}
+                                                                    {p.purchaseDate ? moment(p.purchaseDate).format('DD MMM YYYY') : '—'}
                                                                 </td>
                                                                 <td className="px-2 py-1 text-right font-mono">
-                                                                    {p.unitCost != null ? `R ${Number(p.unitCost).toFixed(2)}` : '—'}
+                                                                    {p.purchasePrice != null ? `R ${Number(p.purchasePrice).toFixed(2)}` : '—'}
                                                                 </td>
                                                                 <td className="px-2 py-1 text-right">{p.quantity ?? '—'}</td>
                                                             </tr>
