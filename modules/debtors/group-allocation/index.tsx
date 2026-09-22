@@ -15,6 +15,9 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Separator } from '@/components/ui/separator';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Calendar } from '@/components/ui/calendar';
+import { cn } from '@/lib/utils';
 import { DataTable } from '@/components/dynamic-table/data-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { useAuthUser } from '@/stores/auth-user.store';
@@ -37,6 +40,7 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { TableHeaderToggle } from '@/components/table';
 import {
     ArrowRightLeft,
+    Calendar as CalendarIcon,
     CheckCircle2,
     Eye,
     Landmark,
@@ -48,11 +52,48 @@ import moment from 'moment';
 import { toast } from 'sonner';
 import { generateUUIDForData } from '@/utils/helpers';
 
-interface GroupAllocationModuleProps {
-    moduleCode: string;
-}
+const DatePickerField = ({
+    value,
+    onChange,
+    placeholder = 'Select date',
+}: {
+    value: string;
+    onChange: (value: string) => void;
+    placeholder?: string;
+}) => {
+    const [open, setOpen] = useState(false);
+    const selected = value ? moment(value, 'YYYY-MM-DD').toDate() : undefined;
 
-const GroupAllocationModule = ({ moduleCode }: GroupAllocationModuleProps) => {
+    return (
+        <Popover open={open} onOpenChange={setOpen}>
+            <PopoverTrigger asChild>
+                <Button
+                    variant="outline"
+                    className={cn(
+                        'h-8 w-40 justify-start gap-2 px-3 text-left text-xs font-normal',
+                        !value && 'text-muted-foreground',
+                    )}
+                >
+                    <CalendarIcon className="h-4 w-4 text-blue-600" />
+                    {value ? moment(value).format('DD/MM/YYYY') : placeholder}
+                </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-auto p-0" align="start">
+                <Calendar
+                    mode="single"
+                    selected={selected}
+                    onSelect={(date) => {
+                        onChange(date ? moment(date).format('YYYY-MM-DD') : '');
+                        setOpen(false);
+                    }}
+                    initialFocus
+                />
+            </PopoverContent>
+        </Popover>
+    );
+};
+
+const GroupAllocationModule = () => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
     // Receipt selection
@@ -405,7 +446,7 @@ const GroupAllocationModule = ({ moduleCode }: GroupAllocationModuleProps) => {
                         <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => setDetailId(batchId)}
+                            onClick={() => setDetailId(batchId || null)}
                             className="flex items-center gap-1"
                         >
                             <Eye className="h-3.5 w-3.5" /> View
@@ -565,19 +606,9 @@ const GroupAllocationModule = ({ moduleCode }: GroupAllocationModuleProps) => {
                     <div className="text-sm font-semibold">Allocation Batch History</div>
                     <div className="flex items-center gap-2">
                         <div className="text-xs">From</div>
-                        <Input
-                            type="date"
-                            className="h-8 w-40 text-xs"
-                            value={historyFrom}
-                            onChange={(e) => setHistoryFrom(e.target.value)}
-                        />
+                        <DatePickerField value={historyFrom} onChange={setHistoryFrom} placeholder="From date" />
                         <div className="text-xs">To</div>
-                        <Input
-                            type="date"
-                            className="h-8 w-40 text-xs"
-                            value={historyTo}
-                            onChange={(e) => setHistoryTo(e.target.value)}
-                        />
+                        <DatePickerField value={historyTo} onChange={setHistoryTo} placeholder="To date" />
                     </div>
                 </div>
                 <DataTable

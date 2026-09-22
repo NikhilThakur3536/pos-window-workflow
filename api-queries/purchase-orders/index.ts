@@ -14,6 +14,7 @@ export const PURCHASE_ORDER_STATUSES = [
     'DRAFT',
     'PENDING_APPROVAL',
     'APPROVED',
+    'SENT',
     'CONFIRMED',
     'COMPLETED',
     'CANCELLED',
@@ -409,6 +410,109 @@ export const useUpdatePurchaseOrder = () => {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: updatePurchaseOrder,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.purchaseOrder)] });
+        },
+    });
+};
+
+// --------------------------------------- Approve / Send / Supplier Confirm / Cancel ---------------------------------------
+
+export interface ApprovePurchaseOrderInput {
+    id: string;
+}
+
+export interface SendPurchaseOrderInput {
+    id: string;
+    sendMethod?: string;
+    recipient?: string;
+}
+
+export interface SupplierConfirmPurchaseOrderInput {
+    id: string;
+    confirmationNotes?: string;
+}
+    export interface ConfirmCancelPurchaseOrderInput {
+    id: string;
+    cancelReason?: string;
+}
+
+export async function approvePurchaseOrder(data: ApprovePurchaseOrderInput): Promise<MutatePurchaseOrderResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.purchaseOrder.approve.url,
+            method: apiUrls.purchaseOrder.approve.method,
+            data,
+        })
+    ).data;
+}
+
+export async function sendPurchaseOrder(data: SendPurchaseOrderInput): Promise<MutatePurchaseOrderResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.purchaseOrder.send.url,
+            method: apiUrls.purchaseOrder.send.method,
+            data,
+        })
+    ).data;
+}
+
+export async function supplierConfirmPurchaseOrder(
+    data: SupplierConfirmPurchaseOrderInput,
+): Promise<MutatePurchaseOrderResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.purchaseOrder.supplierConfirm.url,
+            method: apiUrls.purchaseOrder.supplierConfirm.method,
+            data,
+        })
+    ).data;
+}
+
+export async function cancelPurchaseOrder(data: ConfirmCancelPurchaseOrderInput): Promise<MutatePurchaseOrderResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.purchaseOrder.cancelPo.url,
+            method: apiUrls.purchaseOrder.cancelPo.method,
+            data: { id: data.id, ...(data.cancelReason ? { cancelReason: data.cancelReason } : {}) },
+        })
+    ).data;
+}
+
+export const useApprovePurchaseOrder = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: approvePurchaseOrder,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.purchaseOrder)] });
+        },
+    });
+};
+
+export const useSendPurchaseOrder = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: sendPurchaseOrder,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.purchaseOrder)] });
+        },
+    });
+};
+
+export const useSupplierConfirmPurchaseOrder = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: supplierConfirmPurchaseOrder,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.purchaseOrder)] });
+        },
+    });
+};
+
+export const useCancelPurchaseOrder = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: cancelPurchaseOrder,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.purchaseOrder)] });
         },

@@ -667,6 +667,24 @@ function GRVDetailsForm() {
                 />
             </div>
             <div className="flex items-center gap-2">
+                <FormLabel className="w-28 shrink-0 text-xs">Supplier Invoice ID</FormLabel>
+                <FormField
+                    control={form.control}
+                    name="supplierInvoiceId"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <Input
+                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                    {...field}
+                                />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
+            </div>
+            <div className="flex items-center gap-2">
                 <FormLabel className="w-28 shrink-0 text-xs">Supplier Invoice Number</FormLabel>
                 <FormField
                     control={form.control}

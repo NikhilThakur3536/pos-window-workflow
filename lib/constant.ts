@@ -153,7 +153,12 @@ export const SYSTEM_MODULES = {
                 CURRENCY: { code: '100080' },
                 STOCK_RANGES: { code: '100090' }
             },
-            MENU_ACCESS_AND_SECURITY: { code: '90000' },
+            MENU_ACCESS_AND_SECURITY: {
+                code: '90000',
+                MENU_SETUP: { code: '90001' },
+                MENU_ACCESS: { code: '90002' },
+                TILL_SHORTCUTS: { code: '90003' },
+            },
             MODULE_PARAMETERS: {
                 code: '60200',
                 USER_GROUP_AND_MAINTENANCE: {
@@ -195,6 +200,7 @@ export const SYSTEM_MODULES = {
             SCHEDULED_PRICES: { code: '30230' },
         },
         ENQUIRIES: { code: '30300' },
+        PRODUCT_PUBLICATION: { code: '30240' },
     },
     CREDITORS: {
         code: '20000',

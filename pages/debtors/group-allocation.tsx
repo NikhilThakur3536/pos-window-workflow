@@ -7,7 +7,7 @@ const GROUP_ALLOCATION_LOG_CODE = SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION_LOG.co
 
 const GroupAllocationPage: NextPageWithLayout = () => (
     <PermissionGuard module={GROUP_ALLOCATION_LOG_CODE} permission={[SYSTEM_PERMISSIONS.READ]}>
-        <GroupAllocationModule moduleCode={GROUP_ALLOCATION_LOG_CODE} />
+        <GroupAllocationModule />
     </PermissionGuard>
 );
 

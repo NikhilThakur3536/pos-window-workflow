@@ -65,6 +65,7 @@ ScrollText,
     DollarSign,
     Scale,
     PackageSearch,
+    Send,
 } from 'lucide-react';
 
 export interface TopMenuItem {
@@ -539,6 +540,9 @@ export const getMenuData = (
 ...(isMenuPermission(SYSTEM_MODULES.STOCK.CONTRACT_PRICE_MAINTENANCE.code)
                                ? [{ label: 'Contract Price Maintenance', href: '/stocks/contract-prices', icon: File }]
                                : []),
+                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.PRODUCT_PUBLICATION.code)
+                               ? [{ label: 'Product Publication', href: '/stocks/product-publication', icon: Send }]
+                               : []),
                            ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.SUPPLIER_PRICING.code)
                                ? [
                                      {
@@ -596,18 +600,74 @@ export const getMenuData = (
                                                                 },
                                                             ]
                                                           : []),
-                                                      ...(isMenuPermission(
-                                                          SYSTEM_MODULES.UTILITIES.SETUP.DEFAULT_TABLES.code,
-                                                      )
-                                                          ? [
-                                                                {
-                                                                    label: 'Default Tables',
-                                                                    href: '/utilities/set-up/masters',
-                                                                    icon: Table,
-                                                                },
-                                                            ]
-                                                          : []),
-                                                  ],
+...(isMenuPermission(
+                                                           SYSTEM_MODULES.UTILITIES.SETUP.DEFAULT_TABLES.code,
+                                                       )
+                                                           ? [
+                                                                 {
+                                                                     label: 'Default Tables',
+                                                                     href: '/utilities/set-up/masters',
+                                                                     icon: Table,
+                                                                 },
+                                                             ]
+                                                           : []),
+                                                       ...(isMenuPermission(
+                                                           SYSTEM_MODULES.UTILITIES.SETUP.MENU_ACCESS_AND_SECURITY
+                                                               .MENU_SETUP.code ||
+                                                           SYSTEM_MODULES.UTILITIES.SETUP.MENU_ACCESS_AND_SECURITY
+                                                               .MENU_ACCESS.code ||
+                                                           SYSTEM_MODULES.UTILITIES.SETUP.MENU_ACCESS_AND_SECURITY
+                                                               .TILL_SHORTCUTS.code,
+                                                       )
+                                                           ? [
+                                                                 {
+                                                                     label: 'Menu Access & Security',
+                                                                     icon: ShieldCheck,
+                                                                     subMenuItems: [
+                                                                         ...(isMenuPermission(
+                                                                             SYSTEM_MODULES.UTILITIES.SETUP
+                                                                                 .MENU_ACCESS_AND_SECURITY.MENU_SETUP
+                                                                                 .code,
+                                                                         )
+                                                                             ? [
+                                                                                   {
+                                                                                       label: 'Menu Setup',
+                                                                                       href: '/utilities/set-up/menu-setup',
+                                                                                       icon: Settings2,
+                                                                                   },
+                                                                               ]
+                                                                             : []),
+                                                                         ...(isMenuPermission(
+                                                                             SYSTEM_MODULES.UTILITIES.SETUP
+                                                                                 .MENU_ACCESS_AND_SECURITY.MENU_ACCESS
+                                                                                 .code,
+                                                                         )
+                                                                             ? [
+                                                                                   {
+                                                                                       label: 'Menu Access',
+                                                                                       href: '/utilities/set-up/menu-access',
+                                                                                       icon: ShieldCheck,
+                                                                                   },
+                                                                               ]
+                                                                             : []),
+                                                                         ...(isMenuPermission(
+                                                                             SYSTEM_MODULES.UTILITIES.SETUP
+                                                                                 .MENU_ACCESS_AND_SECURITY
+                                                                                 .TILL_SHORTCUTS.code,
+                                                                         )
+                                                                             ? [
+                                                                                   {
+                                                                                       label: 'Till Shortcuts',
+                                                                                       href: '/utilities/set-up/till-shortcuts',
+                                                                                       icon: MonitorDot,
+                                                                                   },
+                                                                               ]
+                                                                             : []),
+                                                                     ],
+                                                                 },
+                                                             ]
+                                                           : []),
+                                                   ],
                                               },
                                           ]
                                         : []),
@@ -1323,6 +1383,9 @@ export const getMenuData = (
 ...(isMenuPermission(SYSTEM_MODULES.STOCK.CONTRACT_PRICE_MAINTENANCE.code)
                                ? [{ label: 'Contract Price Maintenance', href: '/stocks/contract-prices', icon: File }]
                                : []),
+                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.PRODUCT_PUBLICATION.code)
+                               ? [{ label: 'Product Publication', href: '/stocks/product-publication', icon: Send }]
+                               : []),
                            ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.SUPPLIER_PRICING.code)
                                ? [
                                      {
@@ -1388,6 +1451,61 @@ export const getMenuData = (
                                                           label: 'Default Tables',
                                                           href: '/utilities/set-up/masters',
                                                           icon: Table,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.UTILITIES.SETUP.MENU_ACCESS_AND_SECURITY.MENU_SETUP.code,
+                                            ) ||
+                                            isMenuPermission(
+                                                SYSTEM_MODULES.UTILITIES.SETUP.MENU_ACCESS_AND_SECURITY.MENU_ACCESS.code,
+                                            ) ||
+                                            isMenuPermission(
+                                                SYSTEM_MODULES.UTILITIES.SETUP.MENU_ACCESS_AND_SECURITY.TILL_SHORTCUTS
+                                                    .code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Menu Access & Security',
+                                                          icon: ShieldCheck,
+                                                          subMenuItems: [
+                                                              ...(isMenuPermission(
+                                                                  SYSTEM_MODULES.UTILITIES.SETUP.MENU_ACCESS_AND_SECURITY
+                                                                      .MENU_SETUP.code,
+                                                              )
+                                                                  ? [
+                                                                        {
+                                                                            label: 'Menu Setup',
+                                                                            href: '/utilities/set-up/menu-setup',
+                                                                            icon: Settings2,
+                                                                        },
+                                                                    ]
+                                                                  : []),
+                                                              ...(isMenuPermission(
+                                                                  SYSTEM_MODULES.UTILITIES.SETUP.MENU_ACCESS_AND_SECURITY
+                                                                      .MENU_ACCESS.code,
+                                                              )
+                                                                  ? [
+                                                                        {
+                                                                            label: 'Menu Access',
+                                                                            href: '/utilities/set-up/menu-access',
+                                                                            icon: ShieldCheck,
+                                                                        },
+                                                                    ]
+                                                                  : []),
+                                                              ...(isMenuPermission(
+                                                                  SYSTEM_MODULES.UTILITIES.SETUP.MENU_ACCESS_AND_SECURITY
+                                                                      .TILL_SHORTCUTS.code,
+                                                              )
+                                                                  ? [
+                                                                        {
+                                                                            label: 'Till Shortcuts',
+                                                                            href: '/utilities/set-up/till-shortcuts',
+                                                                            icon: MonitorDot,
+                                                                        },
+                                                                    ]
+                                                                  : []),
+                                                          ],
                                                       },
                                                   ]
                                                 : []),
