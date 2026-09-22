@@ -89,7 +89,10 @@ const PurchaseOrderForm = ({ open, onClose }: PurchaseOrderFormProps) => {
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-[860px]">
+            <DialogContent
+                className="sm:max-w-[860px] overflow-hidden"
+                style={{ display: 'flex', flexDirection: 'column', maxHeight: 'calc(100dvh - 0.5rem)' }}
+            >
                 <DialogHeader>
                     <DialogTitle className="font-semibold">Add New Purchase Order</DialogTitle>
                 </DialogHeader>
@@ -97,9 +100,9 @@ const PurchaseOrderForm = ({ open, onClose }: PurchaseOrderFormProps) => {
                 <Form {...form}>
                     <form
                         onSubmit={handleSubmit(onSubmit)}
-                        className="space-y-3 rounded-md border border-blue-500 bg-gray-100 p-3 text-xs"
+                        className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden rounded-md border border-blue-500 bg-gray-100 p-3 text-xs"
                     >
-                        <div className="max-h-[70vh] overflow-auto">
+                        <div className="min-h-0 flex-1 overflow-auto">
                             <div className="grid grid-cols-2 items-start gap-3">
                                 <FormField
                                     control={control}
@@ -257,47 +260,80 @@ const PurchaseOrderForm = ({ open, onClose }: PurchaseOrderFormProps) => {
                                 <div className="rounded-md border border-blue-100 bg-blue-50/50 p-2 text-xs">
                                     <div className="mb-1 font-semibold text-blue-700">Last Purchases (from GRVs)</div>
                                     <div className="space-y-2">
-                                        {historyRows.map((row) => (
-                                            <div key={row.companyStockDetailId} className="rounded border border-blue-200 bg-white p-2">
-                                                <div className="flex items-center justify-between gap-2">
-                                                    <div className="font-medium">
-                                                        {row.description || row.itemCode || row.companyStockDetailId}
-                                                        {row.secondLastPurchasePrice != null && (
-                                                            <span className="ml-2 text-[10px] text-muted-foreground">
-                                                                Previous price{' '}
-                                                                <span className="font-semibold">R {Number(row.secondLastPurchasePrice).toFixed(2)}</span>
-                                                                {row.secondLastSupplierName ? ` from ${row.secondLastSupplierName}` : ''}
-                                                            </span>
+                                        {historyRows.map((row) => {
+                                            const item = watchedItems.find(
+                                                (i) => i.companyStockDetailId === row.companyStockDetailId,
+                                            );
+                                            const recent = row.recentPurchases || [];
+                                            return (
+                                                <div key={row.companyStockDetailId} className="rounded border border-blue-200 bg-white p-2">
+                                                    <div className="flex items-center justify-between gap-2">
+                                                        <div className="font-medium">
+                                                            {item?.description || item?.skuCode || row.companyStockDetailId}
+                                                        </div>
+                                                        <span className="text-[10px] text-muted-foreground">
+                                                            {row.totalPurchaseCount != null ? `${row.totalPurchaseCount} purchases` : ''}
+                                                            {row.averagePurchasePrice != null
+                                                                ? ` · Avg R ${Number(row.averagePurchasePrice).toFixed(2)}`
+                                                                : ''}
+                                                        </span>
+                                                        {historyQuery.isFetching && (
+                                                            <span className="text-[10px] text-muted-foreground">loading...</span>
                                                         )}
                                                     </div>
-                                                    {historyQuery.isFetching && (
-                                                        <span className="text-[10px] text-muted-foreground">loading...</span>
+                                                    {row.lastPurchasePrice != null && (
+                                                        <div className="mt-1 text-[10px] text-muted-foreground">
+                                                            Last purchase:{' '}
+                                                            <span className="font-semibold text-blue-700">
+                                                                R {Number(row.lastPurchasePrice).toFixed(2)}
+                                                            </span>
+                                                            {row.lastPurchaseDate
+                                                                ? ` on ${moment(row.lastPurchaseDate).format('DD MMM YYYY')}`
+                                                                : ''}
+                                                            {row.lastSupplierName ? ` · ${row.lastSupplierName}` : ''}
+                                                            {row.lastGrvNumber ? ` · ${row.lastGrvNumber}` : ''}
+                                                        </div>
+                                                    )}
+                                                    {recent.length > 0 && (
+                                                        <div className="mt-1 space-y-0.5">
+                                                            {recent.map((p, i) => (
+                                                                <div
+                                                                    key={String(p.grvNumber || `${row.companyStockDetailId}-${i}`)}
+                                                                    className="grid grid-cols-4 gap-2 text-[10px] text-muted-foreground"
+                                                                >
+                                                                    <span>GRV: {p.grvNumber || '—'}</span>
+                                                                    <span>{p.supplierName || '—'}</span>
+                                                                    <span>
+                                                                        {p.purchaseDate ? moment(p.purchaseDate).format('DD MMM YY') : '—'}
+                                                                    </span>
+                                                                    <span className="text-right font-mono">
+                                                                        {p.purchasePrice != null
+                                                                            ? `R ${Number(p.purchasePrice).toFixed(2)}${p.quantity != null ? ` × ${p.quantity}` : ''}`
+                                                                            : '—'}
+                                                                    </span>
+                                                                </div>
+                                                            ))}
+                                                            {recent.length >= 2 &&
+                                                                row.secondLastPurchasePrice != null && (
+                                                                    <div className="text-[10px] text-muted-foreground">
+                                                                        Transaction before last:{' '}
+                                                                        <span className="font-semibold text-gray-700">
+                                                                            R {Number(row.secondLastPurchasePrice).toFixed(2)}
+                                                                        </span>
+                                                                        {row.secondLastSupplierName ? ` from ${row.secondLastSupplierName}` : ''}
+                                                                    </div>
+                                                                )}
+                                                        </div>
                                                     )}
                                                 </div>
-                                                {row.recentPurchases?.length ? (
-                                                    <div className="mt-1 space-y-0.5">
-                                                        {row.recentPurchases.map((p, i) => (
-                                                            <div key={String(p.grvId || `${row.companyStockDetailId}-${i}`)} className="grid grid-cols-4 gap-2 text-[10px] text-muted-foreground">
-                                                                <span>GRV: {p.grvNumber || p.grvId || '—'}</span>
-                                                                <span>{p.supplierName || '—'}</span>
-                                                                <span>
-                                                                    {p.receivedAt ? moment(p.receivedAt).format('DD MMM YY') : '—'}
-                                                                </span>
-                                                                <span className="text-right font-mono">
-                                                                    {p.unitCost != null ? `R ${Number(p.unitCost).toFixed(2)}${p.quantity != null ? ` × ${p.quantity}` : ''}` : '—'}
-                                                                </span>
-                                                            </div>
-                                                        ))}
-                                                    </div>
-                                                ) : null}
-                                            </div>
-                                        ))}
+                                            );
+                                        })}
                                     </div>
                                 </div>
                             )}
                         </div>
 
-                        <div className="flex justify-end gap-2 pt-2">
+                        <div className="flex shrink-0 justify-end gap-2 pt-2">
                             <Button type="button" variant="outline" className="px-2 py-1 text-xs" onClick={onClose}>
                                 Cancel
                             </Button>

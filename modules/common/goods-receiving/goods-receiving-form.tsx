@@ -6,7 +6,6 @@ import {
     getGoodsReceivingById,
     useCreateGoodsReceiving,
 } from '@/api-queries/goods-receiving';
-import { useGetPurchaseOrderList } from '@/api-queries/purchase-orders';
 import { Button } from '@/components/ui/button';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
@@ -18,7 +17,7 @@ import { ProductSelection } from '@/modules/common/hoc/product-selection';
 import { useNetworkStore } from '@/stores/network.store';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowLeft, ChevronDownIcon, CirclePlus, Trash2Icon } from 'lucide-react';
-import { Fragment, useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useForm, useFormContext, UseFormReturn } from 'react-hook-form';
 import { Label } from '@/components/ui/label';
 import { cleanDataPayload } from '@/utils/helpers';
@@ -45,6 +44,7 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { COLOR_CODES_FOR_INVOICE_FORMS } from '@/lib/constant';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useGetSupplierInvoiceById, useGetSupplierInvoiceList } from '@/api-queries/supplier-invoices';
 
 const columns = [
     {
@@ -70,6 +70,10 @@ const columns = [
     {
         key: 'quantity',
         label: 'Quantity',
+    },
+    {
+        key: 'variance',
+        label: 'Variance',
     },
     {
         key: 'freeStock',
@@ -126,6 +130,7 @@ export default function GoodsReceivingForm({ onClose }: { onClose: () => void })
             warehouseId: '',
             internalOrderNo: '',
             purchaseOrderId: '',
+            supplierInvoiceId: '',
             documentGpPercentage: 0,
             goodsTotal: 0,
             discountAmount: 0,
@@ -527,7 +532,91 @@ function AccountDetailsForm() {
 function GRVDetailsForm() {
     const form = useFormContext<GoodsReceivingSchema>();
     const today = new Date().toISOString().split('T')[0];
-    const purchaseOrders = useGetPurchaseOrderList({ limit: 1000, offset: 0 })?.data?.data || [];
+
+    const formCreditorId = form.watch('companyCreditorId') || '';
+    const supplierInvoices =
+        useGetSupplierInvoiceList(
+            {
+                limit: 10,
+                offset: 0,
+                status: 'POSTED',
+                companyCreditorId: formCreditorId || undefined,
+            },
+            { enabled: !!formCreditorId },
+        )?.data?.data || [];
+
+    const selectedInvoiceId = form.watch('supplierInvoiceId') || '';
+    const invoiceByIdQuery = useGetSupplierInvoiceById(selectedInvoiceId);
+
+    const mappedInvoiceRef = useRef<string | null>(null);
+
+    useEffect(() => {
+        if (!selectedInvoiceId) {
+            mappedInvoiceRef.current = null;
+            if ((form.getValues('items') || []).length > 0) {
+                form.setValue('items', [], { shouldValidate: true });
+            }
+            return;
+        }
+
+        if (mappedInvoiceRef.current === selectedInvoiceId) return;
+
+        const details = invoiceByIdQuery?.data?.data;
+        if (!details) return;
+
+        const invoiceItems = details.items || details.SupplierInvoiceItems || [];
+
+        const mappedItems: GoodsReceivingCartItem[] = invoiceItems.map((invItem) => {
+            const unitPrice = Number(invItem.unitPrice) || 0;
+            const quantity = Number(invItem.quantity) || 1;
+            const discountPct = Number(invItem.discountPct) || 0;
+            const discount = unitPrice * quantity * (discountPct / 100);
+            const computedLineTotal = unitPrice * quantity - discount;
+            const lineTotalValue = Number(invItem.lineTotal);
+            const lineTotal = !Number.isNaN(lineTotalValue) && lineTotalValue >= 0 ? lineTotalValue : computedLineTotal;
+
+            return {
+                companyStockDetailId: invItem.companyStockDetailId,
+                companyTaxRateId: invItem.CompanyStockDetail?.companyTaxRateId || '',
+                description: invItem.description || invItem.CompanyStockDetail?.description || invItem.skuCode || 'Product',
+                unitPrice,
+                originalUnitPrice: unitPrice,
+                quantity,
+                freeStock: 0,
+                discountPercentage: discountPct,
+                discount,
+                lineTotal,
+                code: invItem.CompanyStockDetail?.itemCode || invItem.skuCode || '',
+                additionalCost: 0,
+                isPriceLocked: true,
+                taxPercent: Number(invItem.taxPct) || 0,
+                invoicedQuantity: quantity,
+                sourceSupplierInvoiceId: details.id,
+                supplierInvoiceItemId: invItem.supplierInvoiceItemId || invItem.id,
+            };
+        });
+
+        const companyCreditorId = details.companyCreditorId || '';
+        if (companyCreditorId) {
+            form.setValue('companyCreditorId', companyCreditorId, { shouldValidate: true });
+            form.setValue('name', details.CompanyCreditor?.name || '', { shouldValidate: true });
+            form.setValue('address', details.CompanyCreditor?.postalAddress || '', { shouldValidate: true });
+            form.setValue(
+                'telephone',
+                details.CompanyCreditor?.contact ||
+                    details.CompanyCreditor?.cellphoneNumber ||
+                    details.CompanyCreditor?.telephoneNumberOne ||
+                    details.CompanyCreditor?.telephoneNumberTwo ||
+                    '',
+                { shouldValidate: true },
+            );
+            form.setValue('email', details.CompanyCreditor?.emailAddress || '', { shouldValidate: true });
+        }
+        
+        form.setValue('supplierInvoiceNumber', details.invoiceNumber || '', { shouldValidate: true });
+        mappedInvoiceRef.current = selectedInvoiceId;
+        form.setValue('items', mappedItems, { shouldValidate: true });
+    }, [selectedInvoiceId, invoiceByIdQuery?.data?.data, form]);
 
     useEffect(() => {
         form.setValue('grvDate', today, { shouldValidate: true });
@@ -642,7 +731,7 @@ function GRVDetailsForm() {
                     )}
                 />
             </div>
-            <div className="flex items-center gap-2">
+            {/* <div className="flex items-center gap-2">
                 <FormLabel className="w-28 shrink-0 text-xs">Purchase Order Ref.</FormLabel>
                 <FormField
                     control={form.control}
@@ -665,7 +754,7 @@ function GRVDetailsForm() {
                         </FormItem>
                     )}
                 />
-            </div>
+            </div> */}
             <div className="flex items-center gap-2">
                 <FormLabel className="w-28 shrink-0 text-xs">Supplier Invoice ID</FormLabel>
                 <FormField
@@ -674,9 +763,17 @@ function GRVDetailsForm() {
                     render={({ field }) => (
                         <FormItem className="flex-grow">
                             <FormControl>
-                                <Input
-                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
-                                    {...field}
+                                <SelectPopover
+                                    options={supplierInvoices.map((inv) => ({
+                                        label: `${inv.invoiceNumber || inv.id?.slice(0, 8)}${
+                                            inv.status ? ` (${inv.status})` : ''
+                                        }`,
+                                        value: inv.id,
+                                    }))}
+                                    title="Supplier Invoice"
+                                    onlyTitle={formCreditorId ? 'Select supplier invoice' : 'Select creditor first'}
+                                    selectedValue={field.value || ''}
+                                    onSelect={field.onChange}
                                 />
                             </FormControl>
                             <FormMessage className="!-mt-2 !text-xs" />
@@ -694,6 +791,7 @@ function GRVDetailsForm() {
                             <FormControl>
                                 <Input
                                     className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                    readOnly
                                     {...field}
                                 />
                             </FormControl>
@@ -946,7 +1044,7 @@ function TotalsForm() {
 
 function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
     const isOnline = useNetworkStore((state) => state?.online);
-    const [isLoading, setIsLoading] = useState(false);
+    const [isLoading] = useState(false);
 
     const [isItemDialogOpen, setIsItemDialogOpen] = useState(false);
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
@@ -958,6 +1056,7 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
 
     const companyCreditorId = form.watch('companyCreditorId') || '';
     const items = form.watch('items') || [];
+    const invoiceLocked = !!form.watch('supplierInvoiceId');
 
     useMemo(() => {
         const goodsTotal = items.reduce((sum, item) => sum + item.lineTotal, 0);
@@ -1046,7 +1145,11 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
     console.log("scanned barcode",scannedBarcode)
 
     const handleScannedProduct = (barcode: string) => {
-        if(!companyCreditorId){
+        if (invoiceLocked) {
+            toast.error('Cannot add products — items are locked to the selected supplier invoice');
+            return;
+        }
+        if (!companyCreditorId) {
             toast.error('Please select account before scanning the barcode')
             return;
         }
@@ -1060,7 +1163,30 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
         setScannedBarcode('');
     }
 
-    const updateItem = async (index: number, updates: Partial<GoodsReceivingCartItem>) => {
+    const recalculateItemLines = (item: GoodsReceivingCartItem): GoodsReceivingCartItem => {
+        const originalUnitPrice = item.originalUnitPrice || item.unitPrice;
+        const totalItems = item.quantity + item.freeStock;
+
+        const next = { ...item };
+
+        if (item.isPriceLocked) {
+            const totalLinePrice = originalUnitPrice * item.quantity;
+            const effectiveUnitPrice = totalItems > 0 ? totalLinePrice / totalItems : originalUnitPrice;
+            next.unitPrice = effectiveUnitPrice;
+            const discountAmount = totalLinePrice * (item.discountPercentage / 100);
+            next.discount = discountAmount;
+            next.lineTotal = totalLinePrice - discountAmount;
+        } else {
+            const totalLinePrice = item.unitPrice * totalItems;
+            const discountAmount = totalLinePrice * (item.discountPercentage / 100);
+            next.discount = discountAmount;
+            next.lineTotal = totalLinePrice - discountAmount;
+        }
+
+        return next;
+    };
+
+    const updateItem = (index: number, updates: Partial<GoodsReceivingCartItem>) => {
         const currentItems = form.getValues('items');
         const updatedItems = [...currentItems];
 
@@ -1070,61 +1196,61 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
             item.unitPrice = item.originalUnitPrice || item.unitPrice;
         }
 
-        if (
+        const requiresRecalc =
             'quantity' in updates ||
             'discountPercentage' in updates ||
             'unitPrice' in updates ||
             'freeStock' in updates ||
-            'isPriceLocked' in updates
-        ) {
-            const companyCreditorId = form.getValues('companyCreditorId') || '';
-            if ('quantity' in updates && companyCreditorId) {
-                setIsLoading(false);
-                const result = await getApplicableDiscount({
-                    companyCreditorId,
-                    companyStockDetailId: item.companyStockDetailId,
-                    quantity: updates.quantity || item.quantity,
-                });
+            'isPriceLocked' in updates;
 
-                setIsLoading(false);
-                item.discountPercentage = result.data.discountPercent;
-            }
+        updatedItems[index] = requiresRecalc ? recalculateItemLines(item) : item;
 
-            const originalUnitPrice = item.originalUnitPrice || item.unitPrice;
-
-            const totalItems = item.quantity + item.freeStock;
-
-            let baseAmount: number;
-            let lineTotal: number;
-            let discountAmount: number;
-
-            if (item.isPriceLocked) {
-                const totalLinePrice = originalUnitPrice * item.quantity;
-                const effectiveUnitPrice = totalItems > 0 ? totalLinePrice / totalItems : originalUnitPrice;
-                item.unitPrice = effectiveUnitPrice;
-                baseAmount = totalLinePrice;
-                discountAmount = baseAmount * (item.discountPercentage / 100);
-                lineTotal = baseAmount - discountAmount;
-            } else {
-                item.unitPrice = item.unitPrice;
-                const totalLinePrice = item.unitPrice * totalItems;
-                baseAmount = totalLinePrice;
-                discountAmount = baseAmount * (item.discountPercentage / 100);
-                lineTotal = totalLinePrice - discountAmount;
-            }
-
-            if ('quantity' in updates && discountAmount) {
-                toast.success(
-                    `A discount of ${currencySymbol} ${discountAmount?.toFixed(2)} has been applied to ${item.description}.`,
-                );
-            }
-
-            item.lineTotal = lineTotal;
-            item.discount = discountAmount;
-        }
-
-        updatedItems[index] = item;
+        // Commit the edit first so a typed quantity is never lost, even if the
+        // quantity-wise discount lookup below is slow or fails.
         form.setValue('items', updatedItems);
+
+        // Refresh the applicable discount in the background after a quantity change.
+        // The quantity itself is already saved above — discount is applied only as
+        // a follow-up so the entered quantity can never be reverted by an API hiccup.
+        if ('quantity' in updates) {
+            const companyCreditorId = form.getValues('companyCreditorId') || '';
+            if (!companyCreditorId) return;
+
+            const committed = updatedItems[index] as GoodsReceivingCartItem;
+
+            getApplicableDiscount({
+                companyCreditorId,
+                companyStockDetailId: committed.companyStockDetailId,
+                quantity: committed.quantity,
+            })
+                .then((result) => {
+                    const latestItems = form.getValues('items');
+                    const latest = latestItems[index] as GoodsReceivingCartItem | undefined;
+                    if (
+                        !latest ||
+                        latest.companyStockDetailId !== committed.companyStockDetailId ||
+                        latest.quantity !== committed.quantity
+                    ) {
+                        return;
+                    }
+
+                    const discountPercent = result.data?.discountPercent ?? latest.discountPercentage;
+                    const next = recalculateItemLines({ ...latest, discountPercentage: discountPercent });
+
+                    const nextItems = [...latestItems];
+                    nextItems[index] = next;
+                    form.setValue('items', nextItems);
+
+                    if (next.discount) {
+                        toast.success(
+                            `A discount of ${currencySymbol} ${next.discount.toFixed(2)} has been applied to ${next.description}.`,
+                        );
+                    }
+                })
+                .catch(() => {
+                    // Keep the quantity the user entered; the discount simply stays unchanged.
+                });
+        }
     };
 
     const removeItem = (index: number) => {
@@ -1140,12 +1266,20 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
             <div className="mt-4 p-2">
                 <div>
                     <div className="mb-2 flex w-full justify-end gap-2">
+                        {invoiceLocked && (
+                            <span className="self-center text-xs text-muted-foreground">
+                                Items locked to the selected supplier invoice — quantity &amp; variance only.
+                            </span>
+                        )}
                         <TooltipProvider>
                             <Tooltip>
                                 <TooltipTrigger asChild>
                                     <span>
                                         <Button
-                                            disabled={!form.watch('companyCreditorId') && !isCompanyDebtor}
+                                            disabled={
+                                                invoiceLocked ||
+                                                (!form.watch('companyCreditorId') && !isCompanyDebtor)
+                                            }
                                             onClick={() => setIsItemDialogOpen(true)}
                                             variant="outline"
                                             type="button"
@@ -1155,9 +1289,13 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
                                         </Button>
                                     </span>
                                 </TooltipTrigger>
-                                {!form.watch('companyCreditorId') && !isCompanyDebtor && (
+                                {invoiceLocked ? (
+                                    <TooltipContent>
+                                        Cannot add products — items are locked to the selected supplier invoice
+                                    </TooltipContent>
+                                ) : !form.watch('companyCreditorId') && !isCompanyDebtor ? (
                                     <TooltipContent>Please select a creditor first</TooltipContent>
-                                )}
+                                ) : null}
                             </Tooltip>
                         </TooltipProvider>
                     </div>
@@ -1177,6 +1315,7 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
                                         index={index}
                                         onUpdate={updateItem}
                                         onRemove={removeItem}
+                                        locked={invoiceLocked}
                                     />
 
                                     <FormField
@@ -1234,7 +1373,7 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
                     />
                 </div>
 
-                {(isItemDialogOpen || scannedBarcode) && (
+                {(isItemDialogOpen || scannedBarcode) && !invoiceLocked && (
                     <ProductSelection
                         isOpen={isItemDialogOpen}
                         onClose={onProductSelectionClose}
@@ -1248,7 +1387,7 @@ function ItemsTable({ form }: { form: UseFormReturn<GoodsReceivingSchema> }) {
                     />
                 )}
 
-                <BarcodeScanner onScan={handleScannedProduct} active={true} />
+                <BarcodeScanner onScan={handleScannedProduct} active={!invoiceLocked} />
             </div>
         </PageLoader>
     );
@@ -1259,16 +1398,21 @@ function ProductList({
     index,
     onUpdate,
     onRemove,
+    locked = false,
 }: {
     item: GoodsReceivingCartItem;
     index: number;
     onUpdate: (index: number, updates: Partial<GoodsReceivingCartItem>) => void;
     onRemove: (index: number) => void;
+    locked?: boolean;
 }) {
     const [showSellingPrice, setShowSellingPrice] = useState(!!item.companyStockPricingTypeId);
     const companyStockPricingTypes = useCompanyStockPricingTypeList({})?.data?.data?.rows;
     console.log("item",item)
+    const isInvoiceProduct = item.invoicedQuantity != null || !!item.sourceSupplierInvoiceId || locked;
+    const maxQuantity = isInvoiceProduct && item.invoicedQuantity != null ? item.invoicedQuantity : undefined;
     const handleSellingPriceToggle = (checked: boolean) => {
+        if (locked) return;
         setShowSellingPrice(checked);
         if (!checked) {
             onUpdate(index, {
@@ -1311,7 +1455,7 @@ function ProductList({
                             });
                         }}
                         className="h-6 w-16 p-1 text-right text-xs"
-                        disabled={!!item.isPriceLocked}
+                        disabled={!!item.isPriceLocked || locked}
                     />
                 </TableCell>
                 <TableCell>{item.additionalCost || 0}</TableCell>
@@ -1319,10 +1463,35 @@ function ProductList({
                     <Input
                         type="number"
                         value={item.quantity}
-                        onChange={(e) => onUpdate(index, { quantity: Number(e.target.value) || 1 })}
                         min={1}
+                        max={isInvoiceProduct ? maxQuantity : undefined}
+                        onChange={(e) => {
+                            let value = Number(e.target.value) || 1;
+                            if (isInvoiceProduct && maxQuantity != null && value > maxQuantity) {
+                                value = maxQuantity;
+                            }
+                            if (value < 1) value = 1;
+                            onUpdate(index, { quantity: value });
+                        }}
+                        title={isInvoiceProduct ? 'Quantity cannot exceed the invoiced quantity' : undefined}
                         className="h-6 w-16 p-1 text-right text-xs"
                     />
+                </TableCell>
+                <TableCell>
+                    {item.invoicedQuantity != null && (
+                        <span
+                            className={
+                                item.quantity - item.invoicedQuantity === 0
+                                    ? 'text-muted-foreground'
+                                    : item.quantity - item.invoicedQuantity > 0
+                                      ? 'font-semibold text-green-600'
+                                      : 'font-semibold text-red-600'
+                            }
+                        >
+                            {item.quantity - item.invoicedQuantity > 0 ? '+' : ''}
+                            {item.quantity - item.invoicedQuantity}
+                        </span>
+                    )}
                 </TableCell>
                 <TableCell>
                     <Input
@@ -1332,6 +1501,7 @@ function ProductList({
                         min={0}
                         onChange={(e) => onUpdate(index, { freeStock: Number(e.target.value) || 0 })}
                         className="h-6 w-16 p-1 text-right text-xs"
+                        disabled={locked}
                     />
                 </TableCell>
                 <TableCell>
@@ -1339,6 +1509,7 @@ function ProductList({
                         type="number"
                         value={item.discountPercentage}
                         onChange={(e) => {
+                            if (locked) return;
                             let value = Number(e.target.value) || 0;
                             if (value < 0) value = 0;
                             if (value > 100) value = 100;
@@ -1347,13 +1518,14 @@ function ProductList({
                         min={0}
                         max={100}
                         className="h-6 w-16 p-1 text-right text-xs"
+                        disabled={locked}
                     />
                 </TableCell>
                 <TableCell>
                     <div className="flex items-center justify-center">
                         <Checkbox
                             checked={item.isPriceLocked || false}
-                            disabled={!item.originalUnitPrice}
+                            disabled={locked || !item.originalUnitPrice}
                             onCheckedChange={(checked) => onUpdate(index, { isPriceLocked: checked === true })}
                         />
                     </div>
@@ -1362,7 +1534,7 @@ function ProductList({
                 <TableCell>{((item.lineTotal || 0) * ((item.taxPercent || 0) / 100)).toFixed(2)}</TableCell>
                 <TableCell>
                     <div className="flex items-center justify-center">
-                        <Checkbox checked={showSellingPrice} onCheckedChange={handleSellingPriceToggle} />
+                        <Checkbox checked={showSellingPrice} disabled={locked} onCheckedChange={handleSellingPriceToggle} />
                     </div>
                 </TableCell>
                 <TableCell>

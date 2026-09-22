@@ -31,7 +31,7 @@ export const goodsReceivingBaseSchema = z.object({
     taxNumber: z.string().optional(),
     invoiceDiscountPercentage: z.number().min(0).max(100).optional(),
     grvDate: z.string().min(1, 'GRV date is required'),
-    supplierInvoiceId: z.string().optional(),
+    supplierInvoiceId: z.string().min(1, 'Supplier invoice is required'),
     supplierInvoiceNumber: z.string().optional(),
     deliveryMethod: z.string().optional(),
     orderNumber: z.string().optional(),
@@ -88,13 +88,7 @@ export const goodsReceivingBaseSchema = z.object({
                 ),
         )
         .min(1, 'At least one item is required'),
-}).refine(
-    (data) => !!(data.supplierInvoiceId || data.supplierInvoiceNumber),
-    {
-        message: 'A supplier invoice id or supplier invoice number is required',
-        path: ['supplierInvoiceId'],
-    },
-);
+});
 
 export const goodsReceivingSchema = goodsReceivingBaseSchema
     .extend({
@@ -148,6 +142,11 @@ export interface GoodsReceivingCartItem {
     taxableAmount?: number;
 
     purchaseOrderItemId?: string;
+
+    // Supplier invoice origin (read-only product lines; only quantity/variance editable).
+    sourceSupplierInvoiceId?: string;
+    supplierInvoiceItemId?: string;
+    invoicedQuantity?: number;
 }
 
 export interface GoodsReceivingItem extends GoodsReceivingCartItem {

@@ -182,31 +182,40 @@ export interface PurchaseOrderProductHistoryFilters {
 }
 
 export interface PurchaseOrderRecentPurchase {
-    grvId?: string;
-    grvNumber?: string;
+    purchasePrice?: number | string;
+    purchaseDate?: string;
     supplierId?: string;
     supplierName?: string;
-    receivedAt?: string;
-    unitCost?: number | string;
-    landedCost?: number | string;
+    grvNumber?: string;
     quantity?: number | string;
+    freeStock?: number | string;
+    lineTotal?: number | string;
+    discountPercentage?: number | string;
+    discountAmount?: number | string;
+    taxPercent?: number | string;
+    taxAmount?: number | string;
+    warehouseId?: string | null;
     [key: string]: unknown;
 }
 
 export interface PurchaseOrderProductHistoryRow {
     companyStockDetailId: string;
-    description?: string;
-    itemCode?: string;
-    lastOrderedDate?: string;
-    lastOrderedQuantity?: number;
-    lastUnitCost?: number;
-    totalOrdered?: number;
-    averageUnitCost?: number;
+    lastPurchasePrice?: number;
+    lastPurchaseDate?: string;
+    lastSupplierId?: string;
+    lastSupplierName?: string;
+    lastGrvNumber?: string;
     // Response changes: up to the last 2 GRV purchase records (most recent first).
     recentPurchases?: PurchaseOrderRecentPurchase[];
     // Response changes: convenience fields for the transaction BEFORE the last purchase.
     secondLastPurchasePrice?: number;
     secondLastSupplierName?: string;
+    lowestPurchasePrice?: number;
+    lowestPurchase?: PurchaseOrderRecentPurchase;
+    highestPurchasePrice?: number;
+    highestPurchase?: PurchaseOrderRecentPurchase;
+    averagePurchasePrice?: number;
+    totalPurchaseCount?: number;
     [key: string]: unknown;
 }
 
