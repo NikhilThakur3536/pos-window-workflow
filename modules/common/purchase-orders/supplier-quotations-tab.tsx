@@ -325,8 +325,6 @@ type QuotationEditableItem = {
 
 const SupplierQuotationForm = ({ open, onClose, initialPurchaseRequestId = '' }: SupplierQuotationFormProps) => {
     const suppliers = useCreditorList({})?.data?.data?.rows;
-    const prQuery = useGetPurchaseRequestList({ limit: 100, offset: 0, status: 'OPEN' });
-    const openPurchaseRequests: PurchaseRequestDetails[] = prQuery?.data?.data || [];
 
     const stockListQuery = useCompanyStockDetailsList({ limit: 1000, offset: 0, pricing: false });
     const stockRows = stockListQuery?.data?.data?.rows || [];
@@ -364,11 +362,15 @@ const SupplierQuotationForm = ({ open, onClose, initialPurchaseRequestId = '' }:
     const selectedPrId = useWatch({ control, name: 'purchaseRequestId' }) || '';
     const selectedSupplierId = useWatch({ control, name: 'companyCreditorId' }) || '';
 
-    // Supplier-first: only show OPEN PRs that list the selected supplier as a candidate
-    // (PRs without any candidate suppliers remain selectable).
-    const supplierPrs = openPurchaseRequests.filter(
-        (pr) => !selectedSupplierId || !pr.candidateSupplierIds?.length || pr.candidateSupplierIds.includes(selectedSupplierId),
-    );
+    // Supplier-first: fetch OPEN Purchase Requests filtered by the selected supplier
+    // (the backend filters on companyCreditorId).
+    const prQuery = useGetPurchaseRequestList({
+        limit: 100,
+        offset: 0,
+        status: 'OPEN',
+        companyCreditorId: selectedSupplierId || undefined,
+    });
+    const openPurchaseRequests: PurchaseRequestDetails[] = prQuery?.data?.data || [];
 
     const prByIdQuery = useGetPurchaseRequestById(selectedPrId);
     const loadedPrRef = useRef('');
@@ -460,7 +462,7 @@ const SupplierQuotationForm = ({ open, onClose, initialPurchaseRequestId = '' }:
                                             <Label className="gap-1 text-xs">Purchase Request</Label>
                                             <FormControl>
                                                 <SelectPopover
-                                                    options={supplierPrs.map((pr) => ({
+                                                    options={openPurchaseRequests.map((pr) => ({
                                                         label: `${pr.clientDocumentId || pr.documentNumber || pr.id?.slice(0, 8)} - ${pr.status}`,
                                                         value: pr.id,
                                                     }))}
