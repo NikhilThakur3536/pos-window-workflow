@@ -80,7 +80,7 @@ export const companyTaxRateSchema = z.object({
 
     internalTaxId:z.number(),
 
-    taxRateId:z.number(),
+    taxRateId:z.number().optional(),
 
     name:z.string(),
 

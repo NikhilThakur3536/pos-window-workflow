@@ -201,12 +201,12 @@ export interface GetGroupActionsResponse {
     data: GroupActionPermissionItem[];
 }
 
-export async function getGroupActions(groupId: string): Promise<GetGroupActionsResponse> {
+export async function getGroupActions(groupId: string, search?: string): Promise<GetGroupActionsResponse> {
     const res: RawGetGroupActionsResponse = (
         await axiosInstance({
             url: apiUrls.security.groupActions.url,
             method: apiUrls.security.groupActions.method,
-            data: { groupId },
+            data: search ? { groupId, search } : { groupId },
         })
     ).data;
 
@@ -227,11 +227,11 @@ export async function getGroupActions(groupId: string): Promise<GetGroupActionsR
     };
 }
 
-export const useGetGroupActions = (groupId: string | null) => {
+export const useGetGroupActions = (groupId: string | null, search?: string) => {
     return useQuery({
-        queryKey: [getApiKey(apiUrls.security), 'group-actions', groupId],
+        queryKey: [getApiKey(apiUrls.security), 'group-actions', groupId, search],
         enabled: !!groupId,
-        queryFn: async () => await getGroupActions(groupId as string),
+        queryFn: async () => await getGroupActions(groupId as string, search),
     });
 };
 
@@ -254,14 +254,9 @@ export const useUpdateGroupActions = () => {
         mutationFn: ({ groupId, permissions }: { groupId: string; permissions: GroupActionPermissionItem[] }) =>
             updateGroupActions(groupId, permissions),
         onSuccess: (_data, variables) => {
-            queryClient.setQueryData<GetGroupActionsResponse>(
-                [getApiKey(apiUrls.security), 'group-actions', variables.groupId],
-                (old) => ({
-                    success: true,
-                    message: old?.message ?? '',
-                    data: variables.permissions,
-                }),
-            );
+            queryClient.invalidateQueries({
+                queryKey: [getApiKey(apiUrls.security), 'group-actions', variables.groupId],
+            });
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.security)] });
         },
     });
