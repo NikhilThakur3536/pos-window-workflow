@@ -37,8 +37,8 @@ const MenuManagement = () => {
         offset: pagination.pageIndex * pagination.pageSize,
     });
 
-    const rows: CompanyMenuItem[] = query?.data?.data?.rows || [];
-    const totalRowCount = query?.data?.data?.count || 0;
+    const rows: CompanyMenuItem[] = Array.isArray(query?.data?.data) ? query.data.data : (query.data?.data?.rows || []);
+    const totalRowCount = Array.isArray(query?.data?.data) ? query.data.data.length : (query.data?.data?.count || 0);
 
     const [formOpen, setFormOpen] = useState(false);
     const [editTarget, setEditTarget] = useState<CompanyMenuItem | null>(null);

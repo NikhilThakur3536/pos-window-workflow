@@ -539,6 +539,7 @@ const InvoiceItemsEditor = ({ items, onChange }: InvoiceItemsEditorProps) => {
                             ...items,
                             {
                                 companyStockDetailId: product.id,
+                                companyTaxRateId: product.subCategory?.taxRate.id || product?.companyTaxRateId || '',
                                 description: product.description,
                                 skuCode: product.itemCode,
                                 quantity: 1,

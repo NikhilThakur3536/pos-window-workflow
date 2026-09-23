@@ -23,12 +23,10 @@ export interface CompanyMenuItem {
 }
 
 export interface CompanyMenuListResponse {
-    success: boolean;
+    success?: boolean;
     message: string;
-    data: {
-        count?: number;
-        rows: CompanyMenuItem[];
-    };
+    count?: number;
+    data: CompanyMenuItem[];
 }
 
 export const getCompanyMenuList = async (props: { limit?: number; offset?: number }) => {

@@ -76,6 +76,12 @@ export interface CashSaleCartItemBase {
     dispositionType?: string;
     originalUnitPrice?: number;
     dispositionDiscountAmount?: number;
+
+    // Pricing matrix override flags (mirrors account sale cart items)
+    isDiscountOverride?: boolean;
+    discountOverride?: boolean;
+    isPriceOverride?: boolean;
+    priceOverride?: boolean;
 }
 
 export type CashSaleCartItem = CashSaleCartItemBase & StockDetails;
@@ -214,6 +220,10 @@ export const cashSalesBaseSchema = z.object({
     totalPrice: z.number(),
     manualDiscount: z.number().optional(),
     approvedById: z.string().optional(),
+
+    // Pricing matrix discount / price override (mirrors account sales)
+    reason: z.string().optional(),
+    securityRequestReference: z.string().optional(),
 
     // Payment Methods
     tenderTypeId: z.string(),

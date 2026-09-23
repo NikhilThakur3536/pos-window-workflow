@@ -49,7 +49,13 @@ const MenuAccessManagement = () => {
     );
 
     const menuQuery = useGetCompanyMenuList({ limit: 1000, offset: 0 });
-    const menus = useMemo(() => (menuQuery?.data?.data?.rows || []) as CompanyMenuItem[], [menuQuery.data]);
+    const menus = useMemo(
+        () =>
+            (Array.isArray(menuQuery?.data?.data)
+                ? menuQuery.data.data
+                : (menuQuery.data?.data?.rows || [])) as CompanyMenuItem[],
+        [menuQuery.data],
+    );
 
     const [formOpen, setFormOpen] = useState(false);
 

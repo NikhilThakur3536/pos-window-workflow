@@ -21,6 +21,7 @@ export interface SupplierInvoiceItem {
     id?: string;
     supplierInvoiceItemId?: string;
     companyStockDetailId: string;
+    companyTaxRateId?: string | null;
     skuCode?: string;
     description?: string;
     quantity: string | number;
@@ -180,6 +181,7 @@ export interface SupplierInvoiceListFilters {
 export const supplierInvoiceItemSchema = z.object({
     id: z.string().optional(),
     companyStockDetailId: z.string().min(1, 'Stock item is required'),
+    companyTaxRateId: z.string().optional(),
     skuCode: z.string().optional(),
     description: z.string().optional(),
     quantity: z

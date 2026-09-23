@@ -18,6 +18,7 @@ import { APP_VERSION } from '@/lib/constant';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import { PageLoader } from '../PageLoader';
 import ConfirmDialog from '@/components/confirm-dialog';
+import TillShortcutHandler from '@/modules/common/shortcuts/till-shortcut-handler';
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
     const router = useRouter();
@@ -282,6 +283,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                         )}
                     </div>
                 </div>
+                <TillShortcutHandler />
                 {children}
             </div>
 

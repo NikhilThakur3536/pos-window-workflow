@@ -9,7 +9,11 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { Checkbox } from '@/components/ui/checkbox';
-import { cleanDataPayload } from '@/utils/helpers';
+import SelectPopover from '@/components/select-popover';
+import { useState } from 'react';
+import { useGetUserGroups } from '@/api-queries/user-groups';
+import { useGetUsers } from '@/api-queries/user';
+import { useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
 import {
     pricingPolicySchema,
     PricingPolicySchema,
@@ -23,15 +27,34 @@ interface PricingPolicyFormProps {
     editData: PricingPolicyDetails | null;
 }
 
+const SCOPE_OPTIONS: { value: string; label: string }[] = [
+    { value: 'COMPANY', label: 'Company (all users)' },
+    { value: 'GROUP', label: 'User Group' },
+    { value: 'USER', label: 'User' },
+    { value: 'SKU', label: 'Specific Product / SKU' },
+];
+
 const PricingPolicyForm = ({ open, editData, onClose }: PricingPolicyFormProps) => {
     const savePolicy = useSavePricingPolicy();
     const isEditing = !!editData;
+
+    const initialScope: 'COMPANY' | 'GROUP' | 'USER' | 'SKU' = editData?.companyStockDetailId
+        ? 'SKU'
+        : editData?.groupId
+          ? 'GROUP'
+          : editData?.userId
+            ? 'USER'
+            : 'COMPANY';
 
     const form = useForm<PricingPolicySchema>({
         resolver: zodResolver(pricingPolicySchema),
         defaultValues: {
             name: editData?.name || '',
             transactionType: editData?.transactionType || 'POS',
+            scope: initialScope,
+            companyStockDetailId: editData?.companyStockDetailId || '',
+            groupId: editData?.groupId || '',
+            userId: editData?.userId || '',
             maxDiscountPercent: editData?.maxDiscountPercent || 0,
             maxDiscountAmount: editData?.maxDiscountAmount || 0,
             allowPriceOverride: editData?.allowPriceOverride || false,
@@ -41,18 +64,44 @@ const PricingPolicyForm = ({ open, editData, onClose }: PricingPolicyFormProps) 
         },
     });
 
-    const { handleSubmit, control } = form;
+    const { handleSubmit, control, watch, setValue } = form;
+    const scope = watch('scope') || initialScope;
+
+    // Scope option data
+    const groups = useGetUserGroups({ limit: 100, offset: 0 })?.data?.data || [];
+    const users = useGetUsers({ limit: 100, offset: 0 })?.data?.data || [];
+
+    const [productSearch, setProductSearch] = useState('');
+    const productsQuery = useCompanyStockDetailsList({
+        limit: 20,
+        offset: 0,
+        status: 'ACTIVE',
+        ...(productSearch ? { search: productSearch } : {}),
+    });
+    const products = productsQuery?.data?.data?.rows || [];
 
     const onSubmit = (values: PricingPolicySchema) => {
-        const payload = cleanDataPayload(values);
+        const isCompanyScope = values.scope !== 'GROUP' && values.scope !== 'USER' && values.scope !== 'SKU';
 
         savePolicy.mutate(
             {
-                ...(payload as PricingPolicySchema),
+                name: values.name,
+                transactionType: values.transactionType,
+                maxDiscountPercent: values.maxDiscountPercent,
+                maxDiscountAmount: values.maxDiscountAmount,
+                allowPriceOverride: values.allowPriceOverride,
+                requireApprovalAboveLimit: values.requireApprovalAboveLimit,
+                priority: values.priority,
+                status: values.status,
+                ...(values.companyStockCategoryId ? { companyStockCategoryId: values.companyStockCategoryId } : {}),
                 ...(isEditing && editData ? { id: editData.id } : {}),
-                companyStockDetailId: null,
-                groupId: null,
-                userId: null,
+                ...(isCompanyScope
+                    ? { companyStockDetailId: null, groupId: null, userId: null }
+                    : {
+                          companyStockDetailId: values.scope === 'SKU' ? values.companyStockDetailId || null : null,
+                          groupId: values.scope === 'GROUP' ? values.groupId || null : null,
+                          userId: values.scope === 'USER' ? values.userId || null : null,
+                      }),
             },
             {
                 onSuccess: (res) => {
@@ -78,7 +127,7 @@ const PricingPolicyForm = ({ open, editData, onClose }: PricingPolicyFormProps) 
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-[560px]">
+            <DialogContent className="sm:max-w-[620px]">
                 <DialogHeader>
                     <DialogTitle>{isEditing ? 'Edit Pricing Policy' : 'Add Pricing Policy'}</DialogTitle>
                 </DialogHeader>
@@ -124,6 +173,116 @@ const PricingPolicyForm = ({ open, editData, onClose }: PricingPolicyFormProps) 
                                 </FormItem>
                             )}
                         />
+
+                        {/* Rule scope */}
+                        <FormField
+                            control={control}
+                            name="scope"
+                            render={({ field }) => (
+                                <FormItem className="space-y-2">
+                                    <Label className="text-sm font-medium">Rule Scope</Label>
+                                    <Select
+                                        value={field.value || 'COMPANY'}
+                                        onValueChange={(value) => {
+                                            field.onChange(value);
+                                            if (value === 'COMPANY') {
+                                                setValue('companyStockDetailId', '');
+                                                setValue('groupId', '');
+                                                setValue('userId', '');
+                                            }
+                                        }}
+                                    >
+                                        <FormControl>
+                                            <SelectTrigger>
+                                                <SelectValue placeholder="Select scope" />
+                                            </SelectTrigger>
+                                        </FormControl>
+                                        <SelectContent>
+                                            {SCOPE_OPTIONS.map((opt) => (
+                                                <SelectItem key={opt.value} value={opt.value}>
+                                                    {opt.label}
+                                                </SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
+                                    <FormMessage className="!text-xs" />
+                                </FormItem>
+                            )}
+                        />
+
+                        {scope === 'GROUP' && (
+                            <FormField
+                                control={control}
+                                name="groupId"
+                                render={({ field }) => (
+                                    <FormItem className="space-y-2">
+                                        <Label className="text-sm font-medium">
+                                            User Group <MandatoryField />
+                                        </Label>
+                                        <SelectPopover
+                                            title="User Group"
+                                            onlyTitle="Select user group"
+                                            options={groups.map((g) => ({ label: g.name, value: g.id }))}
+                                            selectedValue={field.value}
+                                            onSelect={field.onChange}
+                                        />
+                                        <FormMessage className="!text-xs" />
+                                    </FormItem>
+                                )}
+                            />
+                        )}
+
+                        {scope === 'USER' && (
+                            <FormField
+                                control={control}
+                                name="userId"
+                                render={({ field }) => (
+                                    <FormItem className="space-y-2">
+                                        <Label className="text-sm font-medium">
+                                            User <MandatoryField />
+                                        </Label>
+                                        <SelectPopover
+                                            title="User"
+                                            onlyTitle="Select user"
+                                            options={users.map((u) => ({
+                                                label: `${u.firstName} ${u.surname}${u.staffNumber ? ` (${u.staffNumber})` : ''}`,
+                                                value: u.id,
+                                            }))}
+                                            selectedValue={field.value}
+                                            onSelect={field.onChange}
+                                        />
+                                        <FormMessage className="!text-xs" />
+                                    </FormItem>
+                                )}
+                            />
+                        )}
+
+                        {scope === 'SKU' && (
+                            <FormField
+                                control={control}
+                                name="companyStockDetailId"
+                                render={({ field }) => (
+                                    <FormItem className="space-y-2">
+                                        <Label className="text-sm font-medium">
+                                            Product / SKU <MandatoryField />
+                                        </Label>
+                                        <SelectPopover
+                                            title="Product"
+                                            onlyTitle="Search product / SKU..."
+                                            options={products.map((p) => ({
+                                                label: `${p.itemCode} - ${p.description}`,
+                                                value: p.id,
+                                            }))}
+                                            selectedValue={field.value}
+                                            onSelect={field.onChange}
+                                            onSearch={setProductSearch}
+                                            isSearching={productsQuery.isFetching}
+                                        />
+                                        <FormMessage className="!text-xs" />
+                                    </FormItem>
+                                )}
+                            />
+                        )}
 
                         <div className="grid grid-cols-2 gap-4">
                             <FormField

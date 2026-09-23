@@ -63,11 +63,40 @@ export const useGetPricingPolicies = (props: PricingPolicyFilterProps) => {
     });
 };
 
+// Get single policy by id (/get)
+export interface GetSinglePricingPolicyResponse {
+    success: boolean;
+    message: string;
+    data: PricingPolicyDetails | PricingPolicyDetails[] | null;
+}
+
+export async function getPricingPolicyById(id: string): Promise<GetSinglePricingPolicyResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.pricingMatrix.get.url,
+            method: apiUrls.pricingMatrix.get.method,
+            data: { id },
+        })
+    ).data;
+}
+
+export const useGetPricingPolicyById = (id: string | null) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.pricingMatrix), id],
+        queryFn: async () => await getPricingPolicyById(id as string),
+        enabled: !!id,
+    });
+};
+
 // Save / Create / Update
 export const pricingPolicySchema = z.object({
     name: z.string().min(1, 'Name is required'),
     transactionType: z.string().min(1, 'Transaction type is required'),
+    scope: z.enum(['COMPANY', 'GROUP', 'USER', 'SKU']).optional(),
+    companyStockDetailId: z.string().optional(),
     companyStockCategoryId: z.string().optional(),
+    groupId: z.string().optional(),
+    userId: z.string().optional(),
     maxDiscountPercent: z.number().min(0, 'Max discount percent must be at least 0'),
     maxDiscountAmount: z.number().min(0, 'Max discount amount must be at least 0'),
     allowPriceOverride: z.boolean(),
@@ -78,10 +107,11 @@ export const pricingPolicySchema = z.object({
 
 export type PricingPolicySchema = z.infer<typeof pricingPolicySchema>;
 
-export type PricingPolicySavePayload = PricingPolicySchema & {
+export type PricingPolicySavePayload = Omit<PricingPolicySchema, 'companyStockDetailId' | 'groupId' | 'userId'> & {
     pricingMatrixId?: string;
     id?: string;
     companyStockDetailId?: string | null;
+    companyStockCategoryId?: string;
     groupId?: string | null;
     userId?: string | null;
 };
@@ -150,14 +180,61 @@ export interface PricingMatrixResolvePayload {
     transactionType: string;
     companyDebtorId?: string;
     companyWarehouseId?: string | null;
+    userId?: string;
+    groupId?: string;
     discountAmount?: number;
     items: PricingMatrixResolveItem[];
+}
+
+export interface PricingMatrixResolvedRule {
+    ruleId?: string;
+    id?: string;
+    name?: string;
+    transactionType?: string;
+    companyDebtorId?: string | null;
+    companyWarehouseId?: string | null;
+    companyStockDetailId?: string | null;
+    companyStockCategoryId?: string | null;
+    groupId?: string | null;
+    userId?: string | null;
+    maxDiscountPercent?: number;
+    maxDiscountAmount?: number;
+    allowPriceOverride?: boolean;
+    requireApprovalAboveLimit?: boolean;
+    priority?: number;
+    status?: string;
+    source?: string;
+    [key: string]: unknown;
+}
+
+export interface PricingMatrixResolveItemResult {
+    companyStockDetailId: string;
+    skuCode?: string;
+    description?: string;
+    allowed?: boolean;
+    allowedPrice?: number;
+    allowedDiscountPercent?: number;
+    allowedDiscountAmount?: number;
+    appliedPrice?: number;
+    appliedDiscount?: number;
+    appliedDiscountPercent?: number;
+    requiredActions?: string[];
+    rule?: PricingMatrixResolvedRule | null;
+    [key: string]: unknown;
 }
 
 export interface PricingMatrixResolveResponse {
     success?: boolean;
     message?: string;
+    allowed?: boolean;
+    allowedPrice?: number;
+    allowedDiscount?: number;
+    allowedDiscountPercent?: number;
     requiredActions?: string[];
+    rule?: PricingMatrixResolvedRule | null;
+    rules?: PricingMatrixResolvedRule[];
+    items?: PricingMatrixResolveItemResult[];
+    [key: string]: unknown;
 }
 
 export async function resolvePricingMatrix(
