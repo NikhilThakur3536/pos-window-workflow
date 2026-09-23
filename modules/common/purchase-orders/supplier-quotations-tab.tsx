@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Eye, Plus, Printer, Scale, Trash2 } from 'lucide-react';
 import { TableHeaderToggle } from '@/components/table';
@@ -35,6 +35,7 @@ import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-g
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import { useCreditorList } from '@/api-queries/creditor';
 import { useGetWarehouses } from '@/api-queries/warehouse';
+import { useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
 import { cleanDataPayload } from '@/utils/helpers';
 import { useNetworkStore } from '@/stores/network.store';
 import {
@@ -50,7 +51,7 @@ import {
     supplierQuotationCreateSchema,
     type SupplierQuotationCreateSchema,
 } from '@/api-queries/supplier-quotations';
-import { useGetPurchaseRequestList, PurchaseRequestDetails } from '@/api-queries/purchase-requests';
+import { useGetPurchaseRequestList, useGetPurchaseRequestById, PurchaseRequestDetails } from '@/api-queries/purchase-requests';
 
 interface SupplierQuotationsTabProps {
     purchaseRequestId?: string | null;
@@ -311,8 +312,10 @@ type QuotationEditableItem = {
     id?: string;
     purchaseRequestItemId?: string;
     companyStockDetailId?: string;
+    companyTaxRateId?: string;
     skuCode?: string;
     description?: string;
+    uom?: string;
     quotedQuantity: number;
     quotedUnitPrice: number;
     discountPct?: number;
@@ -324,6 +327,20 @@ const SupplierQuotationForm = ({ open, onClose, initialPurchaseRequestId = '' }:
     const suppliers = useCreditorList({})?.data?.data?.rows;
     const prQuery = useGetPurchaseRequestList({ limit: 100, offset: 0, status: 'OPEN' });
     const openPurchaseRequests: PurchaseRequestDetails[] = prQuery?.data?.data || [];
+
+    const stockListQuery = useCompanyStockDetailsList({ limit: 1000, offset: 0, pricing: false });
+    const stockRows = stockListQuery?.data?.data?.rows || [];
+    const stockMap = useMemo(() => {
+        const m: Record<string, { companyTaxRateId?: string; taxRatePercent?: number; unitCode?: string }> = {};
+        for (const s of stockRows) {
+            m[s.id] = {
+                companyTaxRateId: s.companyTaxRateId || '',
+                taxRatePercent: s.subCategory?.taxRate?.taxRatePercent,
+                unitCode: s.unitCode,
+            };
+        }
+        return m;
+    }, [stockRows]);
 
     const createMut = useCreateSupplierQuotation();
 
@@ -345,6 +362,44 @@ const SupplierQuotationForm = ({ open, onClose, initialPurchaseRequestId = '' }:
     const { handleSubmit, control, reset, setValue } = form;
     const watchedItems = (useWatch({ control, name: 'items' }) || []) as QuotationEditableItem[];
     const selectedPrId = useWatch({ control, name: 'purchaseRequestId' }) || '';
+    const selectedSupplierId = useWatch({ control, name: 'companyCreditorId' }) || '';
+
+    // Supplier-first: only show OPEN PRs that list the selected supplier as a candidate
+    // (PRs without any candidate suppliers remain selectable).
+    const supplierPrs = openPurchaseRequests.filter(
+        (pr) => !selectedSupplierId || !pr.candidateSupplierIds?.length || pr.candidateSupplierIds.includes(selectedSupplierId),
+    );
+
+    const prByIdQuery = useGetPurchaseRequestById(selectedPrId);
+    const loadedPrRef = useRef('');
+
+    // Pre-populate quotation items from the selected Purchase Request.
+    useEffect(() => {
+        const pr = prByIdQuery.data?.data;
+        const prItems = pr?.items || pr?.PurchaseRequestItems || [];
+        const hasStock = Object.keys(stockMap).length > 0;
+        if (selectedPrId && pr && loadedPrRef.current !== `${selectedPrId}:${hasStock}`) {
+            loadedPrRef.current = `${selectedPrId}:${hasStock}`;
+            const mapped = prItems
+                .filter((pi) => pi.companyStockDetailId)
+                .map((pi) => {
+                    const tax = stockMap[pi.companyStockDetailId];
+                    return {
+                        purchaseRequestItemId: pi.id || pi.purchaseRequestItemId || '',
+                        companyStockDetailId: pi.companyStockDetailId,
+                        companyTaxRateId: tax?.companyTaxRateId || '',
+                        skuCode: pi.skuCode,
+                        description: pi.description,
+                        uom: pi.uom || tax?.unitCode || '',
+                        quotedQuantity: Number(pi.requestedQuantity) || 1,
+                        quotedUnitPrice: Number(pi.estimatedUnitCost) || 0,
+                        discountPct: 0,
+                        taxPct: Number(tax?.taxRatePercent) || 0,
+                    };
+                });
+            setValue('items', mapped, { shouldValidate: true });
+        }
+    }, [selectedPrId, prByIdQuery.data, setValue, stockMap]);
 
     function submit(values: SupplierQuotationCreateSchema) {
         const payload = cleanDataPayload(values);
@@ -366,7 +421,7 @@ const SupplierQuotationForm = ({ open, onClose, initialPurchaseRequestId = '' }:
     }
 
     return (
-        <Dialog open={open} onOpenChange={() => { reset(); onClose(); }}>
+        <Dialog open={open} onOpenChange={() => { loadedPrRef.current = ''; reset(); onClose(); }}>
             <DialogContent className="sm:max-w-[860px]">
                 <DialogHeader>
                     <DialogTitle className="font-semibold">Add Supplier Quotation</DialogTitle>
@@ -376,30 +431,6 @@ const SupplierQuotationForm = ({ open, onClose, initialPurchaseRequestId = '' }:
                     <form onSubmit={handleSubmit(submit)} className="space-y-3 rounded-md border border-blue-500 bg-gray-100 p-3 text-xs">
                         <div className="max-h-[70vh] space-y-3 overflow-auto">
                             <div className="grid grid-cols-2 items-start gap-3">
-                                <FormField
-                                    control={control}
-                                    name="purchaseRequestId"
-                                    render={({ field }) => (
-                                        <FormItem className="gap-1">
-                                            <Label className="gap-1 text-xs">Purchase Request</Label>
-                                            <FormControl>
-                                                <SelectPopover
-                                                    options={openPurchaseRequests.map((pr) => ({
-                                                        label: `${pr.clientDocumentId || pr.documentNumber || pr.id?.slice(0, 8)} - ${pr.status}`,
-                                                        value: pr.id,
-                                                    }))}
-                                                    title="Purchase Request"
-                                                    selectedValue={field.value}
-                                                    onSelect={(val) => {
-                                                        field.onChange(val);
-                                                        setValue('items', []);
-                                                    }}
-                                                />
-                                            </FormControl>
-                                            <FormMessage className="!-mt-0 !text-xs" />
-                                        </FormItem>
-                                    )}
-                                />
                                 <FormField
                                     control={control}
                                     name="companyCreditorId"
@@ -415,6 +446,31 @@ const SupplierQuotationForm = ({ open, onClose, initialPurchaseRequestId = '' }:
                                                     title="Supplier"
                                                     selectedValue={field.value}
                                                     onSelect={field.onChange}
+                                                />
+                                            </FormControl>
+                                            <FormMessage className="!-mt-0 !text-xs" />
+                                        </FormItem>
+                                    )}
+                                />
+                                <FormField
+                                    control={control}
+                                    name="purchaseRequestId"
+                                    render={({ field }) => (
+                                        <FormItem className="gap-1">
+                                            <Label className="gap-1 text-xs">Purchase Request</Label>
+                                            <FormControl>
+                                                <SelectPopover
+                                                    options={supplierPrs.map((pr) => ({
+                                                        label: `${pr.clientDocumentId || pr.documentNumber || pr.id?.slice(0, 8)} - ${pr.status}`,
+                                                        value: pr.id,
+                                                    }))}
+                                                    title="Purchase Request"
+                                                    selectedValue={field.value}
+                                                    onSelect={(val) => {
+                                                        field.onChange(val);
+                                                        loadedPrRef.current = '';
+                                                        setValue('items', []);
+                                                    }}
                                                 />
                                             </FormControl>
                                             <FormMessage className="!-mt-0 !text-xs" />
@@ -483,7 +539,7 @@ const SupplierQuotationForm = ({ open, onClose, initialPurchaseRequestId = '' }:
                         </div>
 
                         <div className="flex justify-end gap-2">
-                            <Button type="button" variant="outline" className="h-8 text-xs" onClick={() => { reset(); onClose(); }}>
+                            <Button type="button" variant="outline" className="h-8 text-xs" onClick={() => { loadedPrRef.current = ''; reset(); onClose(); }}>
                                 Cancel
                             </Button>
                             <Button type="submit" className="h-8 text-xs" disabled={createMut.isPending}>
@@ -543,7 +599,7 @@ const QuotationItemsEditor = ({ items, onChange, purchaseRequestId }: QuotationI
                     <div key={item.purchaseRequestItemId || item.companyStockDetailId || index} className="flex items-center gap-2 rounded-md border border-gray-200 bg-white p-2">
                         <div className="min-w-0 flex-1">
                             <div className="truncate text-xs font-medium">{item.description || item.skuCode}</div>
-                            <div className="font-mono text-[10px] text-muted-foreground">{item.skuCode || item.companyStockDetailId || 'N/A'}</div>
+                            <div className="font-mono text-[10px] text-muted-foreground">{item.skuCode || item.companyStockDetailId || 'N/A'}{item.uom ? ` (${item.uom})` : ''}</div>
                         </div>
                         <div className="flex items-center gap-1">
                             <Label className="text-[10px] text-muted-foreground">Qty</Label>

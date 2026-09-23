@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useMemo, useRef } from 'react';
 import moment from 'moment-timezone';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -21,8 +22,19 @@ import {
     useGetPurchaseOrderProductHistory,
     type PurchaseOrderProductHistoryRow,
 } from '@/api-queries/purchase-orders';
+import {
+    useGetSupplierQuotationList,
+    useGetSupplierQuotationById,
+    type SupplierQuotationDetails,
+} from '@/api-queries/supplier-quotations';
+import {
+    useGetPurchaseRequestList,
+    useGetPurchaseRequestById,
+    type PurchaseRequestDetails,
+} from '@/api-queries/purchase-requests';
 import { useCreditorList } from '@/api-queries/creditor';
 import { useGetWarehouses, type WarehouseDetails } from '@/api-queries/warehouse';
+import { useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
 import POItemsEditor from './components/po-items-editor';
 
 interface PurchaseOrderFormProps {
@@ -39,10 +51,26 @@ const PurchaseOrderForm = ({ open, onClose }: PurchaseOrderFormProps) => {
 
     const createItemData = useCreatePurchaseOrder();
 
+    const stockListQuery = useCompanyStockDetailsList({ limit: 1000, offset: 0, pricing: false });
+    const stockRows = stockListQuery?.data?.data?.rows || [];
+    const stockMap = useMemo(() => {
+        const m: Record<string, { companyTaxRateId?: string; taxRatePercent?: number; unitCode?: string }> = {};
+        for (const s of stockRows) {
+            m[s.id] = {
+                companyTaxRateId: s.companyTaxRateId || '',
+                taxRatePercent: s.subCategory?.taxRate?.taxRatePercent,
+                unitCode: s.unitCode,
+            };
+        }
+        return m;
+    }, [stockRows]);
+
     const form = useForm<PurchaseOrderCreateSchema>({
         resolver: zodResolver(purchaseOrderCreateSchema),
         defaultValues: {
             companyCreditorId: '',
+            purchaseRequestId: '',
+            supplierQuotationId: '',
             warehouseId: '',
             expectedDeliveryDate: '',
             deliveryCycle: '',
@@ -54,8 +82,89 @@ const PurchaseOrderForm = ({ open, onClose }: PurchaseOrderFormProps) => {
         },
     });
 
-    const { handleSubmit, control } = form;
+    const { handleSubmit, control, setValue } = form;
     const watchedItems = useWatch({ control, name: 'items' }) || [];
+
+    // Supplier-first: load OPEN PRs (filtered to the supplier's candidate list) and
+    // RECEIVED quotations belonging to the selected supplier.
+    const selectedSupplierId = useWatch({ control, name: 'companyCreditorId' }) || '';
+    const selectedPrId = useWatch({ control, name: 'purchaseRequestId' }) || '';
+    const selectedSqId = useWatch({ control, name: 'supplierQuotationId' }) || '';
+
+    const prListQuery = useGetPurchaseRequestList({ limit: 200, offset: 0, status: 'OPEN' });
+    const allOpenPrs: PurchaseRequestDetails[] = prListQuery?.data?.data || [];
+    const supplierPrs = allOpenPrs.filter(
+        (pr) => !selectedSupplierId || !pr.candidateSupplierIds?.length || pr.candidateSupplierIds.includes(selectedSupplierId),
+    );
+
+    const sqListQuery = useGetSupplierQuotationList({
+        limit: 200,
+        offset: 0,
+        status: 'RECEIVED',
+        companyCreditorId: selectedSupplierId || undefined,
+    });
+    const supplierQuotes: SupplierQuotationDetails[] = selectedSupplierId ? (sqListQuery?.data?.data || []) : [];
+
+    const prByIdQuery = useGetPurchaseRequestById(selectedPrId);
+    const sqByIdQuery = useGetSupplierQuotationById(selectedSqId);
+    const loadedSourceRef = useRef('');
+
+    // Auto-fill PO items from the selected source document (PR or Quotation).
+    useEffect(() => {
+        const hasStock = Object.keys(stockMap).length > 0;
+        const sourceKey = `${selectedPrId || ''}::${selectedSqId || ''}::${hasStock}`;
+        if (!sourceKey || sourceKey === '::false' || loadedSourceRef.current === sourceKey) return;
+
+        if (selectedPrId && prByIdQuery.data?.data) {
+            const pr = prByIdQuery.data.data;
+            const prItems = pr.items || pr.PurchaseRequestItems || [];
+            loadedSourceRef.current = sourceKey;
+            if (prItems.length > 0) {
+                const mapped = prItems
+                    .filter((pi) => pi.companyStockDetailId)
+                    .map((pi) => {
+                        const tax = stockMap[pi.companyStockDetailId];
+                        return {
+                            companyStockDetailId: pi.companyStockDetailId,
+                            purchaseRequestItemId: pi.id || pi.purchaseRequestItemId || '',
+                            skuCode: pi.skuCode,
+                            description: pi.description,
+                            uom: pi.uom || tax?.unitCode || '',
+                            orderedQuantity: Number(pi.requestedQuantity) || 1,
+                            agreedUnitCost: Number(pi.estimatedUnitCost) || 0,
+                            discountPercentage: 0,
+                            taxPercentage: Number(tax?.taxRatePercent) || 0,
+                            companyTaxRateId: tax?.companyTaxRateId || '',
+                        };
+                    });
+                setValue('items', mapped, { shouldValidate: true });
+            }
+        } else if (selectedSqId && sqByIdQuery.data?.data) {
+            const sq = sqByIdQuery.data.data;
+            const sqItems = sq.items || sq.SupplierQuotationItems || [];
+            loadedSourceRef.current = sourceKey;
+            if (sqItems.length > 0) {
+                const mapped = sqItems
+                    .filter((i) => i.companyStockDetailId)
+                    .map((i) => {
+                        const tax = stockMap[i.companyStockDetailId as string];
+                        return {
+                            companyStockDetailId: i.companyStockDetailId as string,
+                            supplierQuotationItemId: i.id || i.supplierQuotationItemId || '',
+                            skuCode: i.skuCode,
+                            description: i.description,
+                            uom: tax?.unitCode || '',
+                            orderedQuantity: Number(i.quotedQuantity) || 1,
+                            agreedUnitCost: Number(i.quotedUnitPrice) || 0,
+                            discountPercentage: Number(i.discountPct) || 0,
+                            taxPercentage: Number(i.taxPct) || Number(tax?.taxRatePercent) || 0,
+                            companyTaxRateId: (i as { companyTaxRateId?: string }).companyTaxRateId || tax?.companyTaxRateId || '',
+                        };
+                    });
+                setValue('items', mapped, { shouldValidate: true });
+            }
+        }
+    }, [selectedPrId, selectedSqId, prByIdQuery.data, sqByIdQuery.data, setValue, stockMap]);
 
     const historyProductIds = watchedItems.map((i) => i.companyStockDetailId).filter(Boolean);
     const historyQuery = useGetPurchaseOrderProductHistory({ productIds: historyProductIds });
@@ -123,6 +232,64 @@ const PurchaseOrderForm = ({ open, onClose }: PurchaseOrderFormProps) => {
                                                     onSelect={field.onChange}
                                                 />
                                             </FormControl>
+                                            <FormMessage className="text-[10px]" />
+                                        </FormItem>
+                                    )}
+                                />
+
+                                <FormField
+                                    control={control}
+                                    name="purchaseRequestId"
+                                    render={({ field }) => (
+                                        <FormItem className="gap-1">
+                                            <Label className="gap-1 text-xs">From Purchase Request (optional)</Label>
+                                            <FormControl>
+                                                <SelectPopover
+                                                    options={supplierPrs.map((pr) => ({
+                                                        label: `${pr.clientDocumentId || pr.documentNumber || pr.id?.slice(0, 8)} - ${pr.status}`,
+                                                        value: pr.id,
+                                                    }))}
+                                                    title="Purchase Request"
+                                                    selectedValue={field.value}
+                                                    onSelect={(val) => {
+                                                        field.onChange(val);
+                                                        setValue('supplierQuotationId', '');
+                                                        loadedSourceRef.current = '';
+                                                    }}
+                                                />
+                                            </FormControl>
+                                            {!selectedSupplierId && (
+                                                <div className="text-[10px] text-muted-foreground">Select a supplier to load its open purchase requests.</div>
+                                            )}
+                                            <FormMessage className="text-[10px]" />
+                                        </FormItem>
+                                    )}
+                                />
+
+                                <FormField
+                                    control={control}
+                                    name="supplierQuotationId"
+                                    render={({ field }) => (
+                                        <FormItem className="gap-1">
+                                            <Label className="gap-1 text-xs">From Supplier Quotation (optional)</Label>
+                                            <FormControl>
+                                                <SelectPopover
+                                                    options={supplierQuotes.map((sq) => ({
+                                                        label: `${sq.quotationNumber || sq.id?.slice(0, 8)} - ${sq.validUntil ? `valid till ${sq.validUntil}` : 'RECEIVED'}`,
+                                                        value: sq.id,
+                                                    }))}
+                                                    title="Supplier Quotation"
+                                                    selectedValue={field.value}
+                                                    onSelect={(val) => {
+                                                        field.onChange(val);
+                                                        setValue('purchaseRequestId', '');
+                                                        loadedSourceRef.current = '';
+                                                    }}
+                                                />
+                                            </FormControl>
+                                            {!selectedSupplierId && (
+                                                <div className="text-[10px] text-muted-foreground">Select a supplier to load its received quotations.</div>
+                                            )}
                                             <FormMessage className="text-[10px]" />
                                         </FormItem>
                                     )}

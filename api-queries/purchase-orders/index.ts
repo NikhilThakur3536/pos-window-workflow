@@ -29,6 +29,8 @@ export const DELIVERY_CYCLES = ['Daily', 'Weekly', 'Monthly', 'Once Off'] as con
 export interface PurchaseOrderItem {
     id?: string;
     purchaseOrderItemId?: string;
+    purchaseRequestItemId?: string;
+    supplierQuotationItemId?: string;
     companyStockDetailId: string;
     skuCode?: string;
     barcode?: string;
@@ -39,6 +41,7 @@ export interface PurchaseOrderItem {
     agreedUnitCost: number;
     discountPercentage?: number;
     taxPercentage?: number;
+    expectedDeliveryDate?: string;
     qualityNotes?: string;
     receivedQuantity?: number | string;
     netCost?: number | string;
@@ -267,6 +270,8 @@ export interface CreateMultiSupplierPOResponse {
 
 export const purchaseOrderItemSchema = z.object({
     purchaseOrderItemId: z.string().optional(),
+    purchaseRequestItemId: z.string().optional(),
+    supplierQuotationItemId: z.string().optional(),
     companyStockDetailId: z.string().min(1, 'Stock item is required'),
     skuCode: z.string().optional(),
     barcode: z.string().optional(),
@@ -280,11 +285,15 @@ export const purchaseOrderItemSchema = z.object({
     agreedUnitCost: z.number().min(0, 'Unit cost must be at least 0'),
     discountPercentage: z.number().min(0).max(100).optional(),
     taxPercentage: z.number().min(0).max(100).optional(),
+    expectedDeliveryDate: z.string().optional(),
     qualityNotes: z.string().optional(),
 });
 
 export const purchaseOrderBaseSchema = z.object({
     companyCreditorId: z.string().min(1, 'Supplier is required'),
+    purchaseRequestId: z.string().optional(),
+    supplierQuotationId: z.string().optional(),
+    clientDocumentId: z.string().optional(),
     warehouseId: z.string().min(1, 'Warehouse is required'),
     expectedDeliveryDate: z.string().min(1, 'Expected delivery date is required'),
     deliveryCycle: z.string().min(1, 'Delivery cycle is required'),

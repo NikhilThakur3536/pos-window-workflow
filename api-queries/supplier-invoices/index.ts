@@ -184,6 +184,7 @@ export const supplierInvoiceItemSchema = z.object({
     companyTaxRateId: z.string().optional(),
     skuCode: z.string().optional(),
     description: z.string().optional(),
+    uom: z.string().optional(),
     quantity: z
         .number()
         .int('Quantity cannot have decimal values')

@@ -22,6 +22,7 @@ export interface PurchaseRequestItem {
     companyStockDetailId: string;
     skuCode?: string;
     description?: string;
+    uom?: string;
     requestedQuantity: number;
     estimatedUnitCost?: number;
     notes?: string;
