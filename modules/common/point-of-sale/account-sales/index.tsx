@@ -1633,6 +1633,8 @@ import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
 import { COLOR_CODES_FOR_INVOICE_FORMS } from '@/lib/constant';
 import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approval-required';
 import ApprovalDialog from '@/components/approval/ApprovalDialog';
+import OverrideReasonDialog from '@/components/approval/override-reason-dialog';
+import { useOverrideReason } from '@/hooks/use-override-reason';
 import {
     useCheckCashOfficePaymentRouting,
     CashOfficePaymentRoutingResult,
@@ -1730,6 +1732,8 @@ const AccountSales = () => {
     const recommendationMutation = useQuantityRecommendation();
     const pricingMatrixMutation = useResolvePricingMatrix();
     const { approval, openApproval, closeApproval, setApproval } = useApprovalRequired();
+    const { overrideReasonOpen, askReason, closeOverrideReason, clearReason } = useOverrideReason();
+    const overrideReasonRef = useRef<string | null>(null);
     const [recommendedItems, setRecommendedItems] = useState<Map<string, QuantityRecommendationItem>>(new Map());
     const [hasDiscountOverride, setHasDiscountOverride] = useState(false);
     const hasDiscountOverrideRef = useRef(false);
@@ -2931,6 +2935,10 @@ const AccountSales = () => {
         setAppliedPromotionDiscount(0);
         setPaymentSplits([]); 
         setIsCodPaymentDialogOpen(false);
+        overrideReasonRef.current = null;
+        clearReason();
+        hasDiscountOverrideRef.current = false;
+        setHasDiscountOverride(false);
     };
 
     const handlePrintPromptAnswer = (shouldPrint: boolean) => {
@@ -3001,10 +3009,17 @@ const AccountSales = () => {
                 ...selectedPromotionPayload,
             };
 
-            // If a quantity and/or discount override is required, add reason and securityRequestReference
+            // If a quantity and/or discount override is required, add the operator-entered
+            // reason (plus any automatic quantity note) and a securityRequestReference.
             const overrideReasons = [
-                hasQuantityOverride ? 'Additional stock required' : null,
-                hasDiscountOverrideRef.current ? 'Discount override requested' : null,
+                hasQuantityOverride
+                    ? overrideReasonRef.current
+                        ? `${overrideReasonRef.current}; Additional stock required`
+                        : 'Additional stock required'
+                    : null,
+                hasDiscountOverrideRef.current
+                    ? overrideReasonRef.current || 'Discount override requested'
+                    : null,
             ].filter(Boolean);
             const payloadWithOverride = overrideReasons.length
                 ? {
@@ -3296,6 +3311,21 @@ const AccountSales = () => {
 
     const handleAccept = async () => {
         await checkDiscountOverride();
+
+        // When the pricing matrix flags a discount / price override (or the quantity
+        // recommendation flags a quantity override) the operator must type an override
+        // reason, which is sent with the create request. Skipped when re-submitting
+        // with an approval token because the reason was already captured.
+        if (!pendingApprovalRef.current && (hasDiscountOverrideRef.current || hasQuantityOverride)) {
+            if (!overrideReasonRef.current) {
+                const enteredReason = await askReason();
+                if (!enteredReason) {
+                    toast.error('Submission cancelled: an override reason is required.');
+                    return;
+                }
+                overrideReasonRef.current = enteredReason;
+            }
+        }
 
         if (isCodDebtor) {
             if (!selectedDebtor) {
@@ -3832,6 +3862,13 @@ const AccountSales = () => {
                     allowedMethods={approval?.allowedMethods}
                     actionLabel={approval?.actionLabel}
                     onApproved={handleApproved}
+                />
+
+                <OverrideReasonDialog
+                    open={overrideReasonOpen}
+                    description="This account sale exceeds the allowed discount / price / quantity limits and requires an override reason."
+                    onConfirm={(reason) => closeOverrideReason(reason)}
+                    onCancel={() => closeOverrideReason(null)}
                 />
             </div>
         </PageLoader>

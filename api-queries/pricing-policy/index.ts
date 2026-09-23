@@ -240,13 +240,16 @@ export interface PricingMatrixResolveResponse {
 export async function resolvePricingMatrix(
     data: PricingMatrixResolvePayload,
 ): Promise<PricingMatrixResolveResponse> {
-    return (
+    const res = (
         await axiosInstance({
             url: apiUrls.pricingMatrix.resolve.url,
             method: apiUrls.pricingMatrix.resolve.method,
             data,
         })
     ).data;
+    // The endpoint wraps the result in a `data` envelope ({ success, data: {...} });
+    // unwrap it so callers can read requiredActions / items / rule directly.
+    return res?.data && typeof res.data === 'object' ? res.data : res;
 }
 
 export const useResolvePricingMatrix = () => {

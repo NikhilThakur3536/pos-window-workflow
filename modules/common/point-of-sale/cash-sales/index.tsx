@@ -63,6 +63,8 @@ import {
 } from '@/api-queries/cash-office';
 import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approval-required';
 import ApprovalDialog from '@/components/approval/ApprovalDialog';
+import OverrideReasonDialog from '@/components/approval/override-reason-dialog';
+import { useOverrideReason } from '@/hooks/use-override-reason';
 import { useRouter } from 'next/router';
 import { useResolvePricingMatrix } from '@/api-queries/pricing-policy';
 import { useActiveTillSession, getTillBalanceStatus, isTillSessionActive } from '@/api-queries/till-session';
@@ -189,6 +191,8 @@ export default function POSScreen() {
     const pricingMatrixMutation = useResolvePricingMatrix();
     const [hasDiscountOverride, setHasDiscountOverride] = useState(false);
     const hasDiscountOverrideRef = useRef(false);
+    const { overrideReasonOpen, askReason, closeOverrideReason, clearReason } = useOverrideReason();
+    const overrideReasonRef = useRef<string | null>(null);
 
     const [showQuickAddDialog, setShowQuickAddDialog] = useState(false);
     const [quickAddProduct, setQuickAddProduct] = useState<StockDetails | null>(null);
@@ -971,45 +975,50 @@ const handleConfirmQuickAdd = useCallback(() => {
         return hasDocumentDiscount || hasLineOverride;
     }, [cartItems, appliedPromotionDiscount, isItemDiscounted, isItemPriceOverridden]);
 
-    const checkPricingOverride = useCallback(async () => {
-        if (!cartItems.length || !hasPricingOverride) {
-            hasDiscountOverrideRef.current = false;
-            setHasDiscountOverride(false);
-            return false;
-        }
-        try {
-            const response = await pricingMatrixMutation.mutateAsync({
-                transactionType: 'POS',
-                ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
-                discountAmount: cartItems.reduce((sum, item) => sum + (item.discount || 0), 0),
-                items: cartItems.map((item) => ({
-                    companyStockDetailId: item.id,
-                    ...(item.companyStockPricingId || item.selectedPricing?.id
-                        ? { companyStockPricingId: item.companyStockPricingId || item.selectedPricing?.id }
-                        : {}),
-                    ...(item.selectedPricing?.companyStockPricingTypeId
-                        ? { companyStockPricingTypeId: item.selectedPricing.companyStockPricingTypeId }
-                        : {}),
-                    quantity: item.quantity,
-                    unitPrice: item.unitPrice,
-                    discount: item.discount || 0,
-                    ...(item.selectedPricing?.priceInclusive != null
-                        ? { originalUnitPrice: item.selectedPricing.priceInclusive }
-                        : {}),
-                    isDiscountOverride: isItemDiscounted(item),
-                    isPriceOverride: isItemPriceOverridden(item),
-                })),
-            });
-            const required = (response?.requiredActions || []).includes('POS_DISCOUNT_OVERRIDE');
-            hasDiscountOverrideRef.current = required;
-            setHasDiscountOverride(required);
-            return required;
-        } catch {
-            hasDiscountOverrideRef.current = false;
-            setHasDiscountOverride(false);
-            return false;
-        }
-    }, [cartItems, hasPricingOverride, selectedDebtor, pricingMatrixMutation, isItemDiscounted, isItemPriceOverridden]);
+    const checkPricingOverride = useCallback(
+        async (documentDiscount = 0) => {
+            const docDiscount = Number(documentDiscount || 0) + Number(appliedPromotionDiscount || 0);
+            const hasLineOverride = cartItems.some((item) => isItemDiscounted(item) || isItemPriceOverridden(item));
+            if (!cartItems.length || (!hasLineOverride && docDiscount <= 0)) {
+                hasDiscountOverrideRef.current = false;
+                setHasDiscountOverride(false);
+                return false;
+            }
+            try {
+                const response = await pricingMatrixMutation.mutateAsync({
+                    transactionType: 'POS',
+                    ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
+                    discountAmount: cartItems.reduce((sum, item) => sum + (item.discount || 0), 0) + docDiscount,
+                    items: cartItems.map((item) => ({
+                        companyStockDetailId: item.id,
+                        ...(item.companyStockPricingId || item.selectedPricing?.id
+                            ? { companyStockPricingId: item.companyStockPricingId || item.selectedPricing?.id }
+                            : {}),
+                        ...(item.selectedPricing?.companyStockPricingTypeId
+                            ? { companyStockPricingTypeId: item.selectedPricing.companyStockPricingTypeId }
+                            : {}),
+                        quantity: item.quantity,
+                        unitPrice: item.unitPrice,
+                        discount: item.discount || 0,
+                        ...(item.selectedPricing?.priceInclusive != null
+                            ? { originalUnitPrice: item.selectedPricing.priceInclusive }
+                            : {}),
+                        isDiscountOverride: isItemDiscounted(item),
+                        isPriceOverride: isItemPriceOverridden(item),
+                    })),
+                });
+                const required = (response?.requiredActions || []).includes('POS_DISCOUNT_OVERRIDE');
+                hasDiscountOverrideRef.current = required;
+                setHasDiscountOverride(required);
+                return required;
+            } catch {
+                hasDiscountOverrideRef.current = false;
+                setHasDiscountOverride(false);
+                return false;
+            }
+        },
+        [cartItems, appliedPromotionDiscount, selectedDebtor, pricingMatrixMutation, isItemDiscounted, isItemPriceOverridden],
+    );
 
     // Debounced re-resolve while the cashier edits lines — only when the cart
     // actually carries a discount or price override, so a plain cart never hits
@@ -1107,6 +1116,8 @@ const handleConfirmQuickAdd = useCallback(() => {
         setIsCheckingCashOfficeRouting(false);
         hasDiscountOverrideRef.current = false;
         setHasDiscountOverride(false);
+        overrideReasonRef.current = null;
+        clearReason();
     }, []);
 
     const getAppliedDiscountObj = (data: CashSalesDetails) => ({
@@ -1117,7 +1128,7 @@ const handleConfirmQuickAdd = useCallback(() => {
     });
 
     const handlePaymentSuccess = useCallback(
-        (paymentArgs: PaymentSuccessType, approvalToken?: string) => {
+        async (paymentArgs: PaymentSuccessType, approvalToken?: string) => {
             const {
                 netAmountToPay,
                 changeDue,
@@ -1133,6 +1144,28 @@ const handleConfirmQuickAdd = useCallback(() => {
                 payments,
             } = paymentArgs;
             const selectedPromotion = appliedPromotion?.promotion;
+
+            // Before creating the sale, re-check the pricing matrix (including any
+            // payment-time / promotion / loyalty / voucher / coupon discount). When the
+            // resolve flags POS_DISCOUNT_OVERRIDE the cashier must type an override
+            // reason, which is sent with the create request (mirrors Account Sales).
+            // This is skipped on the approval retry — the reason was already captured.
+            if (!approvalToken) {
+                const documentDiscount =
+                    Number(manualDiscount || 0) +
+                    Number(loyaltyPointRes?.redeemableValue || 0) +
+                    Number(appliedPromotionDiscount || 0) +
+                    Number(appliedDiscount?.value || 0);
+                const required = await checkPricingOverride(documentDiscount);
+                if (required && !overrideReasonRef.current) {
+                    const enteredReason = await askReason();
+                    if (!enteredReason) {
+                        toast.error('Sale cancelled: an override reason is required.');
+                        return;
+                    }
+                    overrideReasonRef.current = enteredReason;
+                }
+            }
 
             const payload: CashSaleCreateSchema = {
                 ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
@@ -1247,22 +1280,16 @@ const handleConfirmQuickAdd = useCallback(() => {
                     : {}),
             };
 
-            // When a discount / price override was flagged by the pricing matrix (or the
-            // invoice carries a payment-time / promotion / loyalty discount), annotate the
-            // request so the server can run its approval flow (returns 428 when a token
-            // is still missing).
-            const hasDocumentDiscount =
-                Number(manualDiscount || 0) > 0 ||
-                Number(appliedPromotionDiscount || 0) > 0 ||
-                Number(loyaltyPointRes?.redeemableValue || 0) > 0;
-            const payloadWithOverride =
-                hasDiscountOverrideRef.current || hasDocumentDiscount
-                    ? {
-                          ...payload,
-                          reason: 'Discount override requested',
-                          securityRequestReference: generateSecurityReference(),
-                      }
-                    : payload;
+            // When the pricing matrix flagged a discount / price override, send the
+            // cashier's reason plus a security request reference so the server can run
+            // its approval flow (returns 428 when a token is still missing).
+            const payloadWithOverride = hasDiscountOverrideRef.current
+                ? {
+                      ...payload,
+                      reason: overrideReasonRef.current || 'Discount override requested',
+                      securityRequestReference: generateSecurityReference(),
+                  }
+                : payload;
 
             createCashSales(payloadWithOverride, {
                 onSuccess: async (data) => {
@@ -1441,7 +1468,7 @@ const handleConfirmQuickAdd = useCallback(() => {
                 },
             });
         },
-        [cartItems, customerData, appliedPromotion],
+        [cartItems, customerData, appliedPromotion, appliedPromotionDiscount, total, selectedDebtor, checkPricingOverride, askReason],
     );
 
     const handleCashSaleApproved = useCallback(
@@ -2572,6 +2599,12 @@ const handleConfirmQuickAdd = useCallback(() => {
                 allowedMethods={approval?.allowedMethods}
                 actionLabel={approval?.actionLabel}
                 onApproved={handleCashSaleApproved}
+            />
+
+            <OverrideReasonDialog
+                open={overrideReasonOpen}
+                onConfirm={(reason) => closeOverrideReason(reason)}
+                onCancel={() => closeOverrideReason(null)}
             />
         </PageLoader>
     );
