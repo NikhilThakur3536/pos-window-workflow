@@ -197,7 +197,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                             )}
                                             <span
                                                 key={action.label}
-                                                className={`mt-0.5 w-full text-center text-[11px] leading-tight font-bold ${
+                                                className={`mt-0.5 w-full text-center text-[11px] leading-tight font-bold [overflow-wrap:anywhere] ${
                                                     isActive ? 'text-white' : 'text-blue-800'
                                                 }`}
                                             >
@@ -221,7 +221,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                     );
 
                                     const itemClasses = cn(
-                                        'flex w-[80px] flex-shrink-0 cursor-pointer flex-col items-center justify-start rounded-md p-1.5 transition-colors duration-150',
+                                        'flex w-[80px] flex-shrink-0 cursor-pointer flex-col items-center justify-start overflow-hidden rounded-md p-1.5 transition-colors duration-150',
                                         isActive ? 'bg-blue-600' : 'hover:bg-blue-200',
                                     );
 

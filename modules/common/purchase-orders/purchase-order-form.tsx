@@ -91,11 +91,13 @@ const PurchaseOrderForm = ({ open, onClose }: PurchaseOrderFormProps) => {
     const selectedPrId = useWatch({ control, name: 'purchaseRequestId' }) || '';
     const selectedSqId = useWatch({ control, name: 'supplierQuotationId' }) || '';
 
-    const prListQuery = useGetPurchaseRequestList({ limit: 200, offset: 0, status: 'OPEN' });
-    const allOpenPrs: PurchaseRequestDetails[] = prListQuery?.data?.data || [];
-    const supplierPrs = allOpenPrs.filter(
-        (pr) => !selectedSupplierId || !pr.candidateSupplierIds?.length || pr.candidateSupplierIds.includes(selectedSupplierId),
-    );
+    const prListQuery = useGetPurchaseRequestList({
+        limit: 200,
+        offset: 0,
+        status: 'OPEN',
+        companyCreditorId: selectedSupplierId || undefined,
+    });
+    const supplierPrs: PurchaseRequestDetails[] = prListQuery?.data?.data || [];
 
     const sqListQuery = useGetSupplierQuotationList({
         limit: 200,

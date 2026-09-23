@@ -88,6 +88,12 @@ export interface PurchaseRequestListFilters {
     offset?: number;
     search?: string;
     status?: string;
+    companyCreditorId?: string;
+    warehouseId?: string;
+    requiredByFrom?: string;
+    requiredByTo?: string;
+    startDate?: string;
+    endDate?: string;
 }
 
 // --------------------------------------- Schema ---------------------------------------
