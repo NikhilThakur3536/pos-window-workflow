@@ -17,6 +17,13 @@ export type SupplierQuotationStatus = (typeof SUPPLIER_QUOTATION_STATUSES)[numbe
 
 // --------------------------------------- Types ---------------------------------------
 
+export interface SupplierQuotationTaxRateRef {
+    id?: string;
+    name?: string | null;
+    taxType?: string | null;
+    taxRatePercent?: number | null;
+}
+
 export interface SupplierQuotationItem {
     id?: string;
     supplierQuotationId?: string;
@@ -39,6 +46,7 @@ export interface SupplierQuotationItem {
     taxAmount?: string | number;
     lineTotal?: string | number;
     CompanyStockDetail?: StockDetails;
+    CompanyTaxRate?: SupplierQuotationTaxRateRef | null;
     PurchaseRequestItem?: SupplierQuotationPurchaseRequestItemRef | null;
 }
 

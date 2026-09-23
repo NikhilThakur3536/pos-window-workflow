@@ -571,9 +571,7 @@ function GRVDetailsForm() {
             const quantity = Number(invItem.quantity) || 1;
             const discountPct = Number(invItem.discountPct) || 0;
             const discount = unitPrice * quantity * (discountPct / 100);
-            const computedLineTotal = unitPrice * quantity - discount;
-            const lineTotalValue = Number(invItem.lineTotal);
-            const lineTotal = !Number.isNaN(lineTotalValue) && lineTotalValue >= 0 ? lineTotalValue : computedLineTotal;
+            const lineTotal = unitPrice * quantity - discount;
 
             return {
                 companyStockDetailId: invItem.companyStockDetailId,

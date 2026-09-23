@@ -150,17 +150,25 @@ const PurchaseOrderForm = ({ open, onClose }: PurchaseOrderFormProps) => {
                     .filter((i) => i.companyStockDetailId)
                     .map((i) => {
                         const tax = stockMap[i.companyStockDetailId as string];
+                        const stock = i.CompanyStockDetail;
+                        const pri = i.PurchaseRequestItem;
+                        const sqTax = i.CompanyTaxRate;
                         return {
                             companyStockDetailId: i.companyStockDetailId as string,
                             supplierQuotationItemId: i.id || i.supplierQuotationItemId || '',
-                            skuCode: i.skuCode,
-                            description: i.description,
-                            uom: tax?.unitCode || '',
-                            orderedQuantity: Number(i.quotedQuantity) || 1,
-                            agreedUnitCost: Number(i.quotedUnitPrice) || 0,
+                            skuCode: stock?.itemCode || stock?.companyItemCode || i.skuCode || '',
+                            description: stock?.description || i.description || pri?.description || '',
+                            uom: stock?.unitCode || pri?.uom || tax?.unitCode || '',
+                            orderedQuantity: Number(i.quotedQuantity) || Number(pri?.requestedQuantity) || 1,
+                            agreedUnitCost: Number(i.quotedUnitPrice) || Number(pri?.estimatedUnitCost) || 0,
                             discountPercentage: Number(i.discountPct) || 0,
-                            taxPercentage: Number(i.taxPct) || Number(tax?.taxRatePercent) || 0,
-                            companyTaxRateId: (i as { companyTaxRateId?: string }).companyTaxRateId || tax?.companyTaxRateId || '',
+                            taxPercentage:
+                                Number(i.taxPct) ||
+                                Number(sqTax?.taxRatePercent) ||
+                                Number(tax?.taxRatePercent) ||
+                                0,
+                            companyTaxRateId:
+                                i.companyTaxRateId || sqTax?.id || tax?.companyTaxRateId || '',
                         };
                     });
                 setValue('items', mapped, { shouldValidate: true });
