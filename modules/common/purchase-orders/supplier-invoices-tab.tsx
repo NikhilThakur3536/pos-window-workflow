@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Eye, Plus, Printer, Trash2 } from 'lucide-react';
 import { TableHeaderToggle } from '@/components/table';
@@ -49,6 +49,11 @@ import {
     type SupplierInvoiceCreateSchema,
     type InvoiceEditableItem,
 } from '@/api-queries/supplier-invoices';
+import {
+    useGetPurchaseOrderList,
+    useGetPurchaseOrderById,
+    type PurchaseOrderDetails,
+} from '@/api-queries/purchase-orders';
 
 const SupplierInvoicesTab = () => {
     const userGroupPermissions = useUsersPermissions();
@@ -284,6 +289,7 @@ const SupplierInvoiceForm = ({ open, onClose }: SupplierInvoiceFormProps) => {
         resolver: zodResolver(supplierInvoiceCreateSchema),
         defaultValues: {
             companyCreditorId: '',
+            purchaseOrderId: '',
             invoiceNumber: '',
             invoiceDate: momentTimezone().format('YYYY-MM-DD'),
             dueDate: '',
@@ -293,8 +299,48 @@ const SupplierInvoiceForm = ({ open, onClose }: SupplierInvoiceFormProps) => {
         },
     });
 
-    const { handleSubmit, control, reset } = form;
+    const { handleSubmit, control, reset, setValue } = form;
     const watchedItems = (useWatch({ control, name: 'items' }) || []) as InvoiceEditableItem[];
+
+    // Supplier-first: load POs belonging to the selected supplier only.
+    const selectedSupplierId = useWatch({ control, name: 'companyCreditorId' }) || '';
+    const selectedPoId = useWatch({ control, name: 'purchaseOrderId' }) || '';
+
+    const poListQuery = useGetPurchaseOrderList({
+        limit: 200,
+        offset: 0,
+        companyCreditorId: selectedSupplierId || undefined,
+    });
+    const supplierPos: PurchaseOrderDetails[] = selectedSupplierId ? (poListQuery?.data?.data || []) : [];
+
+    const poByIdQuery = useGetPurchaseOrderById(selectedPoId);
+    const loadedPoRef = useRef('');
+
+    // Auto-fill invoice items from the selected Purchase Order.
+    useEffect(() => {
+        const po = poByIdQuery.data?.data;
+        const poItems = po?.items || po?.PurchaseOrderItems || po?.orderItems || [];
+        if (selectedPoId && po && loadedPoRef.current !== selectedPoId) {
+            loadedPoRef.current = selectedPoId;
+            if (poItems.length > 0) {
+                const mapped = poItems
+                    .filter((i) => i.companyStockDetailId)
+                    .map((i) => ({
+                        companyStockDetailId: i.companyStockDetailId,
+                        purchaseOrderItemId: i.id || i.purchaseOrderItemId || '',
+                        companyTaxRateId: i.companyTaxRateId || '',
+                        skuCode: i.skuCode,
+                        description: i.description,
+                        uom: i.uom || '',
+                        quantity: Number(i.orderedQuantity) || 1,
+                        unitPrice: Number(i.agreedUnitCost) || 0,
+                        discountPct: Number(i.discountPercentage) || 0,
+                        taxPct: Number(i.taxPercentage) || 0,
+                    }));
+                setValue('items', mapped, { shouldValidate: true });
+            }
+        }
+    }, [selectedPoId, poByIdQuery.data, setValue]);
 
     function submit(values: SupplierInvoiceCreateSchema) {
         const payload = cleanDataPayload(values);
@@ -340,9 +386,42 @@ const SupplierInvoiceForm = ({ open, onClose }: SupplierInvoiceFormProps) => {
                                                     }))}
                                                     title="Supplier"
                                                     selectedValue={field.value}
-                                                    onSelect={field.onChange}
+                                                    onSelect={(val) => {
+                                                        field.onChange(val);
+                                                        loadedPoRef.current = '';
+                                                        setValue('purchaseOrderId', '');
+                                                        setValue('items', []);
+                                                    }}
                                                 />
                                             </FormControl>
+                                            <FormMessage className="!-mt-0 !text-xs" />
+                                        </FormItem>
+                                    )}
+                                />
+                                <FormField
+                                    control={control}
+                                    name="purchaseOrderId"
+                                    render={({ field }) => (
+                                        <FormItem className="gap-1">
+                                            <Label className="gap-1 text-xs">Purchase Order (optional)</Label>
+                                            <FormControl>
+                                                <SelectPopover
+                                                    options={supplierPos.map((po) => ({
+                                                        label: `${po.orderNumber || po.poNumber || po.id?.slice(0, 8)} - ${po.status}`,
+                                                        value: po.id,
+                                                    }))}
+                                                    title="Purchase Order"
+                                                    selectedValue={field.value}
+                                                    onSelect={(val) => {
+                                                        field.onChange(val);
+                                                        loadedPoRef.current = '';
+                                                        setValue('items', []);
+                                                    }}
+                                                />
+                                            </FormControl>
+                                            {!selectedSupplierId && (
+                                                <div className="text-[10px] text-muted-foreground">Select a supplier to load its purchase orders.</div>
+                                            )}
                                             <FormMessage className="!-mt-0 !text-xs" />
                                         </FormItem>
                                     )}
@@ -465,7 +544,7 @@ const InvoiceItemsEditor = ({ items, onChange }: InvoiceItemsEditorProps) => {
                     <div key={item.companyStockDetailId} className="flex items-center gap-2 rounded-md border border-gray-200 bg-white p-2">
                         <div className="min-w-0 flex-1">
                             <div className="truncate text-xs font-medium">{item.description || item.skuCode}</div>
-                            <div className="font-mono text-[10px] text-muted-foreground">{item.skuCode || item.companyStockDetailId}</div>
+                            <div className="font-mono text-[10px] text-muted-foreground">{item.skuCode || item.companyStockDetailId}{item.uom ? ` (${item.uom})` : ''}</div>
                         </div>
                         <div className="flex items-center gap-1">
                             <Label className="text-[10px] text-muted-foreground">Qty</Label>

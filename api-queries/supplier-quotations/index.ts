@@ -23,6 +23,7 @@ export interface SupplierQuotationItem {
     supplierQuotationItemId?: string;
     purchaseRequestItemId?: string;
     companyStockDetailId?: string;
+    companyTaxRateId?: string;
     skuCode?: string;
     description?: string;
     quotedQuantity: string | number;
@@ -138,6 +139,7 @@ export const supplierQuotationItemSchema = z.object({
     id: z.string().optional(),
     purchaseRequestItemId: z.string().optional(),
     companyStockDetailId: z.string().optional(),
+    companyTaxRateId: z.string().optional(),
     quotedQuantity: z
         .number()
         .int('Quantity cannot have decimal values')
@@ -148,19 +150,24 @@ export const supplierQuotationItemSchema = z.object({
     leadTimeDays: z.number().int('Lead time must be whole days').min(0).optional(),
 });
 
-export const supplierQuotationCreateSchema = z.object({
-    clientDocumentId: z.string().optional(),
-    purchaseRequestId: z.string().min(1, 'Purchase request is required'),
-    companyCreditorId: z.string().min(1, 'Supplier is required'),
-    quotationDate: z.string().min(1, 'Quotation date is required'),
-    validUntil: z.string().optional(),
-    status: z.enum(SUPPLIER_QUOTATION_STATUSES).optional(),
-    paymentTerms: z.string().optional(),
-    deliveryTerms: z.string().optional(),
-    notes: z.string().optional(),
-    items: z.array(supplierQuotationItemSchema).min(1, 'At least one item is required'),
-    timezone: z.string().optional(),
-});
+export const supplierQuotationCreateSchema = z
+    .object({
+        clientDocumentId: z.string().optional(),
+        purchaseRequestId: z.string().min(1, 'Purchase request is required'),
+        companyCreditorId: z.string().min(1, 'Supplier is required'),
+        quotationDate: z.string().min(1, 'Quotation date is required'),
+        validUntil: z.string().optional(),
+        status: z.enum(SUPPLIER_QUOTATION_STATUSES).optional(),
+        paymentTerms: z.string().optional(),
+        deliveryTerms: z.string().optional(),
+        notes: z.string().optional(),
+        items: z.array(supplierQuotationItemSchema).min(1, 'At least one item is required'),
+        timezone: z.string().optional(),
+    })
+    .refine((data) => !data.validUntil || !data.quotationDate || data.validUntil >= data.quotationDate, {
+        path: ['validUntil'],
+        message: 'validUntil must be greater than or equal to quotationDate',
+    });
 
 export type SupplierQuotationCreateSchema = z.infer<typeof supplierQuotationCreateSchema>;
 
