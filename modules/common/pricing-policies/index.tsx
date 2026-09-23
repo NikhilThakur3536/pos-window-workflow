@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Edit, Trash2, Plus } from 'lucide-react';
+import { Edit, Trash2, Plus, FlaskConical } from 'lucide-react';
 import PricingPolicyForm from './pricing-policy-form';
+import PricingPolicyResolveDialog from './pricing-policy-resolve-dialog';
 import { type ColumnDef } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { DataTable } from '@/components/dynamic-table/data-table';
 import {
     useGetPricingPolicies,
+    useGetPricingPolicyById,
     PricingPolicyFilterProps,
     PricingPolicyDetails,
     useDeletePricingPolicy,
@@ -35,6 +37,12 @@ const PricingPolicies = ({ module = SYSTEM_MODULE }: PricingPoliciesProps) => {
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
     const [open, setOpen] = useState(false);
     const [editData, setEditData] = useState<PricingPolicyDetails | null>(null);
+    const [editId, setEditId] = useState<string | null>(null);
+    const [isResolveOpen, setIsResolveOpen] = useState(false);
+
+    const { data: freshPolicy } = useGetPricingPolicyById(editId);
+    const freshPolicyData = Array.isArray(freshPolicy?.data) ? freshPolicy?.data?.[0] : freshPolicy?.data;
+    const resolvedEditData = freshPolicyData || editData;
 
     const initialFilters: PricingPolicyFilterProps = { search: '' };
 
@@ -169,12 +177,14 @@ const PricingPolicies = ({ module = SYSTEM_MODULE }: PricingPoliciesProps) => {
     };
 
     const onEditData = (data: PricingPolicyDetails) => {
+        setEditId(data.id);
         setEditData(data);
         setSelectedItem(null);
         setOpen(true);
     };
 
     const onClose = () => {
+        setEditId(null);
         setEditData(null);
         setSelectedItem(null);
         setOpen(false);
@@ -219,45 +229,62 @@ const PricingPolicies = ({ module = SYSTEM_MODULE }: PricingPoliciesProps) => {
                     setPagination={setPagination}
                     totalRowCount={totalRowCount}
                 >
-                    <div className="mt-2 flex items-center justify-between">
-                        <div className="flex w-full items-center gap-2">
-                            <Input
-                                placeholder="Search by policy name..."
-                                value={filters.search || ''}
-                                onChange={(e) => setFilters({ ...filters, search: e.target.value })}
-                                onKeyDown={handleKeyDown}
-                                className="!max-w-sm"
-                            />
-                            <FilterActionButtons
-                                onApplyFilters={handleApplyFilters}
-                                onClearClick={handleClearSearch}
-                                showClearButton={showClearButton}
-                            />
-                        </div>
+<div className="mt-2 flex items-center justify-between">
+                            <div className="flex w-full items-center gap-2">
+                                <Input
+                                    placeholder="Search by policy name..."
+                                    value={filters.search || ''}
+                                    onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+                                    onKeyDown={handleKeyDown}
+                                    className="!max-w-sm"
+                                />
+                                <FilterActionButtons
+                                    onApplyFilters={handleApplyFilters}
+                                    onClearClick={handleClearSearch}
+                                    showClearButton={showClearButton}
+                                />
+                            </div>
 
-                        <Button
-                            onClick={() => {
-                                if (
-                                    hasPermission(userGroupPermissions, MODULE_CODE, [
-                                        SYSTEM_PERMISSIONS.CREATE,
-                                    ])
-                                ) {
-                                    onAddData();
-                                } else {
-                                    setIsPermissionDeniedOpen(true);
-                                }
-                            }}
-                            className="flex items-center gap-2"
-                        >
-                            <Plus className="h-4 w-4" />
-                            Add Pricing Policy
-                        </Button>
-                    </div>
-                </DataTable>
+                            <div className="flex items-center gap-2">
+                                <Button
+                                    variant="outline"
+                                    onClick={() => setIsResolveOpen(true)}
+                                    className="flex items-center gap-2"
+                                >
+                                    <FlaskConical className="h-4 w-4" />
+                                    Test Resolve
+                                </Button>
+                                <Button
+                                    onClick={() => {
+                                        if (
+                                            hasPermission(userGroupPermissions, MODULE_CODE, [
+                                                SYSTEM_PERMISSIONS.CREATE,
+                                            ])
+                                        ) {
+                                            onAddData();
+                                        } else {
+                                            setIsPermissionDeniedOpen(true);
+                                        }
+                                    }}
+                                    className="flex items-center gap-2"
+                                >
+                                    <Plus className="h-4 w-4" />
+                                    Add Pricing Policy
+                                </Button>
+                            </div>
+                        </div>
+                    </DataTable>
 
                 {open && (
-                    <PricingPolicyForm open={open} onClose={onClose} editData={editData} key={editData?.id || null} />
+                    <PricingPolicyForm
+                        open={open}
+                        onClose={onClose}
+                        editData={resolvedEditData}
+                        key={resolvedEditData?.id || null}
+                    />
                 )}
+
+                <PricingPolicyResolveDialog open={isResolveOpen} onClose={() => setIsResolveOpen(false)} />
 
                 <ConfirmDialog
                     open={isDeleteOpen}

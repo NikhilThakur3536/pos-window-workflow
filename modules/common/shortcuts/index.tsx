@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -43,11 +43,44 @@ const ShortcutManagement = () => {
         offset: pagination.pageIndex * pagination.pageSize,
     });
 
-    const rows: ShortcutRecord[] = query?.data?.data?.rows || [];
-    const totalRowCount = query?.data?.data?.count || 0;
+    const rows: ShortcutRecord[] = Array.isArray(query?.data?.data) ? query.data.data : (query?.data?.data?.rows || []);
+    const totalRowCount = rows.length;
 
     const menuQuery = useGetCompanyMenuList({ limit: 1000, offset: 0 });
-    const menus: CompanyMenuItem[] = menuQuery?.data?.data?.rows || [];
+    const allMenus: CompanyMenuItem[] = Array.isArray(menuQuery?.data?.data)
+        ? menuQuery.data.data
+        : (menuQuery.data?.data?.rows || []);
+
+    // Order the menu tree so parents appear before their children.
+    const menus = useMemo(() => {
+        const childrenByParent = new Map<string, CompanyMenuItem[]>();
+        for (const item of allMenus) {
+            if (!item.parentId) continue;
+            const list = childrenByParent.get(item.parentId) || [];
+            list.push(item);
+            childrenByParent.set(item.parentId, list);
+        }
+        const ordered: CompanyMenuItem[] = [];
+        const seen = new Set<string>();
+        for (const item of allMenus) {
+            if (item.parentId) continue;
+            ordered.push(item);
+            seen.add(item.id);
+            for (const child of childrenByParent.get(item.id) || []) {
+                ordered.push(child);
+                seen.add(child.id);
+            }
+        }
+        for (const item of allMenus) {
+            if (!seen.has(item.id)) ordered.push(item);
+        }
+        return ordered;
+    }, [allMenus]);
+
+    const menuDisplayLabel = (menu: CompanyMenuItem) => {
+        const parent = menu.parent || (menu.parentId ? menus.find((m) => m.id === menu.parentId) : null);
+        return parent?.label ? `${parent.label} / ${menu.label}` : menu.label || menu.href || menu.id;
+    };
 
     const tillQuery = useGetTills({ limit: 1000, offset: 0 });
     const tills: TillDetails[] = tillQuery?.data?.data?.rows || [];
@@ -239,6 +272,7 @@ const ShortcutManagement = () => {
                 onClose={() => setFormOpen(false)}
                 editTarget={editTarget}
                 menus={menus}
+                menuDisplayLabel={menuDisplayLabel}
                 tills={tills}
                 isPending={createMutation.isPending || updateMutation.isPending}
                 onCreate={(payload) =>
@@ -279,6 +313,7 @@ interface ShortcutFormDialogProps {
     onClose: () => void;
     editTarget: ShortcutRecord | null;
     menus: CompanyMenuItem[];
+    menuDisplayLabel: (menu: CompanyMenuItem) => string;
     tills: TillDetails[];
     isPending: boolean;
     onCreate: (payload: {
@@ -304,7 +339,7 @@ interface ShortcutFormDialogProps {
     }) => void;
 }
 
-const ShortcutFormDialog = ({ open, onClose, editTarget, menus, tills, isPending, onCreate, onUpdate }: ShortcutFormDialogProps) => {
+const ShortcutFormDialog = ({ open, onClose, editTarget, menus, menuDisplayLabel, tills, isPending, onCreate, onUpdate }: ShortcutFormDialogProps) => {
     const [type, setType] = useState<ShortcutType>(editTarget?.type || 'MENU');
     const [keyCombo, setKeyCombo] = useState(editTarget?.keyCombo || '');
     const [menuId, setMenuId] = useState(editTarget?.menuId || '');
@@ -390,7 +425,7 @@ const ShortcutFormDialog = ({ open, onClose, editTarget, menus, tills, isPending
                                 <SelectContent>
                                     {menus.map((menu) => (
                                         <SelectItem key={menu.id} value={menu.id}>
-                                            {menu.label || menu.href || menu.id}
+                                            {menuDisplayLabel(menu)}
                                         </SelectItem>
                                     ))}
                                 </SelectContent>

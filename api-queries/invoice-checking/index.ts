@@ -366,7 +366,7 @@ export type InvoiceCheckStatus = (typeof INVOICE_CHECK_STATUSES)[number];
 export const INVOICE_DISCREPANCY_ACTIONS = ['CLAIM', 'RETURN', 'REJECT'] as const;
 export type InvoiceDiscrepancyAction = (typeof INVOICE_DISCREPANCY_ACTIONS)[number];
 
-export const INVOICE_DISCREPANCY_TYPES = ['SHORT', 'EXCESS', 'DAMAGED', 'WRONG_ITEM', 'PRICE', 'EXPIRY'] as const;
+export const INVOICE_DISCREPANCY_TYPES = ['SHORT', 'EXCESS', 'DAMAGED', 'WRONG_ITEM', 'PRICE', 'EXPIRY','NONE'] as const;
 export type InvoiceDiscrepancyType = (typeof INVOICE_DISCREPANCY_TYPES)[number];
 
 export const INVOICE_SOURCE_DOCUMENT_TYPES = [

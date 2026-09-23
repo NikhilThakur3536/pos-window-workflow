@@ -34,10 +34,7 @@ export interface ShortcutRecord {
 export interface ShortcutListResponse {
     success: boolean;
     message: string;
-    data: {
-        count?: number;
-        rows: ShortcutRecord[];
-    };
+    data: ShortcutRecord[];
 }
 
 export const getShortcutsList = async (props: { type?: ShortcutType; limit?: number; offset?: number }) => {

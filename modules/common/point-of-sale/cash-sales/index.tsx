@@ -64,6 +64,7 @@ import {
 import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approval-required';
 import ApprovalDialog from '@/components/approval/ApprovalDialog';
 import { useRouter } from 'next/router';
+import { useResolvePricingMatrix } from '@/api-queries/pricing-policy';
 import { useActiveTillSession, getTillBalanceStatus, isTillSessionActive } from '@/api-queries/till-session';
 import { useTillSessionState } from '@/stores/till-session.store';
 import OpenTillDialog from './open-till-dialog';
@@ -181,6 +182,13 @@ export default function POSScreen() {
     const debounceRef = useRef<NodeJS.Timeout | null>(null);
     const createVoidedSale = useCreateVoidedSales();
     const createSuspendedSale = useCreateSuspendedSale();
+
+    // Pricing matrix override resolution (mirrors Account Sales). Re-solves every
+    // time a line discount / price / quantity changes so the cashier sees the
+    // approval-required state before reaching the payment screen.
+    const pricingMatrixMutation = useResolvePricingMatrix();
+    const [hasDiscountOverride, setHasDiscountOverride] = useState(false);
+    const hasDiscountOverrideRef = useRef(false);
 
     const [showQuickAddDialog, setShowQuickAddDialog] = useState(false);
     const [quickAddProduct, setQuickAddProduct] = useState<StockDetails | null>(null);
@@ -937,7 +945,88 @@ const handleConfirmQuickAdd = useCallback(() => {
         });
     }, []);
 
-    const handleAcceptPayment = useCallback(() => {
+    // Pricing matrix override helpers (mirrors Account Sales). A line counts as an
+    // override when a manual discount was applied or the unit price differs from
+    // the configured price; quantity changes are covered because they auto-discount.
+    const generateSecurityReference = (): string => {
+        return `POS-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
+    };
+    const isItemDiscounted = useCallback((item: CashSaleCartItem) => {
+        if (item.isDiscountOverride || item.discountOverride) return true;
+        return (item.discount || 0) > 0 || (item.dispositionDiscountAmount || 0) > 0;
+    }, []);
+    const isItemPriceOverridden = useCallback((item: CashSaleCartItem) => {
+        if (item.isPriceOverride || item.priceOverride) return true;
+        const basePrice = item.selectedPricing?.priceInclusive;
+        if (basePrice == null) return false;
+        return Math.abs((item.unitPrice || 0) - basePrice) > 0.001;
+    }, []);
+
+    // Resolve is only needed when the cart actually carries a discount or a
+    // changed/overridden price. A plain cart on the backend price with zero
+    // discount can skip it (checkout still re-checks as a safety net).
+    const hasPricingOverride = useMemo(() => {
+        const hasDocumentDiscount = Number(appliedPromotionDiscount || 0) > 0;
+        const hasLineOverride = cartItems.some((item) => isItemDiscounted(item) || isItemPriceOverridden(item));
+        return hasDocumentDiscount || hasLineOverride;
+    }, [cartItems, appliedPromotionDiscount, isItemDiscounted, isItemPriceOverridden]);
+
+    const checkPricingOverride = useCallback(async () => {
+        if (!cartItems.length || !hasPricingOverride) {
+            hasDiscountOverrideRef.current = false;
+            setHasDiscountOverride(false);
+            return false;
+        }
+        try {
+            const response = await pricingMatrixMutation.mutateAsync({
+                transactionType: 'POS',
+                ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
+                discountAmount: cartItems.reduce((sum, item) => sum + (item.discount || 0), 0),
+                items: cartItems.map((item) => ({
+                    companyStockDetailId: item.id,
+                    ...(item.companyStockPricingId || item.selectedPricing?.id
+                        ? { companyStockPricingId: item.companyStockPricingId || item.selectedPricing?.id }
+                        : {}),
+                    ...(item.selectedPricing?.companyStockPricingTypeId
+                        ? { companyStockPricingTypeId: item.selectedPricing.companyStockPricingTypeId }
+                        : {}),
+                    quantity: item.quantity,
+                    unitPrice: item.unitPrice,
+                    discount: item.discount || 0,
+                    ...(item.selectedPricing?.priceInclusive != null
+                        ? { originalUnitPrice: item.selectedPricing.priceInclusive }
+                        : {}),
+                    isDiscountOverride: isItemDiscounted(item),
+                    isPriceOverride: isItemPriceOverridden(item),
+                })),
+            });
+            const required = (response?.requiredActions || []).includes('POS_DISCOUNT_OVERRIDE');
+            hasDiscountOverrideRef.current = required;
+            setHasDiscountOverride(required);
+            return required;
+        } catch {
+            hasDiscountOverrideRef.current = false;
+            setHasDiscountOverride(false);
+            return false;
+        }
+    }, [cartItems, hasPricingOverride, selectedDebtor, pricingMatrixMutation, isItemDiscounted, isItemPriceOverridden]);
+
+    // Debounced re-resolve while the cashier edits lines — only when the cart
+    // actually carries a discount or price override, so a plain cart never hits
+    // the resolve endpoint.
+    useEffect(() => {
+        if (!cartItems.length || !hasPricingOverride) {
+            hasDiscountOverrideRef.current = false;
+            setHasDiscountOverride(false);
+            return;
+        }
+        const timer = setTimeout(() => {
+            void checkPricingOverride();
+        }, 600);
+        return () => clearTimeout(timer);
+    }, [cartItems, hasPricingOverride, appliedPromotionDiscount]);
+
+    const handleAcceptPayment = useCallback(async () => {
         if (cartItems.length === 0) {
             toast.error('Cart is empty. Please add products before accepting payment.');
             return;
@@ -945,6 +1034,10 @@ const handleConfirmQuickAdd = useCallback(() => {
         if (isCheckingCashOfficeRouting) {
             return;
         }
+
+        // Refresh the pricing-matrix override state so the reason /
+        // securityRequestReference decision in the payment payload is up to date.
+        await checkPricingOverride();
 
         // Till session gate: checkout is blocked until the cashier has an assigned
         // till with an opened session. Offline queue/session handling is not
@@ -987,7 +1080,6 @@ const handleConfirmQuickAdd = useCallback(() => {
         );
     }, [
         cartItems.length,
-        isOnline,
         total,
         selectedDebtor,
         isCheckingCashOfficeRouting,
@@ -995,6 +1087,7 @@ const handleConfirmQuickAdd = useCallback(() => {
         activeTillSessionQuery.isFetched,
         activeTillSessionQuery.isError,
         activeTillSession,
+        checkPricingOverride,
     ]);
 
     const handleResetAllSaleState = useCallback(() => {
@@ -1012,6 +1105,8 @@ const handleConfirmQuickAdd = useCallback(() => {
         setFastScanMode(false);
         setCashOfficeRouting(null);
         setIsCheckingCashOfficeRouting(false);
+        hasDiscountOverrideRef.current = false;
+        setHasDiscountOverride(false);
     }, []);
 
     const getAppliedDiscountObj = (data: CashSalesDetails) => ({
@@ -1152,7 +1247,24 @@ const handleConfirmQuickAdd = useCallback(() => {
                     : {}),
             };
 
-            createCashSales(payload, {
+            // When a discount / price override was flagged by the pricing matrix (or the
+            // invoice carries a payment-time / promotion / loyalty discount), annotate the
+            // request so the server can run its approval flow (returns 428 when a token
+            // is still missing).
+            const hasDocumentDiscount =
+                Number(manualDiscount || 0) > 0 ||
+                Number(appliedPromotionDiscount || 0) > 0 ||
+                Number(loyaltyPointRes?.redeemableValue || 0) > 0;
+            const payloadWithOverride =
+                hasDiscountOverrideRef.current || hasDocumentDiscount
+                    ? {
+                          ...payload,
+                          reason: 'Discount override requested',
+                          securityRequestReference: generateSecurityReference(),
+                      }
+                    : payload;
+
+            createCashSales(payloadWithOverride, {
                 onSuccess: async (data) => {
                     if (data.success) {
                         if (isOnline) {
@@ -1861,6 +1973,14 @@ const handleConfirmQuickAdd = useCallback(() => {
                             />
                         </div>
                     </div>
+
+                    {hasDiscountOverride && (
+                        <div className="px-4 py-2">
+                            <span className="text-xs text-amber-600">
+                                Approval required: a line discount or price exceeds the allowed limit
+                            </span>
+                        </div>
+                    )}
 
                     <div className="mt-4 flex items-center justify-between border-t pt-4">
                         <div className="flex items-center gap-2">

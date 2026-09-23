@@ -577,7 +577,7 @@ function GRVDetailsForm() {
 
             return {
                 companyStockDetailId: invItem.companyStockDetailId,
-                companyTaxRateId: invItem.CompanyStockDetail?.companyTaxRateId || '',
+                companyTaxRateId: invItem.companyTaxRateId || invItem.CompanyStockDetail?.companyTaxRateId || '',
                 description: invItem.description || invItem.CompanyStockDetail?.description || invItem.skuCode || 'Product',
                 unitPrice,
                 originalUnitPrice: unitPrice,
