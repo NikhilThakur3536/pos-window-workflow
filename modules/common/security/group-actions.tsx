@@ -1,7 +1,8 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import {
@@ -16,7 +17,7 @@ import {
 import { useGetUserGroups, type UserGroupDetails } from '@/api-queries/user-groups';
 import SelectPopover from '@/components/select-popover';
 import { toast } from 'sonner';
-import { Save, Check, X } from 'lucide-react';
+import { Save, Check, X, Search, ChevronDown, ChevronRight } from 'lucide-react';
 
 interface GroupActionsProps {
     initialGroupId?: string;
@@ -24,6 +25,13 @@ interface GroupActionsProps {
 
 const GroupActions = ({ initialGroupId }: GroupActionsProps) => {
     const [groupId, setGroupId] = useState<string>(initialGroupId || '');
+    const [search, setSearch] = useState('');
+    const [debouncedSearch, setDebouncedSearch] = useState('');
+
+    useEffect(() => {
+        const timer = setTimeout(() => setDebouncedSearch(search), 300);
+        return () => clearTimeout(timer);
+    }, [search]);
 
     const { data: groupsRes, isLoading: groupsLoading } = useGetUserGroups({ limit: 1000 });
     const groups: UserGroupDetails[] = groupsRes?.data || [];
@@ -31,7 +39,7 @@ const GroupActions = ({ initialGroupId }: GroupActionsProps) => {
     const { data: actionsTreeRes, isLoading: actionsLoading } = useGetSecurityActionsTree();
     const actionsTree = actionsTreeRes?.data || [];
 
-    const groupActionsQuery = useGetGroupActions(groupId || null);
+    const groupActionsQuery = useGetGroupActions(groupId || null, debouncedSearch);
     const groupActions: GroupActionPermissionItem[] = groupActionsQuery?.data?.data || [];
 
     const updateMutation = useUpdateGroupActions();
@@ -45,6 +53,22 @@ const GroupActions = ({ initialGroupId }: GroupActionsProps) => {
         }
         return map;
     }, [groupActions]);
+
+    const filteredTree = useMemo(() => {
+        const q = debouncedSearch.trim().toLowerCase();
+        if (!q) return actionsTree;
+        return actionsTree
+            .map((mod) => ({
+                ...mod,
+                actions: mod.actions.filter(
+                    (a) =>
+                        a.name.toLowerCase().includes(q) ||
+                        a.code.toLowerCase().includes(q) ||
+                        mod.moduleName.toLowerCase().includes(q),
+                ),
+            }))
+            .filter((mod) => mod.actions.length > 0);
+    }, [actionsTree, debouncedSearch]);
 
     const [localMap, setLocalMap] = useState<Record<string, GroupActionPermissionItem>>({});
 
@@ -156,19 +180,28 @@ const GroupActions = ({ initialGroupId }: GroupActionsProps) => {
                     </Card>
                 ) : (
                     <Card>
-                        <CardHeader>
+                        <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
                             <CardTitle className="text-sm">Group Action Permissions</CardTitle>
+                            <div className="relative">
+                                <Search className="text-muted-foreground absolute top-1/2 left-2 h-4 w-4 -translate-y-1/2" />
+                                <Input
+                                    placeholder="Search actions..."
+                                    value={search}
+                                    onChange={(e) => setSearch(e.target.value)}
+                                    className="h-8 w-56 pl-7 text-xs"
+                                />
+                            </div>
                         </CardHeader>
                         <CardContent className="space-y-4">
-                            {actionsTree?.length ? (
+                            {filteredTree?.length ? (
                                 <ActionTree
-                                    nodes={actionsTree}
+                                    nodes={filteredTree}
                                     getEffective={getEffective}
                                     onToggle={toggle}
                                 />
                             ) : (
                                 <div className="text-muted-foreground py-6 text-center text-sm">
-                                    No actions found.
+                                    {debouncedSearch ? 'No actions match the search.' : 'No actions found.'}
                                 </div>
                             )}
                         </CardContent>
@@ -186,6 +219,20 @@ interface ActionTreeProps {
 }
 
 const ActionTree = ({ nodes, getEffective, onToggle }: ActionTreeProps) => {
+    const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set(nodes.map((n) => n.moduleId)));
+
+    const toggleModule = (moduleId: string) => {
+        setCollapsed((prev) => {
+            const next = new Set(prev);
+            if (next.has(moduleId)) {
+                next.delete(moduleId);
+            } else {
+                next.add(moduleId);
+            }
+            return next;
+        });
+    };
+
     return (
         <div className="rounded-md border">
             <div
@@ -199,21 +246,38 @@ const ActionTree = ({ nodes, getEffective, onToggle }: ActionTreeProps) => {
                 <div className="text-center">STATUS</div>
             </div>
             <div role="rowgroup">
-                {nodes.map((module) => (
-                    <div key={module.moduleId} className="border-t">
-                        <div className="bg-muted/40 text-muted-foreground px-3 py-2 text-xs font-semibold">
-                            {module.moduleName}
-                            <span className="ml-2 font-mono text-[10px]">{module.moduleCode}</span>
+                {nodes.map((module) => {
+                    const isCollapsed = collapsed.has(module.moduleId);
+                    return (
+                        <div key={module.moduleId} className="border-t">
+                            <button
+                                type="button"
+                                onClick={() => toggleModule(module.moduleId)}
+                                className="bg-muted/40 text-muted-foreground flex w-full items-center gap-2 px-3 py-2 text-xs font-semibold"
+                            >
+                                {isCollapsed ? <ChevronRight size={16} /> : <ChevronDown size={16} />}
+                                <span className="text-sm font-semibold">{module.moduleName}</span>
+                                <span className="ml-1 font-mono text-[10px]">{module.moduleCode}</span>
+                                <span className="ml-auto text-[10px] font-normal">
+                                    {module.actions.length} {module.actions.length === 1 ? 'action' : 'actions'}
+                                </span>
+                            </button>
+                            {!isCollapsed &&
+                                (module.actions.length ? (
+                                    module.actions.map((action) => (
+                                        <ActionRow
+                                            key={action.code}
+                                            node={action}
+                                            getEffective={getEffective}
+                                            onToggle={onToggle}
+                                        />
+                                    ))
+                                ) : (
+                                    <div className="text-muted-foreground px-3 py-3 text-center text-xs">No actions</div>
+                                ))}
                         </div>
-                        {module.actions.length ? (
-                            module.actions.map((action) => (
-                                <ActionRow key={action.code} node={action} getEffective={getEffective} onToggle={onToggle} />
-                            ))
-                        ) : (
-                            <div className="text-muted-foreground px-3 py-3 text-center text-xs">No actions</div>
-                        )}
-                    </div>
-                ))}
+                    );
+                })}
             </div>
         </div>
     );
