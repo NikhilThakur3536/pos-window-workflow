@@ -65,6 +65,8 @@ ScrollText,
     DollarSign,
     Scale,
     PackageSearch,
+    MapPin,
+    Route,
     Send,
 } from 'lucide-react';
 
@@ -275,7 +277,8 @@ export const getMenuData = (
                            isMenuPermission(SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDER_SETUP.code) ||
                            isMenuPermission(SYSTEM_MODULES.PROCESSING.DELIVERY_SCHEDULE.code) ||
                            isMenuPermission(SYSTEM_MODULES.PROCESSING.DISPATCH_AND_RECEIPT.code) ||
-                           isMenuPermission(SYSTEM_MODULES.PROCESSING.STOCK_BATCH_ALLOCATION.code)
+                           isMenuPermission(SYSTEM_MODULES.PROCESSING.STOCK_BATCH_ALLOCATION.code) ||
+                           isMenuPermission(SYSTEM_MODULES.PROCESSING.AISLE_PICKLIST.code)
                                ? [
                                      {
                                          label: 'Company Debtor Orders',
@@ -317,15 +320,24 @@ export const getMenuData = (
                                                         },
                                                     ]
                                                   : []),
-                                              ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.STOCK_BATCH_ALLOCATION.code)
-                                                  ? [
-                                                        {
-                                                            label: 'Stock Batch Allocation',
-                                                            href: '/processing/company-debtor-orders/stock-batch-allocation',
-                                                            icon: PackageSearch,
-                                                        },
-                                                    ]
-                                                  : []),
+...(isMenuPermission(SYSTEM_MODULES.PROCESSING.STOCK_BATCH_ALLOCATION.code)
+                                                   ? [
+                                                         {
+                                                             label: 'Stock Batch Allocation',
+                                                             href: '/processing/company-debtor-orders/stock-batch-allocation',
+                                                             icon: PackageSearch,
+                                                         },
+                                                     ]
+                                                   : []),
+                                               ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.AISLE_PICKLIST.code)
+                                                   ? [
+                                                         {
+                                                             label: 'Aisle Picklist',
+                                                             href: '/processing/company-debtor-orders/aisle-picklist',
+                                                             icon: Route,
+                                                         },
+                                                     ]
+                                                   : []),
                                           ],
                                      },
                                  ]
@@ -497,7 +509,8 @@ export const getMenuData = (
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code) ||
                           isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.STOCK_COUNT_VARIANCE_LOG.code) ||
-                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.PACKAGING_BARCODES.code)
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.PACKAGING_BARCODES.code) ||
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.WAREHOUSE_LOCATIONS.code)
                               ? [
                                     {
                                         label: 'Stock Inventory',
@@ -531,6 +544,17 @@ export const getMenuData = (
                                                           label: 'Packaging Barcodes',
                                                           href: '/stocks/inventory/packaging-barcodes',
                                                           icon: Barcode,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.WAREHOUSE_LOCATIONS.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Warehouse Locations',
+                                                          href: '/stocks/inventory/warehouse-locations',
+                                                          icon: MapPin,
                                                       },
                                                   ]
                                                 : []),
@@ -1062,7 +1086,8 @@ export const getMenuData = (
                            isMenuPermission(SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDER_SETUP.code) ||
                            isMenuPermission(SYSTEM_MODULES.PROCESSING.DELIVERY_SCHEDULE.code) ||
                            isMenuPermission(SYSTEM_MODULES.PROCESSING.DISPATCH_AND_RECEIPT.code) ||
-                           isMenuPermission(SYSTEM_MODULES.PROCESSING.STOCK_BATCH_ALLOCATION.code)
+                           isMenuPermission(SYSTEM_MODULES.PROCESSING.STOCK_BATCH_ALLOCATION.code) ||
+                           isMenuPermission(SYSTEM_MODULES.PROCESSING.AISLE_PICKLIST.code)
                                ? [
                                      {
                                          label: 'Company Debtor Orders',
@@ -1104,15 +1129,24 @@ export const getMenuData = (
                                                         },
                                                      ]
                                                   : []),
-                                              ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.STOCK_BATCH_ALLOCATION.code)
-                                                  ? [
-                                                        {
-                                                            label: 'Stock Batch Allocation',
-                                                            href: '/processing/company-debtor-orders/stock-batch-allocation',
-                                                            icon: PackageSearch,
-                                                        },
-                                                    ]
-                                                  : []),
+...(isMenuPermission(SYSTEM_MODULES.PROCESSING.STOCK_BATCH_ALLOCATION.code)
+                                                   ? [
+                                                         {
+                                                             label: 'Stock Batch Allocation',
+                                                             href: '/processing/company-debtor-orders/stock-batch-allocation',
+                                                             icon: PackageSearch,
+                                                         },
+                                                     ]
+                                                   : []),
+                                               ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.AISLE_PICKLIST.code)
+                                                   ? [
+                                                         {
+                                                             label: 'Aisle Picklist',
+                                                             href: '/processing/company-debtor-orders/aisle-picklist',
+                                                             icon: Route,
+                                                         },
+                                                     ]
+                                                   : []),
                                           ],
                                      },
                                  ]
@@ -1391,7 +1425,8 @@ export const getMenuData = (
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code) ||
                           isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.STOCK_COUNT_VARIANCE_LOG.code) ||
-                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.PACKAGING_BARCODES.code)
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.PACKAGING_BARCODES.code) ||
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.WAREHOUSE_LOCATIONS.code)
                               ? [
                                     {
                                         label: 'Stock Inventory',
@@ -1425,6 +1460,17 @@ export const getMenuData = (
                                                           label: 'Packaging Barcodes',
                                                           href: '/stocks/inventory/packaging-barcodes',
                                                           icon: Barcode,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.WAREHOUSE_LOCATIONS.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Warehouse Locations',
+                                                          href: '/stocks/inventory/warehouse-locations',
+                                                          icon: MapPin,
                                                       },
                                                   ]
                                                 : []),

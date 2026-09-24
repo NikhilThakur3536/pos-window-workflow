@@ -10,6 +10,7 @@ const MastersList = () => {
         { name: 'Stock Variants', href: '/utilities/set-up/masters/stock-variants', icon: Tags },
         { name: 'Pricing Types', href: '/utilities/set-up/masters/pricing-types', icon: TicketPercent },
         { name: 'Categories & Sub Categories', href: '/utilities/set-up/masters/categories', icon: Grid },
+        { name: 'Stock Ranges', href: '/utilities/set-up/masters/stock-ranges', icon: Layers },
         { name: 'Price Variant Groups', href: '/utilities/set-up/masters/price-variant-groups/sell-price', icon: Tags },
         { name: 'Warehouse', href: '/utilities/set-up/masters/warehouse', icon: Warehouse },
         { name: 'Bank Account Types', href: '/utilities/set-up/masters/bank-account', icon: Building2 },

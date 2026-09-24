@@ -197,20 +197,39 @@ export const PICKLIST_SORT_OPTIONS = ['AISLE', 'ALPHABETICAL'] as const;
 export type PicklistSortBy = (typeof PICKLIST_SORT_OPTIONS)[number];
 
 export interface WarehousePicklistLine {
+    saleOrderItemId?: string;
     companyStockDetailId?: string;
-    description?: string;
     itemCode?: string;
+    productName?: string;
+    description?: string;
+    requestedQuantity?: number;
+    allocatedQuantity?: number;
+    pickedQuantity?: number;
+    dispatchedQuantity?: number;
+    shortageQuantity?: number;
+    companyStockInventoryId?: string | null;
     batchNumber?: string;
     expiryDate?: string;
-    quantity?: number;
-    allocatedQuantity?: number;
     stockDispatchAllocationId?: string;
     warehouseLocationId?: string | null;
-    warehouseLocationName?: string;
+    locationType?: string;
+    locationCode?: string;
+    locationName?: string;
     locationPath?: string;
+    locationCodePath?: string;
     displayPath?: string;
     codePath?: string;
+    locationSequence?: Array<{ locationType?: string; code?: string; name?: string; id?: string } | string>;
     [key: string]: unknown;
+}
+
+export interface PicklistSummary {
+    lineCount: number;
+    requestedQuantity: number;
+    allocatedQuantity: number;
+    pickedQuantity: number;
+    shortageQuantity: number;
+    unassignedLocationLines: number;
 }
 
 export interface GeneratePicklistInput {
@@ -220,10 +239,23 @@ export interface GeneratePicklistInput {
     sortBy: PicklistSortBy;
 }
 
+export interface GeneratePicklistData {
+    sourceDocumentType?: string;
+    sourceDocumentId?: string;
+    sourceDocumentNumber?: string;
+    companyDebtorId?: string;
+    warehouseId?: string;
+    lifecycleStatus?: string;
+    lifecycleVersion?: number;
+    sortBy?: PicklistSortBy;
+    summary?: PicklistSummary;
+    rows?: WarehousePicklistLine[];
+}
+
 export interface GeneratePicklistResponse {
     success: boolean;
     message: string;
-    data?: WarehousePicklistLine[] | { rows?: WarehousePicklistLine[]; items?: WarehousePicklistLine[] } | null;
+    data?: GeneratePicklistData | WarehousePicklistLine[] | null;
 }
 
 export async function generateWarehousePicklist(

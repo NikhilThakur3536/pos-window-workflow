@@ -87,6 +87,14 @@ export interface StockDetails {
     majorDepartmentId: string | null;
     minorDepartmentId: string | null;
     rangeId: string | null;
+    range?: {
+        id: string;
+        name: string;
+        code?: string | null;
+        description?: string | null;
+        subCategoryId?: string;
+        status?: string;
+    } | null;
     cycleId: string | null;
     companyTaxRateId: string | null;
     companyItemCode: string | null;

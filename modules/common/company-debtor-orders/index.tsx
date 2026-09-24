@@ -7,6 +7,7 @@ import Configuration from './configuration';
 import DeliverySchedule from './delivery-schedule';
 import DispatchReceipt from './dispatch-receipt';
 import StockBatchAllocation from './stock-batch-allocation';
+import AislePicklist from './aisle-picklist';
 import { useRouter } from 'next/router';
 
 export type CompanyDebtorOrdersTab =
@@ -14,7 +15,8 @@ export type CompanyDebtorOrdersTab =
     | 'setup'
     | 'delivery-schedule'
     | 'dispatch-receipt'
-    | 'stock-batch-allocation';
+    | 'stock-batch-allocation'
+    | 'aisle-picklist';
 
 const CompanyDebtorOrders = ({ initialTab }: { initialTab?: CompanyDebtorOrdersTab }) => {
     const router = useRouter();
@@ -36,7 +38,9 @@ const CompanyDebtorOrders = ({ initialTab }: { initialTab?: CompanyDebtorOrdersT
                     ? `${base}/dispatch-receipt`
                     : value === 'stock-batch-allocation'
                       ? `${base}/stock-batch-allocation`
-                      : base,
+                      : value === 'aisle-picklist'
+                        ? `${base}/aisle-picklist`
+                        : base,
             undefined,
             { shallow: true },
         );
@@ -51,6 +55,7 @@ const CompanyDebtorOrders = ({ initialTab }: { initialTab?: CompanyDebtorOrdersT
                     <TabsTrigger value="delivery-schedule">Delivery Schedule</TabsTrigger>
                     <TabsTrigger value="dispatch-receipt">Dispatch & Receipt</TabsTrigger>
                     <TabsTrigger value="stock-batch-allocation">Stock Batch Allocation</TabsTrigger>
+                    <TabsTrigger value="aisle-picklist">Aisle Picklist</TabsTrigger>
                 </TabsList>
                 <TabsContent value="orders">
                     <Orders />
@@ -66,6 +71,9 @@ const CompanyDebtorOrders = ({ initialTab }: { initialTab?: CompanyDebtorOrdersT
                 </TabsContent>
                 <TabsContent value="stock-batch-allocation">
                     <StockBatchAllocation />
+                </TabsContent>
+                <TabsContent value="aisle-picklist">
+                    <AislePicklist />
                 </TabsContent>
             </Tabs>
         </div>
