@@ -94,7 +94,7 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
         },
     });
 
-    const { handleSubmit, control, watch, setValue, getValues } = form;
+    const { handleSubmit, control } = form;
 
     function onSubmit(values: StockInventoryCreateSchema | StockInventoryUpdateSchema) {
         const payload = cleanDataPayload(values);
@@ -345,9 +345,6 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
                                                                 : e.target.valueAsNumber;
 
                                                             field.onChange(value);
-
-                                                            const reserved = getValues('reservedStock') || 0;
-                                                            setValue('availableStock', value + reserved);
                                                         }}
                                                         className="h-7 text-xs"
                                                     />
@@ -376,9 +373,6 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
                                                                 : e.target.valueAsNumber;
 
                                                             field.onChange(value);
-
-                                                            const stock = getValues('stockOnHand') || 0;
-                                                            setValue('availableStock', stock + value);
                                                         }}
                                                         className="h-7 text-xs"
                                                     />
@@ -407,9 +401,6 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
                                                                 : e.target.valueAsNumber;
 
                                                             field.onChange(value);
-
-                                                            const reserved = getValues('reservedStock') || 0;
-                                                            setValue('stockOnHand', value - reserved);
                                                         }}
                                                         className="h-7 text-xs"
                                                     />

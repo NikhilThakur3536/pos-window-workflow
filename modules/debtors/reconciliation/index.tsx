@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
@@ -22,6 +22,7 @@ import SelectPopover from '@/components/select-popover';
 import ApprovalDialog from '@/components/approval/ApprovalDialog';
 import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approval-required';
 import { useDebtorList } from '@/api-queries/debtor';
+import useTableFilters from '@/components/list-only-table/use-table-filters';
 import {
     useGetReconciliationSummary,
     useGetReconciliationUnmatched,
@@ -66,9 +67,11 @@ const ReconciliationModule = ({ moduleCode }: ReconciliationModuleProps) => {
     const [dateTo, setDateTo] = useState(() => moment().format('YYYY-MM-DD'));
     const [applied, setApplied] = useState(false);
 
+    const { pagination, setPagination } = useTableFilters({});
+
     // Allocation flow
     const [allocateTarget, setAllocateTarget] = useState<ReconciliationSourceRow | null>(null);
-    const [allocationMap, setAllocationMap] = useState<Record<string, number>>({});
+    const [allocationMap, setAllocationMap] = useState<Record<string, string>>({});
     const [allocationDate, setAllocationDate] = useState(() => moment().format('YYYY-MM-DD'));
 
     // Session batches (no list endpoint for reconciliation batches)
@@ -86,10 +89,10 @@ const ReconciliationModule = ({ moduleCode }: ReconciliationModuleProps) => {
             ...(companyDebtorId ? { companyDebtorId } : {}),
             dateFrom: applied ? dateFrom : undefined,
             dateTo: applied ? dateTo : undefined,
-            limit: 50,
-            offset: 0,
+            limit: pagination.pageSize,
+            offset: pagination.pageIndex * pagination.pageSize,
         }),
-        [companyDebtorId, dateFrom, dateTo, applied],
+        [companyDebtorId, dateFrom, dateTo, applied, pagination.pageIndex, pagination.pageSize],
     );
 
     // Queries
@@ -129,18 +132,47 @@ const ReconciliationModule = ({ moduleCode }: ReconciliationModuleProps) => {
     const isOverAllocated = totalAllocated > sourceUnallocated;
 
     const setInvoiceAmount = (invoiceId: string, value: string) => {
-        const parsed = Number(value);
         setAllocationMap((prev) => {
             const next = { ...prev };
-            if (isNaN(parsed) || parsed <= 0) delete next[invoiceId];
-            else next[invoiceId] = parsed;
+            if (value === '' || value === null || value === undefined) delete next[invoiceId];
+            else next[invoiceId] = value;
             return next;
         });
     };
 
-    const applyFilters = () => setApplied(true);
+    const allocationMapRef = useRef(allocationMap);
+    allocationMapRef.current = allocationMap;
+    const setInvoiceAmountRef = useRef(setInvoiceAmount);
+    setInvoiceAmountRef.current = setInvoiceAmount;
+
+    const allocationAmountCell = useCallback<ColumnDef<ReconciliationEligibleInvoice>['cell']>(
+        ({ row }) => {
+            const invoiceId = row.original.debtorInvoicingOrderId || row.original.id;
+            if (!invoiceId) return <div>-</div>;
+            const outstanding = Number(row.original.outstandingAmount || 0);
+            return (
+                <Input
+                    type="number"
+                    min={0}
+                    max={outstanding}
+                    step="0.01"
+                    className="h-8 w-32 text-xs"
+                    placeholder="0.00"
+                    value={allocationMapRef.current[invoiceId] || ''}
+                    onChange={(e) => setInvoiceAmountRef.current(invoiceId, e.target.value)}
+                />
+            );
+        },
+        [],
+    );
+
+    const applyFilters = () => {
+        setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+        setApplied(true);
+    };
 
     const clearFilters = () => {
+        setPagination((prev) => ({ ...prev, pageIndex: 0 }));
         setCompanyDebtorId(null);
         setDateFrom(moment().startOf('month').format('YYYY-MM-DD'));
         setDateTo(moment().format('YYYY-MM-DD'));
@@ -485,23 +517,7 @@ const ReconciliationModule = ({ moduleCode }: ReconciliationModuleProps) => {
         {
             id: 'allocatedAmount',
             header: () => <div>Allocation Amount</div>,
-            cell: ({ row }) => {
-                const invoiceId = row.original.debtorInvoicingOrderId || row.original.id;
-                if (!invoiceId) return <div>-</div>;
-                const outstanding = Number(row.original.outstandingAmount || 0);
-                return (
-                    <Input
-                        type="number"
-                        min={0}
-                        max={outstanding}
-                        step="0.01"
-                        className="h-8 w-32 text-xs"
-                        placeholder="0.00"
-                        value={allocationMap[invoiceId] || ''}
-                        onChange={(e) => setInvoiceAmount(invoiceId, e.target.value)}
-                    />
-                );
-            },
+            cell: allocationAmountCell,
         },
     ];
 
@@ -591,7 +607,9 @@ const ReconciliationModule = ({ moduleCode }: ReconciliationModuleProps) => {
                             query={unmatchedQuery}
                             data={unmatchedRows}
                             columns={unmatchedColumns}
-                            totalRowCount={unmatchedRows.length}
+                            pagination={pagination}
+                            setPagination={setPagination}
+                            totalRowCount={unmatchedQuery.data?.data?.count ?? unmatchedRows.length}
                         />
                     </TabsContent>
 
@@ -600,90 +618,15 @@ const ReconciliationModule = ({ moduleCode }: ReconciliationModuleProps) => {
                             query={mismatchQuery}
                             data={mismatchRows}
                             columns={mismatchColumns}
-                            totalRowCount={mismatchRows.length}
+                            pagination={pagination}
+                            setPagination={setPagination}
+                            totalRowCount={mismatchQuery.data?.data?.count ?? mismatchRows.length}
                         />
                     </TabsContent>
                 </Tabs>
 
                 {/* Session batches */}
-                <div className="text-sm font-semibold">
-                    Reconciliation Batches (this session)
-                    <span className="ml-2 text-xs font-normal text-muted-foreground">
-                        No list endpoint exists for reconciliation batches; batches are tracked in the current session for
-                        reversal.
-                    </span>
-                </div>
-                {sessionBatches.length ? (
-                    <Card>
-                        <CardContent className="p-0">
-                            <Table>
-                                <TableHeader>
-                                    <TableRow>
-                                        <TableHead>Batch No</TableHead>
-                                        <TableHead>Source</TableHead>
-                                        <TableHead className="text-right">Total Allocated</TableHead>
-                                        <TableHead>Date</TableHead>
-                                        <TableHead>Actions</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {sessionBatches.map((batch) => (
-                                        <TableRow key={batch.allocationBatchId || batch.id || Math.random()}>
-                                            <TableCell className="font-medium">
-                                                {batch.allocationNumber || batch.allocationBatchId || batch.id || 'N/A'}
-                                            </TableCell>
-                                            <TableCell>
-                                                {batch.sourceType === 'CREDIT_NOTE' ? 'CREDIT NOTE' : 'RECEIPT'} -{' '}
-                                                {batch.sourceNumber || batch.sourceId || 'N/A'}
-                                            </TableCell>
-                                            <TableCell className="text-right font-semibold">
-                                                {currencySymbol} {Number(batch.totalAllocated || 0).toFixed(2)}
-                                            </TableCell>
-                                            <TableCell>
-                                                {batch.allocationDate
-                                                    ? moment(String(batch.allocationDate)).format('DD/MM/YYYY')
-                                                    : 'N/A'}
-                                            </TableCell>
-                                            <TableCell>
-                                                <div className="flex items-center gap-2">
-                                                    <Button
-                                                        variant="outline"
-                                                        size="sm"
-                                                        className="flex items-center gap-1"
-                                                        onClick={() =>
-                                                            setDetailId(
-                                                                batch.allocationBatchId || batch.id || null,
-                                                            )
-                                                        }
-                                                    >
-                                                        <Eye className="h-3.5 w-3.5" /> View
-                                                    </Button>
-                                                    <Button
-                                                        variant="outline"
-                                                        size="sm"
-                                                        className="flex items-center gap-1 text-red-600 hover:bg-red-50 hover:text-red-700"
-                                                        onClick={() => {
-                                                            setReverseTarget(batch);
-                                                            setReverseReason('');
-                                                        }}
-                                                    >
-                                                        <RotateCcw className="h-3.5 w-3.5" /> Reverse
-                                                    </Button>
-                                                </div>
-                                            </TableCell>
-                                        </TableRow>
-                                    ))}
-                                </TableBody>
-                            </Table>
-                        </CardContent>
-                    </Card>
-                ) : (
-                    <Card>
-                        <CardContent className="p-6 text-center text-sm text-muted-foreground">
-                            No reconciliation batches posted in this session.
-                        </CardContent>
-                    </Card>
-                )}
+                {/* pen */}
             </div>
 
             {/* Allocation dialog */}

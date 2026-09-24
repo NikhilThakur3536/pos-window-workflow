@@ -21,6 +21,7 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { useAuthUser } from '@/stores/auth-user.store';
+import { LifecycleActionDialog } from './orders';
 
 type ViewKind = 'dispatch' | 'receipt';
 
@@ -31,6 +32,8 @@ const DispatchReceipt = () => {
 
     const [viewKind, setViewKind] = useState<ViewKind>('dispatch');
     const [viewTarget, setViewTarget] = useState<CompanyDebtorOrder | null>(null);
+    const [actionTarget, setActionTarget] = useState<CompanyDebtorOrder | null>(null);
+    const [actionKind, setActionKind] = useState<string>('');
 
     useEffect(() => {
         if (isStoreUser) setViewKind('receipt');
@@ -110,13 +113,41 @@ const DispatchReceipt = () => {
         {
             id: 'actions',
             header: () => <div className="text-center">Actions</div>,
-            cell: ({ row }) => (
-                <div className="flex items-center justify-center">
-                    <Button variant="ghost" size="sm" className="h-8 w-8 p-0" title="View" onClick={() => setViewTarget(row.original)}>
-                        <Eye className="h-4 w-4 text-gray-600" />
-                    </Button>
-                </div>
-            ),
+            cell: ({ row }) => {
+                const canDispatch = viewKind === 'dispatch' && !isStoreUser;
+                const canReceive = viewKind === 'receipt' && isStoreUser;
+                return (
+                    <div className="flex items-center justify-center gap-2">
+                        <Button variant="ghost" size="sm" className="h-8 w-8 p-0" title="View" onClick={() => setViewTarget(row.original)}>
+                            <Eye className="h-4 w-4 text-gray-600" />
+                        </Button>
+                        {canDispatch && (
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                    setActionTarget(row.original);
+                                    setActionKind('dispatch');
+                                }}
+                            >
+                                <Truck className="mr-1 h-4 w-4" /> Dispatch
+                            </Button>
+                        )}
+                        {canReceive && (
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => {
+                                    setActionTarget(row.original);
+                                    setActionKind('delivery');
+                                }}
+                            >
+                                <PackageCheck className="mr-1 h-4 w-4" /> Receive
+                            </Button>
+                        )}
+                    </div>
+                );
+            },
         },
     ];
 
@@ -216,6 +247,17 @@ const DispatchReceipt = () => {
                             </div>
                         </DialogContent>
                     </Dialog>
+                )}
+
+                {actionTarget && (
+                    <LifecycleActionDialog
+                        record={actionTarget}
+                        kind={actionKind}
+                        onClose={() => {
+                            setActionTarget(null);
+                            setActionKind('');
+                        }}
+                    />
                 )}
             </div>
         </PageLoader>

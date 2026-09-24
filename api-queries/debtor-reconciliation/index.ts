@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiUrls, axiosInstance } from '..';
 import { getApiKey } from '@/utils/helpers';
+import moment from 'moment';
 
 // --------------------------------------- 3045 DEBTOR PAYMENT RECONCILIATION / 3046 AGEING ---------------------------------------
 //
@@ -36,10 +37,17 @@ export interface ReconciliationFilters {
 // --------------------------------------- Summary ---------------------------------------
 
 export interface ReconciliationSummary {
+    count?: number;
+    matched?: number;
+    unallocated?: number;
+    mismatches?: number;
+    sourceAmount?: number;
+    allocatedAmount?: number;
+    unallocatedAmount?: number;
+    difference?: number;
     matchedCount?: number;
     matchedAmount?: number;
     unallocatedCount?: number;
-    unallocatedAmount?: number;
     mismatchCount?: number;
     mismatchAmount?: number;
     totalCount?: number;
@@ -75,17 +83,36 @@ export function useGetReconciliationSummary(props: ReconciliationFilters) {
 // --------------------------------------- Unmatched ---------------------------------------
 
 export interface ReconciliationSourceRow {
-    id: string;
+    id?: string;
+    sourceId?: string;
     sourceType?: ReconciliationSourceType;
     referenceNumber?: string;
     sourceNumber?: string;
     sourceDate?: string;
+    transactionDate?: string;
     companyDebtorId?: string;
     debtorName?: string;
     accountNumber?: string;
     amount?: number;
+    sourceAmount?: number;
+    allocatedAmount?: number;
+    calculatedUnallocated?: number;
+    recordedUnallocated?: number;
+    difference?: number;
+    status?: string;
     unallocatedAmount?: number;
     [key: string]: unknown;
+}
+
+export function normalizeSourceRow(row: ReconciliationSourceRow): ReconciliationSourceRow {
+    return {
+        ...row,
+        id: row.id ?? row.sourceId,
+        sourceDate: row.sourceDate ?? row.transactionDate,
+        amount: row.amount ?? row.sourceAmount,
+        unallocatedAmount:
+            row.unallocatedAmount ?? row.calculatedUnallocated ?? row.recordedUnallocated ?? 0,
+    };
 }
 
 export interface ReconciliationListResponse {
@@ -119,8 +146,8 @@ export function useGetReconciliationUnmatched(props: ReconciliationFilters) {
 
 export function toReconciliationRows(data: ReconciliationListResponse['data']): ReconciliationSourceRow[] {
     if (!data) return [];
-    if (Array.isArray(data.rows)) return data.rows;
-    if (Array.isArray(data.items)) return data.items;
+    if (Array.isArray(data.rows)) return data.rows.map(normalizeSourceRow);
+    if (Array.isArray(data.items)) return data.items.map(normalizeSourceRow);
     return [];
 }
 
@@ -391,6 +418,42 @@ export interface AgeingUnallocated {
     [key: string]: unknown;
 }
 
+export interface AgeingBuckets {
+    current?: number;
+    days30?: number;
+    days60?: number;
+    days90?: number;
+    days120?: number;
+    days150?: number;
+    days180?: number;
+    [key: string]: number | undefined;
+}
+
+export interface AgeingTotals {
+    periodDebits?: number;
+    periodCredits?: number;
+    totalOutstandingInvoices?: number;
+    unallocatedCredits?: number;
+    totalDue?: number;
+    [key: string]: unknown;
+}
+
+export interface AgeingStatementRow {
+    id?: string;
+    sourceDocumentId?: string;
+    sourceType?: string;
+    transactionDate?: string;
+    dueDate?: string | null;
+    reference?: string;
+    type?: string;
+    description?: string;
+    debit?: number;
+    credit?: number;
+    amountDue?: number;
+    balance?: number;
+    [key: string]: unknown;
+}
+
 export interface AgeingInput {
     companyDebtorId: string;
     asOfDate: string;
@@ -399,6 +462,12 @@ export interface AgeingInput {
 }
 
 export interface AgeingData {
+    statementDate?: string;
+    period?: { dateFrom?: string; dateTo?: string };
+    broughtForward?: number;
+    rows?: AgeingStatementRow[];
+    ageing?: AgeingBuckets;
+    totals?: AgeingTotals;
     buckets?: AgeingBucket[];
     invoices?: AgeingInvoice[];
     unallocated?: AgeingUnallocated;
@@ -439,10 +508,81 @@ const DEFAULT_BUCKETS: AgeingBucket[] = [
     { key: 'D180', label: '180+ days', fromDays: 181, toDays: null },
 ];
 
+const AGEING_KEY_TO_BUCKET: Record<string, AgeingBucketKey> = {
+    current: 'CURRENT',
+    days30: 'D30',
+    days60: 'D60',
+    days90: 'D90',
+    days120: 'D120',
+    days150: 'D150',
+    days180: 'D180',
+};
+
 export function toAgeingBuckets(data: AgeingData | null | undefined): AgeingBucket[] {
     if (data?.buckets && data.buckets.length) return data.buckets;
+    if (data?.ageing) {
+        return DEFAULT_BUCKETS.map((bucket) => {
+            const sourceKey = Object.entries(AGEING_KEY_TO_BUCKET).find(([, key]) => key === bucket.key)?.[0];
+            return { ...bucket, amount: sourceKey ? Number(data.ageing?.[sourceKey] || 0) : 0 };
+        });
+    }
     return DEFAULT_BUCKETS.map((bucket) => ({
         ...bucket,
         amount: data?.[bucket.key] ?? data?.[bucket.label] ?? 0,
     }));
+}
+
+export function toAgeingUnallocated(data: AgeingData | null | undefined): AgeingUnallocated | undefined {
+    if (data?.unallocated) return data.unallocated;
+    if (!data?.totals) return undefined;
+    const unallocatedCredits = Number(data.totals.unallocatedCredits || 0);
+    return {
+        creditNoteAmount: unallocatedCredits,
+        creditNoteCount: 0,
+        receiptAmount: 0,
+        receiptCount: 0,
+        totalAmount: unallocatedCredits,
+    };
+}
+
+export function toAgeingInvoices(data: AgeingData | null | undefined, asOfDate?: string): AgeingInvoice[] {
+    if (!data) return [];
+    if (Array.isArray(data.invoices) && data.invoices.length) return data.invoices;
+    const rows = data.rows;
+    if (!Array.isArray(rows) || !rows.length) return [];
+    const asOf = asOfDate || data.statementDate || moment().format('YYYY-MM-DD');
+    const bucketForDue = (dueDate?: string | null): { bucket: AgeingBucketKey; bucketLabel: string } => {
+        const bucketOf = (key: AgeingBucketKey): { bucket: AgeingBucketKey; bucketLabel: string } => ({
+            bucket: key,
+            bucketLabel: DEFAULT_BUCKETS.find((b) => b.key === key)?.label || key,
+        });
+        if (!dueDate) return bucketOf('CURRENT');
+        const days = Math.max(0, moment(asOf).startOf('day').diff(moment(dueDate).startOf('day'), 'days'));
+        if (days <= 30) return bucketOf('CURRENT');
+        if (days <= 60) return bucketOf('D30');
+        if (days <= 90) return bucketOf('D60');
+        if (days <= 120) return bucketOf('D90');
+        if (days <= 150) return bucketOf('D120');
+        if (days <= 180) return bucketOf('D150');
+        return bucketOf('D180');
+    };
+    return rows
+        .filter((row) => {
+            const outstanding = Number(row.amountDue ?? row.balance ?? row.debit ?? 0);
+            const isInvoiceType = row.type === 'IN' || row.sourceType === 'ACCOUNT_SALE' || (row.description || '').toLowerCase() === 'invoice';
+            return isInvoiceType && outstanding > 0;
+        })
+        .map((row) => {
+            const { bucket, bucketLabel } = bucketForDue(row.dueDate);
+            return {
+                id: row.sourceDocumentId || row.id,
+                debtorInvoicingOrderId: row.sourceDocumentId,
+                invoiceNumber: row.reference || 'N/A',
+                invoiceDate: row.transactionDate,
+                invoiceTotal: Number(row.debit || 0),
+                outstandingAmount: Number(row.amountDue ?? row.balance ?? row.debit ?? 0),
+                bucket,
+                bucketLabel,
+            };
+        });
 }

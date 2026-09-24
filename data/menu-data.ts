@@ -339,12 +339,63 @@ export const getMenuData = (
                             //         },
                             //     ]
                             //   : []),
-                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_ORDERS.code)
+                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_DEPARTMENT.code) ||
+                            isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_REQUESTS.code) ||
+                            isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_QUOTATIONS.code) ||
+                            isMenuPermission(SYSTEM_MODULES.PROCESSING.QUOTE_COMPARISON.code) ||
+                            isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_ORDERS.code) ||
+                            isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_INVOICES.code)
                                 ? [
                                       {
-                                          label: 'Purchase Orders',
-                                          href: '/processing/purchase-orders',
-                                          icon: ClipboardList,
+                                          label: 'Purchase Department',
+                                          icon: ShoppingCart,
+                                          subMenuItems: [
+                                              ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_REQUESTS.code)
+                                                  ? [
+                                                        {
+                                                            label: 'Purchase Requests',
+                                                            href: '/processing/purchase-orders/purchase-requests',
+                                                            icon: ClipboardList,
+                                                        },
+                                                    ]
+                                                  : []),
+                                              ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_QUOTATIONS.code)
+                                                  ? [
+                                                        {
+                                                            label: 'Supplier Quotations',
+                                                            href: '/processing/purchase-orders/supplier-quotations',
+                                                            icon: FileText,
+                                                        },
+                                                    ]
+                                                  : []),
+                                              ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.QUOTE_COMPARISON.code)
+                                                  ? [
+                                                        {
+                                                            label: 'Quote Comparison',
+                                                            href: '/processing/purchase-orders/quote-comparison',
+                                                            icon: Scale,
+                                                        },
+                                                    ]
+                                                  : []),
+                                              ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_ORDERS.code)
+                                                  ? [
+                                                        {
+                                                            label: 'Purchase Orders',
+                                                            href: '/processing/purchase-orders',
+                                                            icon: ClipboardCheck,
+                                                        },
+                                                    ]
+                                                  : []),
+                                              ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_INVOICES.code)
+                                                  ? [
+                                                        {
+                                                            label: 'Supplier Invoices',
+                                                            href: '/processing/purchase-orders/supplier-invoices',
+                                                            icon: Receipt,
+                                                        },
+                                                    ]
+                                                  : []),
+                                          ],
                                       },
                                   ]
                                 : []),
@@ -1066,12 +1117,63 @@ export const getMenuData = (
                                      },
                                  ]
                                : []),
-                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_ORDERS.code)
+                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_DEPARTMENT.code) ||
+                            isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_REQUESTS.code) ||
+                            isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_QUOTATIONS.code) ||
+                            isMenuPermission(SYSTEM_MODULES.PROCESSING.QUOTE_COMPARISON.code) ||
+                            isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_ORDERS.code) ||
+                            isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_INVOICES.code)
                                 ? [
                                       {
-                                          label: 'Purchase Orders',
-                                          href: '/processing/purchase-orders',
-                                          icon: ClipboardList,
+                                          label: 'Purchase Department',
+                                          icon: ShoppingCart,
+                                          subMenuItems: [
+                                              ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_REQUESTS.code)
+                                                  ? [
+                                                        {
+                                                            label: 'Purchase Requests',
+                                                            href: '/processing/purchase-orders/purchase-requests',
+                                                            icon: ClipboardList,
+                                                        },
+                                                    ]
+                                                  : []),
+                                              ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_QUOTATIONS.code)
+                                                  ? [
+                                                        {
+                                                            label: 'Supplier Quotations',
+                                                            href: '/processing/purchase-orders/supplier-quotations',
+                                                            icon: FileText,
+                                                        },
+                                                    ]
+                                                  : []),
+                                              ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.QUOTE_COMPARISON.code)
+                                                  ? [
+                                                        {
+                                                            label: 'Quote Comparison',
+                                                            href: '/processing/purchase-orders/quote-comparison',
+                                                            icon: Scale,
+                                                        },
+                                                    ]
+                                                  : []),
+                                              ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_ORDERS.code)
+                                                  ? [
+                                                        {
+                                                            label: 'Purchase Orders',
+                                                            href: '/processing/purchase-orders',
+                                                            icon: ClipboardCheck,
+                                                        },
+                                                    ]
+                                                  : []),
+                                              ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_INVOICES.code)
+                                                  ? [
+                                                        {
+                                                            label: 'Supplier Invoices',
+                                                            href: '/processing/purchase-orders/supplier-invoices',
+                                                            icon: Receipt,
+                                                        },
+                                                    ]
+                                                  : []),
+                                          ],
                                       },
                                   ]
                                 : []),
@@ -1135,7 +1237,8 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.RECEIPTS.code) ||
                            isMenuPermission(SYSTEM_MODULES.DEBTORS.ALLOCATIONS.code) ||
                            isMenuPermission(SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION.code) ||
-                           isMenuPermission(SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION_LOG.code)
+                           isMenuPermission(SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION_LOG.code) ||
+                           isMenuPermission(SYSTEM_MODULES.DEBTORS.AGEING_AND_CREDIT_ALLOCATION.code)
                                ? [
                                      {
                                          label: 'Receipts & Allocations',
@@ -1159,20 +1262,40 @@ export const getMenuData = (
                                                        },
                                                    ]
                                                  : []),
-                                             ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION_LOG.code) ||
-                                             isMenuPermission(SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION.code)
-                                                 ? [
-                                                       {
-                                                           label: 'Group Payment Allocation',
-                                                           href: '/debtors/group-allocation',
-                                                           icon: UsersRound,
-                                                       },
-                                                   ]
-                                                 : []),
-                                         ],
-                                     },
-                                 ]
-                               : []),
+                                              ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION_LOG.code) ||
+                                              isMenuPermission(SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION.code)
+                                                  ? [
+                                                        {
+                                                            label: 'Group Payment Allocation',
+                                                            href: '/debtors/group-allocation',
+                                                            icon: UsersRound,
+                                                        },
+                                                    ]
+                                                  : []),
+...(isMenuPermission(SYSTEM_MODULES.DEBTORS.RECONCILIATION.code)
+                                                   ? [
+                                                         {
+                                                             label: 'Payment Reconciliation',
+                                                             href: '/debtors/reconciliation',
+                                                             icon: ArrowRightLeft,
+                                                         },
+                                                     ]
+                                                   : []),
+                                               ...(isMenuPermission(
+                                                   SYSTEM_MODULES.DEBTORS.AGEING_AND_CREDIT_ALLOCATION.code,
+                                               )
+                                                   ? [
+                                                         {
+                                                             label: 'Invoice Ageing & Credit Allocation',
+                                                             href: '/debtors/ageing',
+                                                             icon: CalendarClock,
+                                                         },
+                                                     ]
+                                                   : []),
+                                           ],
+                                      },
+                                  ]
+                                : []),
                            // { label: 'Cash Deposits', href: '/', icon: Wallet },
                            // { label: 'Deposit Refunds', href: '/', icon: HandCoins },
                            // { label: 'Journals', href: '/', icon: Calculator },
@@ -1213,25 +1336,7 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.STATEMENTS.code)
                               ? [{ label: 'Statements', href: '/debtors/statements', icon: ScrollText }]
                               : []),
-                           ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.RECONCILIATION.code)
-                              ? [
-                                    {
-                                        label: 'Reconciliation',
-                                        href: '/debtors/reconciliation',
-                                        icon: ArrowRightLeft,
-                                    },
-                                ]
-                              : []),
-                          ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.AGEING_AND_CREDIT_ALLOCATION.code)
-                              ? [
-                                    {
-                                        label: 'Ageing & Credit Allocation',
-                                        href: '/debtors/ageing',
-                                        icon: CalendarClock,
-                                    },
-                                ]
-                              : []),
-                          ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.PRICE_MISMATCH_CREDIT_NOTE.code)
+...(isMenuPermission(SYSTEM_MODULES.DEBTORS.PRICE_MISMATCH_CREDIT_NOTE.code)
                               ? [
                                     {
                                         label: 'Price-Mismatch Credit Note',

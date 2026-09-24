@@ -19,11 +19,13 @@ import {
 } from '@/api-queries/invoice-checking';
 import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approval-required';
 import ApprovalDialog from '@/components/approval/ApprovalDialog';
+import { useCompanyStockDetailsList, type StockDetails } from '@/api-queries/company/stock-details';
 
 interface RecordRow {
     sequenceNo?: number;
     companyStockDetailId: string;
     description?: string;
+    itemCode?: string;
     expectedQuantity: number;
     actualQuantity: number;
     acceptedQuantity: number;
@@ -56,6 +58,15 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
     );
     const discrepancyOptions = INVOICE_DISCREPANCY_TYPES;
 
+    const { data: stockRes } = useCompanyStockDetailsList({ limit: 1000, offset: 0, status: 'ACTIVE' });
+    const stockById = useMemo(() => {
+        const map: Record<string, StockDetails> = {};
+        (stockRes?.data?.rows || []).forEach((s) => {
+            if (s?.id) map[s.id] = s;
+        });
+        return map;
+    }, [stockRes]);
+
     const [rows, setRows] = useState<RecordRow[]>([]);
     const [direction, setDirection] = useState<InvoiceCheckDirection>('INCOMING');
     const [isPending, setIsPending] = useState(false);
@@ -66,7 +77,8 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
         const fromItems = (session?.items || []).map((it, idx) => ({
             sequenceNo: it.sequenceNo ?? idx + 1,
             companyStockDetailId: it.companyStockDetailId,
-            description: it.description || '',
+            description: it.description || stockById[it.companyStockDetailId]?.description || '',
+            itemCode: it.itemCode || stockById[it.companyStockDetailId]?.itemCode || '',
             expectedQuantity: it.expectedQuantity || 0,
             actualQuantity: it.actualQuantity ?? it.expectedQuantity ?? 0,
             acceptedQuantity: it.acceptedQuantity ?? it.expectedQuantity ?? 0,
@@ -74,6 +86,7 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
             unresolvedQuantity: it.unresolvedQuantity ?? 0,
             discrepancyType: it.discrepancyType || '',
             actualUnitPrice: it.actualUnitPrice ?? it.expectedUnitPrice ?? 0,
+            expectedBarcode: stockById[it.companyStockDetailId]?.barcode || '',
             photoUrls: it.photoUrls || [],
         }));
         if (fromItems.length) return fromItems;
@@ -83,7 +96,8 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
         return (session?.discrepancies || []).map((d, idx) => ({
             sequenceNo: d.sequenceNo ?? idx + 1,
             companyStockDetailId: d.companyStockDetailId || '',
-            description: d.stockDetail?.description || d.description || d.itemCode || '',
+            description: d.stockDetail?.description || d.description || d.itemCode || stockById[d.companyStockDetailId || '']?.description || '',
+            itemCode: d.itemCode || d.stockDetail?.itemCode || stockById[d.companyStockDetailId || '']?.itemCode || '',
             expectedQuantity: Number(d.expectedQuantity) || 0,
             actualQuantity: Number(d.actualQuantity ?? d.expectedQuantity) || 0,
             acceptedQuantity: Number(d.acceptedQuantity ?? d.actualQuantity ?? d.expectedQuantity) || 0,
@@ -92,9 +106,14 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
             discrepancyType: d.discrepancyType || '',
             reasonId: d.reasonId || '',
             notes: d.notes || '',
-            expectedBarcode: d.expectedBarcode || d.stockDetail?.barcode || '',
+            expectedBarcode: d.expectedBarcode || d.stockDetail?.barcode || stockById[d.companyStockDetailId || '']?.barcode || '',
             scannedBarcode: d.scannedBarcode || '',
-            actualUnitPrice: d.actualUnitPrice != null ? Number(d.actualUnitPrice) : undefined,
+            actualUnitPrice:
+                d.actualUnitPrice != null
+                    ? Number(d.actualUnitPrice)
+                    : d.expectedUnitPrice != null
+                      ? Number(d.expectedUnitPrice)
+                      : undefined,
             photoUrls: d.photoUrls || [],
         }));
     };
@@ -271,7 +290,12 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
                                     {rows.map((row, index) => (
                                         <tr key={row.sequenceNo ?? index} className="border-b align-top">
                                             <td className="p-2 text-xs text-muted-foreground">{row.sequenceNo ?? index + 1}</td>
-                                            <td className="max-w-[200px] truncate p-2">{row.description || row.companyStockDetailId}</td>
+                                            <td className="max-w-[200px] truncate p-2">
+                                                {row.description ||
+                                                    stockById[row.companyStockDetailId]?.description ||
+                                                    row.itemCode ||
+                                                    row.companyStockDetailId}
+                                            </td>
                                             <td className="p-2 text-right">{row.expectedQuantity}</td>
                                             <td className="p-2">
                                                 <Input

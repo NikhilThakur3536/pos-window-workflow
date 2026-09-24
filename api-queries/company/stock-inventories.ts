@@ -40,6 +40,7 @@ export interface StockInventoryDetails {
     stockOnHand: number;
     reservedStock: number;
     availableStock: number;
+    warehouseLocationId?: string | null;
     minimumStockLevel: number;
     maximumStockLevel: number;
     unitCost: number;

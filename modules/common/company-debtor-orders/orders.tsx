@@ -28,6 +28,13 @@ import {
     type CompanyDebtorOrderSource,
     type OrderLifecycleStatus,
 } from '@/api-queries/company-debtor-orders';
+import {
+    openInvoiceCheck,
+    usePostInvoiceCheck,
+    type InvoiceCheckDirection,
+    type InvoiceCheckingSession,
+} from '@/api-queries/invoice-checking';
+import RecordCheckDialog from '../invoice-checking/record-check-dialog';
 import type { CompanyCreditor } from '@/types';
 import { useDebtorList } from '@/api-queries/debtor';
 import { useGetUsers } from '@/api-queries/user';
@@ -85,6 +92,21 @@ const ACTION_TITLES: Record<string, string> = {
     delivery: 'Confirm Delivery',
     cancel: 'Cancel Order',
 };
+
+interface CheckingTemplateData {
+    sourceDocumentType?: string;
+    sourceDocumentId?: string;
+    sourceDocumentNumber?: string;
+    direction?: string;
+    companyDebtorId?: string;
+    warehouseId?: string;
+    clientDocumentId?: string;
+    items?: Array<{
+        companyStockDetailId: string;
+        expectedQuantity: number;
+        expectedUnitPrice?: number | string;
+    }>;
+}
 
 const Orders = () => {
     const currentUser = useAuthUser((state) => state.user);
@@ -826,8 +848,10 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
     const cancelMut = useCancelCompanyDebtorOrder();
     const checkingTemplate = useGetCheckingTemplate();
     const allocationPreview = useGetAllocationPreview();
+    const postCheckMut = usePostInvoiceCheck();
 
     const { approval, openApproval, closeApproval, setApproval } = useApprovalRequired();
+    const postApprovalCtl = useApprovalRequired();
 
     const { data: usersRes } = useGetUsers({ status: 'ACTIVE', limit: 1000, offset: 0 });
     const users = usersRes?.data || [];
@@ -900,6 +924,9 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
     const [overrideReason, setOverrideReason] = useState('');
     const [isPreviewingAllocation, setIsPreviewingAllocation] = useState(false);
     const [checkingSessionId, setCheckingSessionId] = useState('');
+    const [checkingSession, setCheckingSession] = useState<InvoiceCheckingSession | null>(null);
+    const [pendingPostId, setPendingPostId] = useState('');
+    const [isPostingCheck, setIsPostingCheck] = useState(false);
     const [notes, setNotes] = useState('');
     const [cancelNotes, setCancelNotes] = useState('');
     const [isPending, setIsPending] = useState(false);
@@ -1114,28 +1141,94 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                     );
             }
         }
-        if (kind === 'dispatch' && !checkingSessionId) return toast.error('Enter the posted outgoing check session id');
-        if (kind === 'delivery' && !checkingSessionId) return toast.error('Enter the posted incoming check session id');
+        if (kind === 'dispatch' && !checkingSessionId) return toast.error('Generate and post the outgoing check first');
+        if (kind === 'delivery' && !checkingSessionId) return toast.error('Generate and post the incoming check first');
         if (kind === 'delivery' && deliveryLines.some((l) => (l.rejectedQuantity ?? 0) > 0) && !notes.trim())
             return toast.error('Notes are required when any quantity is rejected');
         run();
     };
 
     const handleCheckingTemplate = (direction: 'OUTGOING' | 'INCOMING') => {
+        if (checkingSessionId) {
+            toast.info(`Check session ${checkingSessionId} is already attached`);
+            return;
+        }
         const clientDocumentId = `${record.clientDocumentId || record.id}-${direction}-${Date.now()}`;
+        setIsPending(true);
         checkingTemplate
             .mutateAsync({ saleOrderId, direction, clientDocumentId, ...(companyDebtorId ? { companyDebtorId } : {}) })
-            .then((resData) => {
-                if (resData?.success) {
-                    toast.info('Checking template generated — use it with the invoice-checking open flow');
+            .then(async (resData) => {
+                if (!resData?.success) {
+                    throw new Error(resData?.message || 'Could not generate template');
+                }
+                const payload = resData?.data as CheckingTemplateData | undefined;
+                if (!payload || !Array.isArray(payload.items) || !payload.items.length) {
+                    throw new Error('Template generated, but it contains no items to check');
+                }
+                const opened = await openInvoiceCheck({
+                    clientDocumentId: payload.clientDocumentId || clientDocumentId,
+                    sourceDocumentType: payload.sourceDocumentType || 'SALE_ORDER',
+                    ...(payload.sourceDocumentId ? { sourceDocumentId: payload.sourceDocumentId } : {}),
+                    ...(payload.sourceDocumentNumber ? { sourceDocumentNumber: payload.sourceDocumentNumber } : {}),
+                    direction: (payload.direction || direction) as InvoiceCheckDirection,
+                    ...(payload.companyDebtorId ? { companyDebtorId: payload.companyDebtorId } : {}),
+                    ...(payload.warehouseId ? { warehouseId: payload.warehouseId } : {}),
+                    items: payload.items.map((it) => ({
+                        companyStockDetailId: it.companyStockDetailId,
+                        expectedQuantity: Number(it.expectedQuantity) || 0,
+                        ...(it.expectedUnitPrice != null ? { expectedUnitPrice: Number(it.expectedUnitPrice) } : {}),
+                    })),
+                });
+                if (!opened?.success || !opened?.data) {
+                    throw new Error(opened?.message || 'Could not open the checking session');
+                }
+                setCheckingSession(opened.data);
+                toast.success('Checking template generated — record the actual quantities for the checking session');
+            })
+            .catch((error: any) => {
+                toast.error(error?.response?.data?.message || error?.message || 'Internal Server Error!');
+            })
+            .finally(() => setIsPending(false));
+    };
+
+    const tryPostCheck = (sessionId: string, approvalToken?: string) => {
+        setIsPostingCheck(true);
+        postCheckMut
+            .mutateAsync({ id: sessionId, ...(approvalToken ? { approvalToken } : {}) })
+            .then((res) => {
+                if (res?.success) {
+                    setCheckingSessionId(sessionId);
+                    toast.success('Checking posted and session attached automatically');
                 } else {
-                    toast.error(resData?.message || 'Could not generate template');
+                    toast.error(res?.message || 'Could not post the check');
                 }
             })
             .catch((error) => {
-                // @ts-ignore
-                toast.error(error?.response?.data?.message || 'Internal Server Error!');
-            });
+                const info = isApprovalRequiredError(error);
+                if (info) {
+                    postApprovalCtl.setApproval({ ...info, actionLabel: 'Post Invoice Check' });
+                } else {
+                    // @ts-ignore
+                    toast.error(error?.response?.data?.message || 'Could not post the check');
+                }
+            })
+            .finally(() => setIsPostingCheck(false));
+    };
+
+    const handleCheckingRecorded = (session: InvoiceCheckingSession) => {
+        setCheckingSession(null);
+        const sessionId = session?.id;
+        if (!sessionId) {
+            toast.error('Checked, but no session id was returned');
+            return;
+        }
+        setPendingPostId(sessionId);
+        tryPostCheck(sessionId);
+    };
+
+    const handlePostApproved = (token: string) => {
+        postApprovalCtl.closeApproval();
+        if (pendingPostId) tryPostCheck(pendingPostId, token);
     };
 
     const setLineQty = (list: ActionLine[], setter: (l: ActionLine[]) => void, index: number, qty: number) => {
@@ -1365,12 +1458,24 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                                 The outgoing check must be POSTED first. Generate the checking template then complete the invoice-checking flow.
                             </p>
                             <div className="flex items-end justify-between gap-3">
-                                <div className="min-w-[200px] flex-1">
-                                    <Label className="text-sm font-medium">Posted Outgoing Check Session ID</Label>
-                                    <Input className="mt-1" value={checkingSessionId} onChange={(e) => setCheckingSessionId(e.target.value)} placeholder="invoiceCheckingSessionId" />
+                                <div className="min-w-[220px] flex-1">
+                                    <Label className="text-sm font-medium">Posted Outgoing Check</Label>
+                                    {checkingSessionId ? (
+                                        <div className="mt-1 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 font-mono text-xs font-medium text-emerald-700">
+                                            Session attached: {checkingSessionId}
+                                        </div>
+                                    ) : (
+                                        <div className="mt-1 rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                                            No posted check attached yet. Generate the template and complete the checking flow.
+                                        </div>
+                                    )}
                                 </div>
-                                <Button variant="outline" onClick={() => handleCheckingTemplate('OUTGOING')}>
-                                    Generate Outgoing Template
+                                <Button
+                                    variant="outline"
+                                    onClick={() => handleCheckingTemplate('OUTGOING')}
+                                    disabled={isPending || isPostingCheck || !!checkingSessionId}
+                                >
+                                    {isPostingCheck ? 'Posting check…' : checkingSessionId ? 'Check Attached' : 'Generate Outgoing Template'}
                                 </Button>
                             </div>
                             <table className="w-full text-sm">
@@ -1400,12 +1505,24 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                                 The incoming check must be POSTED first. Enter accepted quantity and optional rejected quantity per item.
                             </p>
                             <div className="flex items-end justify-between gap-3">
-                                <div className="min-w-[200px] flex-1">
-                                    <Label className="text-sm font-medium">Posted Incoming Check Session ID</Label>
-                                    <Input className="mt-1" value={checkingSessionId} onChange={(e) => setCheckingSessionId(e.target.value)} placeholder="invoiceCheckingSessionId" />
+                                <div className="min-w-[220px] flex-1">
+                                    <Label className="text-sm font-medium">Posted Incoming Check</Label>
+                                    {checkingSessionId ? (
+                                        <div className="mt-1 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 font-mono text-xs font-medium text-emerald-700">
+                                            Session attached: {checkingSessionId}
+                                        </div>
+                                    ) : (
+                                        <div className="mt-1 rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                                            No posted check attached yet. Generate the template and complete the checking flow.
+                                        </div>
+                                    )}
                                 </div>
-                                <Button variant="outline" onClick={() => handleCheckingTemplate('INCOMING')}>
-                                    Generate Incoming Template
+                                <Button
+                                    variant="outline"
+                                    onClick={() => handleCheckingTemplate('INCOMING')}
+                                    disabled={isPending || isPostingCheck || !!checkingSessionId}
+                                >
+                                    {isPostingCheck ? 'Posting check…' : checkingSessionId ? 'Check Attached' : 'Generate Incoming Template'}
                                 </Button>
                             </div>
                             <div>
@@ -1463,6 +1580,21 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                 allowedMethods={approval?.allowedMethods}
                 actionLabel={approval?.actionLabel}
                 onApproved={handleApproved}
+            />
+
+            <RecordCheckDialog
+                session={checkingSession}
+                open={!!checkingSession}
+                onClose={() => setCheckingSession(null)}
+                onRecorded={handleCheckingRecorded}
+            />
+            <ApprovalDialog
+                open={postApprovalCtl.openApproval}
+                onClose={postApprovalCtl.closeApproval}
+                approvalRequestId={postApprovalCtl.approval?.approvalRequestId || undefined}
+                allowedMethods={postApprovalCtl.approval?.allowedMethods}
+                actionLabel={postApprovalCtl.approval?.actionLabel}
+                onApproved={handlePostApproved}
             />
         </Dialog>
     );

@@ -19,19 +19,21 @@ import { DataTable } from '@/components/dynamic-table/data-table';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { toast } from 'sonner';
-import { Eye, Plus, Send, Check, X, Trash2, Loader2 } from 'lucide-react';
+import { Eye, Plus, Send, Check, X, Trash2, Pencil, Loader2 } from 'lucide-react';
 import type { ColumnDef } from '@tanstack/react-table';
 import {
     useGetProductPublicationList,
     useCreateProductPublication,
     useSubmitProductPublication,
     useDecideProductPublication,
+    useUpdateProductPublication,
     useDeleteProductPublication,
     PUBLICATION_SCOPE_TYPES,
     PUBLICATION_APPROVAL_STATUSES,
     type ProductPublicationRecord,
     type PublicationApprovalStatus,
     type CreateProductPublicationInput,
+    type UpdateProductPublicationInput,
 } from '@/api-queries/product-publication';
 import { useCompanyStockDetailsList, type StockDetails } from '@/api-queries/company/stock-details';
 import { useDebtorList } from '@/api-queries/debtor';
@@ -61,10 +63,13 @@ const ProductPublication = () => {
     const [decideTarget, setDecideTarget] = useState<ProductPublicationRecord | null>(null);
     const [decideDecision, setDecideDecision] = useState<'APPROVE' | 'REJECT'>('APPROVE');
     const [decideNote, setDecideNote] = useState('');
+    const [editTarget, setEditTarget] = useState<ProductPublicationRecord | null>(null);
+    const [editReason, setEditReason] = useState('');
 
     const createMutation = useCreateProductPublication();
     const submitMutation = useSubmitProductPublication();
     const decideMutation = useDecideProductPublication();
+    const updateMutation = useUpdateProductPublication();
     const deleteMutation = useDeleteProductPublication();
 
     const runMutation = <T,>(
@@ -222,15 +227,29 @@ const ProductPublication = () => {
                             </>
                         )}
                         {(status === 'DRAFT' || status === 'REJECTED') && (
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                className="h-8 w-8 p-0 text-red-600 hover:bg-red-50"
-                                title="Delete"
-                                onClick={() => handleDelete(record)}
-                            >
-                                <Trash2 className="h-4 w-4" />
-                            </Button>
+                            <>
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-8 w-8 p-0"
+                                    title="Edit reason"
+                                    onClick={() => {
+                                        setEditTarget(record);
+                                        setEditReason(record.reason || '');
+                                    }}
+                                >
+                                    <Pencil className="h-4 w-4 text-slate-600" />
+                                </Button>
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-8 w-8 p-0 text-red-600 hover:bg-red-50"
+                                    title="Delete"
+                                    onClick={() => handleDelete(record)}
+                                >
+                                    <Trash2 className="h-4 w-4" />
+                                </Button>
+                            </>
                         )}
                     </div>
                 );
@@ -288,6 +307,15 @@ const ProductPublication = () => {
             />
 
             <DetailPublicationDialog session={detailTarget} onClose={() => setDetailTarget(null)} />
+
+            <EditPublicationDialog
+                target={editTarget}
+                reason={editReason}
+                onReasonChange={setEditReason}
+                onClose={() => setEditTarget(null)}
+                onSaved={(payload) => runMutation(updateMutation, payload, 'Publication updated')}
+                isPending={updateMutation.isPending}
+            />
 
             <Dialog open={!!decideTarget} onOpenChange={(next) => { if (!next) setDecideTarget(null); }}>
                 <DialogContent className="sm:max-w-md">
@@ -488,6 +516,61 @@ const CreatePublicationDialog = ({ open, onClose, onSaved, isPending }: CreatePu
                             </>
                         ) : (
                             'Create Publication'
+                        )}
+                    </Button>
+                </DialogFooter>
+            </DialogContent>
+        </Dialog>
+    );
+};
+
+interface EditPublicationDialogProps {
+    target: ProductPublicationRecord | null;
+    reason: string;
+    onReasonChange: (value: string) => void;
+    onClose: () => void;
+    onSaved: (payload: UpdateProductPublicationInput) => void;
+    isPending: boolean;
+}
+
+const EditPublicationDialog = ({ target, reason, onReasonChange, onClose, onSaved, isPending }: EditPublicationDialogProps) => {
+    if (!target) return null;
+
+    const handleSave = () => {
+        onSaved({
+            id: target.id,
+            reason: reason.trim() || 'Updated reason',
+        });
+        onClose();
+    };
+
+    return (
+        <Dialog open={!!target} onOpenChange={(next) => { if (!next && !isPending) onClose(); }}>
+            <DialogContent className="sm:max-w-md">
+                <DialogHeader>
+                    <DialogTitle>Edit Publication</DialogTitle>
+                    <DialogDescription className="text-xs">
+                        {target.companyStockDetail?.description || target.companyStockDetailId}
+                    </DialogDescription>
+                </DialogHeader>
+                <div>
+                    <Label className="text-sm font-medium">Reason</Label>
+                    <Input
+                        className="mt-1"
+                        placeholder="Reason for this listing request"
+                        value={reason}
+                        onChange={(e) => onReasonChange(e.target.value)}
+                    />
+                </div>
+                <DialogFooter>
+                    <Button variant="outline" onClick={onClose} disabled={isPending}>Cancel</Button>
+                    <Button onClick={handleSave} disabled={isPending}>
+                        {isPending ? (
+                            <>
+                                <Loader2 className="mr-1 h-4 w-4 animate-spin" /> Saving…
+                            </>
+                        ) : (
+                            'Save Changes'
                         )}
                     </Button>
                 </DialogFooter>

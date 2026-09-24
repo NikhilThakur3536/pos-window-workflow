@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
@@ -13,7 +13,6 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { DataTable } from '@/components/dynamic-table/data-table';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -22,10 +21,14 @@ import SelectPopover from '@/components/select-popover';
 import ApprovalDialog from '@/components/approval/ApprovalDialog';
 import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approval-required';
 import { useDebtorList } from '@/api-queries/debtor';
+import useTableFilters from '@/components/list-only-table/use-table-filters';
 import {
     useGetDebtorAgeing,
     toAgeingBuckets,
+    toAgeingInvoices,
+    toAgeingUnallocated,
     AgeingInvoice,
+    AgeingBucketKey,
     toEligibleInvoices,
     useGetReconciliationEligible,
     useGetReconciliationUnmatched,
@@ -38,7 +41,7 @@ import {
     ReconciliationSourceType,
     ReconciliationBatch,
 } from '@/api-queries/debtor-reconciliation';
-import type { ColumnDef } from '@tanstack/react-table';
+import type { ColumnDef, Row } from '@tanstack/react-table';
 import { TableHeaderToggle } from '@/components/table';
 import {
     ArrowRightLeft,
@@ -61,10 +64,14 @@ const AgeingModule = ({ moduleCode }: AgeingModuleProps) => {
     // Filters
     const [companyDebtorId, setCompanyDebtorId] = useState<string | null>(null);
     const [asOfDate, setAsOfDate] = useState(() => moment().format('YYYY-MM-DD'));
+    const [selectedBucket, setSelectedBucket] = useState<AgeingBucketKey | null>(null);
+
+    const { pagination: sourcePagination, setPagination: setSourcePagination } = useTableFilters({});
+    const { pagination: invoicePagination, setPagination: setInvoicePagination } = useTableFilters({});
 
     // Allocation flow
     const [allocateTarget, setAllocateTarget] = useState<ReconciliationSourceRow | null>(null);
-    const [allocationMap, setAllocationMap] = useState<Record<string, number>>({});
+    const [allocationMap, setAllocationMap] = useState<Record<string, string>>({});
     const [allocationDate, setAllocationDate] = useState(() => moment().format('YYYY-MM-DD'));
 
     // Session batches (no list endpoint for reconciliation batches)
@@ -93,8 +100,37 @@ const AgeingModule = ({ moduleCode }: AgeingModuleProps) => {
     const ageingQuery = useGetDebtorAgeing(ageingInput);
     const ageingData = ageingQuery.data?.data;
     const buckets = useMemo(() => toAgeingBuckets(ageingData), [ageingData]);
-    const invoices = useMemo(() => ageingData?.invoices || [], [ageingData]);
-    const unallocated = ageingData?.unallocated;
+    const invoices = useMemo(() => toAgeingInvoices(ageingData, asOfDate), [ageingData, asOfDate]);
+    const unallocated = useMemo(() => toAgeingUnallocated(ageingData), [ageingData]);
+    const bucketInvoices = useMemo(
+        () => (selectedBucket ? invoices.filter((inv) => inv.bucket === selectedBucket) : invoices),
+        [invoices, selectedBucket],
+    );
+    const bucketInvoiceCount = useMemo(
+        () =>
+            buckets.reduce<Record<string, number>>((acc, bucket) => {
+                acc[bucket.key] = invoices.filter((inv) => inv.bucket === bucket.key).length;
+                return acc;
+            }, {}),
+        [buckets, invoices],
+    );
+
+    // Client-side pagination over the ageing invoice list (the ageing endpoint
+    // returns the full statement in one call).
+    const pageInvoices = useMemo(() => {
+        const start = invoicePagination.pageIndex * invoicePagination.pageSize;
+        return bucketInvoices.slice(start, start + invoicePagination.pageSize);
+    }, [bucketInvoices, invoicePagination.pageIndex, invoicePagination.pageSize]);
+
+    useEffect(() => {
+        if (invoicePagination.pageIndex === 0) return;
+        setInvoicePagination((prev) => ({ ...prev, pageIndex: 0 }));
+    }, [selectedBucket, companyDebtorId, setInvoicePagination]);
+
+    useEffect(() => {
+        if (sourcePagination.pageIndex === 0) return;
+        setSourcePagination((prev) => ({ ...prev, pageIndex: 0 }));
+    }, [companyDebtorId, setSourcePagination]);
 
     const debtorList = useDebtorList({})?.data?.data?.rows || [];
 
@@ -103,13 +139,13 @@ const AgeingModule = ({ moduleCode }: AgeingModuleProps) => {
             companyDebtorId
                 ? {
                       companyDebtorId,
-                      dateFrom: moment(asOfDate).subtract(180, 'days').format('YYYY-MM-DD'),
+                      dateFrom: moment(asOfDate).subtract(365, 'days').format('YYYY-MM-DD'),
                       dateTo: asOfDate,
-                      limit: 50,
-                      offset: 0,
+                      limit: sourcePagination.pageSize,
+                      offset: sourcePagination.pageIndex * sourcePagination.pageSize,
                   }
                 : {},
-        [companyDebtorId, asOfDate],
+        [companyDebtorId, asOfDate, sourcePagination.pageIndex, sourcePagination.pageSize],
     );
     const unmatchedQuery = useGetReconciliationUnmatched(sourceFilters);
     const sourceRows = useMemo(() => toReconciliationRows(unmatchedQuery.data?.data), [unmatchedQuery.data]);
@@ -133,15 +169,51 @@ const AgeingModule = ({ moduleCode }: AgeingModuleProps) => {
     );
     const isOverAllocated = totalAllocated > sourceUnallocated;
 
+    // FE rule: total allocation cannot exceed the invoice outstanding amount.
+    const exceedsInvoiceOutstanding = useMemo(
+        () =>
+            eligibleInvoices.some((invoice) => {
+                const id = invoice.debtorInvoicingOrderId || invoice.id;
+                if (!id) return false;
+                return Number(allocationMap[id] || 0) > Number(invoice.outstandingAmount || 0);
+            }),
+        [eligibleInvoices, allocationMap],
+    );
+
     const setInvoiceAmount = (invoiceId: string, value: string) => {
-        const parsed = Number(value);
         setAllocationMap((prev) => {
             const next = { ...prev };
-            if (isNaN(parsed) || parsed <= 0) delete next[invoiceId];
-            else next[invoiceId] = parsed;
+            if (value === '' || value === null || value === undefined) delete next[invoiceId];
+            else next[invoiceId] = value;
             return next;
         });
     };
+
+    const allocationMapRef = useRef(allocationMap);
+    allocationMapRef.current = allocationMap;
+    const setInvoiceAmountRef = useRef(setInvoiceAmount);
+    setInvoiceAmountRef.current = setInvoiceAmount;
+
+    const allocationAmountCell = useCallback(
+        ({ row }: { row: Row<ReconciliationEligibleInvoice> }) => {
+            const invoiceId = row.original.debtorInvoicingOrderId || row.original.id;
+            if (!invoiceId) return <div>-</div>;
+            const outstanding = Number(row.original.outstandingAmount || 0);
+            return (
+                <Input
+                    type="number"
+                    min={0}
+                    max={outstanding}
+                    step="0.01"
+                    className="h-8 w-32 text-xs"
+                    placeholder="0.00"
+                    value={allocationMapRef.current[invoiceId] || ''}
+                    onChange={(e) => setInvoiceAmountRef.current(invoiceId, e.target.value)}
+                />
+            );
+        },
+        [],
+    );
 
     const detailQuery = useGetReconciliationBatch(detailId);
     const batchDetail = detailQuery.data?.data;
@@ -420,23 +492,7 @@ const AgeingModule = ({ moduleCode }: AgeingModuleProps) => {
         {
             id: 'allocatedAmount',
             header: () => <div>Allocation Amount</div>,
-            cell: ({ row }) => {
-                const invoiceId = row.original.debtorInvoicingOrderId || row.original.id;
-                if (!invoiceId) return <div>-</div>;
-                const outstanding = Number(row.original.outstandingAmount || 0);
-                return (
-                    <Input
-                        type="number"
-                        min={0}
-                        max={outstanding}
-                        step="0.01"
-                        className="h-8 w-32 text-xs"
-                        placeholder="0.00"
-                        value={allocationMap[invoiceId] || ''}
-                        onChange={(e) => setInvoiceAmount(invoiceId, e.target.value)}
-                    />
-                );
-            },
+            cell: allocationAmountCell,
         },
     ];
 
@@ -461,7 +517,10 @@ const AgeingModule = ({ moduleCode }: AgeingModuleProps) => {
                                 value: debtor.id,
                                 label: `${debtor.name} (${debtor.accountNumber})`,
                             }))}
-                            onSelect={(val) => setCompanyDebtorId(val || null)}
+                            onSelect={(val) => {
+                                setSelectedBucket(null);
+                                setCompanyDebtorId(val || null);
+                            }}
                         />
                     </div>
                     <div>
@@ -488,14 +547,17 @@ const AgeingModule = ({ moduleCode }: AgeingModuleProps) => {
                             {buckets.map((bucket, idx) => (
                                 <Card
                                     key={bucket.key || idx}
-                                    className={idx === 0 ? 'border-green-200 bg-green-50' : idx >= 4 ? 'border-red-200 bg-red-50' : 'border-amber-200 bg-amber-50'}
+                                    className={`cursor-pointer transition-shadow ${
+                                        selectedBucket === bucket.key ? 'ring-2 ring-blue-500 shadow-md' : ''
+                                    } ${idx === 0 ? 'border-green-200 bg-green-50' : idx >= 4 ? 'border-red-200 bg-red-50' : 'border-amber-200 bg-amber-50'}`}
+                                    onClick={() => setSelectedBucket((prev) => (prev === bucket.key ? null : bucket.key))}
                                 >
                                     <CardContent className="p-4">
                                         <div className="flex items-center justify-between">
                                             <div>
                                                 <div className="text-sm font-semibold text-stone-700">{bucket.label}</div>
                                                 <div className="text-xs text-muted-foreground">
-                                                    {Number(bucket.count || 0)} invoice(s)
+                                                    {Number(bucketInvoiceCount[bucket.key] || 0)} invoice(s)
                                                 </div>
                                             </div>
                                             <div className="text-lg font-bold text-stone-800">
@@ -505,9 +567,17 @@ const AgeingModule = ({ moduleCode }: AgeingModuleProps) => {
                                     </CardContent>
                                 </Card>
                             ))}
-                            <Card className="border-blue-200 bg-blue-50">
+                            <Card
+                                className={`cursor-pointer transition-shadow ${
+                                    selectedBucket === null ? 'ring-2 ring-blue-500 shadow-md' : ''
+                                } border-blue-200 bg-blue-50`}
+                                onClick={() => setSelectedBucket(null)}
+                            >
                                 <CardContent className="p-4">
                                     <div className="text-sm font-semibold text-stone-700">Total Outstanding</div>
+                                    <div className="text-sm text-muted-foreground">
+                                        {selectedBucket === null ? 'All buckets selected' : 'Click to show all'}
+                                    </div>
                                     <div className="text-lg font-bold text-stone-800">
                                         {currencySymbol} {totalBucket.toFixed(2)}
                                     </div>
@@ -555,37 +625,46 @@ const AgeingModule = ({ moduleCode }: AgeingModuleProps) => {
                             </Card>
                         </div>
 
-                        {/* Invoices by bucket */}
-                        <div className="text-sm font-semibold">Invoices</div>
-                        <DataTable
-                            query={ageingQuery}
-                            data={invoices}
-                            columns={invoiceColumns}
-                            totalRowCount={invoices.length}
-                        />
-
-                        {/* Sources for credit allocation */}
-                        <div className="text-sm font-semibold">
-                            Unallocated Sources
-                            <span className="ml-2 text-xs font-normal text-muted-foreground">
-                                Credit notes and receipts available for invoice allocation.
-                            </span>
-                        </div>
-                        <Tabs defaultValue="sources">
-                            <TabsList>
-                                <TabsTrigger value="sources">
-                                    <ArrowRightLeft className="mr-1 h-4 w-4" /> Sources ({sourceRows.length})
-                                </TabsTrigger>
-                            </TabsList>
-                            <TabsContent value="sources" className="space-y-2">
+                        {/* Sources and invoices side by side */}
+                        <div className="grid min-w-0 grid-cols-2 items-start gap-4">
+                            {/* Left: Unallocated sources */}
+                            <div className="space-y-2">
+                                <div className="text-sm font-semibold">
+                                    Unallocated Sources
+                                    <span className="ml-2 text-xs font-normal text-muted-foreground">
+                                        Credit notes and receipts available for invoice allocation.
+                                    </span>
+                                </div>
                                 <DataTable
                                     query={unmatchedQuery}
                                     data={sourceRows}
                                     columns={sourceColumns}
-                                    totalRowCount={sourceRows.length}
+                                    pagination={sourcePagination}
+                                    setPagination={setSourcePagination}
+                                    totalRowCount={unmatchedQuery.data?.data?.count ?? sourceRows.length}
                                 />
-                            </TabsContent>
-                        </Tabs>
+                            </div>
+
+                            {/* Right: Invoices by bucket */}
+                            <div className="space-y-2">
+                                <div className="text-sm font-semibold">
+                                    {selectedBucket
+                                        ? `Invoices — ${buckets.find((b) => b.key === selectedBucket)?.label || selectedBucket}`
+                                        : 'Invoices (all buckets)'}
+                                    <span className="ml-2 text-xs font-normal text-muted-foreground">
+                                        {bucketInvoices.length} outstanding invoice(s)
+                                    </span>
+                                </div>
+                                <DataTable
+                                    query={ageingQuery}
+                                    data={pageInvoices}
+                                    columns={invoiceColumns}
+                                    pagination={invoicePagination}
+                                    setPagination={setInvoicePagination}
+                                    totalRowCount={bucketInvoices.length}
+                                />
+                            </div>
+                        </div>
 
                         {/* Session batches */}
                         <div className="text-sm font-semibold">
@@ -712,6 +791,11 @@ const AgeingModule = ({ moduleCode }: AgeingModuleProps) => {
                                 {sourceUnallocated.toFixed(2)}).
                             </div>
                         ) : null}
+                        {exceedsInvoiceOutstanding ? (
+                            <div className="text-xs font-medium text-red-600">
+                                An allocation amount exceeds the outstanding balance of its invoice.
+                            </div>
+                        ) : null}
                     </div>
 
                     <DialogFooter className="gap-2">
@@ -729,7 +813,9 @@ const AgeingModule = ({ moduleCode }: AgeingModuleProps) => {
                         </div>
                         <Button
                             className="bg-blue-600 hover:bg-blue-700"
-                            disabled={totalAllocated <= 0 || isOverAllocated || reconcileMut.isPending}
+                            disabled={
+                                totalAllocated <= 0 || isOverAllocated || exceedsInvoiceOutstanding || reconcileMut.isPending
+                            }
                             onClick={handleReconcileConfirm}
                         >
                             <ArrowRightLeft className="mr-1 h-4 w-4" />

@@ -182,7 +182,12 @@ const Configuration = () => {
         | WarehouseDetails[]
         | { count?: number; rows?: WarehouseDetails[] };
     const warehouses: WarehouseDetails[] = Array.isArray(rawWarehouses) ? rawWarehouses : rawWarehouses?.rows || [];
-    const usersRes = useGetUsers({ status: 'ACTIVE', limit: 1000, offset: 0 })?.data;
+    const usersRes = useGetUsers({
+        status: 'ACTIVE',
+        limit: 1000,
+        offset: 0,
+        ...(selectedStoreId ? { companyDebtorId: selectedStoreId } : {}),
+    })?.data;
     const users: UserDetails[] = usersRes?.data || [];
 
     const onStoreChange = (value: string) => {

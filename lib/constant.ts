@@ -69,7 +69,12 @@ export const SYSTEM_MODULES = {
         DEBIT_NOTE: { code: '50506' },
         SUPPLIER_DEALS: { code: '50507' },
         SIMPLE_PROMOTION_RETAIL: { code: '50507' },
+        PURCHASE_DEPARTMENT: { code: '50570' },
+        PURCHASE_REQUESTS: { code: '50571' },
+        SUPPLIER_QUOTATIONS: { code: '50572' },
+        QUOTE_COMPARISON: { code: '50573' },
         PURCHASE_ORDERS: { code: '50519' },
+        SUPPLIER_INVOICES: { code: '50574' },
         INVOICE_CHECKING: {
             code: '50509',
             DISCREPANCY_REPORTS: { code: '50515' },
@@ -81,6 +86,7 @@ export const SYSTEM_MODULES = {
         DISPATCH_AND_RECEIPT: { code: '50513' },
         STOCK_BATCH_ALLOCATION: { code: '50514' },
         REPLENISHMENT_RECOMMENDATIONS: { code: '50518' },
+        AISLE_PICKLIST: { code: '50518' },
     },
     POINT_OF_SALE: {
         code: '80000',
@@ -185,6 +191,7 @@ export const SYSTEM_MODULES = {
                 PHYSICAL_STOCK_COUNT: { code: '30151' },
                 STOCK_COUNT_VARIANCE_LOG: { code: '30152' },
                 PACKAGING_BARCODES: { code: '30153' },
+                WAREHOUSE_LOCATIONS: { code: '30153' },
             },
             NST_MANAGEMENT: {
                 code: '30160',
@@ -225,8 +232,8 @@ export const SYSTEM_MODULES = {
         STATEMENTS: { code: '10550' },
         GROUP_ALLOCATION: { code: '10600' },
         GROUP_ALLOCATION_LOG: { code: '10610' },
-        RECONCILIATION: { code: '3045' },
-        AGEING_AND_CREDIT_ALLOCATION: { code: '3046' },
+        RECONCILIATION: { code: '10620' },
+        AGEING_AND_CREDIT_ALLOCATION: { code: '10630' },
         PRICE_MISMATCH_CREDIT_NOTE: { code: '3143' },
     },
     SECURITY: {

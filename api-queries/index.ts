@@ -2749,6 +2749,17 @@ security: {
         confirmDelivery: { url: '/api/company/companyDebtorOrder/confirm-delivery', method: 'post' },
         cancel: { url: '/api/company/companyDebtorOrder/cancel', method: 'post' },
     },
+    warehouseLocation: {
+        save: { url: '/api/company/warehouseLocation/save', method: 'post' },
+        tree: { url: '/api/company/warehouseLocation/tree', method: 'post' },
+        all: { url: '/api/company/warehouseLocation/all', method: 'post' },
+        get: { url: '/api/company/warehouseLocation/get', method: 'post' },
+        assignInventory: { url: '/api/company/warehouseLocation/assign-inventory', method: 'post' },
+        delete: { url: '/api/company/warehouseLocation/delete', method: 'post' },
+    },
+    warehousePicklist: {
+        generate: { url: '/api/company/warehousePicklist/generate', method: 'post' },
+    },
     companyStockPricing: {
         schedule: { url: '/api/company/companyStockPricing/schedule', method: 'post' },
         scheduled: { url: '/api/company/companyStockPricing/scheduled', method: 'post' },

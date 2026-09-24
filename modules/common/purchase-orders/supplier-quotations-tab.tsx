@@ -980,7 +980,7 @@ interface CompareQuotesDialogProps {
     onClose: () => void;
 }
 
-function CompareQuotesDialog({ open, purchaseRequestId, onClose }: CompareQuotesDialogProps) {
+export function CompareQuotesDialog({ open, purchaseRequestId, onClose }: CompareQuotesDialogProps) {
     const { data, isLoading, refetch } = useCompareSupplierQuotes(open ? purchaseRequestId : '');
     const [refreshed, setRefreshed] = useState(false);
 
