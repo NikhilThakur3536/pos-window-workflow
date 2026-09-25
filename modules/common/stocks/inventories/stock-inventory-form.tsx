@@ -37,9 +37,18 @@ interface StockInventoryFormProps {
     onClose: () => void;
     companyStockDetailId: string;
     editData: StockInventoryDetails | null;
+    tab?: 'store' | 'warehouse';
+    presetDebtorId?: string;
 }
 
-const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: StockInventoryFormProps) => {
+const StockInventoryForm = ({
+    open,
+    editData,
+    onClose,
+    companyStockDetailId,
+    tab,
+    presetDebtorId = '',
+}: StockInventoryFormProps) => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
     const warehousesRes = useGetWarehouses({});
     const rawWarehouses = (warehousesRes?.data?.data || []) as
@@ -63,7 +72,7 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
         resolver: zodResolver(isEditing ? stockInventoryUpdateSchema : stockInventoryCreateSchema),
         defaultValues: {
             companyStockDetailId: editData ? editData.companyStockDetailId : companyStockDetailId,
-            companyDebtorId: editData?.companyDebtorId || undefined,
+            companyDebtorId: editData?.companyDebtorId || (tab === 'store' ? presetDebtorId || undefined : undefined),
             warehouseId: editData?.warehouseId || undefined,
             location: editData?.location || undefined,
             batchNumber: editData?.batchNumber || undefined,
@@ -185,63 +194,67 @@ const StockInventoryForm = ({ open, editData, onClose, companyStockDetailId }: S
                                         />
                                     ) : null}
 
-                                    <FormField
-                                        control={control}
-                                        name="companyDebtorId"
-                                        render={({ field }) => (
-                                            <FormItem className="gap-1">
-                                                <Label className="gap-1 text-xs">
-                                                    Debtor / Store
-                                                </Label>
+                                    {tab !== 'warehouse' ? (
+                                        <FormField
+                                            control={control}
+                                            name="companyDebtorId"
+                                            render={({ field }) => (
+                                                <FormItem className="gap-1">
+                                                    <Label className="gap-1 text-xs">
+                                                        Debtor / Store
+                                                    </Label>
 
-                                                <FormControl>
-                                                    <SelectPopover
-                                                        title="debtor"
-                                                        selectedValue={field.value}
-                                                        options={
-                                                            debtors
-                                                                ? debtors.map((debtor) => ({
-                                                                    value: debtor?.id,
-                                                                    label: `${debtor?.name} (${debtor?.accountNumber})`,
-                                                                }))
-                                                                : []
-                                                        }
-                                                        onSelect={field.onChange}
-                                                        selectClass="h-7 text-xs"
-                                                    />
-                                                </FormControl>
+                                                    <FormControl>
+                                                        <SelectPopover
+                                                            title="debtor"
+                                                            selectedValue={field.value}
+                                                            options={
+                                                                debtors
+                                                                    ? debtors.map((debtor) => ({
+                                                                        value: debtor?.id,
+                                                                        label: `${debtor?.name} (${debtor?.accountNumber})`,
+                                                                    }))
+                                                                    : []
+                                                            }
+                                                            onSelect={field.onChange}
+                                                            selectClass="h-7 text-xs"
+                                                        />
+                                                    </FormControl>
 
-                                                <FormMessage className="text-[10px]" />
-                                            </FormItem>
-                                        )}
-                                    />
+                                                    <FormMessage className="text-[10px]" />
+                                                </FormItem>
+                                            )}
+                                        />
+                                    ) : null}
 
-                                    <FormField
-                                        control={control}
-                                        name="warehouseId"
-                                        render={({ field }) => (
-                                            <FormItem className="gap-1">
-                                                <Label className="gap-1 text-xs">Warehouse</Label>
+                                    {tab !== 'store' ? (
+                                        <FormField
+                                            control={control}
+                                            name="warehouseId"
+                                            render={({ field }) => (
+                                                <FormItem className="gap-1">
+                                                    <Label className="gap-1 text-xs">Warehouse</Label>
 
-                                                <FormControl>
-                                                    <Select onValueChange={field.onChange} value={field.value}>
-                                                        <SelectTrigger className="!h-7 text-xs">
-                                                            <SelectValue placeholder="Select warehouse" />
-                                                        </SelectTrigger>
-                                                        <SelectContent>
-                                                            {warehouses &&
-                                                                warehouses?.map((data: WarehouseDetails) => (
-                                                                    <SelectItem key={data.id} value={data.id}>
-                                                                        {data.warehouse} ({data.groupCode})
-                                                                    </SelectItem>
-                                                                ))}
-                                                        </SelectContent>
-                                                    </Select>
-                                                </FormControl>
-                                                <FormMessage className="text-[10px]" />
-                                            </FormItem>
-                                        )}
-                                    />
+                                                    <FormControl>
+                                                        <Select onValueChange={field.onChange} value={field.value}>
+                                                            <SelectTrigger className="!h-7 text-xs">
+                                                                <SelectValue placeholder="Select warehouse" />
+                                                            </SelectTrigger>
+                                                            <SelectContent>
+                                                                {warehouses &&
+                                                                    warehouses?.map((data: WarehouseDetails) => (
+                                                                        <SelectItem key={data.id} value={data.id}>
+                                                                            {data.warehouse} ({data.groupCode})
+                                                                        </SelectItem>
+                                                                    ))}
+                                                            </SelectContent>
+                                                        </Select>
+                                                    </FormControl>
+                                                    <FormMessage className="text-[10px]" />
+                                                </FormItem>
+                                            )}
+                                        />
+                                    ) : null}
 
                                     <FormField
                                         control={control}

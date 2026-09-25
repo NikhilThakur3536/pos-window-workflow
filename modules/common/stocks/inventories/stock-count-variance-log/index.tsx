@@ -8,6 +8,7 @@ import useTableFilters from '@/components/list-only-table/use-table-filters';
 import moment from 'moment';
 import { useRouter } from 'next/router';
 import { FilterProps, StockInventoryLogDetails, useGetStockInventoryLogs } from '@/api-queries/company/stock-logs';
+import { useGetUsers, UserDetails } from '@/api-queries/user';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -30,6 +31,7 @@ const StockCountVarianceLog = ({ stockId }: StockCountVarianceLogProps) => {
     const [endDate, setEndDate] = useState(moment().endOf('month').format('YYYY-MM-DD'));
     const [warehouseId, setWarehouseId] = useState('');
     const [debtorId, setDebtorId] = useState('');
+    const [createdById, setCreatedById] = useState<string>('');
 
     const initialFilters: FilterProps = {};
     const { pagination, setPagination } = useTableFilters<FilterProps>(initialFilters);
@@ -41,6 +43,7 @@ const StockCountVarianceLog = ({ stockId }: StockCountVarianceLogProps) => {
         ...(endDate ? { endDate: moment(endDate).endOf('day').toISOString() } : {}),
         ...(warehouseId ? { warehouseId } : {}),
         ...(debtorId ? { companyDebtorId: debtorId } : {}),
+        ...(createdById ? { createdBy: createdById } : {}),
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
     });
@@ -55,6 +58,10 @@ const StockCountVarianceLog = ({ stockId }: StockCountVarianceLogProps) => {
 
     const debtorsRes = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' });
     const debtors = debtorsRes?.data?.data?.rows || [];
+
+    const usersRes = useGetUsers({ status: 'ACTIVE', limit: 1000, offset: 0 });
+    const rawUsers: unknown = usersRes?.data?.data;
+    const users = Array.isArray(rawUsers) ? rawUsers : (rawUsers as { rows?: UserDetails[] } | undefined)?.rows || [];
 
     const columns: ColumnDef<StockInventoryLogDetails>[] = [
         {
@@ -240,6 +247,22 @@ options={[
                                                     })),
                                                 ]}
                                                 onSelect={(val) => setDebtorId(String(val || ''))}
+                                            />
+                                        </div>
+                                        <div>
+                                            <Label className="text-xs">Counted By</Label>
+                                            <SelectPopover
+                                                title="Counted By"
+                                                onlyTitle="All users"
+                                                selectedValue={createdById}
+                                                options={[
+                                                    { label: 'All users', value: '' },
+                                                    ...users.map((u: UserDetails) => ({
+                                                        label: `${u.firstName || ''} ${u.surname || ''}`.trim() || u.id,
+                                                        value: u.id,
+                                                    })),
+                                                ]}
+                                                onSelect={(val) => setCreatedById(String(val || ''))}
                                             />
                                         </div>
                                     </>

@@ -20,6 +20,7 @@ export type FilterProps = {
     companyStockInventoryId?: string;
     physicalCountOnly?: boolean;
     addedById?: string;
+    createdBy?: string;
     startDate?: string;
     endDate?: string;
     warehouseId?: string;

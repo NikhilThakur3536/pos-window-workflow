@@ -38,7 +38,6 @@ const CashUpForm = ({ open, editData, onClose }: CashUpFormProps) => {
 
     const denominationsList = useGetDenominations({})?.data?.data?.rows;
     const tillsList = useGetTills({})?.data?.data?.rows;
-    const shiftsList = useGetShifts({})?.data?.data?.rows;
 
     const isEditing = !!editData;
 
@@ -63,6 +62,26 @@ const CashUpForm = ({ open, editData, onClose }: CashUpFormProps) => {
     });
 
     const { handleSubmit, control, watch } = form;
+
+    const watchedTillId = watch('tillId');
+
+    const selectedTill = tillsList?.find((t: TillDetails) => t.id === watchedTillId);
+
+    const selectedShiftId = watch('shiftId');
+
+    const shiftsList = useGetShifts(
+        selectedTill?.tillNumber
+            ? { tillNumber: selectedTill.tillNumber, limit: 100 }
+            : { tillNumber: '', limit: 0 },
+    )?.data?.data?.rows;
+
+    useEffect(() => {
+        if (selectedTill?.tillNumber && shiftsList && selectedShiftId) {
+            const stillAvailable = shiftsList?.some((s) => s.id === selectedShiftId);
+            if (!stillAvailable) form.setValue('shiftId', '');
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [selectedTill?.tillNumber, shiftsList]);
 
     const { fields, replace } = useFieldArray({ control, name: 'denominations' });
 

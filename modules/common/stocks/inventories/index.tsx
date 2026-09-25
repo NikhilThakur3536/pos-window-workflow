@@ -28,6 +28,8 @@ import useUsersPermissions from '@/components/permission-guards/useUsersPermissi
 import ExportSheets from '@/components/export-sheets';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { useDebtorList } from '@/api-queries/debtor';
+import { useGetWarehouses, WarehouseDetails } from '@/api-queries/warehouse';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 interface StockInventoriesProps {
     stockId?: string;
@@ -40,10 +42,14 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
 
     const isCompanyDebtor = useAuthUser((state) => state.user?.userType) === 'COMPANY-DEBTOR-USER';
 
+    const [activeTab, setActiveTab] = useState<'store' | 'warehouse'>('store');
+
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
     const initialFilters = {
         search: '',
+        companyDebtorId: '',
+        warehouseId: '',
     };
 
     const {
@@ -69,7 +75,12 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
               limit: pagination.pageSize,
               offset: pagination.pageIndex * pagination.pageSize,
               ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
-              ...(appliedFilters?.companyDebtorId ? { companyDebtorId: appliedFilters?.companyDebtorId } : {}),
+              ...(!isCompanyDebtor && activeTab === 'store' && appliedFilters?.companyDebtorId
+                  ? { companyDebtorId: appliedFilters?.companyDebtorId }
+                  : {}),
+              ...(!isCompanyDebtor && activeTab === 'warehouse' && appliedFilters?.warehouseId
+                  ? { warehouseId: appliedFilters?.warehouseId }
+                  : {}),
           });
 
     const { data: stockInventories, isLoading } = query;
@@ -77,6 +88,12 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
     const tableData = useMemo(() => stockInventories?.data?.rows || [], [stockInventories?.data?.rows]);
 
     const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data?.rows;
+
+    const warehousesRes = useGetWarehouses({ limit: 1000, offset: 0 });
+    const rawWarehouses: unknown = warehousesRes?.data?.data;
+    const warehouses = Array.isArray(rawWarehouses)
+        ? rawWarehouses
+        : (rawWarehouses as { rows?: WarehouseDetails[] } | undefined)?.rows || [];
 
     const columns: ColumnDef<StockInventoryDetails>[] = [
         ...(stockId
@@ -102,9 +119,31 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                       },
                   },
               ]),
-        ...(isCompanyDebtor
-            ? []
-            : [
+        ...(!isCompanyDebtor && activeTab === 'store' && !stockId
+            ? [
+                  {
+                      accessorKey: 'companyDebtor.name',
+                      header: 'Store Details',
+                      cell: ({ row }: { row: { original: StockInventoryDetails } }) => {
+                          const name = row?.original?.companyDebtor?.name || 'N/A';
+                          const accountNumber = row?.original?.companyDebtor?.accountNumber || 'N/A';
+                          return (
+                              <div className="space-y-1">
+                                  <div className="flex items-center gap-2">
+                                      <User className="!h-4 !w-4" />
+                                      {name || 'N/A'}
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                      <Code className="!h-4 !w-4" /> {accountNumber || 'N/A'}
+                                  </div>
+                              </div>
+                          );
+                      },
+                  },
+              ]
+            : []),
+        ...(!isCompanyDebtor && (stockId || activeTab === 'warehouse')
+            ? [
                   {
                       accessorKey: 'warehouse',
                       header: 'Warehouse Details',
@@ -124,7 +163,8 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                           );
                       },
                   },
-              ]),
+              ]
+            : []),
         {
             accessorKey: 'location',
             header: 'Location',
@@ -375,11 +415,27 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
             : getStockInventories({
                   ...csvObject,
                   ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
-                  ...(appliedFilters?.companyDebtorId ? { companyDebtorId: appliedFilters?.companyDebtorId } : {}),
+                  ...(activeTab === 'store' && appliedFilters?.companyDebtorId
+                      ? { companyDebtorId: appliedFilters?.companyDebtorId }
+                      : {}),
+                  ...(activeTab === 'warehouse' && appliedFilters?.warehouseId
+                      ? { warehouseId: appliedFilters?.warehouseId }
+                      : {}),
               });
     }
 
     const selectedDebtor = debtors?.find((data) => data?.id === appliedFilters?.companyDebtorId);
+
+    const selectedWarehouse = warehouses?.find((data) => data?.id === appliedFilters?.warehouseId);
+
+    const contextLabel =
+        activeTab === 'warehouse'
+            ? selectedWarehouse
+                ? ` for ${selectedWarehouse?.warehouse || selectedWarehouse?.name}`
+                : ''
+            : selectedDebtor
+              ? ` for ${selectedDebtor?.name} (${selectedDebtor?.accountNumber})`
+              : '';
 
     async function exportMarkupCSV() {
         const csvObject = {
@@ -405,12 +461,19 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                         setPagination={setPagination}
                     >
                         <div className="text-lg font-bold">
-                            Stock Inventory{' '}
-                            {selectedDebtor ? `for ${selectedDebtor?.name} (${selectedDebtor?.accountNumber})` : ''}
+                            Stock Inventory {contextLabel}
                         </div>
 
                         <div className="flex items-center justify-between">
                             <div className="flex w-full items-center gap-2">
+                                {!stockId && !isCompanyDebtor ? (
+                                    <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as 'store' | 'warehouse')}>
+                                        <TabsList>
+                                            <TabsTrigger value="store">Store</TabsTrigger>
+                                            <TabsTrigger value="warehouse">Warehouse</TabsTrigger>
+                                        </TabsList>
+                                    </Tabs>
+                                ) : null}
                                 <Input
                                     placeholder="Search inventory by stock name..."
                                     value={filters.search || ''}
@@ -418,7 +481,7 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                                     onKeyDown={handleKeyDown}
                                     className="!max-w-sm"
                                 />
-                                {stockId || isCompanyDebtor ? null : (
+                                {stockId || isCompanyDebtor ? null : activeTab === 'store' ? (
                                     <SelectPopover
                                         title="debtor (store)"
                                         selectedValue={filters.companyDebtorId}
@@ -431,6 +494,20 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                                                 : []
                                         }
                                         onSelect={(val) => setFilters({ ...filters, companyDebtorId: val })}
+                                    />
+                                ) : (
+                                    <SelectPopover
+                                        title="warehouse"
+                                        selectedValue={filters.warehouseId}
+                                        options={
+                                            warehouses
+                                                ? warehouses.map((wh) => ({
+                                                      value: wh?.id,
+                                                      label: `${wh?.warehouse || wh?.name} (${wh?.groupCode})`,
+                                                  }))
+                                                : []
+                                        }
+                                        onSelect={(val) => setFilters({ ...filters, warehouseId: val })}
                                     />
                                 )}
 
@@ -526,6 +603,8 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                     onClose={onClose}
                     editData={editData}
                     companyStockDetailId={stockId || ''}
+                    tab={!stockId ? activeTab : undefined}
+                    presetDebtorId={activeTab === 'store' && appliedFilters?.companyDebtorId ? appliedFilters.companyDebtorId : ''}
                     key={editData?.id || null}
                 />
             )}
