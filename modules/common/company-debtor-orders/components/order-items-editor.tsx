@@ -13,6 +13,7 @@ interface OrderItemsEditorProps {
     items: CompanyDebtorOrderItem[];
     onChange: (items: CompanyDebtorOrderItem[]) => void;
     companyDebtorId?: string;
+    skipDebtorProductFilter?: boolean;
     readonly?: boolean;
     showRejected?: boolean;
 }
@@ -21,6 +22,7 @@ const OrderItemsEditor = ({
     items,
     onChange,
     companyDebtorId,
+    skipDebtorProductFilter = false,
     readonly = false,
     showRejected = false,
 }: OrderItemsEditorProps) => {
@@ -150,7 +152,7 @@ const OrderItemsEditor = ({
             <ProductSelection
                 isOpen={isItemDialogOpen}
                 onClose={() => setIsItemDialogOpen(false)}
-                companyDebtorId={companyDebtorId}
+                companyDebtorId={skipDebtorProductFilter ? null : companyDebtorId}
                 isOnline={isOnline}
                 onSelectProduct={(product, price) => {
                     const unitPrice = price ? price.priceInclusive || price.priceExclusive : 0;

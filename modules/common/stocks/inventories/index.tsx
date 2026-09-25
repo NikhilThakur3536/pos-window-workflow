@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Edit, Plus, User, Code, ArrowLeft, Box, QrCode } from 'lucide-react';
 import StockInventoryForm from './stock-inventory-form';
@@ -89,6 +89,14 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
 
     const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data?.rows;
 
+    useEffect(() => {
+        if (!stockId && !isCompanyDebtor && activeTab === 'store' && debtors?.length && !appliedFilters?.companyDebtorId) {
+            setFilters((prev) => ({ ...prev, companyDebtorId: debtors[0].id }));
+            handleFilters({ ...appliedFilters, companyDebtorId: debtors[0].id });
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [debtors, activeTab, stockId, isCompanyDebtor]);
+
     const warehousesRes = useGetWarehouses({ limit: 1000, offset: 0 });
     const rawWarehouses: unknown = warehousesRes?.data?.data;
     const warehouses = Array.isArray(rawWarehouses)
@@ -148,8 +156,9 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                       accessorKey: 'warehouse',
                       header: 'Warehouse Details',
                       cell: ({ row }: { row: { original: StockInventoryDetails } }) => {
-                          const name = row?.original?.warehouse?.name || 'N/A';
-                          const groupCode = row?.original?.warehouse?.groupCode || 'N/A';
+                          const wh = row?.original?.warehouse;
+                          const name = wh?.warehouse || wh?.name || wh?.description || 'N/A';
+                          const groupCode = wh?.groupCode || 'N/A';
                           return (
                               <div className="space-y-1">
                                   <div className="flex items-center gap-2">

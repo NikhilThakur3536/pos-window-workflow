@@ -444,7 +444,7 @@ const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId, isStoreUser 
                         <Label className="text-sm font-medium">Sales Memo</Label>
                         <Input className="mt-1" value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="Optional" />
                     </div>
-                    <OrderItemsEditor items={items} onChange={setItems} companyDebtorId={storeId} />
+                    <OrderItemsEditor items={items} onChange={setItems} companyDebtorId={storeId} skipDebtorProductFilter />
                 </div>
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose}>
@@ -830,12 +830,9 @@ interface AllocationInventoryRow {
     itemCode?: string;
     batchNumber?: string;
     expiryDate?: string;
-    receivedDate?: string;
+    receivedAt?: string;
+    priority?: number;
     warehouseName?: string;
-    location?: string;
-    availableQuantity: number;
-    recommendedQuantity?: number;
-    shortageQuantity?: number;
     quantity: number;
 }
 
@@ -853,8 +850,32 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
     const { approval, openApproval, closeApproval, setApproval } = useApprovalRequired();
     const postApprovalCtl = useApprovalRequired();
 
-    const { data: usersRes } = useGetUsers({ status: 'ACTIVE', limit: 1000, offset: 0 });
+    const [responsibleUserDebtorId, setResponsibleUserDebtorId] = useState('');
+    const { data: usersRes } = useGetUsers({
+        status: 'ACTIVE',
+        limit: 1000,
+        offset: 0,
+        ...(responsibleUserDebtorId ? { companyDebtorId: responsibleUserDebtorId } : {}),
+    });
     const users = usersRes?.data || [];
+
+    const { data: dialogStoresRes } = useDebtorList({ companyDebtorType: 'COMPANY_OWNED', limit: 1000, offset: 0 });
+    const dialogStores = dialogStoresRes?.data?.rows || [];
+
+    const { data: dialogWarehousesRes } = useGetWarehouses({ limit: 1000, offset: 0 });
+    const rawDialogWarehouses = (dialogWarehousesRes?.data || []) as
+        | WarehouseDetails[]
+        | { count?: number; rows?: WarehouseDetails[] };
+    const dialogWarehouses = Array.isArray(rawDialogWarehouses)
+        ? rawDialogWarehouses
+        : rawDialogWarehouses?.rows || [];
+    const warehouseNameById = useMemo(() => {
+        const map: Record<string, string> = {};
+        dialogWarehouses.forEach((w) => {
+            if (w.id) map[w.id] = w.warehouse || w.name || w.id;
+        });
+        return map;
+    }, [dialogWarehouses]);
 
     const saleOrderId = record.saleOrderId || record.id;
     const companyDebtorId = record.companyDebtorId;
@@ -911,6 +932,7 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
         })),
     );
     const [allocRows, setAllocRows] = useState<AllocationInventoryRow[]>([]);
+    const [allocItems, setAllocItems] = useState<AllocationPreviewItem[]>([]);
     const [allocStrategy, setAllocStrategy] = useState<BatchAllocationStrategy>('AUTO');
     const [appliedStrategy, setAppliedStrategy] = useState<BatchAllocationStrategy | null>(null);
     const [allocMode, setAllocMode] = useState<'auto' | 'manual'>('auto');
@@ -950,45 +972,32 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
             })
             .then((resData) => {
                 const data = resData?.data;
-                const rows: AllocationPreviewItem[] = Array.isArray(data)
-                    ? data
-                    : (data?.rows as AllocationPreviewItem[]) || (data?.items as AllocationPreviewItem[]) || [];
+                const previewRows: AllocationPreviewItem[] = data?.rows || data?.items || [];
 
                 setAppliedStrategy(
-                    resData?.appliedStrategy ?? (Array.isArray(data) ? null : data?.appliedStrategy) ?? null,
+                    (data?.strategyConfigured || resData?.strategyConfigured || null) as BatchAllocationStrategy | null,
                 );
-
-                const byProduct: Record<string, AllocationPreviewItem[]> = {};
-                rows.forEach((r) => {
-                    if (!r.companyStockDetailId) return;
-                    (byProduct[r.companyStockDetailId] ||= []).push(r);
-                });
+                setAllocItems(previewRows);
 
                 const next: AllocationInventoryRow[] = [];
                 allocLines.forEach((line) => {
-                    const inventory = byProduct[line.companyStockDetailId] || [];
-                    let remaining = autoQty(line);
-                    inventory.forEach((r) => {
-                        const available = r.availableQuantity ?? 0;
-                        const recommended = r.recommendedQuantity ?? Math.max(0, Math.min(remaining, available));
-                        const take = Math.max(0, Math.min(recommended, available));
+                    const item = previewRows.find((r) => r.companyStockDetailId === line.companyStockDetailId);
+                    (item?.rows || []).forEach((b) => {
                         next.push({
                             itemId: line.id,
                             companyStockDetailId: line.companyStockDetailId,
-                            companyStockInventoryId: r.companyStockInventoryId || '',
+                            companyStockInventoryId: b.companyStockInventoryId || '',
                             description: line.description,
                             itemCode: line.itemCode,
-                            batchNumber: r.batchNumber,
-                            expiryDate: r.expiryDate,
-                            receivedDate: r.receivedDate,
-                            warehouseName: r.warehouseName || r.warehouseId,
-                            location: r.location,
-                            availableQuantity: available,
-                            recommendedQuantity: recommended,
-                            shortageQuantity: r.shortageQuantity,
-                            quantity: take,
+                            batchNumber: b.batchNumber,
+                            expiryDate: b.expiryDate,
+                            receivedAt: b.receivedAt,
+                            priority: b.priority,
+                            warehouseName: b.warehouseId
+                                ? warehouseNameById[b.warehouseId] || b.warehouseId
+                                : undefined,
+                            quantity: b.quantity ?? 0,
                         });
-                        remaining -= take;
                     });
                 });
                 setAllocRows(next);
@@ -1265,15 +1274,33 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                                     The backend adjusts the date to the store&apos;s configured weekly delivery day.
                                 </p>
                             </div>
-                            <div>
-                                <div className="mb-1 text-sm font-medium text-muted-foreground">Responsible User</div>
-                                <SelectPopover
-                                    title="User"
-                                    onlyTitle="Select user"
-                                    selectedValue={responsibleUserId || ''}
-                                    options={users.map((u) => ({ label: `${u.firstName} ${u.surname}`.trim(), value: u.id }))}
-                                    onSelect={(value) => setResponsibleUserId(String(value || ''))}
-                                />
+                            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                                <div>
+                                    <div className="mb-1 text-sm font-medium text-muted-foreground">Debtors</div>
+                                    <SelectPopover
+                                        title="Store"
+                                        onlyTitle="All stores"
+                                        selectedValue={responsibleUserDebtorId || ''}
+                                        options={[
+                                            { label: 'All stores', value: '' },
+                                            ...dialogStores.map((s) => ({
+                                                label: s.name || s.tradingAs || s.id,
+                                                value: s.id,
+                                            })),
+                                        ]}
+                                        onSelect={(value) => setResponsibleUserDebtorId(String(value || ''))}
+                                    />
+                                </div>
+                                <div>
+                                    <div className="mb-1 text-sm font-medium text-muted-foreground">Responsible User</div>
+                                    <SelectPopover
+                                        title="User"
+                                        onlyTitle="Select user"
+                                        selectedValue={responsibleUserId || ''}
+                                        options={users.map((u) => ({ label: `${u.firstName} ${u.surname}`.trim(), value: u.id }))}
+                                        onSelect={(value) => setResponsibleUserId(String(value || ''))}
+                                    />
+                                </div>
                             </div>
                         </div>
                     )}
@@ -1335,9 +1362,12 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                                                 <th className="py-1">Product</th>
                                                 {allocMode === 'manual' && <th className="py-1">Batch</th>}
                                                 {allocMode === 'manual' && <th className="py-1">Expiry</th>}
+                                                {allocMode === 'manual' && <th className="py-1">Received</th>}
+                                                {allocMode === 'manual' && <th className="py-1">Priority</th>}
                                                 {allocMode === 'manual' && <th className="py-1">Warehouse</th>}
-                                                <th className="py-1 text-right">Available</th>
-                                                <th className="py-1 text-right">Shortage</th>
+                                                {allocMode === 'auto' && <th className="py-1 text-right">Requested</th>}
+                                                {allocMode === 'auto' && <th className="py-1 text-right">Allocated</th>}
+                                                {allocMode === 'auto' && <th className="py-1 text-right">Shortage</th>}
                                                 <th className="py-1 text-right">
                                                     {allocMode === 'manual' ? 'Batch Qty' : 'Allocate Qty'}
                                                 </th>
@@ -1345,38 +1375,39 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                                         </thead>
                                         <tbody>
                                             {allocMode === 'auto'
-                                                ? allocLines.map((line) => (
-                                                      <tr key={allocKey(line)} className="border-b">
-                                                          <td className="py-1">{line.description || line.itemCode || '—'}</td>
-                                                          <td className="py-1 text-right tabular-nums">
-                                                              {allocRows
-                                                                  .filter((r) => r.companyStockDetailId === line.companyStockDetailId)
-                                                                  .reduce((s, r) => s + (r.availableQuantity || 0), 0)}
-                                                          </td>
-                                                          <td className="py-1 text-right tabular-nums">
-                                                              {(() => {
-                                                                  const short = allocRows
-                                                                      .filter((r) => r.companyStockDetailId === line.companyStockDetailId)
-                                                                      .reduce((s, r) => Math.max(s, r.shortageQuantity || 0), 0);
-                                                                  return short > 0 ? short : '—';
-                                                              })()}
-                                                          </td>
-                                                          <td className="py-1 text-right">
-                                                              <Input
-                                                                  type="number"
-                                                                  min={0}
-                                                                  className="ml-auto h-7 w-20"
-                                                                  value={autoQty(line)}
-                                                                  onChange={(e) =>
-                                                                      setAllocQty((prev) => ({
-                                                                          ...prev,
-                                                                          [allocKey(line)]: Number(e.target.value) || 0,
-                                                                      }))
-                                                                  }
-                                                              />
-                                                          </td>
-                                                      </tr>
-                                                  ))
+                                                ? allocLines.map((line) => {
+                                                      const item = allocItems.find(
+                                                          (r) => r.companyStockDetailId === line.companyStockDetailId,
+                                                      );
+                                                      return (
+                                                          <tr key={allocKey(line)} className="border-b">
+                                                              <td className="py-1">{line.description || line.itemCode || '—'}</td>
+                                                              <td className="py-1 text-right tabular-nums">
+                                                                  {item?.requestedQuantity ?? '—'}
+                                                              </td>
+                                                              <td className="py-1 text-right tabular-nums">
+                                                                  {item?.allocatedQuantity ?? '—'}
+                                                              </td>
+                                                              <td className="py-1 text-right tabular-nums">
+                                                                  {(item?.shortageQuantity ?? 0) > 0 ? item?.shortageQuantity : '—'}
+                                                              </td>
+                                                              <td className="py-1 text-right">
+                                                                  <Input
+                                                                      type="number"
+                                                                      min={0}
+                                                                      className="ml-auto h-7 w-20"
+                                                                      value={autoQty(line)}
+                                                                      onChange={(e) =>
+                                                                          setAllocQty((prev) => ({
+                                                                              ...prev,
+                                                                              [allocKey(line)]: Number(e.target.value) || 0,
+                                                                          }))
+                                                                      }
+                                                                  />
+                                                              </td>
+                                                          </tr>
+                                                      );
+                                                  })
                                                 : allocRows.map((r, i) => (
                                                       <tr
                                                           key={`${r.companyStockInventoryId || r.companyStockDetailId}-${i}`}
@@ -1385,9 +1416,9 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                                                           <td className="py-1">{r.description || r.itemCode || '—'}</td>
                                                           <td className="py-1 font-mono text-xs">{r.batchNumber || '—'}</td>
                                                           <td className="py-1">{fmtDate(r.expiryDate)}</td>
+                                                          <td className="py-1">{fmtDate(r.receivedAt)}</td>
+                                                          <td className="py-1">{r.priority ?? '—'}</td>
                                                           <td className="py-1">{r.warehouseName || '—'}</td>
-                                                          <td className="py-1 text-right tabular-nums">{r.availableQuantity}</td>
-                                                          <td className="py-1 text-right tabular-nums">{r.shortageQuantity ?? '—'}</td>
                                                           <td className="py-1 text-right">
                                                               <Input
                                                                   type="number"
@@ -1402,7 +1433,12 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                                         </tbody>
                                     </table>
 
-                                    {!allocRows.length ? (
+                                    {allocMode === 'manual' && !allocRows.length ? (
+                                        <p className="py-4 text-sm text-muted-foreground">
+                                            No inventory is available to allocate for this order. Confirm stock levels and try
+                                            again.
+                                        </p>
+                                    ) : allocMode === 'auto' && !allocItems.length ? (
                                         <p className="py-4 text-sm text-muted-foreground">
                                             No inventory is available to allocate for this order. Confirm stock levels and try
                                             again.

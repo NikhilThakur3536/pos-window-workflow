@@ -506,21 +506,27 @@ export const useUpdateCompanyDebtorOrder = () => {
 // Allocation preview (FEFO/FIFO). Returns the warehouse batches/inventory records
 // that the backend would reserve for the order according to the store's configured
 // batch-allocation strategy before allocation is confirmed.
-export interface AllocationPreviewItem {
-    id?: string;
-    companyStockDetailId: string;
+export interface AllocationPreviewBatchRow {
     companyStockInventoryId?: string;
+    quantity?: number;
+    priority?: number;
     batchNumber?: string;
     expiryDate?: string;
-    receivedDate?: string;
+    receivedAt?: string;
     warehouseId?: string;
-    warehouseName?: string;
-    location?: string;
-    stockOnHand?: number;
-    availableQuantity: number;
-    recommendedQuantity?: number;
-    quantity?: number;
+    locationId?: string;
+    warehouseLocationId?: string;
+}
+
+export interface AllocationPreviewItem {
+    id?: string;
+    saleOrderItemId?: string;
+    companyStockDetailId: string;
+    strategy?: string;
+    requestedQuantity?: number;
+    allocatedQuantity?: number;
     shortageQuantity?: number;
+    rows?: AllocationPreviewBatchRow[];
 }
 
 export interface AllocationPreviewInput {
@@ -533,15 +539,14 @@ export interface AllocationPreviewInput {
 export interface AllocationPreviewResponse {
     success: boolean;
     message: string;
-    appliedStrategy?: BatchAllocationStrategy;
-    data?:
-        | {
-              rows?: AllocationPreviewItem[];
-              items?: AllocationPreviewItem[];
-              appliedStrategy?: BatchAllocationStrategy;
-          }
-        | AllocationPreviewItem[]
-        | null;
+    strategyConfigured?: string;
+    allowExpiredStockDispatch?: boolean;
+    data?: {
+        rows?: AllocationPreviewItem[];
+        items?: AllocationPreviewItem[];
+        strategyConfigured?: string;
+        allowExpiredStockDispatch?: boolean;
+    } | null;
 }
 
 export async function getAllocationPreview(data: AllocationPreviewInput): Promise<AllocationPreviewResponse> {
