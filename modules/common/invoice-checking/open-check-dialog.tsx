@@ -43,7 +43,7 @@ const OpenInvoiceCheckDialog = ({ open, onClose }: OpenInvoiceCheckDialogProps) 
 
     const { data: debtorRes } = useDebtorList({ limit: 1000, offset: 0 });
     const { data: creditorRes } = useCreditorList({ limit: 1000, offset: 0 });
-    const { data: warehouseRes } = useGetWarehouses({ limit: 1000 });
+    const { data: warehouseRes } = useGetWarehouses({ limit: 100 });
 
     const debtors = debtorRes?.data?.rows || [];
     const creditors = creditorRes?.data?.rows || [];
@@ -295,7 +295,9 @@ const OpenInvoiceCheckDialog = ({ open, onClose }: OpenInvoiceCheckDialogProps) 
                                             onlyTitle="Select warehouse"
                                             selectedValue={warehouseId || ''}
                                             options={warehouses.map((w: any) => ({
-                                                label: String(w.name || w.code || w.id || ''),
+                                                label: String(
+                                                    (w.warehouse || w.description || w.name || w.code || w.id || '').trim(),
+                                                ),
                                                 value: w.id,
                                             }))}
                                             onSelect={(value) => setWarehouseId(String(value || ''))}
