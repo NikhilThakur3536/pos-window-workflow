@@ -11,11 +11,12 @@ import { Badge } from '@/components/ui/badge';
 import { Loader2, Plus, Trash2, FlaskConical } from 'lucide-react';
 import { useDebtorList } from '@/api-queries/debtor';
 import { useGetUsers } from '@/api-queries/user';
-import { useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
+import { StockDetails, useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
 import { useAuthUser } from '@/stores/auth-user.store';
 import {
     PricingMatrixResolveItem,
     PricingMatrixResolveResponse,
+    PricingMatrixResolvedRule,
     useResolvePricingMatrix,
 } from '@/api-queries/pricing-policy';
 
@@ -60,9 +61,31 @@ const PricingPolicyResolveDialog = ({ open, onClose }: PricingPolicyResolveDialo
         limit: 20,
         offset: 0,
         status: 'ACTIVE',
+        pricing: true,
         ...(productSearch ? { search: productSearch } : {}),
     });
     const products = productsQuery?.data?.data?.rows || [];
+
+    const productById = useMemo(() => {
+        const map = new Map<string, StockDetails>();
+        products.forEach((p) => map.set(p.id, p));
+        return map;
+    }, [products]);
+
+    const selectProduct = (index: number, companyStockDetailId: string) => {
+        const product = productById.get(companyStockDetailId);
+        const defaultPrice = product?.pricingTypes?.find((p) => p.isDefault) ?? product?.pricingTypes?.[0];
+        const originalUnitPrice = Number(defaultPrice?.priceInclusive ?? 0) || 0;
+        updateLine(index, {
+            companyStockDetailId,
+            originalUnitPrice,
+            unitPrice: originalUnitPrice,
+            discount: 0,
+            discountPercentage: 0,
+            isPriceOverride: false,
+            isDiscountOverride: false,
+        });
+    };
 
     const productOptions = useMemo(
         () => products.map((p) => ({ label: `${p.itemCode} - ${p.description}`, value: p.id })),
@@ -120,9 +143,12 @@ const PricingPolicyResolveDialog = ({ open, onClose }: PricingPolicyResolveDialo
         ? [result.rule]
         : result?.rules && result.rules.length
           ? result.rules
-          : [];
+          : result?.policy
+            ? [result.policy]
+            : [];
 
     const displayItemResults = Array.isArray(result?.items) ? result.items : [];
+    const anyOverrideRequired = displayItemResults.some((item) => item.overrideRequired === true);
 
     return (
         <Dialog open={open} onOpenChange={(o) => { if (!o) { setResult(null); onClose(); } }}>
@@ -194,7 +220,7 @@ const PricingPolicyResolveDialog = ({ open, onClose }: PricingPolicyResolveDialo
                                             onlyTitle="Search product / SKU..."
                                             options={productOptions}
                                             selectedValue={line.companyStockDetailId || ''}
-                                            onSelect={(val) => updateLine(index, { companyStockDetailId: String(val || '') })}
+                                            onSelect={(val) => selectProduct(index, String(val || ''))}
                                             onSearch={setProductSearch}
                                             isSearching={productsQuery.isFetching}
                                         />
@@ -228,10 +254,12 @@ const PricingPolicyResolveDialog = ({ open, onClose }: PricingPolicyResolveDialo
                                             step={0.01}
                                             className="h-7 text-right text-xs"
                                             value={line.unitPrice}
-                                            onChange={(e) => {
-                                                const v = Number(e.target.value) || 0;
-                                                updateLine(index, { unitPrice: v, originalUnitPrice: v });
-                                            }}
+                                            onChange={(e) =>
+                                                updateLine(index, {
+                                                    unitPrice: Number(e.target.value) || 0,
+                                                    isPriceOverride: true,
+                                                })
+                                            }
                                         />
                                     </div>
                                     <div>
@@ -240,9 +268,9 @@ const PricingPolicyResolveDialog = ({ open, onClose }: PricingPolicyResolveDialo
                                             type="number"
                                             min={0}
                                             step={0.01}
+                                            readOnly
                                             className="h-7 text-right text-xs"
                                             value={line.originalUnitPrice ?? 0}
-                                            onChange={(e) => updateLine(index, { originalUnitPrice: Number(e.target.value) || 0 })}
                                         />
                                     </div>
                                     <div>
@@ -253,7 +281,10 @@ const PricingPolicyResolveDialog = ({ open, onClose }: PricingPolicyResolveDialo
                                             step={0.01}
                                             className="h-7 text-right text-xs"
                                             value={line.discount ?? 0}
-                                            onChange={(e) => updateLine(index, { discount: Number(e.target.value) || 0 })}
+                                            onChange={(e) => {
+                                                const v = Number(e.target.value) || 0;
+                                                updateLine(index, { discount: v, isDiscountOverride: v > 0 });
+                                            }}
                                         />
                                     </div>
                                     <div>
@@ -265,7 +296,10 @@ const PricingPolicyResolveDialog = ({ open, onClose }: PricingPolicyResolveDialo
                                             step={0.01}
                                             className="h-7 text-right text-xs"
                                             value={line.discountPercentage ?? 0}
-                                            onChange={(e) => updateLine(index, { discountPercentage: Number(e.target.value) || 0 })}
+                                            onChange={(e) => {
+                                                const v = Number(e.target.value) || 0;
+                                                updateLine(index, { discountPercentage: v, isDiscountOverride: v > 0 });
+                                            }}
                                         />
                                     </div>
                                     <div className="flex items-end gap-2 pb-1">
@@ -273,7 +307,8 @@ const PricingPolicyResolveDialog = ({ open, onClose }: PricingPolicyResolveDialo
                                             <Checkbox
                                                 id={`price-${index}`}
                                                 checked={!!line.isPriceOverride}
-                                                onCheckedChange={(v) => updateLine(index, { isPriceOverride: !!v })}
+                                                onCheckedChange={() => undefined}
+                                                aria-readonly
                                             />
                                             <Label htmlFor={`price-${index}`} className="text-[10px]">
                                                 Price Ovr
@@ -283,7 +318,8 @@ const PricingPolicyResolveDialog = ({ open, onClose }: PricingPolicyResolveDialo
                                             <Checkbox
                                                 id={`disc-${index}`}
                                                 checked={!!line.isDiscountOverride}
-                                                onCheckedChange={(v) => updateLine(index, { isDiscountOverride: !!v })}
+                                                onCheckedChange={() => undefined}
+                                                aria-readonly
                                             />
                                             <Label htmlFor={`disc-${index}`} className="text-[10px]">
                                                 Disc Ovr
@@ -319,12 +355,12 @@ const PricingPolicyResolveDialog = ({ open, onClose }: PricingPolicyResolveDialo
                             <div className="flex items-center gap-2">
                                 <span className="font-semibold">Result:</span>
                                 {result.success === false && <span className="text-red-600">{result.message || 'Not allowed'}</span>}
-                                {result.success !== false && result.allowed === false && (
+                                {result.success !== false && anyOverrideRequired && (
                                     <Badge variant="destructive" className="text-[10px]">
-                                        BLOCKED {result.message ? `- ${result.message}` : ''}
+                                        OVERRIDE REQUIRED
                                     </Badge>
                                 )}
-                                {result.success !== false && result.allowed !== false && (
+                                {result.success !== false && !anyOverrideRequired && (
                                     <Badge variant="default" className="text-[10px]">
                                         ALLOWED
                                     </Badge>
@@ -350,18 +386,19 @@ const PricingPolicyResolveDialog = ({ open, onClose }: PricingPolicyResolveDialo
 
                             {ruleRows.length > 0 && (
                                 <div className="overflow-hidden rounded-md border border-gray-200">
-                                    <div className="bg-gray-100 px-2 py-1 font-semibold">Applicable Rule(s)</div>
+                                    <div className="bg-gray-100 px-2 py-1 font-semibold">Applicable Policy / Rule</div>
                                     <div className="divide-y divide-gray-200">
                                         {ruleRows.map((rule, idx) => (
-                                            <div key={rule.ruleId || rule.id || idx} className="grid grid-cols-2 gap-x-4 gap-y-1 bg-white px-2 py-2 text-[11px]">
-                                                <div><b>Name:</b> {rule.name || rule.ruleId || rule.id || 'N/A'}</div>
-                                                <div><b>Source:</b> {rule.source || 'N/A'}</div>
+                                            <div key={(rule as PricingMatrixResolvedRule).ruleId || rule.id || idx} className="grid grid-cols-2 gap-x-4 gap-y-1 bg-white px-2 py-2 text-[11px]">
+                                                <div><b>Name:</b> {rule.name || (rule as PricingMatrixResolvedRule).ruleId || rule.id || 'N/A'}</div>
+                                                <div><b>Status:</b> {rule.status || 'N/A'}</div>
                                                 <div><b>Transaction:</b> {rule.transactionType || 'N/A'}</div>
                                                 <div><b>Priority:</b> {rule.priority != null ? rule.priority : 'N/A'}</div>
                                                 <div><b>Max Disc. %:</b> {rule.maxDiscountPercent != null ? `${rule.maxDiscountPercent}%` : 'N/A'}</div>
                                                 <div><b>Max Disc. Amount:</b> {rule.maxDiscountAmount != null ? Number(rule.maxDiscountAmount).toFixed(2) : 'N/A'}</div>
                                                 <div><b>Price Override:</b> {rule.allowPriceOverride ? 'Allowed' : 'Blocked'}</div>
                                                 <div><b>Approval Above Limit:</b> {rule.requireApprovalAboveLimit ? 'Yes' : 'No'}</div>
+                                                <div><b>Target GP %:</b> {rule.targetGpPercent != null ? `${rule.targetGpPercent}%` : 'N/A'}</div>
                                                 <div><b>Scope:</b> {rule.groupId ? `Group (${rule.groupId})` : rule.userId ? `User (${rule.userId})` : rule.companyStockDetailId ? `SKU (${rule.companyStockDetailId})` : 'Company'}</div>
                                             </div>
                                         ))}
@@ -376,28 +413,32 @@ const PricingPolicyResolveDialog = ({ open, onClose }: PricingPolicyResolveDialo
                                         <thead>
                                             <tr className="bg-gray-100 text-left">
                                                 <th className="px-2 py-1">SKU</th>
-                                                <th className="px-2 py-1 text-right">Allowed</th>
-                                                <th className="px-2 py-1 text-right">Allowed Price</th>
-                                                <th className="px-2 py-1 text-right">Allowed Disc. %</th>
-                                                <th className="px-2 py-1 text-right">Allowed Disc. $</th>
-                                                <th className="px-2 py-1">Required Actions</th>
+                                                <th className="px-2 py-1 text-right">Base Price</th>
+                                                <th className="px-2 py-1 text-right">Requested Price</th>
+                                                <th className="px-2 py-1 text-right">Disc. $</th>
+                                                <th className="px-2 py-1 text-right">Disc. %</th>
+                                                <th className="px-2 py-1 text-right">Override Req.</th>
                                             </tr>
                                         </thead>
                                         <tbody>
                                             {displayItemResults.map((item, idx) => (
                                                 <tr key={item.companyStockDetailId || idx} className="border-t">
                                                     <td className="px-2 py-1 font-mono">{item.skuCode || item.companyStockDetailId?.slice(0, 8)}</td>
+                                                    <td className="px-2 py-1 text-right">{item.baseUnitPrice != null ? Number(item.baseUnitPrice).toFixed(2) : '—'}</td>
                                                     <td className="px-2 py-1 text-right">
-                                                        {item.allowed === false ? (
-                                                            <span className="font-semibold text-red-600">No</span>
+                                                        {item.requestedUnitPrice != null && Number(item.requestedUnitPrice).toFixed(2)}
+                                                        {item.requestedUnitPrice == null && item.appliedPrice != null && Number(item.appliedPrice).toFixed(2)}
+                                                        {item.requestedUnitPrice == null && item.appliedPrice == null && '—'}
+                                                    </td>
+                                                    <td className="px-2 py-1 text-right">{item.discountAmount != null ? Number(item.discountAmount).toFixed(2) : item.allowedDiscountAmount != null ? Number(item.allowedDiscountAmount).toFixed(2) : '—'}</td>
+                                                    <td className="px-2 py-1 text-right">{item.discountPercent != null ? `${Number(item.discountPercent).toFixed(2)}%` : item.allowedDiscountPercent != null ? `${Number(item.allowedDiscountPercent).toFixed(2)}%` : '—'}</td>
+                                                    <td className="px-2 py-1 text-right">
+                                                        {item.overrideRequired === true ? (
+                                                            <span className="font-semibold text-red-600">Yes</span>
                                                         ) : (
-                                                            <span className="font-semibold text-green-600">Yes</span>
+                                                            <span className="font-semibold text-green-600">No</span>
                                                         )}
                                                     </td>
-                                                    <td className="px-2 py-1 text-right">{item.allowedPrice != null ? Number(item.allowedPrice).toFixed(2) : '—'}</td>
-                                                    <td className="px-2 py-1 text-right">{item.allowedDiscountPercent != null ? `${Number(item.allowedDiscountPercent).toFixed(2)}%` : '—'}</td>
-                                                    <td className="px-2 py-1 text-right">{item.allowedDiscountAmount != null ? Number(item.allowedDiscountAmount).toFixed(2) : '—'}</td>
-                                                    <td className="px-2 py-1">{(item.requiredActions || []).join(', ') || '—'}</td>
                                                 </tr>
                                             ))}
                                         </tbody>

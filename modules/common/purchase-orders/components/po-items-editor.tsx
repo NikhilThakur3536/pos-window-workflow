@@ -208,7 +208,7 @@ const POItemsEditor = ({
                                 skuCode: product.itemCode,
                                 barcode: product.barcode || '',
                                 orderedQuantity: 1,
-                                agreedUnitCost: 0,
+                                agreedUnitCost: product?.costTypes?.latestCost || 0,
                                 discountPercentage: 0,
                                 taxPercentage: product.subCategory?.taxRate?.taxRatePercent || 0,
                                 companyTaxRateId: product.companyTaxRateId || '',

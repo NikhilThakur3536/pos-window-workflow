@@ -4,25 +4,32 @@ import { getApiKey } from '@/utils/helpers';
 
 // --------------------------------------- GRV BARCODE WORKFLOW ---------------------------------------
 //
-// 3078 - scan-barcode        : resolve a scanned barcode to a product during GRV
-// 3079 - add-temp-item       : create a temporary product for an unknown barcode
-//       - unresolved-temp-items : list unresolved temporary items for a GRV
-// 3080 - resolve-barcode      : resolve temp items via LINK / CREATE / REPLACE actions
-// 3081 - barcode-approvals/list : list pending/approved/rejected barcode approvals
-// 3144 - barcode-approvals/action : approve or reject a pending barcode approval
+// 3075/3078 - scan-barcode   : resolve a scanned barcode to a product during GRV
+//                              (send barcode + scannedPackageQuantity; unknown barcodes return unknown:true)
+// 3067/3079 - add-temp-item  : create a temporary item for an unknown barcode against an existing GRV
+//            - unresolved-temp-items : list unresolved temporary items for a GRV (3227)
+// 3080/3081 - resolve-barcode: resolve temp items via LINK / CREATE / REPLACE actions
+// 3144      - REPLACE        : re-map a barcode to a different product (create/update barcode mapping)
+// 3224      - approvals      : on HTTP 428 APPROVAL_REQUIRED the requester approves once via
+//                              security/approvals/approve, then RESENDS the SAME resolve-barcode request
+//                              with the returned approvalToken (passed as the X-Approval-Token header).
+// 3225      - barcode-approvals/list : review queue (status, executionStatus, search filters)
+//            - barcode-approvals/action : supervisor approve/reject of a pending barcode approval
 //
-// Pass "requestApproval": true on resolve-barcode to submit for supervisor
-// approval; omit/false executes directly.
+// Idempotency (3228): every temp item / resolution request carries a STABLE clientDocumentId.
+// Retries resend the same id. Approval tokens are never persisted to offline storage - keep in memory only.
 
 // --------------------------------------- 3078 Scan Barcode ---------------------------------------
 
 export interface ScanBarcodeInput {
     barcode: string;
+    scannedPackageQuantity?: number;
 }
 
 export interface ScanBarcodeResult {
     matchedStockDetailId?: string;
     found?: boolean;
+    unknown?: boolean;
     barcode?: string;
     itemCode?: string;
     description?: string;
@@ -135,7 +142,9 @@ export type ResolveBarcodeAction = 'LINK' | 'CREATE' | 'REPLACE';
 export interface CreateProductData {
     itemCode?: string;
     description?: string;
-    stockCategoryId?: string;
+    companyTaxRateId?: string;
+    companyStockPricingTypeId?: string;
+    sellingPrice?: number;
     [key: string]: unknown;
 }
 
@@ -148,7 +157,8 @@ export interface ResolveBarcodeInput {
     reason?: string;
     replacementReason?: string;
     productData?: CreateProductData;
-    requestApproval?: boolean;
+    clientDocumentId?: string;
+    approvalToken?: string;
 }
 
 export interface ResolveBarcodeResponse {
@@ -165,11 +175,13 @@ export interface ResolveBarcodeResponse {
 }
 
 export async function resolveBarcode(data: ResolveBarcodeInput): Promise<ResolveBarcodeResponse> {
+    const { approvalToken, ...payload } = data;
     return (
         await axiosInstance({
             url: apiUrls.creditorGoodsReceiving.resolveBarcode.url,
             method: apiUrls.creditorGoodsReceiving.resolveBarcode.method,
-            data,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
         })
     ).data;
 }
@@ -177,6 +189,7 @@ export async function resolveBarcode(data: ResolveBarcodeInput): Promise<Resolve
 // --------------------------------------- Barcode Approvals ---------------------------------------
 
 export type BarcodeApprovalStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type BarcodeApprovalExecutionStatus = 'PENDING' | 'QUEUED' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
 
 export interface BarcodeApproval {
     id?: string;
@@ -184,11 +197,19 @@ export interface BarcodeApproval {
     grvItemId?: string;
     action?: ResolveBarcodeAction;
     status?: BarcodeApprovalStatus;
+    executionStatus?: BarcodeApprovalExecutionStatus;
+    failureReason?: string;
     barcode?: string;
     reason?: string;
     oldBarcode?: string;
     newBarcode?: string;
     companyStockDetailId?: string;
+    supplierName?: string;
+    supplierId?: string;
+    warehouseName?: string;
+    warehouseId?: string;
+    description?: string;
+    clientDocumentId?: string;
     requestedBy?: {
         id?: string;
         firstName?: string;
@@ -211,7 +232,9 @@ export interface BarcodeApproval {
 
 export interface ListBarcodeApprovalsInput {
     status?: BarcodeApprovalStatus;
+    executionStatus?: BarcodeApprovalExecutionStatus;
     grvId?: string;
+    search?: string;
     limit?: number;
     offset?: number;
 }

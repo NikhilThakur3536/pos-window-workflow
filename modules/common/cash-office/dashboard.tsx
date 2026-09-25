@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useRouter } from 'next/router';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -39,6 +40,9 @@ import useUsersPermissions from '@/components/permission-guards/useUsersPermissi
 import { CashOfficeStatusBadge, formatMoney, formatDateTime } from './shared';
 
 const DashboardModule = () => {
+    const router = useRouter();
+    const query = (router.query || {}) as { cashOfficeId?: string };
+
     const userType = useAuthUser((state) => state.user?.userType);
     const myDebtorId = useAuthUser((state) => state.user?.companyDebtorId) || '';
     const myWarehouseId = useAuthUser((state) => state.user?.warehouseId) || '';
@@ -55,7 +59,7 @@ const DashboardModule = () => {
     });
     const configs: CashOfficeConfiguration[] = configsQuery?.data?.data?.rows || [];
 
-    const [cashOfficeId, setCashOfficeId] = useState('');
+    const [cashOfficeId, setCashOfficeId] = useState(String(query.cashOfficeId || ''));
     const activeConfig = configs.find((c) => c.id === cashOfficeId);
 
     const currentSession = useGetCashOfficeSessionCurrent(cashOfficeId);

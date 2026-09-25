@@ -29,6 +29,7 @@ import PurchaseOrderForm from './purchase-order-form';
 import PurchaseOrderView from './purchase-order-view';
 import MultiSupplierPOForm from './multi-supplier-po-form';
 import ProductHistoryDialog from './product-history-dialog';
+import { docTotal, docLineItems } from './amounts';
 
 const PurchaseOrdersTab = () => {
     const userGroupPermissions = useUsersPermissions();
@@ -147,14 +148,40 @@ const PurchaseOrdersTab = () => {
             cell: ({ row }) => row.original.deliveryCycle || 'N/A',
         },
         {
+            accessorKey: 'goodsTotal',
+            header: (data) => <TableHeaderToggle {...data}>Goods Total</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const value = Number(row.original.goodsTotal);
+                return <div className="text-right">{row.original.goodsTotal != null ? `${currencySymbol} ${value.toFixed(2)}` : '—'}</div>;
+            },
+        },
+        {
+            accessorKey: 'discountAmount',
+            header: (data) => <TableHeaderToggle {...data}>Discount</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const value = Number(row.original.discountAmount || 0);
+                return <div className="text-right">{row.original.discountAmount != null ? `${currencySymbol} ${value.toFixed(2)}` : '—'}</div>;
+            },
+        },
+        {
+            accessorKey: 'taxAmount',
+            header: (data) => <TableHeaderToggle {...data}>Tax</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const value = Number(row.original.taxAmount || 0);
+                return <div className="text-right">{row.original.taxAmount != null ? `${currencySymbol} ${value.toFixed(2)}` : '—'}</div>;
+            },
+        },
+        {
             accessorKey: 'grandTotal',
             header: (data) => <TableHeaderToggle {...data}>Grand Total</TableHeaderToggle>,
-            cell: ({ row }) => (
-                <div>
-                    {currencySymbol}{' '}
-                    {row.original.grandTotal != null ? Number(row.original.grandTotal).toFixed(2) : '0.00'}
-                </div>
-            ),
+            cell: ({ row }) => {
+                const total = docTotal(row.original, docLineItems(row.original));
+                return (
+                    <div>
+                        {currencySymbol} {total > 0 ? total.toFixed(2) : '—'}
+                    </div>
+                );
+            },
         },
         {
             accessorKey: 'totalQuantity',

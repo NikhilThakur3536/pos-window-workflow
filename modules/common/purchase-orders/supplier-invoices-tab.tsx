@@ -54,6 +54,7 @@ import {
     useGetPurchaseOrderById,
     type PurchaseOrderDetails,
 } from '@/api-queries/purchase-orders';
+import { docTotal, docLineItems } from './amounts';
 
 const SupplierInvoicesTab = () => {
     const userGroupPermissions = useUsersPermissions();
@@ -123,9 +124,40 @@ const SupplierInvoicesTab = () => {
             cell: ({ row }) => (row.original.dueDate ? moment(row.original.dueDate).format('DD MMM, YY') : 'N/A'),
         },
         {
+            accessorKey: 'goodsTotal',
+            header: (data) => <TableHeaderToggle {...data}>Goods Total</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const value = Number(row.original.goodsTotal);
+                return <div className="text-right">{row.original.goodsTotal != null ? `${currencySymbol} ${value.toFixed(2)}` : '—'}</div>;
+            },
+        },
+        {
+            accessorKey: 'discountAmount',
+            header: (data) => <TableHeaderToggle {...data}>Discount</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const value = Number(row.original.discountAmount || 0);
+                return <div className="text-right">{row.original.discountAmount != null ? `${currencySymbol} ${value.toFixed(2)}` : '—'}</div>;
+            },
+        },
+        {
+            accessorKey: 'taxAmount',
+            header: (data) => <TableHeaderToggle {...data}>Tax</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const value = Number(row.original.taxAmount || 0);
+                return <div className="text-right">{row.original.taxAmount != null ? `${currencySymbol} ${value.toFixed(2)}` : '—'}</div>;
+            },
+        },
+        {
             accessorKey: 'grandTotal',
             header: (data) => <TableHeaderToggle {...data}>Grand Total</TableHeaderToggle>,
-            cell: ({ row }) => `${currencySymbol} ${row.original.grandTotal != null ? Number(row.original.grandTotal).toFixed(2) : '0.00'}`,
+            cell: ({ row }) => {
+                const total = docTotal(row.original, docLineItems(row.original));
+                return (
+                    <div>
+                        {currencySymbol} {total > 0 ? total.toFixed(2) : '—'}
+                    </div>
+                );
+            },
         },
         {
             accessorKey: 'totalQuantity',
@@ -622,9 +654,9 @@ const InvoiceItemsEditor = ({ items, onChange }: InvoiceItemsEditorProps) => {
                                 description: product.description,
                                 skuCode: product.itemCode,
                                 quantity: 1,
-                                unitPrice: 0,
+                                unitPrice: product?.costTypes?.latestCost || 0,
                                 discountPct: 0,
-                                taxPct: 0,
+                                taxPct: product.subCategory?.taxRate?.taxRatePercent || 0,
                             },
                         ]);
                     }

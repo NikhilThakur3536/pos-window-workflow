@@ -52,6 +52,7 @@ import {
     type SupplierQuotationCreateSchema,
 } from '@/api-queries/supplier-quotations';
 import { useGetPurchaseRequestList, useGetPurchaseRequestById, PurchaseRequestDetails } from '@/api-queries/purchase-requests';
+import { docTotal, docLineItems } from './amounts';
 
 interface SupplierQuotationsTabProps {
     purchaseRequestId?: string | null;
@@ -147,8 +148,16 @@ const SupplierQuotationsTab = ({ purchaseRequestId: initialPrId }: SupplierQuota
         {
             accessorKey: 'grandTotal',
             header: (data) => <TableHeaderToggle {...data}>Grand Total</TableHeaderToggle>,
-            cell: ({ row }) =>
-                `${currencySymbol} ${row.original.grandTotal != null ? Number(row.original.grandTotal).toFixed(2) : '0.00'}`,
+            cell: ({ row }) => {
+                const quote = row.original;
+                const totals = quote.totals || {};
+                const total = docTotal({ ...quote, grandTotal: totals.grandTotal ?? quote.grandTotal }, docLineItems(quote));
+                return (
+                    <div>
+                        {currencySymbol} {total > 0 ? total.toFixed(2) : '—'}
+                    </div>
+                );
+            },
         },
         {
             accessorKey: 'totalQuantity',
@@ -678,9 +687,10 @@ const QuotationItemsEditor = ({ items, onChange, purchaseRequestId }: QuotationI
                                 description: product.description,
                                 skuCode: product.itemCode,
                                 quotedQuantity: 1,
-                                quotedUnitPrice: 0,
+                                quotedUnitPrice: product?.costTypes?.latestCost || 0,
                                 discountPct: 0,
-                                taxPct: 0,
+                                taxPct: product.subCategory?.taxRate?.taxRatePercent || 0,
+                                companyTaxRateId: product.subCategory?.taxRate.id || product?.companyTaxRateId || '',
                             },
                         ]);
                     }

@@ -262,7 +262,7 @@ export const SYSTEM_MODULES = {
             RECONCILIATION_AND_CLOSING: { code: '90056' },
             REPORTS: { code: '90057' },
             CONFIGURATION: { code: '90058' },
-            SESSION_OPEN: { code: '90059' },
+            SESSION_OPEN: { code: '90050' },
             PAYMENT_COLLECTION: { code: '90060' },
         },
     },

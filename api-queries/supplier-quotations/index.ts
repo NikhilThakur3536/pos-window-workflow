@@ -68,6 +68,8 @@ export interface SupplierQuotationPurchaseRequestRef {
 
 export interface SupplierQuotationTotals {
     goodsTotal?: string | number;
+    taxAmount?: string | number;
+    discountAmount?: string | number;
     grandTotal?: string | number;
 }
 

@@ -109,6 +109,11 @@ const PaymentCollection = () => {
         toast.success('Payment recorded and posted');
     };
 
+    const goToCashOfficeDashboard = () => {
+        const officeId = cashOfficeId || configs[0]?.id || '';
+        router.push(officeId ? `/operations/cash-office/dashboard?cashOfficeId=${officeId}` : '/operations/cash-office/dashboard');
+    };
+
     const handleCollect = async () => {
         const officeId = cashOfficeId || configs[0]?.id || '';
         if (!officeId) {
@@ -116,7 +121,12 @@ const PaymentCollection = () => {
             return;
         }
         if (!openSessionId) {
-            toast.error('No open cash office session for the selected office. Open a session on the Cash Office dashboard.');
+            toast.error('No open cash office session for the selected office. Open a session on the Cash Office dashboard.', {
+                action: {
+                    label: 'Cash Office Dashboard',
+                    onClick: goToCashOfficeDashboard,
+                },
+            });
             return;
         }
         if (!paymentMethodId) {
@@ -289,9 +299,19 @@ const PaymentCollection = () => {
 
                 <div className="max-w-3xl space-y-2">
                     {!openSessionId && !currentSessionLoading && (
-                        <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
-                            No open cash office session for the selected office. Open a session first on the Cash Office
-                            dashboard before collecting payments.
+                        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800">
+                            <span>
+                                No open cash office session for the selected office. Open a session first on the Cash Office
+                                dashboard before collecting payments.
+                            </span>
+                            <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 border-amber-300 text-xs text-amber-800 hover:bg-amber-100"
+                                onClick={goToCashOfficeDashboard}
+                            >
+                                Go to Cash Office Dashboard
+                            </Button>
                         </div>
                     )}
                     {selectedMethod && (

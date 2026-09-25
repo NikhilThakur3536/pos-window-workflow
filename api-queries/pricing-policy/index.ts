@@ -27,6 +27,12 @@ export interface PricingPolicyDetails {
     userId?: string | null;
     maxDiscountPercent: number;
     maxDiscountAmount: number;
+    targetGpPercent?: number | null;
+    minGpPercent?: number | null;
+    maxGpPercent?: number | null;
+    gpTolerancePercent?: number | null;
+    blockingGpVariancePercent?: number | null;
+    isCompanyGpDefault?: boolean;
     allowPriceOverride: boolean;
     requireApprovalAboveLimit: boolean;
     priority: number;
@@ -209,6 +215,8 @@ export interface PricingMatrixResolvedRule {
 
 export interface PricingMatrixResolveItemResult {
     companyStockDetailId: string;
+    companyStockPricingId?: string;
+    pricingLevelId?: string;
     skuCode?: string;
     description?: string;
     allowed?: boolean;
@@ -218,6 +226,11 @@ export interface PricingMatrixResolveItemResult {
     appliedPrice?: number;
     appliedDiscount?: number;
     appliedDiscountPercent?: number;
+    baseUnitPrice?: number;
+    requestedUnitPrice?: number;
+    discountAmount?: number;
+    discountPercent?: number;
+    overrideRequired?: boolean;
     requiredActions?: string[];
     rule?: PricingMatrixResolvedRule | null;
     [key: string]: unknown;
@@ -233,6 +246,7 @@ export interface PricingMatrixResolveResponse {
     requiredActions?: string[];
     rule?: PricingMatrixResolvedRule | null;
     rules?: PricingMatrixResolvedRule[];
+    policy?: PricingPolicyDetails | null;
     items?: PricingMatrixResolveItemResult[];
     [key: string]: unknown;
 }

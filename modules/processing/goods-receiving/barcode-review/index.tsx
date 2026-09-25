@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
@@ -34,6 +34,10 @@ import {
     ResolveBarcodeAction,
 } from '@/api-queries/goods-receiving/barcode-workflow';
 import { useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
+import { useGetCompanyTaxRates } from '@/api-queries/company-tax-rate-master';
+import { useCompanyStockPricingTypeList } from '@/api-queries/company/stock-pricing-type';
+import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approval-required';
+import ApprovalDialog from '@/components/approval/ApprovalDialog';
 import type { ColumnDef } from '@tanstack/react-table';
 import { TableHeaderToggle } from '@/components/table';
 import {
@@ -84,6 +88,9 @@ const GrvBarcodeReviewModule = ({ moduleCode }: GrvBarcodeReviewModuleProps) => 
     const [tempDescription, setTempDescription] = useState('');
     const addTempMut = useAddTempItem();
 
+    // Scan package quantity (sent as scannedPackageQuantity for packaging-barcode conversion)
+    const [packageQty, setPackageQty] = useState(1);
+
     // Unresolved
     const unresolvedQuery = useGetUnresolvedTempItems(grvId);
     const unresolvedItems = useMemo(
@@ -94,20 +101,36 @@ const GrvBarcodeReviewModule = ({ moduleCode }: GrvBarcodeReviewModuleProps) => 
     // Resolve dialogs
     const [resolveTarget, setResolveTarget] = useState<TempItem | null>(null);
     const [resolveAction, setResolveAction] = useState<ResolveBarcodeAction>('LINK');
-    const [requestApproval, setRequestApproval] = useState(false);
     const [reason, setReason] = useState('');
     const [linkStockId, setLinkStockId] = useState<string | null>(null);
     const [newBarcode, setNewBarcode] = useState('');
     const [replacementReason, setReplacementReason] = useState('');
     const [createItemCode, setCreateItemCode] = useState('');
     const [createDescription, setCreateDescription] = useState('');
-    const [createCategoryId, setCreateCategoryId] = useState('');
+    const [createTaxRateId, setCreateTaxRateId] = useState('');
+    const [createPricingTypeId, setCreatePricingTypeId] = useState('');
+    const [createSellingPrice, setCreateSellingPrice] = useState('');
+
+    // 3228: one stable clientDocumentId per resolution request; reused on retries (incl. approval resend).
+    const [resolveDocumentId, setResolveDocumentId] = useState('');
 
     const resolveMut = useResolveBarcode();
 
+    // 3224: HTTP 428 APPROVAL_REQUIRED -> supervisor approves once -> resend with approvalToken (memory only).
+    const { approval, openApproval, closeApproval, setApproval } = useApprovalRequired();
+    const pendingResolveRef = useRef<Record<string, unknown> | null>(null);
+
     // Approvals
     const [approvalStatus, setApprovalStatus] = useState<string>('PENDING');
-    const approvalsQuery = useGetBarcodeApprovals({ status: approvalStatus as any, limit: 100, offset: 0 });
+    const [approvalExecutionStatus, setApprovalExecutionStatus] = useState<string>('PENDING');
+    const [approvalSearch, setApprovalSearch] = useState('');
+    const approvalsQuery = useGetBarcodeApprovals({
+        status: approvalStatus as any,
+        executionStatus: approvalExecutionStatus as any,
+        search: approvalSearch || undefined,
+        limit: 100,
+        offset: 0,
+    });
     const approvals = useMemo(
         () => toBarcodeApprovals(approvalsQuery.data?.data),
         [approvalsQuery.data],
@@ -120,14 +143,9 @@ const GrvBarcodeReviewModule = ({ moduleCode }: GrvBarcodeReviewModuleProps) => 
     const stockListQuery = useCompanyStockDetailsList({ limit: 100, offset: 0 });
     const stockList = stockListQuery.data?.data?.rows || [];
 
-    const stockCategoryOptions = useMemo(() => {
-        const set = new Map<string, string>();
-        stockList.forEach((s) => {
-            if (s.categoryId && s.category?.name) set.set(s.categoryId, s.category.name);
-            if (s.subCategoryId && s.subCategory?.name) set.set(s.subCategoryId, s.subCategory.name);
-        });
-        return Array.from(set, ([value, label]) => ({ value, label }));
-    }, [stockList]);
+    // CREATE selectors: tax rate + pricing type
+    const taxRateList = useGetCompanyTaxRates()?.data?.data?.rows || [];
+    const pricingTypeList = useCompanyStockPricingTypeList({})?.data?.data?.rows || [];
 
     const handleScan = () => {
         if (!barcode.trim()) {
@@ -135,7 +153,7 @@ const GrvBarcodeReviewModule = ({ moduleCode }: GrvBarcodeReviewModuleProps) => 
             return;
         }
         scanMut.mutate(
-            { barcode: barcode.trim() },
+            { barcode: barcode.trim(), scannedPackageQuantity: packageQty || 1 },
             {
                 onSuccess: (data) => {
                     if (data?.success) {
@@ -194,13 +212,24 @@ const GrvBarcodeReviewModule = ({ moduleCode }: GrvBarcodeReviewModuleProps) => 
 
     const resolvePayload = () => {
         if (!resolveTarget) return null;
-        const base = { action: resolveAction, requestApproval };
+        const base = { action: resolveAction, clientDocumentId: resolveDocumentId } as Record<string, unknown>;
 
         if (resolveAction === 'LINK') {
-            return { ...base, grvItemId: resolveTarget.grvItemId || resolveTarget.id, companyStockDetailId: linkStockId || undefined, reason: reason || undefined };
+            return {
+                ...base,
+                grvItemId: resolveTarget.grvItemId || resolveTarget.id,
+                companyStockDetailId: linkStockId || undefined,
+                reason: reason || undefined,
+            };
         }
         if (resolveAction === 'REPLACE') {
-            return { ...base, companyStockDetailId: linkStockId || undefined, oldBarcode: resolveTarget.barcode, newBarcode: newBarcode || undefined, replacementReason: replacementReason || undefined };
+            return {
+                ...base,
+                companyStockDetailId: linkStockId || undefined,
+                oldBarcode: resolveTarget.barcode,
+                newBarcode: newBarcode || undefined,
+                replacementReason: replacementReason || undefined,
+            };
         }
         return {
             ...base,
@@ -208,9 +237,57 @@ const GrvBarcodeReviewModule = ({ moduleCode }: GrvBarcodeReviewModuleProps) => 
             productData: {
                 itemCode: createItemCode || undefined,
                 description: createDescription || undefined,
-                stockCategoryId: createCategoryId || undefined,
+                companyTaxRateId: createTaxRateId || undefined,
+                companyStockPricingTypeId: createPricingTypeId || undefined,
+                sellingPrice: createSellingPrice ? Number(createSellingPrice) : undefined,
             },
         };
+    };
+
+    const refreshAfterResolve = () => {
+        setResolveTarget(null);
+        pendingResolveRef.current = null;
+        setReason('');
+        setLinkStockId(null);
+        setNewBarcode('');
+        setReplacementReason('');
+        setCreateItemCode('');
+        setCreateDescription('');
+        setCreateTaxRateId('');
+        setCreatePricingTypeId('');
+        setCreateSellingPrice('');
+        setResolveDocumentId('');
+        unresolvedQuery.refetch();
+        approvalsQuery.refetch();
+    };
+
+    const submitWithToken = (payload: Record<string, unknown>) => {
+        resolveMut
+            .mutateAsync(payload as any)
+            .then((data) => {
+                if (data?.success) {
+                    if (data.data?.approvalRequired) {
+                        toast.success('Sent for approval');
+                    } else {
+                        toast.success('Barcode resolved');
+                    }
+                    refreshAfterResolve();
+                } else {
+                    toast.error(data?.message || 'Resolve failed');
+                }
+            })
+            .catch((error) => {
+                const info = isApprovalRequiredError(error);
+                if (info) {
+                    // 428 APPROVAL_REQUIRED: keep the item unresolved and capture the exact
+                    // payload so the supervisor approval can be followed by a resend (3224).
+                    pendingResolveRef.current = { ...payload };
+                    setApproval({ ...info, actionLabel: 'Resolve Barcode' });
+                } else {
+                    // @ts-ignore
+                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                }
+            });
     };
 
     const handleResolveConfirm = () => {
@@ -224,43 +301,34 @@ const GrvBarcodeReviewModule = ({ moduleCode }: GrvBarcodeReviewModuleProps) => 
             toast.error('Enter the new barcode');
             return;
         }
-        resolveMut.mutate(payload as any, {
-            onSuccess: (data) => {
-                if (data?.success) {
-                    if (data.data?.approvalRequired) {
-                        toast.success('Sent for approval');
-                    } else {
-                        toast.success('Barcode resolved');
-                    }
-                    setResolveTarget(null);
-                    setReason('');
-                    setLinkStockId(null);
-                    setNewBarcode('');
-                    setReplacementReason('');
-                    setCreateItemCode('');
-                    setCreateDescription('');
-                    setCreateCategoryId('');
-                    unresolvedQuery.refetch();
-                    approvalsQuery.refetch();
-                } else {
-                    toast.error(data?.message || 'Resolve failed');
-                }
-            },
-            onError: () => toast.error('Resolve failed'),
-        });
+        submitWithToken(payload);
+    };
+
+    const handleApproved = (token: string) => {
+        const meta = pendingResolveRef.current;
+        if (!meta) {
+            closeApproval();
+            return;
+        }
+        // Approval token is held in memory only (3228); never persisted to offline storage.
+        submitWithToken({ ...meta, approvalToken: token });
     };
 
     const openResolve = (item: TempItem, action: ResolveBarcodeAction) => {
         setResolveTarget(item);
         setResolveAction(action);
-        setRequestApproval(false);
+        pendingResolveRef.current = null;
         setReason('');
         setLinkStockId(null);
         setNewBarcode('');
         setReplacementReason('');
         setCreateItemCode('');
         setCreateDescription('');
-        setCreateCategoryId('');
+        setCreateTaxRateId('');
+        setCreatePricingTypeId('');
+        setCreateSellingPrice('');
+        // Stable per-resolution clientDocumentId (3228): reused on approval resend.
+        setResolveDocumentId(generateUUIDForData());
     };
 
     const handleApprovalAction = (approval: BarcodeApproval, action: 'APPROVE' | 'REJECT') => {
@@ -357,8 +425,44 @@ const GrvBarcodeReviewModule = ({ moduleCode }: GrvBarcodeReviewModuleProps) => 
             },
         },
         {
+            accessorKey: 'supplierName',
+            header: (data) => <TableHeaderToggle {...data}>Supplier</TableHeaderToggle>,
+            cell: ({ row }) => (
+                <div className="max-w-[140px] truncate">{row.original.supplierName || row.original.supplierId || 'N/A'}</div>
+            ),
+        },
+        {
+            accessorKey: 'warehouseName',
+            header: (data) => <TableHeaderToggle {...data}>Warehouse</TableHeaderToggle>,
+            cell: ({ row }) => (
+                <div className="max-w-[120px] truncate">{row.original.warehouseName || row.original.warehouseId || 'N/A'}</div>
+            ),
+        },
+        {
+            accessorKey: 'grvId',
+            header: (data) => <TableHeaderToggle {...data}>GRV</TableHeaderToggle>,
+            cell: ({ row }) => <div className="font-mono text-xs">{row.original.grvId || 'N/A'}</div>,
+        },
+        {
+            accessorKey: 'requestedBy',
+            header: (data) => <TableHeaderToggle {...data}>Requester</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const u = row.original.requestedBy;
+                return <div>{u ? `${u.firstName || ''} ${u.lastName || ''}`.trim() || 'N/A' : 'N/A'}</div>;
+            },
+        },
+        {
+            accessorKey: 'reason',
+            header: (data) => <TableHeaderToggle {...data}>Reason</TableHeaderToggle>,
+            cell: ({ row }) => (
+                <div className="max-w-[160px] truncate" title={row.original.reason || ''}>
+                    {row.original.reason || 'N/A'}
+                </div>
+            ),
+        },
+        {
             accessorKey: 'status',
-            header: (data) => <TableHeaderToggle {...data}>Status</TableHeaderToggle>,
+            header: (data) => <TableHeaderToggle {...data}>Approval</TableHeaderToggle>,
             cell: ({ row }) => {
                 const st = row.original.status || '';
                 const cls =
@@ -375,17 +479,29 @@ const GrvBarcodeReviewModule = ({ moduleCode }: GrvBarcodeReviewModuleProps) => 
             },
         },
         {
-            accessorKey: 'grvId',
-            header: (data) => <TableHeaderToggle {...data}>GRV</TableHeaderToggle>,
-            cell: ({ row }) => <div className="font-mono text-xs">{row.original.grvId || 'N/A'}</div>,
+            accessorKey: 'executionStatus',
+            header: (data) => <TableHeaderToggle {...data}>Execution</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const es = row.original.executionStatus || '';
+                const cls =
+                    es === 'COMPLETED'
+                        ? 'bg-green-100 text-green-700'
+                        : es === 'FAILED'
+                          ? 'bg-red-100 text-red-700'
+                          : 'bg-stone-100 text-stone-600';
+                return (
+                    <span className={`rounded px-2 py-0.5 text-xs font-semibold ${cls}`}>{es || 'N/A'}</span>
+                );
+            },
         },
         {
-            accessorKey: 'requestedBy',
-            header: (data) => <TableHeaderToggle {...data}>Requested By</TableHeaderToggle>,
-            cell: ({ row }) => {
-                const u = row.original.requestedBy;
-                return <div>{u ? `${u.firstName || ''} ${u.lastName || ''}`.trim() || 'N/A' : 'N/A'}</div>;
-            },
+            accessorKey: 'failureReason',
+            header: (data) => <TableHeaderToggle {...data}>Failure</TableHeaderToggle>,
+            cell: ({ row }) => (
+                <div className="max-w-[140px] truncate text-xs text-red-600" title={row.original.failureReason || ''}>
+                    {row.original.executionStatus === 'FAILED' ? row.original.failureReason || 'failed' : 'N/A'}
+                </div>
+            ),
         },
         {
             accessorKey: 'createdAt',
@@ -483,6 +599,20 @@ const GrvBarcodeReviewModule = ({ moduleCode }: GrvBarcodeReviewModuleProps) => 
                     </Card>
                 ) : (
                     <Tabs defaultValue="scan">
+                        {unresolvedItems.length > 0 && (
+                            <div className="mb-3 flex items-start gap-2 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+                                <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
+                                <div>
+                                    <div className="font-semibold">
+                                        This GRV has {unresolvedItems.length} unresolved barcode item
+                                        {unresolvedItems.length === 1 ? '' : 's'}.
+                                    </div>
+                                    <div className="text-xs">
+                                        Resolve all unknown barcode items before posting this GRV.
+                                    </div>
+                                </div>
+                            </div>
+                        )}
                         <TabsList>
                             <TabsTrigger value="scan">
                                 <ScanLine className="mr-1 h-4 w-4" /> Scan Barcode
@@ -508,6 +638,17 @@ const GrvBarcodeReviewModule = ({ moduleCode }: GrvBarcodeReviewModuleProps) => 
                                                 value={barcode}
                                                 onChange={(e) => setBarcode(e.target.value)}
                                                 onKeyDown={(e) => e.key === 'Enter' && handleScan()}
+                                            />
+                                        </div>
+                                        <div className="w-[110px]">
+                                            <Label className="text-xs">Scan Qty</Label>
+                                            <Input
+                                                type="number"
+                                                min={1}
+                                                className="h-9"
+                                                value={packageQty}
+                                                onChange={(e) => setPackageQty(Number(e.target.value) || 1)}
+                                                aria-label="Scanned package quantity"
                                             />
                                         </div>
                                         <Button className="bg-blue-600 hover:bg-blue-700" onClick={handleScan} disabled={scanMut.isPending}>
@@ -602,13 +743,39 @@ const GrvBarcodeReviewModule = ({ moduleCode }: GrvBarcodeReviewModuleProps) => 
                         {/* Approvals */}
                         <TabsContent value="approvals" className="space-y-2">
                             <div className="flex flex-wrap items-end gap-2">
-                                <div className="min-w-[180px]">
-                                    <Label className="text-xs">Status</Label>
+                                <div className="min-w-[160px]">
+                                    <Label className="text-xs">Approval Status</Label>
                                     <SelectPopover
                                         title="status"
                                         selectedValue={approvalStatus}
                                         options={['PENDING', 'APPROVED', 'REJECTED'].map((s) => ({ value: s, label: s }))}
                                         onSelect={(val) => setApprovalStatus((val as string) || 'PENDING')}
+                                    />
+                                </div>
+                                <div className="min-w-[160px]">
+                                    <Label className="text-xs">Execution Status</Label>
+                                    <SelectPopover
+                                        title="execution"
+                                        selectedValue={approvalExecutionStatus}
+                                        options={['PENDING', 'QUEUED', 'PROCESSING', 'COMPLETED', 'FAILED'].map((s) => ({ value: s, label: s }))}
+                                        onSelect={(val) => {
+                                            const next = val as string;
+                                            setApprovalExecutionStatus(next || 'PENDING');
+                                        }}
+                                    />
+                                </div>
+                                <div className="min-w-[220px] flex-1">
+                                    <Label className="text-xs">Search</Label>
+                                    <Input
+                                        className="h-9"
+                                        placeholder="Barcode, GRV id, supplier, requester..."
+                                        value={approvalSearch}
+                                        onChange={(e) => {
+                                            const v = e.target.value;
+                                            setApprovalSearch(v);
+                                            if (v === '') approvalsQuery.refetch();
+                                        }}
+                                        onKeyDown={(e) => e.key === 'Enter' && approvalsQuery.refetch()}
                                     />
                                 </div>
                                 <Button variant="outline" size="sm" className="flex items-center gap-1" onClick={() => approvalsQuery.refetch()}>
@@ -692,12 +859,37 @@ const GrvBarcodeReviewModule = ({ moduleCode }: GrvBarcodeReviewModuleProps) => 
                                     <Input className="h-8 text-xs" value={createDescription} onChange={(e) => setCreateDescription(e.target.value)} placeholder={resolveTarget?.description || 'Product description'} />
                                 </div>
                                 <div>
-                                    <Label className="text-xs">Stock Category</Label>
+                                    <Label className="text-xs">Tax Rate</Label>
                                     <SelectPopover
-                                        title="category"
-                                        selectedValue={createCategoryId}
-                                        options={stockCategoryOptions}
-                                        onSelect={(val) => setCreateCategoryId(val || '')}
+                                        title="tax rate"
+                                        selectedValue={createTaxRateId}
+                                        options={taxRateList.map((t) => ({
+                                            value: t.id,
+                                            label: `${t.name}${t.taxRatePercent ? ` (${t.taxRatePercent}%)` : ''}`,
+                                        }))}
+                                        onSelect={(val) => setCreateTaxRateId(val || '')}
+                                    />
+                                </div>
+                                <div>
+                                    <Label className="text-xs">Pricing Type</Label>
+                                    <SelectPopover
+                                        title="pricing type"
+                                        selectedValue={createPricingTypeId}
+                                        options={pricingTypeList.map((p) => ({
+                                            value: p.id,
+                                            label: p.name || p.code || p.id,
+                                        }))}
+                                        onSelect={(val) => setCreatePricingTypeId(val || '')}
+                                    />
+                                </div>
+                                <div>
+                                    <Label className="text-xs">Selling Price</Label>
+                                    <Input
+                                        type="number"
+                                        className="h-8 text-xs"
+                                        value={createSellingPrice}
+                                        onChange={(e) => setCreateSellingPrice(e.target.value)}
+                                        placeholder="Optional - omit to skip selling price"
                                     />
                                 </div>
                             </>
@@ -729,17 +921,10 @@ const GrvBarcodeReviewModule = ({ moduleCode }: GrvBarcodeReviewModuleProps) => 
                             </>
                         )}
 
-                        <div className="flex items-center gap-2">
-                            <input
-                                id="requestApproval"
-                                type="checkbox"
-                                checked={requestApproval}
-                                onChange={(e) => setRequestApproval(e.target.checked)}
-                                className="h-4 w-4"
-                            />
-                            <Label htmlFor="requestApproval" className="text-xs">
-                                Submit for supervisor approval
-                            </Label>
+                        <div className="rounded-md border border-blue-200 bg-blue-50 p-2 text-xs text-blue-700">
+                            Actions requiring supervisor approval are submitted, and when the security policy returns{' '}
+                            <span className="font-mono">428 APPROVAL_REQUIRED</span> the item stays unresolved until a
+                            supervisor approves it (Processing → GRV Barcode Review → Approvals).
                         </div>
                     </div>
 
@@ -751,11 +936,21 @@ const GrvBarcodeReviewModule = ({ moduleCode }: GrvBarcodeReviewModuleProps) => 
                             onClick={handleResolveConfirm}
                         >
                             <ClipboardCheck className="mr-1 h-4 w-4" />
-                            {resolveMut.isPending ? 'Resolving...' : requestApproval ? 'Submit for Approval' : 'Resolve'}
+                            {resolveMut.isPending ? 'Resolving...' : 'Resolve'}
                         </Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            {/* 3224 Supervisor approval for APPROVAL_REQUIRED (428) */}
+            <ApprovalDialog
+                open={openApproval}
+                onClose={closeApproval}
+                approvalRequestId={approval?.approvalRequestId}
+                allowedMethods={approval?.allowedMethods}
+                actionLabel={approval?.actionLabel}
+                onApproved={handleApproved}
+            />
 
             {/* Reject dialog */}
             <Dialog open={!!rejectTarget} onOpenChange={(o) => !o && setRejectTarget(null)}>
