@@ -19,15 +19,17 @@ interface CashUpDecisionDialogProps {
     onClose: () => void;
 }
 
-const DECISION_STATUSES: CashUpStatus[] = ['APPROVED', 'REJECTED'];
 const DECISION_RESOLUTIONS = CASH_UP_RESOLUTIONS.filter((r) => r !== 'PENDING');
 
 const CashUpDecisionDialog = ({ open, data, onClose }: CashUpDecisionDialogProps) => {
     const updateMutation = useUpdateCashUp();
 
-    const [status, setStatus] = useState<CashUpStatus>('APPROVED');
     const [resolution, setResolution] = useState<CashUpResolution>('ACCEPTED');
     const [notes, setNotes] = useState('');
+
+    const resolvesToApproved = resolution === 'ACCEPTED';
+    const resolvesToRejected = resolution === 'REJECTED';
+    const resultingStatus: CashUpStatus = resolvesToApproved ? 'APPROVED' : resolvesToRejected ? 'REJECTED' : 'SUBMITTED';
 
     const handleSubmit = () => {
         if (!data) return;
@@ -35,15 +37,14 @@ const CashUpDecisionDialog = ({ open, data, onClose }: CashUpDecisionDialogProps
         updateMutation.mutate(
             {
                 id: data.id,
-                status,
+                status: resultingStatus,
                 resolution,
                 ...(notes ? { notes } : {}),
             },
             {
                 onSuccess: (res) => {
                     if (res.success) {
-                        toast.success(`Cash up ${status === 'APPROVED' ? 'approved' : 'rejected'}`);
-                        setStatus('APPROVED');
+                        toast.success(`Cash up ${resultingStatus === 'APPROVED' ? 'approved' : resultingStatus === 'REJECTED' ? 'rejected' : resolution.toLowerCase()} — stays under review`);
                         setResolution('ACCEPTED');
                         setNotes('');
                         onClose();
@@ -72,22 +73,6 @@ const CashUpDecisionDialog = ({ open, data, onClose }: CashUpDecisionDialogProps
 
                 <div className="space-y-4">
                     <div>
-                        <Label className="text-sm font-medium">Status</Label>
-                        <Select value={status} onValueChange={(value) => setStatus(value as CashUpStatus)}>
-                            <SelectTrigger className="mt-1">
-                                <SelectValue placeholder="Select status" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                {DECISION_STATUSES.map((s) => (
-                                    <SelectItem key={s} value={s}>
-                                        {s.toLowerCase()}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-                    </div>
-
-                    <div>
                         <Label className="text-sm font-medium">Resolution</Label>
                         <Select value={resolution} onValueChange={(value) => setResolution(value as CashUpResolution)}>
                             <SelectTrigger className="mt-1">
@@ -101,6 +86,23 @@ const CashUpDecisionDialog = ({ open, data, onClose }: CashUpDecisionDialogProps
                                 ))}
                             </SelectContent>
                         </Select>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                            Only an <span className="font-medium">ACCEPTED</span> resolution approves the cash-up. A{' '}
+                            <span className="font-medium">RECOUNT</span> or{' '}
+                            <span className="font-medium">INVESTIGATE</span> keeps it as SUBMITTED for further review.
+                        </p>
+                    </div>
+
+                    <div>
+                        <Label className="text-sm font-medium">Resulting Status</Label>
+                        <div className="mt-1 rounded-md border bg-muted px-3 py-2 text-sm font-semibold">{resultingStatus}</div>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                            {resolvesToApproved
+                                ? 'This cash-up will be APPROVED.'
+                                : resolvesToRejected
+                                  ? 'This cash-up will be REJECTED.'
+                                  : 'This cash-up will remain SUBMITTED.'}
+                        </p>
                     </div>
 
                     <div>

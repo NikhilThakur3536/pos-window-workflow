@@ -679,13 +679,24 @@ export const getMenuData = (
                                                            SYSTEM_MODULES.UTILITIES.SETUP.DEFAULT_TABLES.code,
                                                        )
                                                            ? [
-                                                                 {
-                                                                     label: 'Default Tables',
-                                                                     href: '/utilities/set-up/masters',
-                                                                     icon: Table,
-                                                                 },
-                                                             ]
-                                                           : []),
+                                                                  {
+                                                                      label: 'Default Tables',
+                                                                      href: '/utilities/set-up/masters',
+                                                                      icon: Table,
+                                                                  },
+                                                              ]
+                                                          : []),
+                                                       ...(isMenuPermission(
+                                                           SYSTEM_MODULES.UTILITIES.SETUP.DEFAULT_TABLES.TILLS.code,
+                                                       )
+                                                           ? [
+                                                                  {
+                                                                      label: 'Tills',
+                                                                      href: '/utilities/set-up/masters/tills',
+                                                                      icon: CreditCard,
+                                                                  },
+                                                              ]
+                                                          : []),
                                                        ...(isMenuPermission(
                                                            SYSTEM_MODULES.UTILITIES.SETUP.MENU_ACCESS_AND_SECURITY
                                                                .MENU_SETUP.code ||
@@ -1602,6 +1613,15 @@ export const getMenuData = (
                                                           label: 'Default Tables',
                                                           href: '/utilities/set-up/masters',
                                                           icon: Table,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.SETUP.DEFAULT_TABLES.TILLS.code)
+                                                ? [
+                                                      {
+                                                          label: 'Tills',
+                                                          href: '/utilities/set-up/masters/tills',
+                                                          icon: CreditCard,
                                                       },
                                                   ]
                                                 : []),

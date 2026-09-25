@@ -28,6 +28,9 @@ export type FilterProps = {
     search?: string;
     fromDate?: string;
     toDate?: string;
+    tillId?: string;
+    userId?: string;
+    sortOrder?: string;
     companyDebtorId?: string;
 };
 

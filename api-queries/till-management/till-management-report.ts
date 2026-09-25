@@ -9,6 +9,7 @@ export type TillManagementReportFilterProps = {
     search?: string;
     fromDate?: string;
     toDate?: string;
+    tillId?: string;
     companyDebtorId?: string;
 };
 

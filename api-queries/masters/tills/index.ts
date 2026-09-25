@@ -31,6 +31,7 @@ export interface TillDetails {
     updatedAt: string;
     status: 'ACTIVE' | 'INACTIVE';
     cashThreshold?: number | string | null;
+    currentBalance?: number | null;
     companyDebtorId?: string | null;
     companyDebtor?: {
         id?: string;

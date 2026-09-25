@@ -10,7 +10,9 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import {
     CashUpDetails,
     CashUpSchema,
+    CashUpStatus,
     cashUpSchema,
+    CASH_UP_STATUSES,
     useCreateCashUp,
     useUpdateCashUp,
 } from '@/api-queries/till-management/cash-up';
@@ -55,6 +57,7 @@ const CashUpForm = ({ open, editData, onClose }: CashUpFormProps) => {
                 ? moment(editData.cashUpDate).format('YYYY-MM-DD')
                 : moment().format('YYYY-MM-DD'),
             companyDebtorId: editData?.companyDebtorId || '',
+            status: (editData?.status as CashUpStatus) || 'DRAFT',
             denominations: [],
         },
     });
@@ -223,6 +226,40 @@ const CashUpForm = ({ open, editData, onClose }: CashUpFormProps) => {
                                             <FormItem>
                                                 <FormControl>
                                                     <Input type="date" {...field} />
+                                                </FormControl>
+                                                <FormMessage className="!-mt-1 !text-xs" />
+                                            </FormItem>
+                                        )}
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="flex items-start gap-4">
+                                <Label htmlFor="status" className="min-w-[120px] text-sm font-medium">
+                                    Status
+                                </Label>
+                                <div className="flex-1">
+                                    <FormField
+                                        control={control}
+                                        name="status"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormControl>
+                                                    <Select
+                                                        onValueChange={field.onChange}
+                                                        value={field.value || 'DRAFT'}
+                                                    >
+                                                        <SelectTrigger>
+                                                            <SelectValue placeholder="Select status" />
+                                                        </SelectTrigger>
+                                                        <SelectContent>
+                                                            {CASH_UP_STATUSES.map((s) => (
+                                                                <SelectItem key={s} value={s}>
+                                                                    {s.toLowerCase()}
+                                                                </SelectItem>
+                                                            ))}
+                                                        </SelectContent>
+                                                    </Select>
                                                 </FormControl>
                                                 <FormMessage className="!-mt-1 !text-xs" />
                                             </FormItem>

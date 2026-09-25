@@ -73,11 +73,6 @@ const TillsList = () => {
             },
         },
         {
-            accessorKey: 'terminalId',
-            header: (data) => <TableHeaderToggle {...data}>Terminal ID</TableHeaderToggle>,
-            cell: ({ row }) => <div>{row.getValue('terminalId')}</div>,
-        },
-        {
             id: 'scope',
             header: (data) => <TableHeaderToggle {...data}>Scope</TableHeaderToggle>,
             cell: ({ row }) => {
@@ -117,18 +112,23 @@ const TillsList = () => {
             header: (data) => <TableHeaderToggle {...data}>Balance</TableHeaderToggle>,
             cell: ({ row }) => {
                 const balance = row.original.balanceStatus;
-                if (!balance) return <div className="text-muted-foreground">—</div>;
-                if (balance.isAboveThreshold) {
+                const currentBalance = row.original.currentBalance;
+                const displayValue =
+                    currentBalance !== null && currentBalance !== undefined
+                        ? `${currencySymbol} ${Number(currentBalance).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                        : null;
+                if (!balance && !displayValue) return <div className="text-muted-foreground">—</div>;
+                if (balance?.isAboveThreshold) {
                     return (
                         <Badge variant="outline" className="bg-red-50 text-red-700">
-                            Above threshold · +{currencySymbol}
+                            {displayValue || '—'} · +{currencySymbol}
                             {Number(balance.excess || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                         </Badge>
                     );
                 }
                 return (
                     <Badge variant="outline" className="bg-green-50 text-green-700">
-                        OK
+                        {displayValue || 'OK'}
                     </Badge>
                 );
             },

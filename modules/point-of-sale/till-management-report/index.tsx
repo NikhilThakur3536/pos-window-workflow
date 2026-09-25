@@ -9,8 +9,6 @@ import {
     Vault,
     Scale,
     Coins,
-    TrendingUp,
-    Percent,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
@@ -19,10 +17,14 @@ import FilterActionButtons from '@/components/custom-components/filter-action-bu
 import {
     CashUpReportRecord,
     TillManagementReportFilterProps,
-    TillManagementReportSummary,
     useGetTillManagementReport,
     getTillManagementReport,
 } from '@/api-queries/till-management/till-management-report';
+import {
+    FilterProps,
+    UserTillReportDetails,
+    useGetReports,
+} from '@/api-queries/user/reports/till-reports';
 import { type ColumnDef } from '@tanstack/react-table';
 import TableDateFilter from '@/components/table/table-date-filter';
 import { useAuthUser } from '@/stores/auth-user.store';
@@ -48,6 +50,7 @@ const TillManagementReportModule = ({ moduleCode }: TillManagementReportProps) =
     const initialFilters: TillManagementReportFilterProps = {
         fromDate: '',
         toDate: '',
+        tillId: '',
     };
 
     const {
@@ -61,10 +64,21 @@ const TillManagementReportModule = ({ moduleCode }: TillManagementReportProps) =
         setPagination,
     } = useTableFilters<TillManagementReportFilterProps>(initialFilters);
 
+    const cashierFilter: FilterProps = {
+        ...(appliedFilters?.fromDate ? { fromDate: appliedFilters?.fromDate } : {}),
+        ...(appliedFilters?.toDate ? { toDate: appliedFilters?.toDate } : {}),
+        ...(appliedFilters?.companyDebtorId ? { companyDebtorId: appliedFilters?.companyDebtorId } : {}),
+        ...(appliedFilters?.tillId ? { tillId: appliedFilters?.tillId } : {}),
+    };
+
+    const cashierReports = useGetReports(cashierFilter);
+    const cashierRows = cashierReports?.data?.data || [];
+
     const query = useGetTillManagementReport({
         ...(appliedFilters?.fromDate ? { fromDate: appliedFilters?.fromDate } : {}),
         ...(appliedFilters?.toDate ? { toDate: appliedFilters?.toDate } : {}),
         ...(appliedFilters?.companyDebtorId ? { companyDebtorId: appliedFilters?.companyDebtorId } : {}),
+        ...(appliedFilters?.tillId ? { tillId: appliedFilters?.tillId } : {}),
     });
 
     const { data: reports, isLoading } = query;
@@ -127,6 +141,7 @@ const TillManagementReportModule = ({ moduleCode }: TillManagementReportProps) =
             ...(appliedFilters?.fromDate ? { fromDate: appliedFilters?.fromDate } : {}),
             ...(appliedFilters?.toDate ? { toDate: appliedFilters?.toDate } : {}),
             ...(appliedFilters?.companyDebtorId ? { companyDebtorId: appliedFilters?.companyDebtorId } : {}),
+            ...(appliedFilters?.tillId ? { tillId: appliedFilters?.tillId } : {}),
         });
     }
 
@@ -145,8 +160,6 @@ const TillManagementReportModule = ({ moduleCode }: TillManagementReportProps) =
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-4 p-3">
-                {reports?.summary && hasSearched ? <ReportSummary summary={reports?.summary} /> : null}
-
                 <div className="text-lg font-bold">
                     Till Management Report{' '}
                     {selectedDebtor ? `for ${selectedDebtor?.name} (${selectedDebtor?.accountNumber})` : ''}
@@ -170,6 +183,16 @@ const TillManagementReportModule = ({ moduleCode }: TillManagementReportProps) =
                             />
                         )}
 
+                        <SelectPopover
+                            title="till"
+                            selectedValue={filters.tillId}
+                            options={(tillsList || []).map((till) => ({
+                                value: till.id,
+                                label: till.name || till.tillNumber || till.id,
+                            }))}
+                            onSelect={(val) => setFilters({ ...filters, tillId: val })}
+                        />
+
                         <TableDateFilter filters={filters} setFilters={setFilters} />
 
                         <FilterActionButtons
@@ -186,7 +209,8 @@ const TillManagementReportModule = ({ moduleCode }: TillManagementReportProps) =
 
                 {hasSearched && (
                     <>
-                        {reports?.cashUpRecords?.length ? (
+                        <CashierSummary rows={cashierRows} />
+                        {(reports?.cashUpRecords?.length || 0) > 0 && (
                             <DataTable
                                 query={query}
                                 data={cashUpRecords}
@@ -195,7 +219,8 @@ const TillManagementReportModule = ({ moduleCode }: TillManagementReportProps) =
                                 setPagination={setPagination}
                                 totalRowCount={totalRowCount}
                             />
-                        ) : (
+                        )}
+                        {!reports?.cashUpRecords?.length && (
                             <Card>
                                 <CardContent className="p-6 text-center text-sm text-muted-foreground">
                                     No cash-up records found for the selected range.
@@ -219,60 +244,48 @@ const TillManagementReportModule = ({ moduleCode }: TillManagementReportProps) =
 
 export default TillManagementReportModule;
 
-function ReportSummary({ summary }: { summary: TillManagementReportSummary }) {
+function CashierSummary({ rows }: { rows: UserTillReportDetails[] }) {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
+    const aggregate = {
+        openingFloat: rows.reduce((sum, row) => sum + (Number(row.openingFloat) || 0), 0),
+        cashSales: rows.reduce((sum, row) => sum + (Number(row.totalCashSales) || 0), 0),
+        refunds: rows.reduce((sum, row) => sum + (Number(row.totalRefunds) || 0), 0),
+        safeDrops: rows.reduce((sum, row) => sum + (Number(row.totalDropsToSafe) || 0), 0),
+        payouts: rows.reduce((sum, row) => sum + (Number(row.totalPayouts) || 0), 0),
+        netDrawer: rows.reduce((sum, row) => sum + (Number(row.netDrawerBalance) || 0), 0),
+    };
+
     const stats = [
-        { title: 'Opening Float', value: summary.openingFloat, icon: Wallet, color: 'text-slate-600' },
-        { title: 'Cash Sales', value: summary.cashSales, icon: DollarSign, color: 'text-green-600' },
-        { title: 'Cash Refunds', value: summary.cashRefunds, icon: RotateCcw, color: 'text-red-600' },
-        { title: 'Safe Drops', value: summary.safeDrops, icon: Vault, color: 'text-blue-600' },
-        { title: 'Expected Till Balance', value: summary.expectedTillBalance, icon: Scale, color: 'text-purple-600' },
-        { title: 'Actual Counted Cash', value: summary.actualCountedCash, icon: Coins, color: 'text-emerald-600' },
-        { title: 'Variance', value: summary.variance, icon: TrendingUp, color: 'text-amber-600' },
+        { title: 'Opening Float', value: aggregate.openingFloat, icon: Wallet, color: 'text-slate-600' },
+        { title: 'Cash Sales', value: aggregate.cashSales, icon: DollarSign, color: 'text-green-600' },
+        { title: 'Cash Refunds', value: aggregate.refunds, icon: RotateCcw, color: 'text-red-600' },
+        { title: 'Safe Drops', value: aggregate.safeDrops, icon: Vault, color: 'text-blue-600' },
+        { title: 'Payouts', value: aggregate.payouts, icon: Coins, color: 'text-amber-600' },
+        { title: 'Net / Expected Drawer Balance', value: aggregate.netDrawer, icon: Scale, color: 'text-purple-600' },
     ];
 
-    const varianceStatus = summary.varianceStatus || '';
-    const isExcess = varianceStatus.toUpperCase() === 'EXCESS';
-    const isShort = varianceStatus.toUpperCase() === 'SHORT';
+    if (rows.length === 0) return null;
 
     return (
-        <div className="space-y-3">
-            <Card className="grid gap-4 md:grid-cols-3 lg:grid-cols-7">
-                {stats.map((stat, idx) => {
-                    const Icon = stat.icon;
-                    return (
-                        <div key={stat?.title} className={`${idx === 0 ? '' : 'border-l'} border-r-gray-400 px-2`}>
-                            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                                <CardTitle className="text-xs font-medium">{stat.title}</CardTitle>
-                                <Icon className={`h-5 w-5 ${stat.color}`} />
-                            </CardHeader>
-                            <CardContent>
-                                <div className="text-xl font-bold">
-                                    {currencySymbol} {stat.value ?? 0}
-                                </div>
-                            </CardContent>
-                        </div>
-                    );
-                })}
-            </Card>
-
-            <div className="flex items-center gap-2">
-                <span className="text-sm font-medium">Variance Status:</span>
-                <span
-                    className={
-                        isExcess
-                            ? 'rounded-full bg-green-100 px-3 py-1 text-sm font-semibold text-green-700'
-                            : isShort
-                              ? 'rounded-full bg-red-100 px-3 py-1 text-sm font-semibold text-red-700'
-                              : 'rounded-full bg-muted px-3 py-1 text-sm font-semibold text-muted-foreground'
-                    }
-                >
-                    <Percent className="mr-1 inline h-4 w-4" />
-                    {varianceStatus || 'BALANCED'}
-                </span>
-            </div>
-        </div>
+        <Card className="grid gap-4 md:grid-cols-3 lg:grid-cols-6">
+            {stats.map((stat, idx) => {
+                const Icon = stat.icon;
+                return (
+                    <div key={stat?.title} className={`${idx === 0 ? '' : 'border-l'} border-r-gray-400 px-2`}>
+                        <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                            <CardTitle className="text-xs font-medium">{stat.title}</CardTitle>
+                            <Icon className={`h-5 w-5 ${stat.color}`} />
+                        </CardHeader>
+                        <CardContent>
+                            <div className="text-xl font-bold">
+                                {currencySymbol} {Number(stat.value ?? 0).toFixed(2)}
+                            </div>
+                        </CardContent>
+                    </div>
+                );
+            })}
+        </Card>
     );
 }
 

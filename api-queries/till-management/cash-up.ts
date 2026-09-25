@@ -130,16 +130,41 @@ export const useGetCashUps = (props: CashUpFilterProps) => {
     });
 };
 
+export async function getCashUpById(id: string): Promise<GetCashUpResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashUp.get.url,
+            method: apiUrls.cashUp.get.method,
+            data: { id },
+        })
+    ).data;
+}
+
+export const useGetCashUp = (id?: string) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.cashUp.get.url), id],
+        queryFn: async () => await getCashUpById(id as string),
+        enabled: !!id,
+    });
+};
+
 export const cashUpDenominationItem = z.object({
     denominationId: z.string().min(1, 'Denomination is required'),
     count: z.number().min(0, 'Count is required'),
 });
+
+export const CASH_UP_STATUSES = ['DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED'] as const;
+export type CashUpStatus = (typeof CASH_UP_STATUSES)[number];
+
+export const CASH_UP_RESOLUTIONS = ['PENDING', 'ACCEPTED', 'REJECTED', 'RECOUNT', 'INVESTIGATE', 'SAFE_ADJUSTMENT'] as const;
+export type CashUpResolution = (typeof CASH_UP_RESOLUTIONS)[number];
 
 export const cashUpSchema = z.object({
     tillId: z.string().min(1, 'Till is required'),
     shiftId: z.string().optional(),
     cashUpDate: z.string().min(1, 'Cash up date is required'),
     companyDebtorId: z.string().optional(),
+    status: z.enum(CASH_UP_STATUSES).optional(),
     denominations: z.array(cashUpDenominationItem),
 });
 
@@ -151,12 +176,6 @@ export type MutateCashUpResponse = {
     success: boolean;
     message?: string;
 };
-
-export const CASH_UP_STATUSES = ['OPEN', 'SUBMITTED', 'APPROVED', 'REJECTED'] as const;
-export type CashUpStatus = (typeof CASH_UP_STATUSES)[number];
-
-export const CASH_UP_RESOLUTIONS = ['PENDING', 'ACCEPTED', 'REJECTED', 'SAFE_ADJUSTMENT'] as const;
-export type CashUpResolution = (typeof CASH_UP_RESOLUTIONS)[number];
 
 export interface CashUpUpdatePayload extends Partial<CashUpSchema> {
     id: string;
@@ -239,10 +258,12 @@ export const useRemoveCashUp = () => {
 //   }
 
 export interface CashUpTendersFilter {
+    date?: string;
     dateFrom?: string;
     dateTo?: string;
     tillId?: string;
     shiftId?: string;
+    sourceTypes?: string[];
     isCsv?: boolean;
 }
 

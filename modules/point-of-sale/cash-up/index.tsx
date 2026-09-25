@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Eye, Trash2, Plus, ShieldCheck, LogOut, Edit } from 'lucide-react';
+import { Eye, Trash2, Plus, ShieldCheck, LogOut, Edit, Send } from 'lucide-react';
 import CashUpForm from './form';
 import CashUpViewDialog from './view-dialog';
 import CashUpDecisionDialog from './decision-dialog';
@@ -15,6 +15,7 @@ import {
     CashUpUser,
     useGetCashUps,
     useRemoveCashUp,
+    useUpdateCashUp,
 } from '@/api-queries/till-management/cash-up';
 import { useCloseTillSession } from '@/api-queries/till-session';
 import { useTillSessionState } from '@/stores/till-session.store';
@@ -38,8 +39,33 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
     const [viewData, setViewData] = useState<CashUpDetails | null>(null);
     const [decisionData, setDecisionData] = useState<CashUpDetails | null>(null);
     const [closingCashUpId, setClosingCashUpId] = useState<string | null>(null);
+    const [submitId, setSubmitId] = useState<string | null>(null);
 
     const { mutate: closeTillSession, isPending: isClosingSession } = useCloseTillSession();
+
+    const { mutate: updateCashUp } = useUpdateCashUp();
+
+    const handleSubmitCashUp = (row: CashUpDetails) => {
+        setSubmitId(row.id);
+        updateCashUp(
+            { id: row.id, status: 'SUBMITTED' },
+            {
+                onSuccess: (res) => {
+                    setSubmitId(null);
+                    if (res?.success) {
+                        toast.success('Cash up submitted for approval.');
+                    } else {
+                        toast.error(res?.message || 'Failed to submit cash up.');
+                    }
+                },
+                onError: (error) => {
+                    setSubmitId(null);
+                    // @ts-ignore
+                    toast.error(error?.response?.data?.message || 'Failed to submit cash up.');
+                },
+            },
+        );
+    };
 
     const handleCloseSession = (row: CashUpDetails) => {
         const terminalId =
@@ -204,6 +230,8 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
                         ? 'bg-green-50 text-green-700'
                         : status === 'REJECTED'
                         ? 'bg-red-50 text-red-700'
+                        : status === 'SUBMITTED'
+                        ? 'bg-cyan-50 text-cyan-700'
                         : 'bg-blue-50 text-blue-700';
                 return (
                     <Badge variant="outline" className={className}>
@@ -220,65 +248,85 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
         {
             id: 'actions',
             header: () => <div className="text-center">Actions</div>,
-            cell: ({ row }) => (
-                <div className="flex items-center justify-center gap-1">
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setViewData(row.original)}
-                        className="h-8 w-8 p-0"
-                    >
-                        <Eye className="h-4 w-4" />
-                    </Button>
-                    {(row.original.status === 'OPEN' || row.original.status === 'SUBMITTED') && (
+            cell: ({ row }) => {
+                const status = row.original.status || '';
+                const isDraft = status === 'DRAFT' || status === 'REJECTED';
+                return (
+                    <div className="flex items-center justify-center gap-1">
                         <Button
                             variant="ghost"
                             size="sm"
-                            onClick={() => setDecisionData(row.original)}
-                            title="Review / Approve"
-                            className="h-8 w-8 p-0 text-cyan-700 hover:bg-cyan-50"
+                            onClick={() => setViewData(row.original)}
+                            className="h-8 w-8 p-0"
                         >
-                            <ShieldCheck className="h-4 w-4" />
+                            <Eye className="h-4 w-4" />
                         </Button>
-                    )}
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                            setSelectedItem(null);
-                            setEditData(row.original);
-                            setOpen(true);
-                        }}
-                        title="Edit Cash Up"
-                        className="h-8 w-8 p-0"
-                    >
-                        <Edit className="h-4 w-4" />
-                    </Button>
-                    {row.original.status === 'APPROVED' && (
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleCloseSession(row.original)}
-                            disabled={isClosingSession && closingCashUpId === row.original.id}
-                            title="Close Till Session"
-                            className="h-8 w-8 p-0 text-purple-700 hover:bg-purple-50"
-                        >
-                            <LogOut className="h-4 w-4" />
-                        </Button>
-                    )}
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                            setSelectedItem(row.original);
-                            setIsDeleteOpen(true);
-                        }}
-                        className="h-8 w-8 p-0 text-red-600 hover:bg-red-50 hover:text-red-700"
-                    >
-                        <Trash2 className="h-4 w-4" />
-                    </Button>
-                </div>
-            ),
+                        {status === 'SUBMITTED' && (
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => setDecisionData(row.original)}
+                                title="Review / Approve"
+                                className="h-8 w-8 p-0 text-cyan-700 hover:bg-cyan-50"
+                            >
+                                <ShieldCheck className="h-4 w-4" />
+                            </Button>
+                        )}
+                        {isDraft && (
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                    setSelectedItem(null);
+                                    setEditData(row.original);
+                                    setOpen(true);
+                                }}
+                                title="Edit Cash Up"
+                                className="h-8 w-8 p-0"
+                            >
+                                <Edit className="h-4 w-4" />
+                            </Button>
+                        )}
+                        {isDraft && (
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleSubmitCashUp(row.original)}
+                                disabled={submitId === row.original.id}
+                                title="Submit Cash Up for approval"
+                                className="h-8 w-8 p-0 text-blue-700 hover:bg-blue-50"
+                            >
+                                <Send className="h-4 w-4" />
+                            </Button>
+                        )}
+                        {row.original.status === 'APPROVED' && (
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleCloseSession(row.original)}
+                                disabled={isClosingSession && closingCashUpId === row.original.id}
+                                title="Close Till Session"
+                                className="h-8 w-8 p-0 text-purple-700 hover:bg-purple-50"
+                            >
+                                <LogOut className="h-4 w-4" />
+                            </Button>
+                        )}
+                        {isDraft && (
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                    setSelectedItem(row.original);
+                                    setIsDeleteOpen(true);
+                                }}
+                                className="h-8 w-8 p-0 text-red-600 hover:bg-red-50 hover:text-red-700"
+                            >
+                                <Trash2 className="h-4 w-4" />
+                            </Button>
+                        )}
+                    </div>
+                );
+            },
         },
     ];
 
