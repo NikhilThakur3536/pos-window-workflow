@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Eye, Trash2, Plus, ShieldCheck, LogOut } from 'lucide-react';
+import { Eye, Trash2, Plus, ShieldCheck, LogOut, Edit } from 'lucide-react';
 import CashUpForm from './form';
 import CashUpViewDialog from './view-dialog';
 import CashUpDecisionDialog from './decision-dialog';
@@ -241,6 +241,19 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
                             <ShieldCheck className="h-4 w-4" />
                         </Button>
                     )}
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                            setSelectedItem(null);
+                            setEditData(row.original);
+                            setOpen(true);
+                        }}
+                        title="Edit Cash Up"
+                        className="h-8 w-8 p-0"
+                    >
+                        <Edit className="h-4 w-4" />
+                    </Button>
                     {row.original.status === 'APPROVED' && (
                         <Button
                             variant="ghost"
