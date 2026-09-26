@@ -1190,6 +1190,10 @@ export const apiUrls = {
             url: (id: string) => `/api/company/companyStockInventory/${id}`,
             method: 'delete',
         },
+        physicalCount: {
+            url: '/api/company/companyStockInventory/physical-count',
+            method: 'post',
+        },
     },
     markup: {
         list: {
@@ -1576,10 +1580,8 @@ export const apiUrls = {
             url: '/api/company/tillAssign/create',
             method: 'post',
         },
-        update: {
-            url: '/api/company/tillAssign/update',
-            method: 'post',
-        },
+        // No `update` entry on purpose: tillAssign/update must never be used to change
+        // a till assignment's userId/tillId. Reassignment goes through `create`.
         delete: {
             url: '/api/company/tillAssign/delete',
             method: 'post',
@@ -2000,6 +2002,10 @@ export const apiUrls = {
         },
         delete: {
             url: `/api/company/supplierDeal/remove`,
+            method: 'post',
+        },
+        summary: {
+            url: '/api/company/supplierDeal/summary',
             method: 'post',
         },
     },
@@ -2771,6 +2777,17 @@ security: {
         all: { url: '/api/company/pricingMatrix/all', method: 'post' },
         delete: { url: '/api/company/pricingMatrix/delete', method: 'post' },
         resolve: { url: '/api/company/pricingMatrix/resolve', method: 'post' },
+    },
+    pricingPolicy: {
+        validate: { url: '/api/company/pricingPolicy/validate', method: 'post' },
+        preview: { url: '/api/company/pricingPolicy/preview', method: 'post' },
+        rule: { url: '/api/company/pricingPolicy/rule', method: 'post' },
+    },
+    supplierDealAlerts: {
+        list: { url: '/api/company/supplierDeal/alert/list', method: 'post' },
+        summary: { url: '/api/company/supplierDeal/alert/summary', method: 'post' },
+        generate: { url: '/api/company/supplierDeal/alert/generate', method: 'post' },
+        acknowledge: { url: '/api/company/supplierDeal/alert/acknowledge', method: 'post' },
     },
     denominations: {
         create: { url: '/api/company/denominations/create', method: 'post' },

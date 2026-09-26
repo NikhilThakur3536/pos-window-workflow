@@ -12,6 +12,8 @@ const validTimezones = moment.tz.names();
 
 // Supplier Deals Listing
 
+export const SUPPLIER_DEAL_EXPIRY_WINDOW_MAX_DAYS = 365;
+
 export type FilterProps = {
     limit?: number;
     offset?: number;
@@ -19,6 +21,16 @@ export type FilterProps = {
     status?: string;
     isCsv?: boolean;
     csvLabel?: string;
+    // Expiry filters: deals whose end date falls within the next N days (0-365)
+    expiringWithinDays?: number;
+    // Deals already past their end date
+    expired?: boolean;
+    // Only deals that have not expired yet
+    activeOnly?: boolean;
+    companyCreditorId?: string;
+    companyStockId?: string;
+    companyDebtorId?: string;
+    companyWarehouseId?: string;
 };
 
 export interface SupplierDealDetails {
@@ -34,6 +46,8 @@ export interface SupplierDealDetails {
     }
     companyStockId: string;
     companyCreditorId: string;
+    companyDebtorId?: string;
+    companyWarehouseId?: string;
     CompanyStockDetail: StockDetails;
     CompanyCreditor: CompanyCreditor;
     unitCode: string;
@@ -46,6 +60,9 @@ export interface SupplierDealDetails {
     dealShrink: number;
     startDate: string;
     endDate: string;
+    /** Days remaining until endDate. Negative once the deal has expired. */
+    daysToExpiry?: number;
+    isExpired?: boolean;
 }
 
 export interface GetSupplierDealResponse {
@@ -106,6 +123,9 @@ export const useGetSupplierDealById = (id: string) => {
 export const supplierDealBaseSchema = z.object({
     companyStockId: z.string().min(1, 'Stock Item is required'),
     companyCreditorId: z.string().min(1, 'Supplier is required'),
+    // Optional scoping to a debtor and/or warehouse
+    companyDebtorId: z.string().optional(),
+    companyWarehouseId: z.string().optional(),
     unitCode: z.string().optional(),
     shrinkCode: z.string().optional(),
     caseCode: z.string().optional(),
@@ -197,6 +217,220 @@ export const useRemoveSupplierDeal = () => {
         mutationFn: removeSupplierDeal,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.supplierDeals)] });
+        },
+    });
+};
+
+// --------------------------------------- SUPPLIER DEAL SUMMARY ---------------------------------------
+
+export type SupplierDealSummaryFilters = {
+    companyCreditorId?: string;
+    companyStockId?: string;
+    companyDebtorId?: string;
+    companyWarehouseId?: string;
+    expiringWithinDays?: number;
+};
+
+export interface SupplierDealSummary {
+    totalDeals?: number;
+    activeDeals?: number;
+    expiredDeals?: number;
+    expiringSoon?: number;
+    expiringWithinDays?: number;
+}
+
+export interface GetSupplierDealSummaryResponse {
+    success: boolean;
+    message: string;
+    data: SupplierDealSummary;
+}
+
+export async function getSupplierDealSummary(
+    props: SupplierDealSummaryFilters,
+): Promise<GetSupplierDealSummaryResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.supplierDeals.summary.url,
+            method: apiUrls.supplierDeals.summary.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useGetSupplierDealSummary = (props: SupplierDealSummaryFilters) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.supplierDeals), 'summary', props],
+        queryFn: async () => await getSupplierDealSummary(props),
+    });
+};
+
+// --------------------------------------- SUPPLIER DEAL EXPIRY ALERTS ---------------------------------------
+
+export const SUPPLIER_DEAL_ALERT_TYPES = ['EXPIRING'] as const;
+export type SupplierDealAlertType = (typeof SUPPLIER_DEAL_ALERT_TYPES)[number];
+
+export const SUPPLIER_DEAL_ALERT_SEVERITIES = ['INFO', 'WARNING', 'CRITICAL'] as const;
+export type SupplierDealAlertSeverity = (typeof SUPPLIER_DEAL_ALERT_SEVERITIES)[number];
+
+export const SUPPLIER_DEAL_ALERT_SOURCES = ['MANUAL'] as const;
+export type SupplierDealAlertSource = (typeof SUPPLIER_DEAL_ALERT_SOURCES)[number];
+
+export const DEFAULT_SUPPLIER_DEAL_ALERT_WINDOWS = [30, 14, 7, 1] as const;
+
+export const supplierDealAlertListSchema = z.object({
+    alertType: z.enum(SUPPLIER_DEAL_ALERT_TYPES).optional(),
+    acknowledged: z.boolean().optional(),
+    limit: z.coerce.number().optional(),
+    offset: z.coerce.number().optional(),
+});
+
+export type SupplierDealAlertListSchema = z.infer<typeof supplierDealAlertListSchema>;
+
+export const supplierDealAlertGenerateSchema = z.object({
+    alertWindows: z.array(z.coerce.number().int().min(0)).optional(),
+    includeExpired: z.boolean().optional(),
+    source: z.enum(SUPPLIER_DEAL_ALERT_SOURCES).optional(),
+});
+
+export type SupplierDealAlertGenerateSchema = z.infer<typeof supplierDealAlertGenerateSchema>;
+
+export const supplierDealAlertAcknowledgeSchema = z.object({
+    id: z.string().min(1, 'Alert is required'),
+});
+
+export type SupplierDealAlertAcknowledgeSchema = z.infer<typeof supplierDealAlertAcknowledgeSchema>;
+
+export interface SupplierDealAlert {
+    id: string;
+    companyId?: string;
+    companyCreditorId?: string;
+    companyStockId?: string;
+    companyDebtorId?: string;
+    companyWarehouseId?: string;
+    alertType: SupplierDealAlertType;
+    alertWindowDays?: number;
+    severity: SupplierDealAlertSeverity;
+    message?: string;
+    source?: SupplierDealAlertSource;
+    acknowledged: boolean;
+    acknowledgedAt?: string | null;
+    acknowledgedBy?: string | null;
+    dealEndDate?: string;
+    daysToExpiry?: number;
+    createdAt?: string;
+    updatedAt?: string;
+    CompanyCreditor?: Partial<CompanyCreditor>;
+    CompanyStockDetail?: Partial<StockDetails>;
+}
+
+export interface GetSupplierDealAlertListResponse {
+    success: boolean;
+    message: string;
+    data: {
+        count: number;
+        rows: SupplierDealAlert[];
+    };
+}
+
+export interface GetSupplierDealAlertSummaryResponse {
+    success: boolean;
+    message: string;
+    data: {
+        total?: number;
+        unacknowledged?: number;
+        acknowledged?: number;
+        byWindow?: Record<string, number>;
+        bySeverity?: Record<string, number>;
+    };
+}
+
+export async function getSupplierDealAlerts(
+    props: SupplierDealAlertListSchema,
+): Promise<GetSupplierDealAlertListResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.supplierDealAlerts.list.url,
+            method: apiUrls.supplierDealAlerts.list.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useGetSupplierDealAlerts = (props: SupplierDealAlertListSchema) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.supplierDealAlerts), 'list', props],
+        queryFn: async () => await getSupplierDealAlerts(props),
+    });
+};
+
+export async function getSupplierDealAlertSummary(): Promise<GetSupplierDealAlertSummaryResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.supplierDealAlerts.summary.url,
+            method: apiUrls.supplierDealAlerts.summary.method,
+            data: {},
+        })
+    ).data;
+}
+
+export const useGetSupplierDealAlertSummary = () => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.supplierDealAlerts), 'summary'],
+        queryFn: async () => await getSupplierDealAlertSummary(),
+    });
+};
+
+export interface GenerateSupplierDealAlertsResponse {
+    success: boolean;
+    message: string;
+    data?: {
+        created?: number;
+        skipped?: number;
+        total?: number;
+    };
+}
+
+// Alert generation is idempotent: existing unacknowledged alerts are not duplicated.
+export async function generateSupplierDealAlerts(
+    props: SupplierDealAlertGenerateSchema,
+): Promise<GenerateSupplierDealAlertsResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.supplierDealAlerts.generate.url,
+            method: apiUrls.supplierDealAlerts.generate.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useGenerateSupplierDealAlerts = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (props: SupplierDealAlertGenerateSchema) => generateSupplierDealAlerts(props),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.supplierDealAlerts)] });
+        },
+    });
+};
+
+export async function acknowledgeSupplierDealAlert(
+    props: SupplierDealAlertAcknowledgeSchema,
+): Promise<{ success: boolean; message: string }> {
+    return (
+        await axiosInstance({
+            url: apiUrls.supplierDealAlerts.acknowledge.url,
+            method: apiUrls.supplierDealAlerts.acknowledge.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useAcknowledgeSupplierDealAlert = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (props: SupplierDealAlertAcknowledgeSchema) => acknowledgeSupplierDealAlert(props),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.supplierDealAlerts)] });
         },
     });
 };

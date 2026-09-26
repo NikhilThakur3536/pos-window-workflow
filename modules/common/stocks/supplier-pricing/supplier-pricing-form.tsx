@@ -19,10 +19,12 @@ import {
     supplierPricingSchema,
     SupplierPricingSchema,
     SupplierPricingRecord,
+    supplierPricingIsPrimary,
     useMutateSupplierPricing,
 } from '@/api-queries/suppliers';
 import { useCreditorList } from '@/api-queries/creditor';
 import { StockDetails, useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
+import { useAuthUser } from '@/stores/auth-user.store';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import SelectPopover from '@/components/select-popover';
 import { CompanyCreditor } from '@/types';
@@ -42,6 +44,13 @@ const SupplierPricingForm = ({ open, onClose, editData }: SupplierPricingFormPro
     const mutate = useMutateSupplierPricing();
     const isEditing = !!editData;
 
+    // Scope: debtor/warehouse users only see/scope their own supplier pricing rows.
+    const activeUser = useAuthUser((state) => state.user);
+    const scope = {
+        companyDebtorId: activeUser?.companyDebtorId || null,
+        companyWarehouseId: activeUser?.warehouseId || null,
+    };
+
     const creditors = useCreditorList({ limit: 500 })?.data?.data?.rows;
     const stocks = useCompanyStockDetailsList({ limit: 500 })?.data?.data?.rows;
 
@@ -49,20 +58,18 @@ const SupplierPricingForm = ({ open, onClose, editData }: SupplierPricingFormPro
         const base: SupplierPricingSchema = {
             companyCreditorId: editData?.companyCreditorId || '',
             companyStockDetailId: editData?.companyStockDetailId || '',
-            unitCost: editData?.unitCost ?? 0,
-            primary: editData?.primary ?? false,
+            supplierItemCode: editData?.supplierItemCode || '',
+            currentCost: editData?.currentCost ?? editData?.unitCost ?? 0,
+            leadTimeDays: editData?.leadTimeDays ?? null,
+            deliveryCycle: editData?.deliveryCycle ?? null,
+            minimumOrderQuantity: editData?.minimumOrderQuantity ?? null,
+            companyDebtorId: editData?.companyDebtorId || scope.companyDebtorId,
+            companyWarehouseId: editData?.companyWarehouseId || scope.companyWarehouseId,
+            isPrimarySupplier: editData ? supplierPricingIsPrimary(editData) : false,
             status: editData?.status || 'ACTIVE',
-            reorderLevel: editData?.reorderLevel,
-            standardOrderQuantity: editData?.standardOrderQuantity,
-            maximumOrderQuantity: editData?.maximumOrderQuantity,
-            safetyStockQuantity: editData?.safetyStockQuantity,
-            orderMultiple: editData?.orderMultiple,
-            minimumOrderQuantity: editData?.minimumOrderQuantity,
-            leadTimeDays: editData?.leadTimeDays,
-            deliveryCycle: editData?.deliveryCycle,
         };
         return base;
-    }, [editData]);
+    }, [editData, scope.companyDebtorId, scope.companyWarehouseId]);
 
     const form = useForm({
         resolver: zodResolver(supplierPricingSchema),
@@ -151,8 +158,8 @@ const SupplierPricingForm = ({ open, onClose, editData }: SupplierPricingFormPro
                     <DialogTitle>{isEditing ? 'Edit Supplier Pricing' : 'Add Supplier Pricing'}</DialogTitle>
                     <DialogDescription>
                         {isEditing
-                            ? 'Update the supplier cost and order-level fields for this product.'
-                            : 'Enter supplier cost and order-level fields for this product.'}
+                            ? 'Update the supplier cost and delivery fields for this product.'
+                            : 'Enter the supplier cost and delivery fields for this product.'}
                     </DialogDescription>
                 </DialogHeader>
                 <Form {...form}>
@@ -214,8 +221,24 @@ const SupplierPricingForm = ({ open, onClose, editData }: SupplierPricingFormPro
                                 />
                             </div>
 
-                            <div className="grid grid-cols-3 gap-4">
-                                {numberField('unitCost', 'Unit Cost', true, 'e.g., 125.50')}
+                            <div className="grid grid-cols-2 gap-4">
+                                <FormField
+                                    control={control}
+                                    name="supplierItemCode"
+                                    render={({ field }) => (
+                                        <FormItem>
+                                            <Label className="text-xs">Supplier Item Code</Label>
+                                            <FormControl>
+                                                <Input
+                                                    placeholder="e.g., SUPP-12345"
+                                                    value={field.value || ''}
+                                                    onChange={field.onChange}
+                                                />
+                                            </FormControl>
+                                            <FormMessage className="text-xs" />
+                                        </FormItem>
+                                    )}
+                                />
                                 <FormField
                                     control={control}
                                     name="status"
@@ -237,6 +260,11 @@ const SupplierPricingForm = ({ open, onClose, editData }: SupplierPricingFormPro
                                         </FormItem>
                                     )}
                                 />
+                            </div>
+
+                            <div className="grid grid-cols-3 gap-4">
+                                {numberField('currentCost', 'Current Cost', true, 'e.g., 125.50')}
+                                {numberField('leadTimeDays', 'Lead Time (Days)')}
                                 <FormField
                                     control={control}
                                     name="deliveryCycle"
@@ -260,33 +288,26 @@ const SupplierPricingForm = ({ open, onClose, editData }: SupplierPricingFormPro
                                 />
                             </div>
 
-                            <div className="rounded-md border bg-muted/20 p-3">
-                                <Label className="mb-3 block text-xs font-semibold uppercase tracking-wide">
-                                    Order-Level Management
-                                </Label>
-                                <div className="grid grid-cols-3 gap-4">
-                                    {numberField('reorderLevel', 'Reorder Level')}
-                                    {numberField('standardOrderQuantity', 'Standard Order Qty')}
-                                    {numberField('maximumOrderQuantity', 'Maximum Order Qty')}
-                                    {numberField('safetyStockQuantity', 'Safety Stock Qty')}
-                                    {numberField('orderMultiple', 'Order Multiple')}
-                                    {numberField('minimumOrderQuantity', 'Minimum Order Qty')}
-                                    {numberField('leadTimeDays', 'Lead Time (Days)')}
+                            <div className="grid grid-cols-2 gap-4">
+                                {numberField('minimumOrderQuantity', 'Minimum Order Qty')}
+                                <div className="flex items-end pb-1">
+                                    <FormField
+                                        control={control}
+                                        name="isPrimarySupplier"
+                                        render={({ field }) => (
+                                            <FormItem className="flex items-center gap-2">
+                                                <FormControl>
+                                                    <Checkbox
+                                                        checked={!!field.value}
+                                                        onCheckedChange={(checked) => field.onChange(!!checked)}
+                                                    />
+                                                </FormControl>
+                                                <Label className="text-xs">Set as primary supplier</Label>
+                                            </FormItem>
+                                        )}
+                                    />
                                 </div>
                             </div>
-
-                            <FormField
-                                control={control}
-                                name="primary"
-                                render={({ field }) => (
-                                    <FormItem className="flex items-center gap-2">
-                                        <FormControl>
-                                            <Checkbox checked={!!field.value} onCheckedChange={field.onChange} />
-                                        </FormControl>
-                                        <Label className="text-xs">Set as primary supplier</Label>
-                                    </FormItem>
-                                )}
-                            />
                         </div>
                         <DialogFooter>
                             <Button type="button" variant="outline" onClick={onClose}>

@@ -67,7 +67,10 @@ export const SYSTEM_MODULES = {
         RECEIPTS: { code: '50504' },
         GOODS_DISCOUNT: { code: '50505' },
         DEBIT_NOTE: { code: '50506' },
-        SUPPLIER_DEALS: { code: '50507' },
+        SUPPLIER_DEALS: {
+            code: '50520',
+            SUPPLIER_DEAL_ALERTS: { code: '50521' },
+        },
         SIMPLE_PROMOTION_RETAIL: { code: '50507' },
         PURCHASE_DEPARTMENT: { code: '50570' },
         PURCHASE_REQUESTS: { code: '50571' },
@@ -199,7 +202,12 @@ export const SYSTEM_MODULES = {
                 RULES: { code: '30162' },
                 REPORTS: { code: '30163' },
             },
-            SUPPLIER_PRICING: { code: '30170' },
+            SUPPLIER_PRICING: {
+                code: '30170',
+                SUPPLIER_COST_COMPARISON: { code: '30171' },
+            },
+            STOCK_VARIANTS: { code: '30190' },
+            STOCK_RANGES: { code: '30191' },
         },
         PRICE_MAINTENANCE: {
             code: '30200',

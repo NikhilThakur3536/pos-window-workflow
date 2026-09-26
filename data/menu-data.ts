@@ -49,6 +49,8 @@ ScrollText,
     File,
     Clipboard,
     Grid,
+    Layers,
+    Tags,
     User,
     Star,
     Award,
@@ -269,8 +271,34 @@ export const getMenuData = (
                               ? [{ label: 'Goods Return', href: '/processing/goods-return', icon: FileDown }]
                               : []),
                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_DISCOUNT.code)
-                              ? [{ label: 'Goods Discount', href: '/processing/goods-discount', icon: Percent }]
-                              : []),
+                               ? [{ label: 'Goods Discount', href: '/processing/goods-discount', icon: Percent }]
+                               : []),
+                           ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_DEALS.code)
+                               ? [
+                                     {
+                                         label: 'Supplier Deals',
+                                         icon: HandCoins,
+                                         subMenuItems: [
+                                             {
+                                                 label: 'Supplier Deals',
+                                                 href: '/processing/supplier-deals',
+                                                 icon: HandCoins,
+                                             },
+                                             ...(isMenuPermission(
+                                                 SYSTEM_MODULES.PROCESSING.SUPPLIER_DEALS.SUPPLIER_DEAL_ALERTS.code,
+                                             )
+                                                 ? [
+                                                       {
+                                                           label: 'Supplier Deal Alerts',
+                                                           href: '/processing/supplier-deals/alerts',
+                                                           icon: Bell,
+                                                       },
+                                                   ]
+                                                 : []),
+                                         ],
+                                     },
+                                 ]
+                               : []),
                            ...(isMenuPermission(
                                SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDERS.code,
                            ) ||
@@ -507,7 +535,37 @@ export const getMenuData = (
                                     //     : [{ label: 'Add Stock Item', href: '/stocks?action=true', icon: ClipboardCheck }]),
                                 ]
                               : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_VARIANTS.code) ||
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_RANGES.code)
+                              ? [
+                                    {
+                                        label: 'Maintenance',
+                                        icon: Wrench,
+                                        subMenuItems: [
+                                            ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_VARIANTS.code)
+                                                ? [
+                                                      {
+                                                          label: 'Stock Variants',
+                                                          href: '/utilities/set-up/masters/stock-variants',
+                                                          icon: Tags,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_RANGES.code)
+                                                ? [
+                                                      {
+                                                          label: 'Stock Ranges',
+                                                          href: '/utilities/set-up/masters/stock-ranges',
+                                                          icon: Layers,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
+                                    },
+                                ]
+                              : []),
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code) ||
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.PHYSICAL_STOCK_COUNT.code) ||
                           isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.STOCK_COUNT_VARIANCE_LOG.code) ||
                           isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.PACKAGING_BARCODES.code) ||
                           isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.WAREHOUSE_LOCATIONS.code)
@@ -522,6 +580,17 @@ export const getMenuData = (
                                                           label: 'Stock Inventory',
                                                           href: '/stocks/inventory',
                                                           icon: Archive,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.PHYSICAL_STOCK_COUNT.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Physical Stock Count',
+                                                          href: '/stocks/inventory/physical-count',
+                                                          icon: ClipboardList,
                                                       },
                                                   ]
                                                 : []),
@@ -622,27 +691,56 @@ export const getMenuData = (
                                ? [
                                      {
                                          label: 'Supplier Pricing',
-                                         href: '/stocks/supplier-pricing',
                                          icon: Truck,
-                                     },
-                                     {
-                                         label: 'Supplier Cost Comparison',
-                                         href: '/stocks/supplier-cost-comparison',
-                                         icon: Scale,
+                                         subMenuItems: [
+                                             {
+                                                 label: 'Supplier Pricing',
+                                                 href: '/stocks/supplier-pricing',
+                                                 icon: Truck,
+                                             },
+                                             ...(isMenuPermission(
+                                                 SYSTEM_MODULES.STOCK.MAINTENANCE.SUPPLIER_PRICING.SUPPLIER_COST_COMPARISON.code,
+                                             )
+                                                 ? [
+                                                       {
+                                                           label: 'Supplier Cost Comparison',
+                                                           href: '/stocks/supplier-cost-comparison',
+                                                           icon: Scale,
+                                                       },
+                                                   ]
+                                                 : []),
+                                         ],
                                      },
                                  ]
                                : []),
-                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.PRICE_MAINTENANCE.DISCOUNT_AND_PRICING_MATRIX.code)
+                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.PRICE_MAINTENANCE.code)
                                ? [
                                      {
                                          label: 'Price Maintenance',
                                          icon: Settings2,
                                          subMenuItems: [
-                                             {
-                                                 label: 'Discount & Pricing Matrix',
-                                                 href: '/stocks/discount-and-pricing-matrix',
-                                                 icon: Percent,
-                                             },
+                                             ...(isMenuPermission(
+                                                 SYSTEM_MODULES.STOCK.PRICE_MAINTENANCE.DISCOUNT_AND_PRICING_MATRIX.code,
+                                             )
+                                                 ? [
+                                                       {
+                                                           label: 'Discount & Pricing Matrix',
+                                                           href: '/stocks/discount-and-pricing-matrix',
+                                                           icon: Percent,
+                                                       },
+                                                   ]
+                                                 : []),
+                                             ...(isMenuPermission(
+                                                 SYSTEM_MODULES.STOCK.PRICE_MAINTENANCE.COST_CONSISTENCY_RULES.code,
+                                             )
+                                                 ? [
+                                                       {
+                                                           label: 'Cost Consistency Rules',
+                                                           href: '/stocks/cost-consistency-rules',
+                                                           icon: Scale,
+                                                       },
+                                                   ]
+                                                 : []),
                                          ],
                                      },
                                  ]
@@ -1088,9 +1186,32 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_DISCOUNT.code)
                               ? [{ label: 'Goods Receiving Claims', href: '/processing/claim', icon: DollarSign }]
                               : []),
-                           ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_DISCOUNT.code)
-                              ? [{ label: 'Supplier Deal Price', href: '/processing/supplier-deals', icon: HandCoins }]
-                              : []),
+                           ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_DEALS.code)
+                               ? [
+                                     {
+                                         label: 'Supplier Deals',
+                                         icon: HandCoins,
+                                         subMenuItems: [
+                                             {
+                                                 label: 'Supplier Deals',
+                                                 href: '/processing/supplier-deals',
+                                                 icon: HandCoins,
+                                             },
+                                             ...(isMenuPermission(
+                                                 SYSTEM_MODULES.PROCESSING.SUPPLIER_DEALS.SUPPLIER_DEAL_ALERTS.code,
+                                             )
+                                                 ? [
+                                                       {
+                                                           label: 'Supplier Deal Alerts',
+                                                           href: '/processing/supplier-deals/alerts',
+                                                           icon: Bell,
+                                                       },
+                                                   ]
+                                                 : []),
+                                         ],
+                                     },
+                                 ]
+                               : []),
 ...(isMenuPermission(
                                SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDERS.code,
                            ) ||
@@ -1434,6 +1555,35 @@ export const getMenuData = (
                                         : [{ label: 'Add Stock Item', href: '/stocks?action=true', icon: ClipboardCheck }]),
                                 ]
                               : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_VARIANTS.code) ||
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_RANGES.code)
+                              ? [
+                                    {
+                                        label: 'Maintenance',
+                                        icon: Wrench,
+                                        subMenuItems: [
+                                            ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_VARIANTS.code)
+                                                ? [
+                                                      {
+                                                          label: 'Stock Variants',
+                                                          href: '/utilities/set-up/masters/stock-variants',
+                                                          icon: Tags,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_RANGES.code)
+                                                ? [
+                                                      {
+                                                          label: 'Stock Ranges',
+                                                          href: '/utilities/set-up/masters/stock-ranges',
+                                                          icon: Layers,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
+                                    },
+                                ]
+                              : []),
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code) ||
                           isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.STOCK_COUNT_VARIANCE_LOG.code) ||
                           isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.PACKAGING_BARCODES.code) ||
@@ -1552,27 +1702,56 @@ export const getMenuData = (
                                ? [
                                      {
                                          label: 'Supplier Pricing',
-                                         href: '/stocks/supplier-pricing',
                                          icon: Truck,
-                                     },
-                                     {
-                                         label: 'Supplier Cost Comparison',
-                                         href: '/stocks/supplier-cost-comparison',
-                                         icon: Scale,
+                                         subMenuItems: [
+                                             {
+                                                 label: 'Supplier Pricing',
+                                                 href: '/stocks/supplier-pricing',
+                                                 icon: Truck,
+                                             },
+                                             ...(isMenuPermission(
+                                                 SYSTEM_MODULES.STOCK.MAINTENANCE.SUPPLIER_PRICING.SUPPLIER_COST_COMPARISON.code,
+                                             )
+                                                 ? [
+                                                       {
+                                                           label: 'Supplier Cost Comparison',
+                                                           href: '/stocks/supplier-cost-comparison',
+                                                           icon: Scale,
+                                                       },
+                                                   ]
+                                                 : []),
+                                         ],
                                      },
                                  ]
                                : []),
-                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.PRICE_MAINTENANCE.DISCOUNT_AND_PRICING_MATRIX.code)
+                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.PRICE_MAINTENANCE.code)
                                ? [
                                      {
                                          label: 'Price Maintenance',
                                          icon: Settings2,
                                          subMenuItems: [
-                                             {
-                                                 label: 'Discount & Pricing Matrix',
-                                                 href: '/stocks/discount-and-pricing-matrix',
-                                                 icon: Percent,
-                                             },
+                                             ...(isMenuPermission(
+                                                 SYSTEM_MODULES.STOCK.PRICE_MAINTENANCE.DISCOUNT_AND_PRICING_MATRIX.code,
+                                             )
+                                                 ? [
+                                                       {
+                                                           label: 'Discount & Pricing Matrix',
+                                                           href: '/stocks/discount-and-pricing-matrix',
+                                                           icon: Percent,
+                                                       },
+                                                   ]
+                                                 : []),
+                                             ...(isMenuPermission(
+                                                 SYSTEM_MODULES.STOCK.PRICE_MAINTENANCE.COST_CONSISTENCY_RULES.code,
+                                             )
+                                                 ? [
+                                                       {
+                                                           label: 'Cost Consistency Rules',
+                                                           href: '/stocks/cost-consistency-rules',
+                                                           icon: Scale,
+                                                       },
+                                                   ]
+                                                 : []),
                                          ],
                                      },
                                  ]

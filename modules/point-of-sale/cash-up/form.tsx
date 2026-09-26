@@ -11,19 +11,24 @@ import {
     CashUpDetails,
     CashUpSchema,
     CashUpStatus,
+    CashUpTenderRow,
     cashUpSchema,
     CASH_UP_STATUSES,
+    toCashUpTenderRows,
     useCreateCashUp,
+    useGetCashUpTenders,
     useUpdateCashUp,
 } from '@/api-queries/till-management/cash-up';
 import { useGetDenominations, DenominationDetails } from '@/api-queries/till-management/denominations';
 import { useGetShifts, ShiftDetails } from '@/api-queries/till-management/shifts';
 import { useGetTills, TillDetails } from '@/api-queries/masters/tills';
+import { useGetUserTills } from '@/api-queries/user/user-tills';
+import { useTillSessionState } from '@/stores/till-session.store';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import moment from 'moment';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 
 interface CashUpFormProps {
     open: boolean;
@@ -35,11 +40,30 @@ const CashUpForm = ({ open, editData, onClose }: CashUpFormProps) => {
     const createItemData = useCreateCashUp();
     const updateItemData = useUpdateCashUp();
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
+    const authUser = useAuthUser((state) => state.user);
+
+    // The cashier's open session is what they are physically counting, so it is the
+    // default till for a new cash-up.
+    const tillSession = useTillSessionState((state) => state.tillSession);
 
     const denominationsList = useGetDenominations({})?.data?.data?.rows;
     const tillsList = useGetTills({})?.data?.data?.rows;
 
     const isEditing = !!editData;
+
+    // A cashier may only cash up a till that is actively assigned to them. Editing an
+    // existing cash-up still needs the full list, because the till on a submitted or
+    // approved cash-up may belong to a different cashier by then.
+    const userTillsQuery = useGetUserTills({ userId: authUser?.id, status: 'ACTIVE', limit: 500 });
+    const assignedTills = useMemo(
+        () => (userTillsQuery.data?.data?.rows || []).map((row) => row.till).filter(Boolean) as TillDetails[],
+        [userTillsQuery.data],
+    );
+
+    const assignableTills = useMemo(() => {
+        if (isEditing || assignedTills.length === 0) return tillsList || [];
+        return assignedTills;
+    }, [isEditing, assignedTills, tillsList]);
 
     const defaultDenominations = () =>
         (denominationsList || []).map((d: DenominationDetails) => ({
@@ -50,7 +74,7 @@ const CashUpForm = ({ open, editData, onClose }: CashUpFormProps) => {
     const form = useForm<CashUpSchema>({
         resolver: zodResolver(cashUpSchema),
         defaultValues: {
-            tillId: editData?.tillId || '',
+            tillId: editData?.tillId || tillSession?.tillId || '',
             shiftId: editData?.shiftId || '',
             cashUpDate: editData?.cashUpDate
                 ? moment(editData.cashUpDate).format('YYYY-MM-DD')
@@ -85,6 +109,15 @@ const CashUpForm = ({ open, editData, onClose }: CashUpFormProps) => {
 
     const { fields, replace } = useFieldArray({ control, name: 'denominations' });
 
+    // The form is mounted with a stable key, so defaultValues is only read on first
+    // mount. Default to the open session's till whenever a new cash-up is raised and
+    // nothing has been picked yet.
+    useEffect(() => {
+        if (isEditing) return;
+        if (form.getValues('tillId')) return;
+        if (tillSession?.tillId) form.setValue('tillId', tillSession.tillId);
+    }, [open, isEditing, tillSession?.tillId, form]);
+
     useEffect(() => {
         if (denominationsList?.length) {
             if (editData?.denominations?.length) {
@@ -108,8 +141,32 @@ const CashUpForm = ({ open, editData, onClose }: CashUpFormProps) => {
         return sum + (Number(denom?.conversionValue || 0) || 0) * (item.count || 0);
     }, 0);
 
+    // Tender preview: what the backend says was taken on this till for the cash-up
+    // date, so the cashier can sanity-check the notes they are counting against it.
+    // This is a preview only - the authoritative expected/variance figures are
+    // derived server-side when the cash-up is created.
+    const watchedCashUpDate = watch('cashUpDate');
+    const tendersQuery = useGetCashUpTenders({
+        ...(watchedTillId ? { tillId: watchedTillId } : {}),
+        ...(watchedCashUpDate ? { date: watchedCashUpDate } : {}),
+    });
+    const tenderRows = useMemo(
+        () => toCashUpTenderRows(tendersQuery.data?.data),
+        [tendersQuery.data],
+    );
+    const tenderSummary = tendersQuery.data?.data?.summary;
+
+    const formatAmount = (value: number | string | undefined | null) =>
+        `${currencySymbol} ${(Number(value || 0) || 0).toFixed(2)}`;
+
     function onSubmit(values: CashUpSchema) {
-        const payload = { ...values, denominations: values.denominations.filter((d) => d.count > 0) };
+        // cashFloat is the declared counted cash for the shift, sent as a 2-decimal
+        // string alongside the denomination breakdown.
+        const payload = {
+            ...values,
+            cashFloat: totalAmount.toFixed(2),
+            denominations: values.denominations.filter((d) => d.count > 0),
+        };
 
         if (editData) {
             if (!editData.id) return toast.error('Cash up ID is required');
@@ -174,16 +231,25 @@ const CashUpForm = ({ open, editData, onClose }: CashUpFormProps) => {
                                         render={({ field }) => (
                                             <FormItem>
                                                 <FormControl>
-                                                    <Select onValueChange={field.onChange} value={field.value}>
+                                                    <Select
+                                                        onValueChange={field.onChange}
+                                                        value={field.value || undefined}
+                                                    >
                                                         <SelectTrigger>
                                                             <SelectValue placeholder="Select a till" />
                                                         </SelectTrigger>
                                                         <SelectContent>
-                                                            {tillsList?.map((data: TillDetails) => (
+                                                            {assignableTills.map((data: TillDetails) => (
                                                                 <SelectItem key={data.id} value={data.id}>
                                                                     {data.name} ({data.tillNumber})
                                                                 </SelectItem>
                                                             ))}
+                                                            {assignableTills.length === 0 && (
+                                                                <div className="px-2 py-2 text-xs text-muted-foreground">
+                                                                    No tills available. Please contact your
+                                                                    administrator.
+                                                                </div>
+                                                            )}
                                                         </SelectContent>
                                                     </Select>
                                                 </FormControl>
@@ -341,6 +407,55 @@ const CashUpForm = ({ open, editData, onClose }: CashUpFormProps) => {
                                 {currencySymbol} {totalAmount.toFixed(2)}
                             </span>
                         </div>
+
+                        {watchedTillId && (
+                            <div className="space-y-2 rounded-md border p-3">
+                                <div className="flex items-center justify-between">
+                                    <Label className="text-sm font-medium">Tender Preview</Label>
+                                    {tendersQuery.isFetching && (
+                                        <span className="text-xs text-muted-foreground">Loading...</span>
+                                    )}
+                                </div>
+
+                                {tenderRows.length === 0 ? (
+                                    <p className="text-xs text-muted-foreground">
+                                        {tendersQuery.isFetching
+                                            ? 'Loading tender totals for the selected till...'
+                                            : 'No tenders recorded for this till on the selected date.'}
+                                    </p>
+                                ) : (
+                                    <>
+                                        <div className="max-h-40 space-y-1 overflow-y-auto">
+                                            {tenderRows.map((row: CashUpTenderRow, index: number) => (
+                                                <div
+                                                    key={row.id || row.tenderTypeId || index}
+                                                    className="flex items-center justify-between text-xs"
+                                                >
+                                                    <span className="text-muted-foreground">
+                                                        {row.tenderDescription || row.tenderCode || 'Tender'}
+                                                        {row.nonBankable === true || row.bankable === false
+                                                            ? ' (non-bankable)'
+                                                            : ''}
+                                                    </span>
+                                                    <span className="tabular-nums">
+                                                        {formatAmount(row.salesAmount)}
+                                                    </span>
+                                                </div>
+                                            ))}
+                                        </div>
+                                        <div className="flex items-center justify-between border-t pt-2 text-xs font-medium">
+                                            <span>Expected total</span>
+                                            <span className="tabular-nums">
+                                                {formatAmount(
+                                                    tenderSummary?.totalSales ??
+                                                        tenderRows.reduce((sum, row) => sum + (Number(row.salesAmount) || 0), 0),
+                                                )}
+                                            </span>
+                                        </div>
+                                    </>
+                                )}
+                            </div>
+                        )}
 
                         <div className="flex justify-end gap-3">
                             <Button type="button" variant="outline" onClick={onClose}>

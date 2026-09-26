@@ -19,6 +19,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 import { Textarea } from '@/components/ui/textarea';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
+import moment from 'moment-timezone';
 import { useGetSubCategories } from '@/api-queries/categories/sub-categories';
 import { cleanDataPayload } from '@/utils/helpers';
 import SelectPopover from '@/components/select-popover';
@@ -44,6 +45,7 @@ const StockRangeForm = ({ open, editData, onClose }: StockRangeFormProps) => {
             code: editData?.code || '',
             subCategoryId: editData?.subCategoryId || '',
             description: editData?.description || '',
+            timezone: editData ? undefined : moment.tz.guess(),
             ...(editData ? { id: editData.id } : {}),
         },
     });

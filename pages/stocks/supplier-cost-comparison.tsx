@@ -4,7 +4,10 @@ import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import SupplierCostComparisonScreen from '@/modules/common/stocks/supplier-cost-comparison/supplier-cost-comparison';
 
 const SupplierCostComparisonPage: NextPageWithLayout = () => (
-    <PermissionGuard module={SYSTEM_MODULES?.STOCK?.MAINTENANCE?.SUPPLIER_PRICING.code} permission={[SYSTEM_PERMISSIONS?.READ]}>
+    <PermissionGuard
+        module={SYSTEM_MODULES?.STOCK?.MAINTENANCE?.SUPPLIER_PRICING?.SUPPLIER_COST_COMPARISON?.code}
+        permission={[SYSTEM_PERMISSIONS?.READ]}
+    >
         <SupplierCostComparisonScreen />
     </PermissionGuard>
 );

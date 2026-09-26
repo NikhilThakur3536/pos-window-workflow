@@ -4,12 +4,12 @@ import PermissionGuard from '@/components/permission-guards/PermissionGuard';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 
 const CashUpPage: NextPageWithLayout = () => (
-    // <PermissionGuard
-    //     module={SYSTEM_MODULES.POINT_OF_SALE.CASH_UP.code}
-    //     permission={[SYSTEM_PERMISSIONS.READ]}
-    // >
+    <PermissionGuard
+        module={SYSTEM_MODULES.POINT_OF_SALE.CASH_UP.code}
+        permission={[SYSTEM_PERMISSIONS.READ]}
+    >
         <CashUpList moduleCode={SYSTEM_MODULES.POINT_OF_SALE.CASH_UP.code} />
-    // </PermissionGuard>
+    </PermissionGuard>
 );
 
 CashUpPage.layoutType = 'dashboard';

@@ -69,7 +69,9 @@ import { useRouter } from 'next/router';
 import { useResolvePricingMatrix } from '@/api-queries/pricing-policy';
 import { useActiveTillSession, getTillBalanceStatus, isTillSessionActive } from '@/api-queries/till-session';
 import { useTillSessionState } from '@/stores/till-session.store';
+import { useGetUserTills } from '@/api-queries/user/user-tills';
 import OpenTillDialog from './open-till-dialog';
+import TillDrawerStatus from './till-drawer-status';
 
 export interface SplitPaymentEntry {
     tenderTypeId: string;
@@ -125,6 +127,52 @@ export default function POSScreen() {
     }, [activeTillSession, activeTillSessionQuery.isFetched, isOnline]);
 
     const [showOpenTillDialog, setShowOpenTillDialog] = useState(false);
+
+    // The Open Till prompt is only ever shown for a cashier that has an active till
+    // assignment. A user with no assignment is left alone and the checkout gate
+    // surfaces the "contact your administrator" message instead.
+    const authUser = useAuthUser((state) => state.user);
+    const userTillsQuery = useGetUserTills({
+        userId: authUser?.id,
+        status: 'ACTIVE',
+        limit: 500,
+    });
+    const hasActiveTillAssignment = (userTillsQuery.data?.data?.rows?.length || 0) > 0;
+    const storedTillSession = useTillSessionState((state) => state.tillSession);
+    const hasOpenSessionForUi = isTillSessionActive(storedTillSession);
+
+    // The session the live drawer widget reports against: the locally stored session
+    // (kept in sync from /session/active) with the server value as the fallback.
+    const openSessionForDrawer = isTillSessionActive(storedTillSession)
+        ? storedTillSession
+        : isTillSessionActive(activeTillSession)
+          ? activeTillSession
+          : null;
+
+    // Prompt on POS load: once the session state is known and there is no open
+    // session, the Open Till dialog is raised immediately rather than waiting for
+    // the first checkout attempt. A dismissed prompt is not re-raised in a loop -
+    // the checkout gate still re-opens it if the cashier tries to take payment.
+    const autoPromptedRef = useRef(false);
+    useEffect(() => {
+        if (!isOnline) return;
+        const sessionKnown = activeTillSessionQuery.isFetched && !activeTillSessionQuery.isError;
+        if (hasOpenSessionForUi) {
+            autoPromptedRef.current = false;
+            return;
+        }
+        if (!sessionKnown || !hasActiveTillAssignment) return;
+        if (!autoPromptedRef.current) {
+            autoPromptedRef.current = true;
+            setShowOpenTillDialog(true);
+        }
+    }, [
+        isOnline,
+        activeTillSessionQuery.isFetched,
+        activeTillSessionQuery.isError,
+        hasOpenSessionForUi,
+        hasActiveTillAssignment,
+    ]);
 
     // Active stock-disposition (NST) batches. Only ACTIVE dispositions are sellable.
     const activeDispositions: StockDisposition[] =
@@ -2269,7 +2317,20 @@ const handleConfirmQuickAdd = useCallback(() => {
                 <OpenTillDialog
                     open={showOpenTillDialog}
                     onOpenChange={setShowOpenTillDialog}
-                    onOpened={() => handleAcceptPayment()}
+                    onOpened={() => {
+                        // The dialog is also raised proactively on POS load, so only
+                        // continue a pending checkout when one is actually in progress.
+                        if (cartItems.length === 0) return;
+                        handleAcceptPayment();
+                    }}
+                />
+
+                <TillDrawerStatus
+                    tillId={openSessionForDrawer?.tillId || null}
+                    tillName={openSessionForDrawer?.till?.name}
+                    userId={authUser?.id}
+                    companyDebtorId={isCompanyDebtor ? authUser?.companyDebtorId : undefined}
+                    enabled={isOnline && !!openSessionForDrawer}
                 />
             </div>
             

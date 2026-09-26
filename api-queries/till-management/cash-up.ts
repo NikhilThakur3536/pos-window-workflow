@@ -164,6 +164,9 @@ export const cashUpSchema = z.object({
     shiftId: z.string().optional(),
     cashUpDate: z.string().min(1, 'Cash up date is required'),
     companyDebtorId: z.string().optional(),
+    // Declared counted cash for the shift, sent as a 2-decimal string. The server
+    // derives declaredTotal/expectedTotal/variance from this plus the denominations.
+    cashFloat: z.union([z.string(), z.number()]).optional(),
     status: z.enum(CASH_UP_STATUSES).optional(),
     denominations: z.array(cashUpDenominationItem),
 });

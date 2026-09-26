@@ -85,6 +85,12 @@ export const useGetUserTillById = (id: string) => {
 };
 
 // User Till Create
+//
+// Backlog 3023: assignment and reassignment BOTH go through tillAssign/create.
+// tillAssign/update is never used to change userId/tillId, so it is deliberately
+// not wrapped here. Calling create with an already-active till/user pair is safe -
+// the backend returns the existing active assignment instead of a duplicate, and a
+// till that still has an open cashier session is rejected with a 409.
 
 export const userTillBaseSchema = z.object({
     tillId: z.string().min(1, 'Till is required'),
@@ -126,33 +132,10 @@ export const useCreateUserTill = () => {
     });
 };
 
-// User Till Update
-
-export const userTillUpdateSchema = userTillBaseSchema.extend({ id: z.string() });
-
-export type UserTillUpdateSchema = z.infer<typeof userTillUpdateSchema>;
-
-export async function updateUserTill(data: UserTillUpdateSchema): Promise<MutateUserTillResponse> {
-    return (
-        await axiosInstance({
-            url: apiUrls.userTills.update.url,
-            method: apiUrls.userTills.update.method,
-            data,
-        })
-    ).data;
-}
-
-export const useUpdateUserTill = () => {
-    const queryClient = useQueryClient();
-    return useMutation({
-        mutationFn: updateUserTill,
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.userTills)] });
-        },
-    });
-};
-
 // User Till Delete
+//
+// Deactivation only. Unassigning is not a userId/tillId change, so this stays on
+// tillAssign/delete. It is not a substitute for closing a cashier session.
 
 export async function removeUserTill(id: string): Promise<MutateUserTillResponse> {
     return (

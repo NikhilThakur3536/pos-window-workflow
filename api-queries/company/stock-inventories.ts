@@ -256,6 +256,44 @@ export const useRemoveStockInventory = () => {
     });
 };
 
+// Stock Inventory Physical Count
+
+export const physicalCountSchema = z.object({
+    companyStockInventoryId: z.string().min(1, 'Stock inventory is required'),
+    countedQuantity: z.number().min(0, 'Counted quantity is required'),
+    clientEventId: z.string().min(1, 'Client event id is required'),
+    warehouseId: z.string().min(1, 'Warehouse is required'),
+    remarks: z.string().optional(),
+});
+
+export type PhysicalCountSchema = z.infer<typeof physicalCountSchema>;
+
+export type MutatePhysicalCountResponse = {
+    success: boolean;
+    message?: string;
+};
+
+export async function physicalCountStock(data: PhysicalCountSchema): Promise<MutatePhysicalCountResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.stockInventories.physicalCount.url,
+            method: apiUrls.stockInventories.physicalCount.method,
+            data,
+        })
+    ).data;
+}
+
+export const usePhysicalCountStock = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: physicalCountStock,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.stockInventories)] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.stockInventoryLogs)] });
+        },
+    });
+};
+
 // Stock Markup Export
 
 export async function exportMarkup(props: FilterProps) {

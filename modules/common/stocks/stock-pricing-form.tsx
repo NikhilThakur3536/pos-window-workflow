@@ -14,7 +14,7 @@ import PricingTypeCombobox from '../company/pricing/pricing-type-combobox';
 import { createStockPricingSchema, CreateStockPricingSchema } from '@/schema/company/stock-details';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Save } from 'lucide-react';
-import { Fragment, HTMLInputTypeAttribute, ReactNode, useEffect } from 'react';
+import { Fragment, HTMLInputTypeAttribute, ReactNode, useEffect, useRef, useState } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { useCompanyStockPricingTypeList, CompanyStockPricingType } from '@/api-queries/company/stock-pricing-type';
@@ -29,6 +29,17 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import { useCompanyStockDetailById } from '@/api-queries/company/stock-details';
 import { useGetSPVariantGroups } from '@/api-queries/variant-groups/sell-price';
 import { PageLoader } from '@/components/custom-components/PageLoader';
+import {
+    AlertDialog,
+    AlertDialogAction,
+    AlertDialogCancel,
+    AlertDialogContent,
+    AlertDialogDescription,
+    AlertDialogFooter,
+    AlertDialogHeader,
+    AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { isApprovalRequiredError } from '@/hooks/use-approval-required';
 
 const EMPTY_ROW = {
     companyStockPricingTypeId: '',
@@ -84,6 +95,11 @@ function StockPricingWrapper({
     const create = useCreateCompanyStockPricing();
     const update = useUpdateCompanyStockPricing();
     const fn = !!stockId ? update : create;
+
+    // Cost consistency approval state: the pending save is re-submitted with an approval
+    // reference, or with an explicit policy override.
+    const [policyApproval, setPolicyApproval] = useState<{ approvalReference?: string; message?: string } | null>(null);
+    const pendingPayloadRef = useRef<any>(null);
 
     const costLevelsList = useCompanyStockPricingLevelList({})?.data?.data?.rows;
     const pricingTypesList = useCompanyStockPricingTypeList({})?.data?.data?.rows?.filter((data) =>
@@ -163,23 +179,76 @@ function StockPricingWrapper({
             timezone: moment.tz.guess(),
         };
         payload.pricingTypes = data.pricingTypes.filter((item) => item.companyStockPricingTypeId);
+        submitPayload(payload);
+    }
 
+    // Company stock pricing runs the same cost consistency validation as pricingPolicy/validate.
+    // When the configured GP policy needs an approval, the save is retried with the returned
+    // approval reference, or with overrideCostPolicy for an approved override.
+    function submitPayload(payload: any) {
         fn.mutate(payload, {
-            onSuccess: (res) => {
-                if (res.success) {
+            onSuccess: (res: any) => {
+                if (res?.success) {
                     toast.success(`Stock pricing ${stockId ? 'updated' : 'created'} successfully`);
                     form.reset();
                     onClose();
-                } else {
-                    toast.error(`Stock ${stockId ? 'updation' : 'creation'} failed`);
+                    return;
                 }
+
+                const result = res?.data || {};
+
+                if (result.blocked) {
+                    toast.error(result.warning || res?.message || 'This price is blocked by the cost consistency policy');
+                    return;
+                }
+
+                const requiresApproval =
+                    res?.requiresApproval || result.requiresApproval || result.outcome === 'APPROVAL_REQUIRED';
+
+                if (requiresApproval) {
+                    pendingPayloadRef.current = payload;
+                    setPolicyApproval({
+                        approvalReference: res?.approvalReference || result.approvalReference,
+                        message:
+                            result.warning ||
+                            res?.message ||
+                            'This price falls outside the configured gross profit limits and requires approval.',
+                    });
+                    return;
+                }
+
+                toast.error(res?.message || `Stock ${stockId ? 'updation' : 'creation'} failed`);
             },
             onError: (error) => {
+                const approvalInfo = isApprovalRequiredError(error);
+                if (approvalInfo) {
+                    pendingPayloadRef.current = payload;
+                    setPolicyApproval({
+                        approvalReference: approvalInfo.approvalRequestId,
+                        // @ts-ignore
+                        message: error?.response?.data?.message || 'This price requires approval.',
+                    });
+                    return;
+                }
                 // @ts-ignore
                 toast.error(error?.response?.data?.message || 'Internal Server Error!');
             },
         });
     }
+
+    const handleRetryWithApproval = () => {
+        const payload = pendingPayloadRef.current;
+        setPolicyApproval(null);
+        if (!payload) return;
+        submitPayload({ ...payload, approvalReference: policyApproval?.approvalReference, overrideCostPolicy: undefined });
+    };
+
+    const handleOverrideCostPolicy = () => {
+        const payload = pendingPayloadRef.current;
+        setPolicyApproval(null);
+        if (!payload) return;
+        submitPayload({ ...payload, overrideCostPolicy: true, approvalReference: undefined });
+    };
 
     const handleShowHints = () => {
         console.log('Show Hints clicked for default settings');
@@ -628,6 +697,34 @@ function StockPricingWrapper({
                         </div>
                     )}
                 </form>
+
+                <AlertDialog open={!!policyApproval} onOpenChange={(open) => !open && setPolicyApproval(null)}>
+                    <AlertDialogContent>
+                        <AlertDialogHeader>
+                            <AlertDialogTitle>Approval required</AlertDialogTitle>
+                            <AlertDialogDescription>
+                                {policyApproval?.message ||
+                                    'This price falls outside the configured gross profit limits and requires approval.'}
+                                {policyApproval?.approvalReference && (
+                                    <span className="mt-2 block text-xs">
+                                        Approval reference: {policyApproval.approvalReference}
+                                    </span>
+                                )}
+                            </AlertDialogDescription>
+                        </AlertDialogHeader>
+                        <AlertDialogFooter>
+                            <AlertDialogCancel>Cancel</AlertDialogCancel>
+                            {policyApproval?.approvalReference && (
+                                <AlertDialogAction onClick={handleRetryWithApproval}>
+                                    Retry with approval
+                                </AlertDialogAction>
+                            )}
+                            <AlertDialogAction onClick={handleOverrideCostPolicy}>
+                                Override cost policy
+                            </AlertDialogAction>
+                        </AlertDialogFooter>
+                    </AlertDialogContent>
+                </AlertDialog>
             </Form>
         </PageLoader>
     );

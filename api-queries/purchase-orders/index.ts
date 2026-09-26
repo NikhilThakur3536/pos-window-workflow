@@ -77,6 +77,7 @@ export interface PurchaseOrderDetails {
     qualityNotes?: string;
     paymentTerms?: string;
     poGroupId?: string | null;
+    poGroupName?: string | null;
     cancelReason?: string;
     confirmationNotes?: string;
     sentAt?: string | null;
@@ -334,6 +335,7 @@ export const multiSupplierSupplierSchema = z.object({
 
 export const multiSupplierCreateSchema = z.object({
     expectedDeliveryDate: z.string().min(1, 'Expected delivery date is required'),
+    poGroupName: z.string().optional(),
     paymentTerms: z.string().optional(),
     notes: z.string().optional(),
     suppliers: z

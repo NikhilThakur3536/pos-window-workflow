@@ -7,7 +7,7 @@ import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 const StockVariantsPage: NextPageWithLayout = () => {
     return (
         <PermissionGuard
-            module={SYSTEM_MODULES?.UTILITIES.SETUP.DEFAULT_TABLES.STOCK_VARIANTS.code}
+            module={SYSTEM_MODULES?.STOCK.MAINTENANCE.STOCK_VARIANTS.code}
             permission={[SYSTEM_PERMISSIONS?.READ]}
         >
             <StockVariants />

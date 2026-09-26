@@ -17,6 +17,8 @@ import {
     useGetSupplierPricingList,
     useMutateSupplierPricing,
     SupplierPricingRecord,
+    supplierPricingCost,
+    supplierPricingIsPrimary,
 } from '@/api-queries/suppliers';
 import { useCreditorList } from '@/api-queries/creditor';
 import { useAuthUser } from '@/stores/auth-user.store';
@@ -24,6 +26,7 @@ import type { CompanyCreditor } from '@/types';
 
 const SupplierPricingScreen: React.FC = () => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
+    const activeUser = useAuthUser((state) => state.user);
 
     const [selectedItem, setSelectedItem] = useState<SupplierPricingRecord | null>(null);
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
@@ -41,6 +44,8 @@ const SupplierPricingScreen: React.FC = () => {
         offset: pagination.pageIndex * pagination.pageSize,
         ...(appliedFilters?.search ? { search: appliedFilters.search } : {}),
         ...(appliedFilters?.companyCreditorId ? { companyCreditorId: appliedFilters.companyCreditorId } : {}),
+        ...(activeUser?.companyDebtorId ? { companyDebtorId: activeUser.companyDebtorId } : {}),
+        ...(activeUser?.warehouseId ? { companyWarehouseId: activeUser.warehouseId } : {}),
     });
 
     const { data, isLoading } = query;
@@ -77,19 +82,19 @@ const SupplierPricingScreen: React.FC = () => {
             },
         },
         {
-            accessorKey: 'unitCost',
-            header: 'Unit Cost',
+            accessorKey: 'currentCost',
+            header: 'Current Cost',
             cell: ({ row }) => (
                 <span className="font-mono tabular-nums">
-                    {currencySymbol} {Number(row.original.unitCost).toFixed(2)}
+                    {currencySymbol} {Number(supplierPricingCost(row.original)).toFixed(2)}
                 </span>
             ),
         },
         {
-            accessorKey: 'primary',
+            accessorKey: 'isPrimarySupplier',
             header: 'Primary',
             cell: ({ row }) =>
-                row.original.primary ? (
+                supplierPricingIsPrimary(row.original) ? (
                     <Badge variant="outline" className="bg-amber-100 text-amber-800">
                         <Star className="mr-1 h-3 w-3" /> Primary
                     </Badge>
@@ -98,27 +103,9 @@ const SupplierPricingScreen: React.FC = () => {
                 ),
         },
         {
-            accessorKey: 'reorderLevel',
-            header: 'Reorder',
-            cell: ({ row }) => (
-                <div className="text-xs">
-                    <div>Reorder: {row.original.reorderLevel ?? '—'}</div>
-                    <div>Safety: {row.original.safetyStockQuantity ?? '—'}</div>
-                </div>
-            ),
-        },
-        {
-            accessorKey: 'orderQuantities',
-            header: 'Order Quantities',
-            cell: ({ row }) => (
-                <div className="text-xs">
-                    <div>Std: {row.original.standardOrderQuantity ?? '—'}</div>
-                    <div>
-                        Min: {row.original.minimumOrderQuantity ?? '—'} / Max: {row.original.maximumOrderQuantity ?? '—'}
-                    </div>
-                    <div>Multiple: {row.original.orderMultiple ?? '—'}</div>
-                </div>
-            ),
+            accessorKey: 'supplierItemCode',
+            header: 'Supplier Item Code',
+            cell: ({ row }) => <span className="text-xs">{row.original.supplierItemCode || '—'}</span>,
         },
         {
             accessorKey: 'leadTimeDays',
@@ -129,6 +116,11 @@ const SupplierPricingScreen: React.FC = () => {
                     <div>Cycle: {row.original.deliveryCycle ? row.original.deliveryCycle.replace(/_/g, ' ') : '—'}</div>
                 </div>
             ),
+        },
+        {
+            accessorKey: 'minimumOrderQuantity',
+            header: 'Min Order Qty',
+            cell: ({ row }) => <span className="text-xs">{row.original.minimumOrderQuantity ?? '—'}</span>,
         },
         {
             accessorKey: 'status',
@@ -144,7 +136,7 @@ const SupplierPricingScreen: React.FC = () => {
             header: () => <div className="text-center">Actions</div>,
             cell: ({ row }) => (
                 <div className="flex items-center justify-center gap-1">
-                    {!row.original.primary && (
+                    {!supplierPricingIsPrimary(row.original) && (
                         <Button
                             variant="ghost"
                             size="sm"
@@ -185,8 +177,18 @@ const SupplierPricingScreen: React.FC = () => {
     ];
 
     const handleSetPrimary = (item: SupplierPricingRecord) => {
+        // MANUAL mode requires the supplier-item id so the API can flip exactly one primary per SKU + scope.
+        const companyStockItemSupplierId = item.companyStockItemSupplierId || item.id;
         mutate.mutate(
-            { action: 'setPrimary', data: { id: item.id } },
+            {
+                action: 'setPrimary',
+                data: {
+                    companyStockDetailId: item.companyStockDetailId,
+                    mode: 'MANUAL',
+                    companyStockItemSupplierId,
+                    reason: 'Set as primary from supplier pricing list',
+                },
+            },
             {
                 onSuccess: (data) => {
                     if (data.success) toast.success('Primary supplier pricing updated');

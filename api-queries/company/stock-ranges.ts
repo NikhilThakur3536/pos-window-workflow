@@ -87,6 +87,7 @@ export const stockRangeBaseSchema = z.object({
     code: z.string().min(1, 'Range Code is required'),
     description: z.string().optional(),
     subCategoryId: z.string().min(1, 'Sub Category is required'),
+    timezone: z.string().min(1, 'Timezone is required'),
 });
 
 export type StockRangeCreateSchema = z.infer<typeof stockRangeBaseSchema>;
@@ -118,7 +119,7 @@ export const useCreateStockRange = () => {
 
 // Stock Range Update
 
-export const stockRangeUpdateSchema = stockRangeBaseSchema.extend({ id: z.string() });
+export const stockRangeUpdateSchema = stockRangeBaseSchema.partial().extend({ id: z.string() });
 
 export type StockRangeUpdateSchema = z.infer<typeof stockRangeUpdateSchema>;
 

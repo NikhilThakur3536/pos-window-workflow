@@ -9,15 +9,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import {
     UserTillDetails,
     UserTillCreateSchema,
-    UserTillUpdateSchema,
     userTillCreateSchema,
-    userTillUpdateSchema,
     useCreateUserTill,
-    useUpdateUserTill,
 } from '@/api-queries/user/user-tills';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 import { TillDetails, useGetTills } from '@/api-queries/masters/tills';
+import { AxiosError } from 'axios';
 
 interface UserTillFormProps {
     open: boolean;
@@ -40,55 +38,52 @@ const UserTillForm = ({ open, editData, onClose, userId, userType, companyDebtor
     );
 
     const createItemData = useCreateUserTill();
-    const updateItemData = useUpdateUserTill();
 
     const isEditing = !!editData;
 
-    const form = useForm<UserTillCreateSchema | UserTillUpdateSchema>({
-        resolver: zodResolver(isEditing ? userTillUpdateSchema : userTillCreateSchema),
+    // Assignment and reassignment both go through tillAssign/create. The API never
+    // accepts a userId/tillId change through tillAssign/update, and calling create
+    // with the same till/user pair is safe: the backend returns the existing active
+    // assignment instead of creating a duplicate.
+    const form = useForm<UserTillCreateSchema>({
+        resolver: zodResolver(userTillCreateSchema),
         defaultValues: {
             tillId: editData?.tillId || '',
             userId,
-            ...(editData ? { id: editData.id } : { timezone: moment.tz.guess() }),
+            timezone: moment.tz.guess(),
         },
     });
 
-    const { handleSubmit, control } = form;
+    const { handleSubmit, control, formState } = form;
 
-    function onSubmit(values: UserTillCreateSchema | UserTillUpdateSchema) {
-        if (editData) {
-            if (!editData.id) return toast.error('Till ID is required');
+    function onSubmit(values: UserTillCreateSchema) {
+        const isReassign = isEditing && editData?.tillId !== values.tillId;
 
-            return updateItemData.mutate(values as UserTillUpdateSchema, {
-                onSuccess: (data) => {
-                    if (data.success) {
-                        toast.success('User Till updated successfully');
-                        form.reset();
-                        onClose();
-                    } else {
-                        toast.error('User Till updation failed');
-                    }
-                },
-                onError: (error) => {
-                    // @ts-ignore
-                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
-                },
-            });
-        }
-
-        createItemData.mutate(values as UserTillCreateSchema, {
+        createItemData.mutate(values, {
             onSuccess: (data) => {
                 if (data.success) {
-                    toast.success('User Till created successfully');
+                    toast.success(
+                        isReassign
+                            ? `${editData?.till?.name || 'Till'} reassigned successfully`
+                            : 'Till assigned successfully',
+                    );
                     form.reset();
                     onClose();
                 } else {
-                    toast.error('User Till creation failed');
+                    toast.error('Till assignment failed');
                 }
             },
             onError: (error) => {
-                // @ts-ignore
-                toast.error(error?.response.data.message || 'Internal Server Error!');
+                // A till that still has an open cashier session cannot be reassigned.
+                // Surface the backend message and keep the dialog open so the current
+                // cashier assignment is never silently overwritten.
+                const axiosError = error as AxiosError<{ message?: string }>;
+                const message = axiosError?.response?.data?.message;
+                if (axiosError?.response?.status === 409) {
+                    toast.error(message || 'This till has an open cashier session. Close it before reassigning.');
+                    return;
+                }
+                toast.error(message || 'Internal Server Error!');
             },
         });
     }
@@ -102,7 +97,7 @@ const UserTillForm = ({ open, editData, onClose, userId, userType, companyDebtor
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-[540px]">
                 <DialogHeader>
-                    <DialogTitle>{isEditing ? 'Edit User Till' : 'Assign New Till'}</DialogTitle>
+                    <DialogTitle>{isEditing ? 'Reassign Till' : 'Assign New Till'}</DialogTitle>
                 </DialogHeader>
 
                 <Form {...form}>
@@ -124,31 +119,46 @@ const UserTillForm = ({ open, editData, onClose, userId, userType, companyDebtor
                                                             {data.name} ({data.tillNumber})
                                                         </SelectItem>
                                                     ))}
-                                                    {assignableTills.length === 0 && (
-                                                        <div className="px-2 py-2 text-xs text-muted-foreground">
-                                                            {isStoreCashier
-                                                                ? 'No store till exists for this cashier\'s store.'
-                                                                : 'No company till exists.'}
-                                                        </div>
-                                                    )}
-                                                </SelectContent>
-                                            </Select>
-                                        </FormControl>
-                                        <FormMessage className="!-mt-2 !text-xs" />
-                                    </FormItem>
-                                )}
-                            />
-                        </div>
+                                    {assignableTills.length === 0 && (
+                                        <div className="px-2 py-2 text-xs text-muted-foreground">
+                                            {isStoreCashier
+                                                ? 'No store till exists for this cashier\'s store.'
+                                                : 'No company till exists.'}
+                                        </div>
+                                    )}
+                                </SelectContent>
+                            </Select>
+                        </FormControl>
+                        <FormMessage className="!-mt-2 !text-xs" />
+                    </FormItem>
+                )}
+            />
+            {isEditing && (
+                <p className="text-xs text-muted-foreground">
+                    Reassigning moves this cashier to the selected till. The current assignment is only replaced
+                    once the new till has no open cashier session.
+                </p>
+            )}
+        </div>
 
-                        <div className="flex justify-end gap-3">
-                            <Button type="button" variant="outline" onClick={onClose}>
-                                Cancel
-                            </Button>
-                            <Button type="submit" className="bg-blue-600 hover:bg-blue-700">
-                                {editData ? 'Update User Till' : 'Assign Till'}
-                            </Button>
-                        </div>
-                    </form>
+        <div className="flex justify-end gap-3">
+            <Button type="button" variant="outline" onClick={onClose}>
+                Cancel
+            </Button>
+            <Button
+                type="submit"
+                className="bg-blue-600 hover:bg-blue-700"
+                disabled={createItemData.isPending || formState.isSubmitting}
+            >
+                {createItemData.isPending
+                    ? 'Saving...'
+                    : isEditing
+                      ? 'Reassign Till'
+                      : 'Assign Till'}
+            </Button>
+        </div>
+    </form>
+
                 </Form>
             </DialogContent>
         </Dialog>

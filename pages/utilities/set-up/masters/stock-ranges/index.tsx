@@ -8,7 +8,7 @@ import StockCategoriesNav from '@/modules/masters/stock-categories';
 const MastersPage: NextPageWithLayout = () => {
     return (
         <PermissionGuard
-            module={SYSTEM_MODULES?.UTILITIES.SETUP.DEFAULT_TABLES.STOCK_RANGES.code}
+            module={SYSTEM_MODULES?.STOCK.MAINTENANCE.STOCK_RANGES.code}
             permission={[SYSTEM_PERMISSIONS?.READ]}
         >
             <StockCategoriesNav>

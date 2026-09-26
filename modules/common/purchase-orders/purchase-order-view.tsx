@@ -241,7 +241,7 @@ const PurchaseOrderView = ({ orderId, onClose }: PurchaseOrderViewProps) => {
                                     {order.poGroupId && (
                                         <div>
                                             <span className="font-bold">PO Group :</span>{' '}
-                                            <span className="font-mono">{order.poGroupId}</span>
+                                            <span className="font-medium">{order.poGroupName || order.poGroupId}</span>
                                         </div>
                                     )}
                                     <div>

@@ -7,7 +7,6 @@ import { PageLoader } from '@/components/custom-components/PageLoader';
 import { DataTable } from '@/components/dynamic-table/data-table';
 import {
     useGetSupplierDeals,
-    FilterProps,
     SupplierDealDetails,
     useRemoveSupplierDeal,
     getSupplierDeals,
@@ -19,6 +18,10 @@ import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-g
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { Input } from '@/components/ui/input';
+import { Badge } from '@/components/ui/badge';
+import { Checkbox } from '@/components/ui/checkbox';
+import SelectPopover from '@/components/select-popover';
+import { useAuthUser } from '@/stores/auth-user.store';
 import moment from 'moment';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import ImportModule from '@/components/import-sheets/import-module';
@@ -33,6 +36,9 @@ const SupplierDeals = () => {
 
     const initialFilters = {
         search: '',
+        expiringWithinDays: '',
+        expiredOnly: false,
+        activeOnly: false,
     };
 
     const {
@@ -44,12 +50,21 @@ const SupplierDeals = () => {
         showClearButton,
         pagination,
         setPagination,
-    } = useTableFilters<FilterProps>(initialFilters);
+    } = useTableFilters<typeof initialFilters>(initialFilters);
+
+    const activeUser = useAuthUser((state) => state.user);
 
     const query = useGetSupplierDeals({
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+        ...(appliedFilters?.expiringWithinDays !== '' && appliedFilters?.expiringWithinDays !== undefined
+            ? { expiringWithinDays: Number(appliedFilters.expiringWithinDays) }
+            : {}),
+        ...(appliedFilters?.expiredOnly ? { expired: true } : {}),
+        ...(appliedFilters?.activeOnly ? { activeOnly: true } : {}),
+        ...(activeUser?.companyDebtorId ? { companyDebtorId: activeUser.companyDebtorId } : {}),
+        ...(activeUser?.warehouseId ? { companyWarehouseId: activeUser.warehouseId } : {}),
     });
     const { data: supplierDeals, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
@@ -117,7 +132,36 @@ const SupplierDeals = () => {
             header: 'End Date',
             cell: ({ row }) => {
                 const endDate = row.original.endDate;
-                return <div>{endDate ? moment(endDate).format('DD MMM, YY') : 'N/A'}</div>;
+                const daysToExpiry = row.original.daysToExpiry;
+                const isExpired =
+                    row.original.isExpired ??
+                    (endDate ? moment(endDate).isBefore(moment(), 'day') : false);
+
+                let badge: React.ReactNode = null;
+                if (isExpired) {
+                    badge = (
+                        <Badge variant="outline" className="bg-red-100 text-red-700">
+                            Expired
+                        </Badge>
+                    );
+                } else if (daysToExpiry != null) {
+                    const urgent = daysToExpiry <= 7;
+                    badge = (
+                        <Badge
+                            variant="outline"
+                            className={urgent ? 'bg-orange-100 text-orange-800' : 'bg-amber-100 text-amber-800'}
+                        >
+                            {daysToExpiry === 0 ? 'Expires today' : `${daysToExpiry} day${daysToExpiry === 1 ? '' : 's'} left`}
+                        </Badge>
+                    );
+                }
+
+                return (
+                    <div className="space-y-1">
+                        <div>{endDate ? moment(endDate).format('DD MMM, YY') : 'N/A'}</div>
+                        {badge}
+                    </div>
+                );
             },
         },
         {
@@ -232,6 +276,11 @@ const SupplierDeals = () => {
             isCsv: true,
             csvLabel: 'Supplier_Deals',
             ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+            ...(appliedFilters?.expiringWithinDays !== '' && appliedFilters?.expiringWithinDays !== undefined
+                ? { expiringWithinDays: Number(appliedFilters.expiringWithinDays) }
+                : {}),
+            ...(appliedFilters?.expiredOnly ? { expired: true } : {}),
+            ...(appliedFilters?.activeOnly ? { activeOnly: true } : {}),
         });
     }
 
@@ -246,8 +295,8 @@ const SupplierDeals = () => {
                     setPagination={setPagination}
                     totalRowCount={totalRowCount}
                 >
-                    <div className="flex items-center justify-between">
-                        <div className="flex w-full items-center gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                             <Input
                                 placeholder="Search by supplier name..."
                                 value={filters.search || ''}
@@ -255,6 +304,39 @@ const SupplierDeals = () => {
                                 onKeyDown={handleKeyDown}
                                 className="!max-w-sm"
                             />
+                            <SelectPopover
+                                title="Expiring within"
+                                onlyTitle="Any Expiry"
+                                selectedValue={filters.expiringWithinDays || ''}
+                                options={[
+                                    { label: 'Any Expiry', value: '' },
+                                    { label: '7 days', value: '7' },
+                                    { label: '14 days', value: '14' },
+                                    { label: '30 days', value: '30' },
+                                    { label: '90 days', value: '90' },
+                                ]}
+                                onSelect={(value) =>
+                                    setFilters({ ...filters, expiringWithinDays: String(value || '') })
+                                }
+                            />
+                            <label className="flex items-center gap-1.5 text-xs">
+                                <Checkbox
+                                    checked={!!filters.activeOnly}
+                                    onCheckedChange={(checked) =>
+                                        setFilters({ ...filters, activeOnly: !!checked })
+                                    }
+                                />
+                                Active only
+                            </label>
+                            <label className="flex items-center gap-1.5 text-xs">
+                                <Checkbox
+                                    checked={!!filters.expiredOnly}
+                                    onCheckedChange={(checked) =>
+                                        setFilters({ ...filters, expiredOnly: !!checked })
+                                    }
+                                />
+                                Expired only
+                            </label>
                             <FilterActionButtons
                                 onApplyFilters={handleApplyFilters}
                                 onClearClick={handleClearSearch}

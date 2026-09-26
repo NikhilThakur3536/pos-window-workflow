@@ -148,3 +148,68 @@ export const useGetTillBalanceStatus = (id: string | null) => {
         enabled: !!id,
     });
 };
+
+// --------------------------------------- LIVE TILL CASHIER REPORT ---------------------------------------
+//
+// Backlog 3023: the cashier drawer amount during a sale comes from
+// /api/company/reports/till-cashier and is available as soon as the session is
+// open. A Cash-Up is only required to close the session, so this report is
+// polled (rather than read from Cash-Up) to show the live drawer balance.
+
+export interface TillCashierReportRow {
+    cashierName?: string;
+    netDrawerBalance?: number;
+    openingFloat?: number;
+    tillId?: string;
+    tillName?: string;
+    totalCashSales?: number;
+    totalDropsToSafe?: number;
+    totalPayouts?: number;
+    totalRefunds?: number;
+    transactionCount?: number;
+}
+
+export interface GetTillCashierReportResponse {
+    success?: boolean;
+    message?: string;
+    count?: number;
+    data?: TillCashierReportRow[];
+    summary?: {
+        totalCashSales?: number;
+        totalDropsToSafe?: number;
+        totalRefunds?: number;
+        totalCashCurrentlyInTills?: number;
+    };
+}
+
+export type TillCashierReportFilter = {
+    tillId?: string;
+    userId?: string;
+    companyDebtorId?: string;
+    fromDate?: string;
+    toDate?: string;
+};
+
+export async function getTillCashierReport(
+    filter: TillCashierReportFilter,
+): Promise<GetTillCashierReportResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.userTills.report.url,
+            method: apiUrls.userTills.report.method,
+            data: filter,
+        })
+    ).data;
+}
+
+// Live drawer balance for the current session's till. Polled while the session is
+// open so the cashier always sees the amount physically in the drawer.
+export const useGetLiveTillDrawerBalance = (filter: TillCashierReportFilter, enabled: boolean) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.userTills.report.url), 'live-drawer', filter],
+        queryFn: async () => await getTillCashierReport(filter),
+        enabled: enabled && !!filter.tillId,
+        refetchInterval: 30_000,
+        refetchOnWindowFocus: true,
+    });
+};

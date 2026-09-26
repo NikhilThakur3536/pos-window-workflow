@@ -35,6 +35,7 @@ const MultiSupplierPOForm = ({ open, onClose }: MultiSupplierPOFormProps) => {
         resolver: zodResolver(multiSupplierCreateSchema),
         defaultValues: {
             expectedDeliveryDate: '',
+            poGroupName: '',
             paymentTerms: '',
             notes: '',
             suppliers: [
@@ -105,6 +106,20 @@ const MultiSupplierPOForm = ({ open, onClose }: MultiSupplierPOFormProps) => {
 
                                 <FormField
                                     control={control}
+                                    name="poGroupName"
+                                    render={({ field }) => (
+                                        <FormItem className="gap-1">
+                                            <Label className="gap-1 text-xs">Group Name</Label>
+                                            <FormControl>
+                                                <Input {...field} className="h-7 text-xs" placeholder="e.g. Q2 Stock Replenishment" />
+                                            </FormControl>
+                                            <FormMessage className="text-[10px]" />
+                                        </FormItem>
+                                    )}
+                                />
+
+                                <FormField
+                                    control={control}
                                     name="paymentTerms"
                                     render={({ field }) => (
                                         <FormItem className="gap-1">
@@ -134,18 +149,21 @@ const MultiSupplierPOForm = ({ open, onClose }: MultiSupplierPOFormProps) => {
                                         </FormItem>
                                     )}
                                 />
+                            </div>
 
-                                <div className="flex items-end justify-end gap-2">
-                                    <Button
-                                        type="button"
-                                        variant="outline"
-                                        size="sm"
-                                        className="h-7 text-xs"
-                                        onClick={() => append({ companyCreditorId: '', paymentTerms: '', items: [] })}
-                                    >
-                                        <Plus className="mr-1 h-3.5 w-3.5" /> Add Supplier
-                                    </Button>
+                            <div className="mt-3 flex items-center justify-between gap-2">
+                                <div className="text-xs font-semibold text-gray-700">
+                                    Suppliers <span className="font-normal text-muted-foreground">({fields.length} added)</span>
                                 </div>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-7 text-xs"
+                                    onClick={() => append({ companyCreditorId: '', paymentTerms: '', items: [] })}
+                                >
+                                    <Plus className="mr-1 h-3.5 w-3.5" /> Add Supplier
+                                </Button>
                             </div>
 
                             <div className="mt-2 text-[10px] text-amber-600">

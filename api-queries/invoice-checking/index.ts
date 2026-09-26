@@ -457,6 +457,9 @@ export interface InvoiceCheckDiscrepancy {
     scannedBarcode?: string | null;
     stockDetail?: InvoiceCheckingStockDetail | null;
     resolutions?: InvoiceCheckResolution[];
+    createdBy?: string | null;
+    createdAt?: string;
+    updatedAt?: string;
 }
 
 export interface InvoiceCheckingSession {

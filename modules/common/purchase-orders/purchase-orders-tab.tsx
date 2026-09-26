@@ -103,17 +103,19 @@ const PurchaseOrdersTab = () => {
             header: (data) => <TableHeaderToggle {...data}>Group</TableHeaderToggle>,
             cell: ({ row }) => {
                 const groupId = row.original.poGroupId;
+                const groupName = row.original.poGroupName;
                 if (!groupId) return <div className="text-muted-foreground">—</div>;
+                const label = groupName || groupId;
                 return (
                     <button
-                        className="rounded-full bg-indigo-50 px-2 py-0.5 font-mono text-xs text-indigo-700 hover:bg-indigo-100"
-                        title={`Filter by group ${groupId}`}
+                        className="rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100"
+                        title={`Filter by group ${label}`}
                         onClick={() => {
                             setFilters({ ...filters, poGroupId: groupId });
                             handleFilters({ ...filters, poGroupId: groupId });
                         }}
                     >
-                        {groupId.slice(0, 8)}…
+                        {label}
                     </button>
                 );
             },

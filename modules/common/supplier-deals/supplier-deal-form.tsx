@@ -25,6 +25,7 @@ import { cleanDataPayload } from '@/utils/helpers';
 import { useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
 import { useCreditorList } from '@/api-queries/creditor';
 import SelectPopover from '@/components/select-popover';
+import { useAuthUser } from '@/stores/auth-user.store';
 
 interface SupplierDealFormProps {
     open: boolean;
@@ -41,11 +42,16 @@ const SupplierDealForm = ({ open, editData, onClose }: SupplierDealFormProps) =>
 
     const isEditing = !!editData;
 
+    // Deals can optionally be scoped to a debtor and/or warehouse.
+    const activeUser = useAuthUser((state) => state.user);
+
     const form = useForm<SupplierDealCreateSchema | SupplierDealUpdateSchema>({
         resolver: zodResolver(isEditing ? supplierDealUpdateSchema : supplierDealCreateSchema),
         defaultValues: {
             companyStockId: editData?.companyStockId || '',
             companyCreditorId: editData?.companyCreditorId || '',
+            companyDebtorId: editData?.companyDebtorId || activeUser?.companyDebtorId || '',
+            companyWarehouseId: editData?.companyWarehouseId || activeUser?.warehouseId || '',
             unitCode: editData?.unitCode || '',
             shrinkCode: editData?.shrinkCode || '',
             caseCode: editData?.caseCode || '',

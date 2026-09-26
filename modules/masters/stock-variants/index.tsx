@@ -21,7 +21,7 @@ import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 
-const MODULE_CODE = SYSTEM_MODULES.UTILITIES.SETUP.DEFAULT_TABLES.STOCK_VARIANTS.code;
+const MODULE_CODE = SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_VARIANTS.code;
 
 const StockVariants = () => {
     const userGroupPermissions = useUsersPermissions();
@@ -174,49 +174,58 @@ const StockVariants = () => {
 
     return (
         <PageLoader isLoading={isLoading}>
-            <div className="space-y-2">
-                <DataTable
-                    query={query}
-                    data={stockVariants?.data?.rows || []}
-                    columns={columns}
-                    pagination={pagination}
-                    setPagination={setPagination}
-                    totalRowCount={totalRowCount}
-                >
-                    <div className="flex items-center justify-between">
-                        <div className="flex w-full items-center gap-2">
-                            <Input
-                                placeholder="Search by identifier or description..."
-                                value={filters.search || ''}
-                                onChange={(e) => setFilters({ ...filters, search: e.target.value })}
-                                onKeyDown={handleKeyDown}
-                                className="!max-w-sm"
-                            />
-                            <FilterActionButtons
-                                onApplyFilters={handleApplyFilters}
-                                onClearClick={handleClearSearch}
-                                showClearButton={showClearButton}
-                            />
-                        </div>
+            <div className="space-y-4">
+                <div className="px-4 pt-4">
+                    <h1 className="text-2xl font-semibold">Stock Variants</h1>
+                    <p className="mt-1 text-sm text-slate-500">
+                        Manage stock variants - identifiers and descriptions used to categorize your stock items.
+                    </p>
+                </div>
 
-                        <div className="flex items-center gap-2">
-                            <Button
-                                onClick={() => {
-                                    if (hasPermission(userGroupPermissions, MODULE_CODE, [SYSTEM_PERMISSIONS.CREATE])) {
-                                        onAddData();
-                                    } else {
-                                        setIsPermissionDeniedOpen(true);
-                                        return;
-                                    }
-                                }}
-                                className="flex items-center gap-2"
-                            >
-                                <Plus className="h-4 w-4" />
-                                Add Stock Variant
-                            </Button>
+                <div className="px-4 pb-4">
+                    <DataTable
+                        query={query}
+                        data={stockVariants?.data?.rows || []}
+                        columns={columns}
+                        pagination={pagination}
+                        setPagination={setPagination}
+                        totalRowCount={totalRowCount}
+                    >
+                        <div className="mb-3 flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-center">
+                            <div className="flex w-full items-center gap-2">
+                                <Input
+                                    placeholder="Search by identifier or description..."
+                                    value={filters.search || ''}
+                                    onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+                                    onKeyDown={handleKeyDown}
+                                    className="!max-w-sm"
+                                />
+                                <FilterActionButtons
+                                    onApplyFilters={handleApplyFilters}
+                                    onClearClick={handleClearSearch}
+                                    showClearButton={showClearButton}
+                                />
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                                <Button
+                                    onClick={() => {
+                                        if (hasPermission(userGroupPermissions, MODULE_CODE, [SYSTEM_PERMISSIONS.CREATE])) {
+                                            onAddData();
+                                        } else {
+                                            setIsPermissionDeniedOpen(true);
+                                            return;
+                                        }
+                                    }}
+                                    className="flex items-center gap-2"
+                                >
+                                    <Plus className="h-4 w-4" />
+                                    Add Stock Variant
+                                </Button>
+                            </div>
                         </div>
-                    </div>
-                </DataTable>
+                    </DataTable>
+                </div>
 
                 <VariantForm open={open} onClose={onClose} editData={editData} key={editData?.id || null} />
 

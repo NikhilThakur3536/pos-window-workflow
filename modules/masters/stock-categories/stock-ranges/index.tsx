@@ -90,7 +90,7 @@ const StockRanges = () => {
                             if (
                                 hasPermission(
                                     userGroupPermissions,
-                                    SYSTEM_MODULES.UTILITIES.SETUP.DEFAULT_TABLES.STOCK_RANGES.code,
+                                    SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_RANGES.code,
                                     [SYSTEM_PERMISSIONS.UPDATE],
                                 )
                             ) {
@@ -113,7 +113,7 @@ const StockRanges = () => {
                             if (
                                 hasPermission(
                                     userGroupPermissions,
-                                    SYSTEM_MODULES.UTILITIES.SETUP.DEFAULT_TABLES.STOCK_RANGES.code,
+                                    SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_RANGES.code,
                                     [SYSTEM_PERMISSIONS.DELETE],
                                 )
                             ) {
@@ -220,7 +220,7 @@ const StockRanges = () => {
                                     if (
                                         hasPermission(
                                             userGroupPermissions,
-                                            SYSTEM_MODULES.UTILITIES.SETUP.DEFAULT_TABLES.STOCK_RANGES.code,
+                                            SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_RANGES.code,
                                             [SYSTEM_PERMISSIONS.CREATE],
                                         )
                                     ) {

@@ -177,6 +177,10 @@ export const createStockPricingSchema = z.object({
             futureCost: z.coerce.number().default(0),
         })
         .optional(),
+    // Cost consistency policy: the save is re-submitted with an approval reference when the
+    // configured GP policy requires approval, or with overrideCostPolicy for an approved override.
+    approvalReference: z.string().optional(),
+    overrideCostPolicy: z.boolean().optional(),
     timezone: z.string().default('Asia/Kolkata'),
 });
 

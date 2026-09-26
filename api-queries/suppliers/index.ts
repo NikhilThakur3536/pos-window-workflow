@@ -9,39 +9,36 @@ import { z } from 'zod';
 export const SUPPLIER_PRICING_STATUSES = ['ACTIVE', 'INACTIVE'] as const;
 export type SupplierPricingStatus = (typeof SUPPLIER_PRICING_STATUSES)[number];
 
+export const SUPPLIER_DELIVERY_CYCLES = ['SINGLE_DELIVERY', 'MULTIPLE_DELIVERIES'] as const;
+export type SupplierDeliveryCycle = (typeof SUPPLIER_DELIVERY_CYCLES)[number];
+
+// One supplier pricing record per SKU + optional debtor/warehouse scope.
 export interface SupplierPricingInput {
     companyCreditorId: string;
     companyStockDetailId: string;
-    companyStockPricingTypeId?: string;
-    unitCost: number;
-    primary?: boolean;
-    status?: SupplierPricingStatus;
-    // Order-level management (optional)
-    reorderLevel?: number | null;
-    standardOrderQuantity?: number | null;
-    maximumOrderQuantity?: number | null;
-    safetyStockQuantity?: number | null;
-    orderMultiple?: number | null;
-    minimumOrderQuantity?: number | null;
+    supplierItemCode?: string;
+    currentCost: number;
     leadTimeDays?: number | null;
     deliveryCycle?: string | null;
+    minimumOrderQuantity?: number | null;
+    companyDebtorId?: string | null;
+    companyWarehouseId?: string | null;
+    isPrimarySupplier?: boolean;
+    status?: SupplierPricingStatus;
 }
 
 export const supplierPricingSchema = z.object({
     companyCreditorId: z.string().min(1, 'Supplier is required'),
     companyStockDetailId: z.string().min(1, 'Product is required'),
-    companyStockPricingTypeId: z.string().optional(),
-    unitCost: z.coerce.number().min(0, 'Unit cost must be 0 or greater'),
-    primary: z.boolean().optional(),
-    status: z.enum(SUPPLIER_PRICING_STATUSES).optional(),
-    reorderLevel: z.coerce.number().nonnegative().optional().nullable(),
-    standardOrderQuantity: z.coerce.number().nonnegative().optional().nullable(),
-    maximumOrderQuantity: z.coerce.number().nonnegative().optional().nullable(),
-    safetyStockQuantity: z.coerce.number().nonnegative().optional().nullable(),
-    orderMultiple: z.coerce.number().positive().optional().nullable(),
-    minimumOrderQuantity: z.coerce.number().nonnegative().optional().nullable(),
+    supplierItemCode: z.string().optional(),
+    currentCost: z.coerce.number().min(0, 'Current cost must be 0 or greater'),
     leadTimeDays: z.coerce.number().nonnegative().optional().nullable(),
     deliveryCycle: z.string().optional().nullable(),
+    minimumOrderQuantity: z.coerce.number().nonnegative().optional().nullable(),
+    companyDebtorId: z.string().optional().nullable(),
+    companyWarehouseId: z.string().optional().nullable(),
+    isPrimarySupplier: z.boolean().optional(),
+    status: z.enum(SUPPLIER_PRICING_STATUSES).optional(),
 });
 
 export type SupplierPricingSchema = z.infer<typeof supplierPricingSchema>;
@@ -62,18 +59,23 @@ export interface SupplierPricingRecord {
     companyId: string;
     companyCreditorId: string;
     companyStockDetailId: string;
-    companyStockPricingTypeId?: string;
-    unitCost: number;
-    primary: boolean;
+    companyStockItemSupplierId?: string;
+    supplierItemCode?: string;
+    currentCost?: number;
+    unitCost?: number;
+    isPrimarySupplier?: boolean;
+    primary?: boolean;
     status: SupplierPricingStatus;
+    minimumOrderQuantity?: number | null;
+    leadTimeDays?: number | null;
+    deliveryCycle?: string | null;
+    companyDebtorId?: string;
+    companyWarehouseId?: string;
     reorderLevel?: number | null;
     standardOrderQuantity?: number | null;
     maximumOrderQuantity?: number | null;
     safetyStockQuantity?: number | null;
     orderMultiple?: number | null;
-    minimumOrderQuantity?: number | null;
-    leadTimeDays?: number | null;
-    deliveryCycle?: string | null;
     createdAt?: string;
     updatedAt?: string;
     CompanyCreditor?: Partial<CompanyCreditor>;
@@ -84,6 +86,14 @@ export interface SupplierPricingRecord {
         barcode?: string;
     };
 }
+
+/** Resolve the recorded cost regardless of whether the API returns the new or legacy field name. */
+export const supplierPricingCost = (record: Pick<SupplierPricingRecord, 'currentCost' | 'unitCost'>): number =>
+    record.currentCost ?? record.unitCost ?? 0;
+
+/** Resolve the recorded primary flag regardless of whether the API returns the new or legacy field name. */
+export const supplierPricingIsPrimary = (record: Pick<SupplierPricingRecord, 'isPrimarySupplier' | 'primary'>): boolean =>
+    !!record.isPrimarySupplier || !!record.primary;
 
 export interface GetSupplierPricingListResponse {
     success: boolean;
@@ -171,14 +181,30 @@ export async function deleteSupplierPricing(
     ).data;
 }
 
+export interface SetPrimarySupplierPricingManualInput {
+    companyStockDetailId: string;
+    mode: 'MANUAL';
+    companyStockItemSupplierId: string;
+    reason?: string;
+}
+
+export interface SetPrimarySupplierPricingAutoInput {
+    companyStockDetailId: string;
+    mode: 'AUTO';
+    companyDebtorId?: string;
+    companyWarehouseId?: string;
+}
+
+export type SetPrimarySupplierPricingInput = SetPrimarySupplierPricingManualInput | SetPrimarySupplierPricingAutoInput;
+
 export async function setPrimarySupplierPricing(
-    id: string,
+    data: SetPrimarySupplierPricingInput,
 ): Promise<{ success: boolean; message: string }> {
     return (
         await axiosInstance({
             url: apiUrls.supplierPricing.setPrimary.url,
             method: apiUrls.supplierPricing.setPrimary.method,
-            data: { id },
+            data,
         })
     ).data;
 }
@@ -191,11 +217,15 @@ export const useMutateSupplierPricing = () => {
             data,
         }: {
             action: 'create' | 'update' | 'delete' | 'setPrimary';
-            data: SupplierPricingSchema | SupplierPricingSchema & { id: string } | { id: string };
+            data:
+                | SupplierPricingSchema
+                | (SupplierPricingSchema & { id: string })
+                | { id: string }
+                | SetPrimarySupplierPricingInput;
         }) => {
             if (action === 'create') return createSupplierPricing(data as SupplierPricingSchema);
             if (action === 'update') return updateSupplierPricing(data as SupplierPricingSchema & { id: string });
-            if (action === 'setPrimary') return setPrimarySupplierPricing((data as { id: string }).id);
+            if (action === 'setPrimary') return setPrimarySupplierPricing(data as SetPrimarySupplierPricingInput);
             return deleteSupplierPricing((data as { id: string }).id);
         },
         onSuccess: () => {
@@ -206,8 +236,12 @@ export const useMutateSupplierPricing = () => {
 
 // --------------------------------------- Supplier Cost Comparison ---------------------------------------
 
+export const SUPPLIER_COST_SOURCES = ['DEAL', 'CURRENT_COST', 'LAST_PURCHASE', 'NONE'] as const;
+export type SupplierCostSource = (typeof SUPPLIER_COST_SOURCES)[number];
+
 export interface SupplierCostComparisonFilters {
-    companyStockDetailIds?: string[];
+    companyStockDetailId?: string;
+    companyCreditorId?: string;
     companyDebtorId?: string;
     companyWarehouseId?: string;
     search?: string;
@@ -215,33 +249,75 @@ export interface SupplierCostComparisonFilters {
     offset?: number;
 }
 
+export interface SupplierCostComparisonSupplier {
+    companyStockItemSupplierId?: string;
+    companyCreditorId: string;
+    supplierName?: string;
+    accountNumber?: string;
+    supplierItemCode?: string;
+    currentCost?: number;
+    unitCost?: number;
+    isPrimarySupplier?: boolean;
+    primary?: boolean;
+    recommended?: boolean;
+    costSource?: SupplierCostSource;
+    hasActiveDeal?: boolean;
+    dealSaving?: number | null;
+    dealSavingPercentage?: number | null;
+    lastPurchasePrice?: number | null;
+    leadTimeDays?: number | null;
+    deliveryCycle?: string | null;
+    minimumOrderQuantity?: number | null;
+}
+
 export interface SupplierCostComparisonItem {
     companyStockDetailId: string;
     itemCode?: string;
     description?: string;
+    effectiveCost?: number | null;
+    costSource?: SupplierCostSource | null;
+    currentPrimarySupplier?: Partial<SupplierCostComparisonSupplier> | null;
+    recommendedPrimarySupplier?: Partial<SupplierCostComparisonSupplier> | null;
+    dealSaving?: number | null;
+    dealSavingPercentage?: number | null;
+    lastPurchasePrice?: number | null;
+    lastPurchaseDate?: string | null;
+    totalSuppliers?: number;
+    suppliers?: SupplierCostComparisonSupplier[];
+    // legacy aggregate fields (kept for backwards compatibility)
     lowestCost?: number;
     highestCost?: number;
     averageCost?: number;
-    totalSuppliers?: number;
     savings?: number;
-    suppliers?: Array<{
-        companyCreditorId: string;
-        supplierName?: string;
-        accountNumber?: string;
-        unitCost: number;
-        primary: boolean;
-        leadTimeDays?: number | null;
-        currency?: string;
-    }>;
+}
+
+export interface SupplierCostComparisonData {
+    companyStockDetailId?: string;
+    itemCode?: string;
+    description?: string;
+    effectiveCost?: number | null;
+    costSource?: SupplierCostSource | null;
+    currentPrimarySupplier?: Partial<SupplierCostComparisonSupplier> | null;
+    recommendedPrimarySupplier?: Partial<SupplierCostComparisonSupplier> | null;
+    dealSaving?: number | null;
+    dealSavingPercentage?: number | null;
+    lastPurchasePrice?: number | null;
+    lastPurchaseDate?: string | null;
+    totalSuppliers?: number;
+    suppliers?: SupplierCostComparisonSupplier[];
+    // legacy paginated shape (kept for backwards compatibility)
+    count?: number;
+    rows?: SupplierCostComparisonItem[];
+    lowestCost?: number;
+    highestCost?: number;
+    averageCost?: number;
+    savings?: number;
 }
 
 export interface SupplierCostComparisonResponse {
     success: boolean;
     message: string;
-    data: {
-        count: number;
-        rows: SupplierCostComparisonItem[];
-    };
+    data: SupplierCostComparisonData;
 }
 
 export async function getSupplierCostComparison(
@@ -256,10 +332,11 @@ export async function getSupplierCostComparison(
     ).data;
 }
 
-export const useGetSupplierCostComparison = (props: SupplierCostComparisonFilters) => {
+export const useGetSupplierCostComparison = (props: SupplierCostComparisonFilters | null) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.supplierPricing), 'compare', props],
-        queryFn: async () => await getSupplierCostComparison(props),
+        enabled: !!props?.companyStockDetailId,
+        queryFn: async () => await getSupplierCostComparison(props as SupplierCostComparisonFilters),
     });
 };
 
