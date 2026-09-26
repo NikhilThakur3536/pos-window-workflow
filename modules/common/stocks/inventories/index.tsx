@@ -103,6 +103,14 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
         ? rawWarehouses
         : (rawWarehouses as { rows?: WarehouseDetails[] } | undefined)?.rows || [];
 
+    useEffect(() => {
+        if (!stockId && !isCompanyDebtor && activeTab === 'warehouse' && warehouses?.length && !appliedFilters?.warehouseId) {
+            setFilters((prev) => ({ ...prev, warehouseId: warehouses[0].id }));
+            handleFilters({ ...appliedFilters, warehouseId: warehouses[0].id });
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [warehouses, activeTab, stockId, isCompanyDebtor]);
+
     const columns: ColumnDef<StockInventoryDetails>[] = [
         ...(stockId
             ? []

@@ -6,6 +6,17 @@ import PurchaseOrders, { type PurchaseOrdersTabOption } from '@/modules/common/p
 
 const VALID_TABS: PurchaseOrdersTabOption[] = ['purchase-requests', 'supplier-quotations', 'quote-comparison', 'supplier-invoices'];
 
+export async function getStaticPaths() {
+    return {
+        paths: VALID_TABS.map((tab) => ({ params: { tab } })),
+        fallback: false,
+    };
+}
+
+export async function getStaticProps() {
+    return { props: {} };
+}
+
 const Page: NextPageWithLayout = () => {
     const router = useRouter();
     const tab = (router.query.tab as string) || '';

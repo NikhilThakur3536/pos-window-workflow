@@ -68,12 +68,10 @@ const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps)
 
         const rows = (detailSession?.discrepancies || []).map((d) => {
             const expected = Number(d.expectedQuantity) || 0;
-            const accepted = Number(d.acceptedQuantity) || 0;
-            const variance = expected - accepted;
             const rejected = Number(d.rejectedQuantity) || 0;
             const unresolved = Number(d.unresolvedQuantity) || 0;
             const other = Number(d.quantity) || 0;
-            const total = variance > 0 ? variance : rejected || unresolved || other;
+            const total = rejected || unresolved || other;
             const resolvedSoFar = priorQty({ resolutions: d.resolutions || [] });
             const availableQty = Math.max(total - resolvedSoFar, 0);
             const existingResolution = (d.resolutions || []).find((r) => r.linkedDocumentType);

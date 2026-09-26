@@ -183,30 +183,93 @@ export type SupplierQuotationCreateSchema = z.infer<typeof supplierQuotationCrea
 
 // --------------------------------------- Compare quotes ---------------------------------------
 
-export interface CompareQuoteLine {
-    companyStockDetailId?: string;
-    description?: string;
-    skuCode?: string;
-    requestedQuantity?: number;
+export interface CompareQuotesPurchaseRequest {
+    id: string;
+    prNumber?: string;
+    status?: string;
+    warehouseId?: string;
+    warehouse?: { id?: string; warehouse?: string; description?: string } | null;
+    requiredByDate?: string;
+}
+
+export interface CompareQuotesLastPurchase {
+    unitPrice?: number | string;
+    grvDate?: string;
     supplierId?: string;
+    grvId?: string;
     supplierName?: string;
-    quotationId?: string;
+}
+
+export interface CompareQuoteRow {
+    supplierQuotationId?: string;
     quotationNumber?: string;
-    quotedQuantity?: number;
-    effectiveUnitPrice?: string | number;
-    quotedUnitPrice?: string | number;
-    lastGrvPrice?: string | number;
-    grade?: string;
-    leadTimeDays?: number;
-    availability?: string;
+    quotationStatus?: string;
+    taxInclusive?: boolean;
+    supplierQuotationItemId?: string;
+    companyCreditorId?: string;
+    supplierName?: string;
+    quotationDate?: string;
+    validUntil?: string;
+    isExpired?: boolean;
+    paymentTerms?: string;
+    deliveryTerms?: string;
+    quotedUnitPrice?: number | string;
+    discountPct?: number;
+    taxPct?: number;
+    netUnitPrice?: number | string;
+    effectiveUnitCost?: number | string;
+    availableQuantity?: number | string;
+    coversRequestedQuantity?: boolean;
+    effectiveLineCost?: number | string;
+    leadTimeDays?: number | null;
+    lastPaidUnitPrice?: number | string;
+    lastPaidDate?: string;
+    lastPaidSupplierName?: string;
+    differenceFromLastPaid?: number | string;
+    differenceFromLastPaidPct?: number | string;
+    supplierLastPaidUnitPrice?: number | null;
+    supplierLastPaidDate?: string | null;
+    supplierHistoricalLowestPrice?: number | null;
+    supplierGrade?: string;
+    alreadyOrdered?: boolean;
+    notes?: string | null;
     isLowestEffectiveCost?: boolean;
-    [key: string]: unknown;
+}
+
+export interface CompareQuoteItem {
+    purchaseRequestItemId?: string;
+    companyStockDetailId?: string;
+    skuCode?: string;
+    description?: string;
+    uom?: string;
+    requestedQuantity?: number;
+    estimatedUnitCost?: number;
+    lastPurchase?: CompareQuotesLastPurchase | null;
+    quoteCount?: number;
+    quotes?: CompareQuoteRow[];
+}
+
+export interface CompareQuotesSupplierSummary {
+    companyCreditorId?: string;
+    supplierName?: string;
+    quotedLines?: number;
+    lowestCostLines?: number;
+    totalEffectiveCost?: number | string;
+    coversAllItems?: boolean;
+}
+
+export interface CompareQuotesData {
+    purchaseRequest?: CompareQuotesPurchaseRequest;
+    basis?: Record<string, unknown>;
+    quotationCount?: number;
+    items?: CompareQuoteItem[];
+    suppliers?: CompareQuotesSupplierSummary[];
 }
 
 export interface CompareQuotesResponse {
     success: boolean;
     message: string;
-    data: CompareQuoteLine[] | Record<string, unknown>;
+    data?: CompareQuotesData | null;
 }
 
 // --------------------------------------- Convert to POs ---------------------------------------

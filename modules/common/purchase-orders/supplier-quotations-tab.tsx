@@ -50,6 +50,11 @@ import {
     useConvertSupplierQuotations,
     supplierQuotationCreateSchema,
     type SupplierQuotationCreateSchema,
+    type CompareQuoteItem,
+    type CompareQuoteRow,
+    type CompareQuotesData,
+    type CompareQuotesPurchaseRequest,
+    type CompareQuotesSupplierSummary,
 } from '@/api-queries/supplier-quotations';
 import { useGetPurchaseRequestList, useGetPurchaseRequestById, PurchaseRequestDetails } from '@/api-queries/purchase-requests';
 import { docTotal, docLineItems } from './amounts';
@@ -718,9 +723,14 @@ function SupplierQuotationView({ quoteId, onClose }: SupplierQuotationViewProps)
     const quote: SupplierQuotationDetails | undefined = queryRes?.data;
     const warehouseRes = useGetWarehouses({ limit: 100, offset: 0 });
     // console.log('warehouse',warehouseRes)
+    const warehousesList = (
+        Array.isArray(warehouseRes?.data?.data)
+            ? warehouseRes?.data?.data
+            : (warehouseRes?.data?.data as { rows?: { id: string; name?: string }[] } | undefined)?.rows || []
+    ) as { id: string; name?: string }[];
     const warehouseName = (warehouseId?: string) =>
         warehouseId
-            ? warehouseRes?.data?.rows?.find((w:any) => w.id === warehouseId)?.name || warehouseId?.slice(0, 8)
+            ? warehousesList.find((w) => w.id === warehouseId)?.name || warehouseId?.slice(0, 8)
             : 'N/A';
 
     return (
@@ -1015,15 +1025,17 @@ export function CompareQuotesDialog({ open, purchaseRequestId, onClose }: Compar
                             Refresh
                         </Button>
                     </div>
-                    <CompareResult data={data?.data} />
+                    <div className="-mr-3 max-h-[65vh] overflow-y-auto overflow-x-hidden pr-3">
+                        <CompareResult data={data?.data} />
+                    </div>
                 </PageLoader>
             </DialogContent>
         </Dialog>
     );
 }
 
-function CompareResult({ data }: { data?: unknown }) {
-    if (!Array.isArray(data) || data.length === 0) {
+function CompareResult({ data }: { data?: CompareQuotesData | null }) {
+    if (!data || (!data.items?.length && !Array.isArray(data))) {
         return (
             <div className="rounded border border-dashed border-gray-300 py-6 text-center text-xs text-muted-foreground">
                 No comparable quotes returned for this purchase request.
@@ -1031,37 +1043,237 @@ function CompareResult({ data }: { data?: unknown }) {
         );
     }
 
-    const firstRow = data[0] as Record<string, unknown>;
-    const columns = Object.keys(firstRow).filter(
-        (key) =>
-            !key.endsWith('Id') &&
-            key !== 'isLowestEffectiveCost',
-    );
+    const pr = data.purchaseRequest;
+    const items: CompareQuoteItem[] = data.items || [];
+    const suppliers: CompareQuotesSupplierSummary[] = data.suppliers || [];
+    const totalQuotes = data.quotationCount ?? items.reduce((s, it) => s + (it.quoteCount ?? 0), 0);
+
+    const fmtNum = (value?: number | string) => {
+        if (value == null || value === '') return '—';
+        const n = Number(value);
+        return Number.isFinite(n) ? n.toLocaleString(undefined, { maximumFractionDigits: 2 }) : String(value);
+    };
+
+    const fmtInt = (value?: number) => (value == null || Number.isNaN(Number(value)) ? '—' : Number(value));
 
     return (
-        <div className="overflow-auto rounded border border-gray-200">
-            <table className="min-w-full text-[11px]">
-                <thead>
-                    <tr className="bg-gray-100 text-left">
-                        {columns.map((col) => (
-                            <th key={col} className="whitespace-nowrap px-2 py-1 capitalize">
-                                {col.replace(/([A-Z])/g, ' $1')}
-                            </th>
+        <div className="space-y-3 text-[11px]">
+            {pr && (
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-1 rounded-md border border-gray-200 bg-gray-50 px-3 py-2">
+                    <div>
+                        <span className="text-muted-foreground">PR: </span>
+                        <span className="font-semibold">{pr.prNumber || pr.id?.slice(0, 8)}</span>
+                    </div>
+                    <div>
+                        <span className="text-muted-foreground">Status: </span>
+                        <span className="font-medium">{pr.status || '—'}</span>
+                    </div>
+                    <div>
+                        <span className="text-muted-foreground">Warehouse: </span>
+                        <span className="font-medium">{pr.warehouse?.warehouse || pr.warehouse?.description || '—'}</span>
+                    </div>
+                    <div>
+                        <span className="text-muted-foreground">Required By: </span>
+                        <span className="font-medium">{pr.requiredByDate || '—'}</span>
+                    </div>
+                    <div>
+                        <span className="text-muted-foreground">Quotes: </span>
+                        <span className="font-medium">{fmtInt(totalQuotes)}</span>
+                    </div>
+                </div>
+            )}
+
+            {data.basis && (
+                <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-[10px] text-amber-900">
+                    <div className="mb-1 font-semibold uppercase tracking-wide">Basis</div>
+                    <div className="grid grid-cols-1 gap-1 md:grid-cols-2">
+                        {Object.entries(data.basis).map(([key, val]) => (
+                            <div key={key}>
+                                <span className="font-medium capitalize">{key.replace(/([A-Z])/g, ' $1')}: </span>
+                                {typeof val === 'string' ? val : String(val)}
+                            </div>
                         ))}
-                    </tr>
-                </thead>
-                <tbody>
-                    {(data as Record<string, unknown>[]).map((row, idx) => (
-                        <tr key={idx} className="border-t">
-                            {columns.map((col) => (
-                                <td key={col} className="whitespace-nowrap px-2 py-1">
-                                    {row[col] != null ? String(row[col]) : '—'}
-                                </td>
+                    </div>
+                </div>
+            )}
+
+            {items.length === 0 && (
+                <div className="rounded border border-dashed border-gray-300 py-6 text-center text-xs text-muted-foreground">
+                    No items returned for this purchase request.
+                </div>
+            )}
+
+            {items.map((item, idx) => (
+                <div key={item.purchaseRequestItemId || item.companyStockDetailId || idx} className="rounded-md border border-gray-200 bg-white">
+                    <div className="flex flex-wrap items-center gap-x-5 gap-y-0.5 border-b border-gray-100 px-3 py-2">
+                        <span className="font-semibold">
+                            {item.description || item.skuCode || item.companyStockDetailId || 'Item'}
+                        </span>
+                        <span className="font-mono text-[10px] text-muted-foreground">{item.skuCode || ''}</span>
+                        <span className="text-muted-foreground">UOM: {item.uom || '—'}</span>
+                        <span className="text-muted-foreground">
+                            Requested: <span className="font-medium">{fmtInt(item.requestedQuantity)}</span>
+                        </span>
+                        <span className="text-muted-foreground">
+                            Est. Unit Cost: <span className="font-medium">{fmtNum(item.estimatedUnitCost)}</span>
+                        </span>
+                        {item.lastPurchase && (
+                            <span className="text-muted-foreground">
+                                Last Paid: <span className="font-medium">{fmtNum(item.lastPurchase.unitPrice)}</span> ({item.lastPurchase.supplierName || '—'}, {item.lastPurchase.grvDate || '—'})
+                            </span>
+                        )}
+                    </div>
+
+                    {(item.quotes?.length ?? 0) === 0 ? (
+                        <div className="px-3 py-3 text-[10px] text-muted-foreground">No quotes for this item.</div>
+                    ) : (
+                        <div className="overflow-x-auto">
+                            <table className="min-w-full">
+                                <thead>
+                                    <tr className="border-b border-gray-100 text-left text-[10px] text-muted-foreground">
+                                        <th className="px-2 py-1">Supplier</th>
+                                        <th className="px-2 py-1">Quotation</th>
+                                        <th className="px-2 py-1 text-right">Quoted</th>
+                                        <th className="px-2 py-1 text-right">Disc%</th>
+                                        <th className="px-2 py-1 text-right">Tax%</th>
+                                        <th className="px-2 py-1 text-right">Net</th>
+                                        <th className="px-2 py-1 text-right">Effective</th>
+                                        <th className="px-2 py-1 text-right">vs Last Paid</th>
+                                        <th className="px-2 py-1">Grade</th>
+                                        <th className="px-2 py-1 text-right">Avail</th>
+                                        <th className="px-2 py-1 text-right">Line Cost</th>
+                                        <th className="px-2 py-1">Valid Until</th>
+                                        <th className="px-2 py-1">Terms</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {(item.quotes || []).map((q: CompareQuoteRow, qi) => (
+                                        <tr
+                                            key={q.supplierQuotationItemId || q.supplierQuotationId || qi}
+                                            className={`border-b border-gray-100 ${
+                                                q.isLowestEffectiveCost ? 'bg-emerald-50' : ''
+                                            }`}
+                                        >
+                                            <td className="whitespace-nowrap px-2 py-1 font-medium">
+                                                {q.supplierName || q.companyCreditorId || '—'}
+                                            </td>
+                                            <td className="whitespace-nowrap px-2 py-1">
+                                                <div className="flex items-center gap-1">
+                                                    <span className="font-mono">{q.quotationNumber || '—'}</span>
+                                                    <span
+                                                        className={`rounded px-1 text-[9px] font-semibold uppercase ${
+                                                            q.quotationStatus === 'SELECTED'
+                                                                ? 'bg-emerald-100 text-emerald-700'
+                                                                : q.quotationStatus === 'DRAFT'
+                                                                  ? 'bg-gray-100 text-gray-600'
+                                                                  : 'bg-blue-100 text-blue-700'
+                                                        }`}
+                                                    >
+                                                        {q.quotationStatus || '—'}
+                                                    </span>
+                                                </div>
+                                                {q.alreadyOrdered && (
+                                                    <div className="text-[9px] text-amber-600">already ordered</div>
+                                                )}
+                                            </td>
+                                            <td className="whitespace-nowrap px-2 py-1 text-right tabular-nums">
+                                                {fmtNum(q.quotedUnitPrice)}
+                                                {q.taxInclusive ? <span className="ml-1 text-[9px] text-muted-foreground">incl</span> : null}
+                                            </td>
+                                            <td className="px-2 py-1 text-right tabular-nums">{fmtNum(q.discountPct)}</td>
+                                            <td className="px-2 py-1 text-right tabular-nums">{fmtNum(q.taxPct)}</td>
+                                            <td className="px-2 py-1 text-right tabular-nums">{fmtNum(q.netUnitPrice)}</td>
+                                            <td className="whitespace-nowrap px-2 py-1 text-right font-semibold tabular-nums">
+                                                {fmtNum(q.effectiveUnitCost)}
+                                                {q.isLowestEffectiveCost ? (
+                                                    <span className="ml-1 rounded bg-emerald-100 px-1 text-[9px] text-emerald-700">
+                                                        lowest
+                                                    </span>
+                                                ) : null}
+                                            </td>
+                                            <td className="whitespace-nowrap px-2 py-1 text-right tabular-nums">
+                                                {q.differenceFromLastPaid != null ? (
+                                                    <span
+                                                        className={
+                                                            Number(q.differenceFromLastPaid) < 0
+                                                                ? 'font-semibold text-emerald-700'
+                                                                : 'font-semibold text-red-600'
+                                                        }
+                                                    >
+                                                        {Number(q.differenceFromLastPaid) < 0 ? '' : '+'}
+                                                        {fmtNum(q.differenceFromLastPaid)}
+                                                        {q.differenceFromLastPaidPct != null
+                                                            ? ` (${fmtNum(q.differenceFromLastPaidPct)}%)`
+                                                            : ''}
+                                                    </span>
+                                                ) : (
+                                                    '—'
+                                                )}
+                                            </td>
+                                            <td className="px-2 py-1 text-center font-medium">{q.supplierGrade || '—'}</td>
+                                            <td className="px-2 py-1 text-right tabular-nums">
+                                                {fmtInt(q.availableQuantity as number)}
+                                                {q.coversRequestedQuantity === false ? (
+                                                    <span className="ml-1 text-[9px] text-red-600">short</span>
+                                                ) : null}
+                                            </td>
+                                            <td className="px-2 py-1 text-right tabular-nums">{fmtNum(q.effectiveLineCost)}</td>
+                                            <td className="px-2 py-1">
+                                                {q.validUntil || '—'}
+                                                {q.isExpired ? <span className="ml-1 text-[9px] text-red-600">expired</span> : null}
+                                            </td>
+                                            <td className="whitespace-nowrap px-2 py-1">
+                                                <div>{q.paymentTerms || '—'}</div>
+                                                {q.deliveryTerms ? (
+                                                    <div className="text-[9px] text-muted-foreground">{q.deliveryTerms}</div>
+                                                ) : null}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    )}
+                </div>
+            ))}
+
+            {suppliers.length > 0 && (
+                <div className="rounded-md border border-gray-200 bg-white">
+                    <div className="border-b border-gray-100 px-3 py-1.5 font-semibold">Supplier Summary</div>
+                    <table className="min-w-full">
+                        <thead>
+                            <tr className="border-b border-gray-100 text-left text-[10px] text-muted-foreground">
+                                <th className="px-2 py-1">Supplier</th>
+                                <th className="px-2 py-1 text-right">Quoted Lines</th>
+                                <th className="px-2 py-1 text-right">Lowest Cost Lines</th>
+                                <th className="px-2 py-1 text-right">Total Effective Cost</th>
+                                <th className="px-2 py-1">Covers All Items</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {suppliers.map((s, si) => (
+                                <tr key={s.companyCreditorId || si} className="border-b border-gray-100">
+                                    <td className="px-2 py-1 font-medium">{s.supplierName || s.companyCreditorId || '—'}</td>
+                                    <td className="px-2 py-1 text-right tabular-nums">{fmtInt(s.quotedLines)}</td>
+                                    <td className="px-2 py-1 text-right tabular-nums">{fmtInt(s.lowestCostLines)}</td>
+                                    <td className="px-2 py-1 text-right font-semibold tabular-nums">{fmtNum(s.totalEffectiveCost)}</td>
+                                    <td className="px-2 py-1">
+                                        {s.coversAllItems ? (
+                                            <span className="rounded bg-emerald-100 px-1 text-[10px] font-medium text-emerald-700">
+                                                Yes
+                                            </span>
+                                        ) : (
+                                            <span className="rounded bg-red-100 px-1 text-[10px] font-medium text-red-600">
+                                                No
+                                            </span>
+                                        )}
+                                    </td>
+                                </tr>
                             ))}
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
+                        </tbody>
+                    </table>
+                </div>
+            )}
         </div>
     );
 }
