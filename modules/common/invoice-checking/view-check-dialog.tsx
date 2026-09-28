@@ -62,13 +62,21 @@ const fmtPrice = (value?: string | number | null) => {
 
 const fmtDateTime = (value?: string | null) => (value ? new Date(value).toLocaleString() : null);
 
+const SESSION_STATUS_TONE: Record<string, string> = {
+    OPEN: 'bg-amber-100 text-amber-700',
+    CHECKING: 'bg-cyan-100 text-cyan-700',
+    REVIEW: 'bg-blue-100 text-blue-700',
+    APPROVED: 'bg-emerald-100 text-emerald-700',
+    CANCELLED: 'bg-gray-100 text-gray-600',
+};
+
 const statusBadge = (status?: string) => {
     const tone =
         status === 'RESOLVED'
             ? 'bg-emerald-100 text-emerald-700'
             : status === 'OPEN'
               ? 'bg-amber-100 text-amber-700'
-              : 'bg-gray-100 text-gray-600';
+              : SESSION_STATUS_TONE[status || ''] || 'bg-gray-100 text-gray-600';
     return (
         <Badge variant="outline" className={`text-[10px] font-medium ${tone}`}>
             {status || '—'}
@@ -119,7 +127,13 @@ const ViewCheckDialog = ({ session, open, onClose }: ViewCheckDialogProps) => {
             d.resolutions?.length ||
             d.scannedBarcode ||
             d.actualUnitPrice !== null ||
-            d.actualUnitPrice !== undefined
+            d.actualUnitPrice !== undefined ||
+            d.varianceQuantity !== null ||
+            d.varianceQuantity !== undefined ||
+            d.varianceValue !== null ||
+            d.varianceValue !== undefined ||
+            d.lineValue !== null ||
+            d.lineValue !== undefined
         );
 
     return (
@@ -128,7 +142,7 @@ const ViewCheckDialog = ({ session, open, onClose }: ViewCheckDialogProps) => {
                 <DialogHeader className="shrink-0">
                     <DialogTitle className="flex flex-wrap items-center gap-3">
                         Invoice Check
-                        <Badge variant="default" className="text-xs">
+                        <Badge variant="outline" className={`text-xs ${SESSION_STATUS_TONE[data.status] || ''}`}>
                             {data.status}
                         </Badge>
                         {data.direction ? (
@@ -140,12 +154,39 @@ const ViewCheckDialog = ({ session, open, onClose }: ViewCheckDialogProps) => {
                     </DialogTitle>
                 </DialogHeader>
 
+                {data.summary ? (
+                    <div className="grid shrink-0 grid-cols-2 gap-2 rounded-md border bg-muted/40 p-3 sm:grid-cols-4 lg:grid-cols-6">
+                        {(
+                            [
+                                ['Lines', data.summary.lineCount],
+                                ['Open', data.summary.openCount],
+                                ['Resolved', data.summary.resolvedCount],
+                                ['Discrepancies', data.summary.discrepancyCount],
+                                ['Total Value', fmtPrice(data.summary.totalValue)],
+                                ['Variance Value', fmtPrice(data.summary.varianceValue)],
+                            ] as const
+                        ).map(([label, value]) => (
+                            <div key={label} className="min-w-0">
+                                <div className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</div>
+                                <div
+                                    className={`text-sm font-semibold tabular-nums ${
+                                        label === 'Variance Value' && Number(value) !== 0 ? 'text-red-600' : ''
+                                    }`}
+                                >
+                                    {value ?? '—'}
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                ) : null}
+
                 <div className="grid min-h-0 flex-1 grid-cols-1 gap-6 overflow-y-auto pr-1 md:grid-cols-4">
                     <div className="min-w-0">
                         <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Source</div>
-                        {detailRow('Document Type', data.sourceDocumentType)}
-                        {detailRow('Document Number', data.sourceDocumentNumber)}
-                        {detailRow('Document Id', data.sourceDocumentId)}
+                        {detailRow('Document Type', data.sourceDocument?.type || data.sourceDocumentType)}
+                        {detailRow('Document Number', data.sourceDocument?.number || data.sourceDocumentNumber)}
+                        {detailRow('Document Id', data.sourceDocument?.id || data.sourceDocumentId)}
+                        {detailRow('Document Ref', data.sourceDocument?.reference)}
                         {detailRow('Client Doc Id', data.clientDocumentId)}
                         {detailRow('Stock Movement Doc', data.stockMovementDocumentId)}
                         {detailRow('Location', data.locationId)}
@@ -154,11 +195,18 @@ const ViewCheckDialog = ({ session, open, onClose }: ViewCheckDialogProps) => {
                         <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Parties</div>
                         {detailRow('Creditor', data.companyCreditor?.name || data.companyCreditorName)}
                         {detailRow('Creditor Account', data.companyCreditor?.accountNumber)}
+                        {detailRow('Creditor Email', data.companyCreditor?.emailAddress)}
+                        {detailRow('Creditor Cell', data.companyCreditor?.cellphoneNumber)}
                         {detailRow('Creditor Id', shortId(data.companyCreditorId))}
                         {detailRow('Debtor', data.companyDebtor?.name || data.companyDebtorName)}
                         {detailRow('Debtor Account', data.companyDebtor?.accountNumber)}
+                        {detailRow('Debtor Email', data.companyDebtor?.emailAddress)}
+                        {detailRow('Debtor Cell', data.companyDebtor?.cellphoneNumber)}
                         {detailRow('Debtor Id', shortId(data.companyDebtorId))}
-                        {detailRow('Warehouse', data.warehouse?.name || data.warehouseName || data.warehouseId)}
+                        {detailRow(
+                            'Warehouse',
+                            data.warehouse?.warehouse || data.warehouse?.description || data.warehouseName || data.warehouseId,
+                        )}
                     </div>
                     <div className="min-w-0">
                         <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Activity</div>
@@ -189,7 +237,7 @@ const ViewCheckDialog = ({ session, open, onClose }: ViewCheckDialogProps) => {
                             </div>
                         </div>
                         <div className="max-h-[38vh] overflow-auto rounded-md border">
-                            <table className="w-full min-w-[1180px] text-sm">
+                            <table className="w-full min-w-[1320px] text-sm">
                                 <thead className="sticky top-0 z-10 border-b bg-background text-xs text-muted-foreground">
                                     <tr className="text-left">
                                         <th className="w-6 p-2" />
@@ -203,6 +251,9 @@ const ViewCheckDialog = ({ session, open, onClose }: ViewCheckDialogProps) => {
                                         <th className="p-2 text-right">Unresolved</th>
                                         <th className="p-2 text-right">Exp. Price</th>
                                         <th className="p-2 text-right">Act. Price</th>
+                                        <th className="p-2 text-right">Var. Qty</th>
+                                        <th className="p-2 text-right">Line Value</th>
+                                        <th className="p-2 text-right">Var. Value</th>
                                         <th className="p-2">Discrepancy</th>
                                         <th className="p-2">Status</th>
                                         <th className="p-2">Reason</th>
@@ -289,6 +340,29 @@ const ViewCheckDialog = ({ session, open, onClose }: ViewCheckDialogProps) => {
                                                     <td className="p-2 text-right tabular-nums">
                                                         {fmtPrice(d.actualUnitPrice)}
                                                     </td>
+                                                    <td
+                                                        className={`p-2 text-right font-medium tabular-nums ${
+                                                            Number(d.varianceQuantity) < 0
+                                                                ? 'text-red-600'
+                                                                : Number(d.varianceQuantity) > 0
+                                                                  ? 'text-emerald-600'
+                                                                  : 'text-muted-foreground'
+                                                        }`}
+                                                    >
+                                                        {d.varianceQuantity == null ? '—' : d.varianceQuantity}
+                                                    </td>
+                                                    <td className="p-2 text-right tabular-nums">{fmtPrice(d.lineValue)}</td>
+                                                    <td
+                                                        className={`p-2 text-right font-medium tabular-nums ${
+                                                            Number(d.varianceValue) < 0
+                                                                ? 'text-red-600'
+                                                                : Number(d.varianceValue) > 0
+                                                                  ? 'text-emerald-600'
+                                                                  : 'text-muted-foreground'
+                                                        }`}
+                                                    >
+                                                        {fmtPrice(d.varianceValue)}
+                                                    </td>
                                                     <td className="whitespace-nowrap p-2">
                                                         {d.discrepancyType && d.discrepancyType !== 'NONE' ? (
                                                             <Badge variant="secondary" className="text-[10px]">
@@ -306,7 +380,7 @@ const ViewCheckDialog = ({ session, open, onClose }: ViewCheckDialogProps) => {
 
                                                 {isOpen && detailAvailable ? (
                                                     <tr className="border-b bg-muted/40">
-                                                        <td colSpan={16} className="p-3">
+                                                        <td colSpan={19} className="p-3">
                                                             <div className="grid grid-cols-1 gap-4 text-xs md:grid-cols-2">
                                                                 <div className="min-w-0 space-y-1">
                                                                     <div className="font-semibold uppercase tracking-wide text-muted-foreground">
@@ -318,6 +392,9 @@ const ViewCheckDialog = ({ session, open, onClose }: ViewCheckDialogProps) => {
                                                                     {detailRow('Scanned Barcode', scanned)}
                                                                     {detailRow('Expected Unit Price', fmtPrice(d.expectedUnitPrice))}
                                                                     {detailRow('Actual Unit Price', fmtPrice(d.actualUnitPrice))}
+                                                                    {detailRow('Line Value', fmtPrice(d.lineValue))}
+                                                                    {detailRow('Variance Qty', d.varianceQuantity)}
+                                                                    {detailRow('Variance Value', fmtPrice(d.varianceValue))}
                                                                     {detailRow('Reason Id', shortId(d.reasonId))}
                                                                     {detailRow('Notes', d.notes)}
                                                                 </div>

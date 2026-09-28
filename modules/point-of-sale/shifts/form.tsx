@@ -27,6 +27,12 @@ interface ShiftFormProps {
     editData: ShiftDetails | null;
 }
 
+// Reaching onSuccess means the request itself succeeded (HTTP 2xx). Only an
+// explicit `success: false` is treated as a business failure, so a create whose
+// payload omits the flag still reports green instead of replaying the backend's
+// own "created successfully" text through toast.error.
+const isBusinessFailure = (data?: { success?: boolean }) => data?.success === false;
+
 const ShiftForm = ({ open, editData, onClose }: ShiftFormProps) => {
     const createItemData = useCreateShift();
     const updateItemData = useUpdateShift();
@@ -60,43 +66,41 @@ const ShiftForm = ({ open, editData, onClose }: ShiftFormProps) => {
         return payload;
     }
 
-    function onSubmit(values: ShiftCreateSchema | ShiftUpdateSchema) {
-        if (editData) {
-            if (!editData.id) return toast.error('Shift ID is required');
+function onSubmit(values: ShiftCreateSchema | ShiftUpdateSchema) {
+    if (editData) {
+        if (!editData.id) return toast.error('Shift ID is required');
 
-            return updateItemData.mutate({ ...buildCreatePayload(values as ShiftCreateSchema), id: editData.id } as ShiftUpdateSchema, {
-                onSuccess: (data) => {
-                    if (data.success) {
-                        toast.success('Shift updated successfully');
-                        form.reset();
-                        onClose();
-                    } else {
-                        // @ts-ignore
-                        toast.error(data?.message || 'Shift updation failed');
-                    }
-                },
-                onError: (error: any) => {
-                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
-                },
-            });
-        }
-
-        createItemData.mutate(buildCreatePayload(values as ShiftCreateSchema) as ShiftCreateSchema, {
+        return updateItemData.mutate({ ...buildCreatePayload(values as ShiftCreateSchema), id: editData.id } as ShiftUpdateSchema, {
             onSuccess: (data) => {
-                if (data.success) {
-                    toast.success('Shift created successfully');
-                    form.reset();
-                    onClose();
-                } else {
-                    // @ts-ignore
-                    toast.error(data?.message || 'Shift creation failed');
+                if (isBusinessFailure(data)) {
+                    toast.error(data?.message || 'Shift updation failed');
+                    return;
                 }
+                toast.success('Shift updated successfully');
+                form.reset();
+                onClose();
             },
             onError: (error: any) => {
                 toast.error(error?.response?.data?.message || 'Internal Server Error!');
             },
         });
     }
+
+    createItemData.mutate(buildCreatePayload(values as ShiftCreateSchema) as ShiftCreateSchema, {
+        onSuccess: (data) => {
+            if (isBusinessFailure(data)) {
+                toast.error(data?.message || 'Shift creation failed');
+                return;
+            }
+            toast.success('Shift created successfully');
+            form.reset();
+            onClose();
+        },
+        onError: (error: any) => {
+            toast.error(error?.response?.data?.message || 'Internal Server Error!');
+        },
+    });
+}
 
     function onOpenChange() {
         form.reset();
@@ -105,19 +109,19 @@ const ShiftForm = ({ open, editData, onClose }: ShiftFormProps) => {
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-[540px]">
-                <DialogHeader>
+            <DialogContent className="flex max-h-[90vh] flex-col overflow-hidden sm:max-w-[540px]">
+                <DialogHeader className="shrink-0">
                     <DialogTitle>{isEditing ? 'Edit Shift' : 'Add New Shift'}</DialogTitle>
                 </DialogHeader>
 
                 <Form {...form}>
-                    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
-                        <div className="mb-0 grid gap-6 py-4">
-                            <div className="flex items-start gap-4">
-                                <Label htmlFor="tillNumber" className="mt-2 min-w-[120px] text-sm font-medium">
+                    <form onSubmit={handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col gap-6">
+                        <div className="grid min-h-0 flex-1 gap-6 overflow-y-auto py-4 pr-1">
+                            <div className="grid gap-1.5 sm:grid-cols-[minmax(0,120px)_minmax(0,1fr)] sm:items-start sm:gap-4">
+                                <Label htmlFor="tillNumber" className="mt-2 min-w-0 text-sm font-medium">
                                     Till <MandatoryField />
                                 </Label>
-                                <div className="flex-1">
+                                <div className="min-w-0">
                                     <FormField
                                         control={control}
                                         name="tillNumber"
@@ -144,11 +148,11 @@ const ShiftForm = ({ open, editData, onClose }: ShiftFormProps) => {
                                 </div>
                             </div>
 
-                            <div className="flex items-start gap-4">
-                                <Label htmlFor="storeId" className="mt-2 min-w-[120px] text-sm font-medium">
+                            <div className="grid gap-1.5 sm:grid-cols-[minmax(0,120px)_minmax(0,1fr)] sm:items-start sm:gap-4">
+                                <Label htmlFor="storeId" className="mt-2 min-w-0 text-sm font-medium">
                                     Store <MandatoryField />
                                 </Label>
-                                <div className="flex-1">
+                                <div className="min-w-0">
                                     <FormField
                                         control={control}
                                         name="storeId"
@@ -176,11 +180,11 @@ const ShiftForm = ({ open, editData, onClose }: ShiftFormProps) => {
                                 </div>
                             </div>
 
-                            <div className="flex items-start gap-4">
-                                <Label htmlFor="currentShiftNumber" className="min-w-[120px] text-sm font-medium">
+                            <div className="grid gap-1.5 sm:grid-cols-[minmax(0,120px)_minmax(0,1fr)] sm:items-start sm:gap-4">
+                                <Label htmlFor="currentShiftNumber" className="min-w-0 text-sm font-medium">
                                     Current Shift Number
                                 </Label>
-                                <div className="flex-1">
+                                <div className="min-w-0">
                                     <FormField
                                         control={control}
                                         name="currentShiftNumber"
@@ -197,7 +201,7 @@ const ShiftForm = ({ open, editData, onClose }: ShiftFormProps) => {
                             </div>
                         </div>
 
-                        <div className="flex justify-end gap-3">
+                        <div className="flex shrink-0 justify-end gap-3">
                             <Button type="button" variant="outline" onClick={onClose}>
                                 Cancel
                             </Button>

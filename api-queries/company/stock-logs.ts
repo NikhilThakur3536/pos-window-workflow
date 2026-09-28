@@ -44,9 +44,16 @@ export interface StockInventoryLogDetails {
     unitCost: number;
     totalValue: number;
     variance?: number;
-    warehouseId?: string;
+    batchNumber?: string | null;
+    // A count is scoped either to a warehouse or to a store, never both: the API
+    // returns CompanyStockWarehouse with warehouseId set, or CompanyDebtor with a
+    // null warehouseId. Exactly one of the two is null on any given row.
+    warehouseId?: string | null;
+    CompanyStockWarehouse?: WarehouseDetails | null;
+    companyDebtorId?: string | null;
+    CompanyDebtor?: CompanyCreditor | null;
+    // Older payloads used these lower-camel keys; kept so both shapes resolve.
     warehouse?: WarehouseDetails | null;
-    companyDebtorId?: string;
     companyDebtor?: CompanyCreditor | null;
     status: 'ACTIVE' | 'INACTIVE';
     createdAt: string;

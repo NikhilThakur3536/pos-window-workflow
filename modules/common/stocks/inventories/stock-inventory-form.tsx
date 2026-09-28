@@ -532,9 +532,19 @@ const StockInventoryForm = ({
                                                 <FormControl>
                                                     <Input
                                                         type="number"
+                                                        min={0}
                                                         {...field}
                                                         value={field.value ?? ''}
-                                                        onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
+                                                        onChange={(e) =>
+                                                            // valueAsNumber is NaN only when the input is
+                                                            // empty. A truthiness check would turn a
+                                                            // deliberate 0 into '' and blank the field.
+                                                            field.onChange(
+                                                                Number.isNaN(e.target.valueAsNumber)
+                                                                    ? ''
+                                                                    : e.target.valueAsNumber,
+                                                            )
+                                                        }
                                                         className="h-7 text-xs"
                                                     />
                                                 </FormControl>
@@ -554,7 +564,13 @@ const StockInventoryForm = ({
                                                         type="number"
                                                         {...field}
                                                         value={field.value ?? ''}
-                                                        onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
+                                                        onChange={(e) =>
+                                                            field.onChange(
+                                                                Number.isNaN(e.target.valueAsNumber)
+                                                                    ? ''
+                                                                    : e.target.valueAsNumber,
+                                                            )
+                                                        }
                                                         className="h-7 text-xs"
                                                     />
                                                 </FormControl>

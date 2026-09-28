@@ -2359,6 +2359,13 @@ export const apiUrls = {
         },
     },
 
+    stockMovements: {
+        all: {
+            url: '/api/company/stockMovement/all',
+            method: 'POST',
+        },
+    },
+
     labelTemplate: {
         generateImportBatchLabels: {
             url: '/api/company/labelTemplate/generateImportBatchLabels',

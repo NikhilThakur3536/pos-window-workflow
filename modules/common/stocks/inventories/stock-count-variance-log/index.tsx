@@ -84,10 +84,19 @@ const StockCountVarianceLog = ({ stockId }: StockCountVarianceLogProps) => {
             },
         },
         {
-            accessorKey: 'warehouse.name',
+            accessorKey: 'CompanyStockWarehouse.warehouse',
             header: 'Warehouse',
             cell: ({ row }) => {
-                const name = row.original.warehouse?.name || row.original.warehouse?.warehouse || '—';
+                const wh = row.original.CompanyStockWarehouse || row.original.warehouse;
+                // The API pads these values, e.g. "warehouse1 ", so trim before display.
+                const name = (wh?.warehouse || wh?.name || wh?.description || '').trim();
+                if (!name) {
+                    return (
+                        <div className="flex items-center gap-2 text-muted-foreground">
+                            <Warehouse className="!h-4 !w-4" /> —
+                        </div>
+                    );
+                }
                 return (
                     <div className="flex items-center gap-2">
                         <Warehouse className="!h-4 !w-4" /> {name}
@@ -96,13 +105,27 @@ const StockCountVarianceLog = ({ stockId }: StockCountVarianceLogProps) => {
             },
         },
         {
-            accessorKey: 'companyDebtor.name',
+            accessorKey: 'CompanyDebtor.name',
             header: 'Store',
             cell: ({ row }) => {
-                const name = row.original.companyDebtor?.name || '—';
+                const debtor = row.original.CompanyDebtor || row.original.companyDebtor;
+                const name = (debtor?.name || '').trim();
+                if (!name) {
+                    return (
+                        <div className="flex items-center gap-2 text-muted-foreground">
+                            <Store className="!h-4 !w-4" /> —
+                        </div>
+                    );
+                }
+                const accountNumber = (debtor?.accountNumber || '').trim();
                 return (
-                    <div className="flex items-center gap-2">
-                        <Store className="!h-4 !w-4" /> {name}
+                    <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                            <Store className="!h-4 !w-4" /> {name}
+                        </div>
+                        {accountNumber ? (
+                            <div className="pl-6 text-xs text-muted-foreground">{accountNumber}</div>
+                        ) : null}
                     </div>
                 );
             },

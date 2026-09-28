@@ -363,8 +363,134 @@ export type InvoiceCheckDirection = (typeof INVOICE_CHECK_DIRECTIONS)[number];
 export const INVOICE_CHECK_STATUSES = ['OPEN', 'CHECKING', 'REVIEW', 'APPROVED', 'CANCELLED'] as const;
 export type InvoiceCheckStatus = (typeof INVOICE_CHECK_STATUSES)[number];
 
-export const INVOICE_DISCREPANCY_ACTIONS = ['CLAIM', 'RETURN', 'REJECT'] as const;
+export const INVOICE_DISCREPANCY_ACTIONS = ['ACCEPT', 'RETURN', 'CLAIM', 'ADJUST', 'REJECT'] as const;
 export type InvoiceDiscrepancyAction = (typeof INVOICE_DISCREPANCY_ACTIONS)[number];
+
+// Linkage documents available when resolving a discrepancy. RETURNED_GOODS and
+// RETURN_NOTE are intentionally absent: the Goods Return screen posts to
+// /api/company/debitNote/create, so a goods return IS a Debit Note and the
+// backend reverses stock off that document.
+export const INVOICE_LINKED_DOCUMENT_TYPES = [
+    'DEBIT_NOTE',
+    'CREDIT_NOTE',
+    'GOODS_RECEIVING_CLAIM',
+    'STOCK_MOVEMENT',
+] as const;
+export type InvoiceLinkedDocumentType = (typeof INVOICE_LINKED_DOCUMENT_TYPES)[number];
+
+// Which linkage types each action accepts. ACCEPT and REJECT resolve the line on
+// their own and require no linkage.
+export const INVOICE_LINKED_DOCUMENT_TYPES_BY_ACTION: Record<
+    string,
+    readonly InvoiceLinkedDocumentType[]
+> = {
+    RETURN: ['DEBIT_NOTE', 'CREDIT_NOTE', 'STOCK_MOVEMENT'],
+    CLAIM: ['DEBIT_NOTE', 'CREDIT_NOTE', 'GOODS_RECEIVING_CLAIM'],
+    ADJUST: ['DEBIT_NOTE', 'CREDIT_NOTE', 'STOCK_MOVEMENT'],
+    ACCEPT: [],
+    REJECT: [],
+};
+
+export const linkedDocumentTypesForAction = (action?: string): readonly InvoiceLinkedDocumentType[] =>
+    INVOICE_LINKED_DOCUMENT_TYPES_BY_ACTION[action || ''] || [];
+
+// The backend accepts either the document UUID or its printed number, so the
+// picker sends the printed number when the source row exposes one and falls back
+// to the UUID otherwise (goods receiving claims carry no printed number).
+export interface InvoiceLinkageDocument {
+    id: string;
+    value: string;
+    label: string;
+    meta?: string;
+}
+
+const LINKAGE_NUMBER_FIELDS = [
+    'debitNoteNumber',
+    'creditNoteNumber',
+    'claimNumber',
+    'number',
+    'documentNumber',
+    'stockMovementNumber',
+    'movementNumber',
+    'reference',
+    'referenceNumber',
+    'supplierInvoiceNumber',
+];
+
+const pickString = (row: Record<string, unknown>, keys: string[]): string | undefined => {
+    for (const key of keys) {
+        const value = row[key];
+        if (typeof value === 'string' && value.trim()) return value.trim();
+        if (typeof value === 'number') return String(value);
+    }
+    return undefined;
+};
+
+const normalizeLinkageRow = (raw: unknown): InvoiceLinkageDocument | null => {
+    if (!raw || typeof raw !== 'object') return null;
+    const row = raw as Record<string, unknown>;
+    const id = pickString(row, ['id', 'stockMovementId', 'claimId']);
+    if (!id) return null;
+
+    const number = pickString(row, LINKAGE_NUMBER_FIELDS);
+    const date = pickString(row, ['debitNoteDate', 'creditNoteDate', 'claimDate', 'movementDate', 'date', 'createdAt']);
+    const party =
+        (row.CompanyCreditor as { name?: string } | undefined)?.name ||
+        (row.CompanyDebtor as { name?: string } | undefined)?.name ||
+        pickString(row, ['name']);
+
+    const label = number || id;
+    return {
+        id,
+        value: number || id,
+        label,
+        meta: [date, party].filter(Boolean).join(' · ') || undefined,
+    };
+};
+
+const extractRows = (payload: unknown): unknown[] => {
+    if (Array.isArray(payload)) return payload;
+    if (!payload || typeof payload !== 'object') return [];
+    const data = (payload as { data?: unknown }).data;
+    if (Array.isArray(data)) return data;
+    if (data && typeof data === 'object' && Array.isArray((data as { rows?: unknown }).rows)) {
+        return (data as { rows: unknown[] }).rows;
+    }
+    return [];
+};
+
+export async function getInvoiceLinkageDocuments(
+    type: InvoiceLinkedDocumentType,
+): Promise<{ success: boolean; message?: string; data: InvoiceLinkageDocument[] }> {
+    const map = {
+        DEBIT_NOTE: apiUrls.goodsReturn.list,
+        CREDIT_NOTE: apiUrls.creditNotes.list,
+        GOODS_RECEIVING_CLAIM: apiUrls.goodsReceivingClaims.all,
+        STOCK_MOVEMENT: apiUrls.stockMovements.all,
+    } as const;
+    const endpoint = map[type];
+
+    const response = await axiosInstance({
+        url: endpoint.url,
+        method: endpoint.method,
+        data: { limit: 100 },
+    });
+
+    const rows = extractRows(response?.data)
+        .map((row) => normalizeLinkageRow(row))
+        .filter((row): row is InvoiceLinkageDocument => !!row);
+
+    return { success: true, data: rows };
+}
+
+export const useGetInvoiceLinkageDocuments = (type?: InvoiceLinkedDocumentType) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.invoiceChecking), 'linkage-documents', type],
+        queryFn: () => getInvoiceLinkageDocuments(type as InvoiceLinkedDocumentType),
+        enabled: !!type,
+        staleTime: 60 * 1000,
+    });
+};
 
 export const INVOICE_DISCREPANCY_TYPES = ['SHORT', 'EXCESS', 'DAMAGED', 'WRONG_ITEM', 'PRICE', 'EXPIRY','NONE'] as const;
 export type InvoiceDiscrepancyType = (typeof INVOICE_DISCREPANCY_TYPES)[number];
@@ -410,6 +536,39 @@ export interface InvoiceCheckPartyRef {
     id?: string;
     name?: string;
     accountNumber?: string;
+    emailAddress?: string | null;
+    cellphoneNumber?: string | null;
+}
+
+// The warehouse object is keyed on `warehouse`/`description`, not `name`.
+export interface InvoiceCheckWarehouseRef {
+    id?: string;
+    warehouse?: string;
+    description?: string | null;
+    status?: string;
+    excludeFromAvailableStock?: boolean;
+}
+
+export interface InvoiceCheckSourceDocumentRef {
+    type?: string;
+    id?: string;
+    number?: string | null;
+    reference?: string | null;
+}
+
+// Server-computed roll-up of the discrepancy lines on the session.
+export interface InvoiceCheckSummary {
+    lineCount?: number;
+    openCount?: number;
+    resolvedCount?: number;
+    discrepancyCount?: number;
+    expectedQuantity?: number;
+    actualQuantity?: number;
+    acceptedQuantity?: number;
+    rejectedQuantity?: number;
+    unresolvedQuantity?: number;
+    totalValue?: number;
+    varianceValue?: number;
 }
 
 export interface InvoiceCheckingStockDetail {
@@ -457,6 +616,10 @@ export interface InvoiceCheckDiscrepancy {
     scannedBarcode?: string | null;
     stockDetail?: InvoiceCheckingStockDetail | null;
     resolutions?: InvoiceCheckResolution[];
+    // Signed deltas against the expected line: actual - expected, and its money value.
+    varianceQuantity?: number;
+    lineValue?: number;
+    varianceValue?: number;
     createdBy?: string | null;
     createdAt?: string;
     updatedAt?: string;
@@ -477,7 +640,9 @@ export interface InvoiceCheckingSession {
     companyCreditor?: InvoiceCheckPartyRef | null;
     warehouseId?: string | null;
     warehouseName?: string;
-    warehouse?: { id?: string; name?: string } | null;
+    warehouse?: InvoiceCheckWarehouseRef | null;
+    sourceDocument?: InvoiceCheckSourceDocumentRef | null;
+    summary?: InvoiceCheckSummary | null;
     locationId?: string | null;
     stockMovementDocumentId?: string | null;
     notes?: string | null;
@@ -719,11 +884,11 @@ export const useCheckInvoiceCheck = () => {
 
 export interface InvoiceCheckResolutionInput {
     discrepancyId?: string;
-    action?: string;
+    action?: InvoiceDiscrepancyAction;
     quantity?: number;
     reasonId?: string;
     reason?: string;
-    linkedDocumentType?: string;
+    linkedDocumentType?: InvoiceLinkedDocumentType;
     linkedDocumentId?: string;
 }
 

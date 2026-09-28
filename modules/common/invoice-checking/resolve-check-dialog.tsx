@@ -12,11 +12,16 @@ import {
     useResolveInvoiceCheck,
     useGetReasonMasterList,
     useGetInvoiceCheckById,
+    useGetInvoiceLinkageDocuments,
     type InvoiceCheckingSession,
     type InvoiceCheckResolution,
     type InvoiceCheckResolutionInput,
+    type InvoiceDiscrepancyAction,
+    type InvoiceLinkedDocumentType,
     type ResolveInvoiceCheckInput,
     INVOICE_DISCREPANCY_ACTIONS,
+    INVOICE_LINKED_DOCUMENT_TYPES,
+    linkedDocumentTypesForAction,
 } from '@/api-queries/invoice-checking';
 import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approval-required';
 import ApprovalDialog from '@/components/approval/ApprovalDialog';
@@ -26,12 +31,12 @@ interface ResolveRow {
     sequenceNo?: number;
     description?: string;
     expectedQuantity?: number;
-    action: string;
+    action: InvoiceDiscrepancyAction;
     availableQty: number;
     quantity: number;
     reasonId?: string;
     reason: string;
-    linkedDocumentType?: string;
+    linkedDocumentType?: InvoiceLinkedDocumentType;
     linkedDocumentId?: string;
 }
 
@@ -41,7 +46,84 @@ interface ResolveCheckDialogProps {
     onClose: () => void;
 }
 
-const LINKED_DOCUMENT_TYPES = ['CREDIT_NOTE_REQ', 'RETURN_NOTE', 'CREDIT_NOTE', 'RETURN_ORDER', 'OTHER'] as const;
+const LinkageFields = ({
+    action,
+    linkedDocumentType,
+    linkedDocumentId,
+    onTypeChange,
+    onIdChange,
+}: {
+    action: InvoiceDiscrepancyAction;
+    linkedDocumentType?: InvoiceLinkedDocumentType;
+    linkedDocumentId?: string;
+    onTypeChange: (type: InvoiceLinkedDocumentType) => void;
+    onIdChange: (id: string) => void;
+}) => {
+    const allowedTypes = linkedDocumentTypesForAction(action);
+    const { data: docsRes, isFetching } = useGetInvoiceLinkageDocuments(linkedDocumentType);
+
+    const documents = useMemo(() => {
+        const seen = new Set<string>();
+        return (docsRes?.data || []).filter((doc) => {
+            if (seen.has(doc.value)) return false;
+            seen.add(doc.value);
+            return true;
+        });
+    }, [docsRes]);
+
+    if (!allowedTypes.length) {
+        return (
+            <td className="p-2 text-xs text-muted-foreground" colSpan={2}>
+                {action} needs no linked document
+            </td>
+        );
+    }
+
+    return (
+        <>
+            <td className="p-2">
+                <Select value={linkedDocumentType || ''} onValueChange={(value) => onTypeChange(value as InvoiceLinkedDocumentType)}>
+                    <SelectTrigger className="h-8 w-44">
+                        <SelectValue placeholder="Select doc" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {allowedTypes.map((type) => (
+                            <SelectItem key={type} value={type}>
+                                {type.replace(/_/g, ' ')}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+            </td>
+            <td className="p-2">
+                <Select
+                    value={linkedDocumentId || ''}
+                    onValueChange={onIdChange}
+                    disabled={!linkedDocumentType}
+                >
+                    <SelectTrigger className="h-8 w-44">
+                        <SelectValue
+                            placeholder={!linkedDocumentType ? 'Pick a type first' : isFetching ? 'Loading…' : 'Select document'}
+                        />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {!isFetching && !documents.length ? (
+                            <SelectItem value="__empty" disabled>
+                                No documents found
+                            </SelectItem>
+                        ) : null}
+                        {documents.map((doc) => (
+                            <SelectItem key={doc.value} value={doc.value}>
+                                <span className="block truncate font-medium">{doc.label}</span>
+                                {doc.meta ? <span className="block truncate text-xs text-muted-foreground">{doc.meta}</span> : null}
+                            </SelectItem>
+                        ))}
+                    </SelectContent>
+                </Select>
+            </td>
+        </>
+    );
+};
 
 const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps) => {
     const resolveMutation = useResolveInvoiceCheck();
@@ -71,23 +153,38 @@ const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps)
             const rejected = Number(d.rejectedQuantity) || 0;
             const unresolved = Number(d.unresolvedQuantity) || 0;
             const other = Number(d.quantity) || 0;
-            const total = rejected || unresolved || other;
+            // The resolvable quantity is the size of the mismatch, which the API
+            // reports as a signed variance (actual - expected). A shortage of one
+            // arrives as varianceQuantity: -1 with rejectedQuantity and
+            // unresolvedQuantity both still "0.000", so those counters alone would
+            // wrongly report the line as having nothing to resolve.
+            const variance = Math.abs(Number(d.varianceQuantity) || 0);
+            const total = variance || rejected || unresolved || other;
             const resolvedSoFar = priorQty({ resolutions: d.resolutions || [] });
             const availableQty = Math.max(total - resolvedSoFar, 0);
             const existingResolution = (d.resolutions || []).find((r) => r.linkedDocumentType);
+
+            const action = (INVOICE_DISCREPANCY_ACTIONS.find((a) => a === existingResolution?.action) ||
+                'RETURN') as InvoiceDiscrepancyAction;
+            const allowedTypes = linkedDocumentTypesForAction(action);
+            // Drop legacy linkage (RETURN_NOTE, CREDIT_NOTE_REQ, RETURN_ORDER, OTHER)
+            // that is not valid for this action.
+            const existingType = INVOICE_LINKED_DOCUMENT_TYPES.find((t) => t === existingResolution?.linkedDocumentType);
+            const linkedDocumentType =
+                existingType && allowedTypes.includes(existingType) ? existingType : undefined;
 
             return {
                 discrepancyId: d.id,
                 sequenceNo: d.sequenceNo,
                 description: d.stockDetail?.description || d.description || d.itemCode || d.companyStockDetailId || '',
                 expectedQuantity: expected || Number(d.actualQuantity) || 0,
-                action: 'RETURN' as string,
+                action,
                 availableQty,
                 quantity: availableQty,
                 reasonId: d.reasonId || '',
                 reason: d.reason || '',
-                linkedDocumentType: existingResolution?.linkedDocumentType || '',
-                linkedDocumentId: existingResolution?.linkedDocumentId || '',
+                linkedDocumentType,
+                linkedDocumentId: linkedDocumentType ? existingResolution?.linkedDocumentId || '' : '',
             };
         });
 
@@ -108,18 +205,33 @@ const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps)
         setRows((prev) => prev.map((row, idx) => (idx === index ? { ...row, ...patch } : row)));
     };
 
+    const updateAction = (index: number, action: InvoiceDiscrepancyAction) => {
+        const row = rows[index];
+        const allowed = linkedDocumentTypesForAction(action);
+        const keep = row.linkedDocumentType && allowed.includes(row.linkedDocumentType);
+        updateRow(index, {
+            action,
+            ...(keep ? {} : { linkedDocumentType: undefined, linkedDocumentId: '' }),
+        });
+    };
+
+    const updateLinkedDocumentType = (index: number, type: InvoiceLinkedDocumentType) => {
+        updateRow(index, { linkedDocumentType: type, linkedDocumentId: '' });
+    };
+
     const buildPayload = (): ResolveInvoiceCheckInput => ({
         id: session?.id || '',
         ...(reason ? { reason } : {}),
         resolutions: rows.map((r) => {
+            const needsLinkage = linkedDocumentTypesForAction(r.action).length > 0;
             const resolution: InvoiceCheckResolutionInput = {
                 ...(r.discrepancyId ? { discrepancyId: r.discrepancyId } : {}),
                 action: r.action,
                 quantity: r.quantity || 0,
                 reasonId: r.reasonId,
                 ...(r.reason ? { reason: r.reason } : {}),
-                ...(r.linkedDocumentType ? { linkedDocumentType: r.linkedDocumentType } : {}),
-                ...(r.linkedDocumentId ? { linkedDocumentId: r.linkedDocumentId } : {}),
+                ...(needsLinkage && r.linkedDocumentType ? { linkedDocumentType: r.linkedDocumentType } : {}),
+                ...(needsLinkage && r.linkedDocumentId ? { linkedDocumentId: r.linkedDocumentId } : {}),
             };
             return resolution;
         }),
@@ -164,8 +276,15 @@ const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps)
             if (!r.quantity || r.quantity <= 0) return toast.error(`Enter the quantity to resolve for ${label}`);
             if (r.quantity > r.availableQty) return toast.error(`Quantity exceeds the resolvable quantity for ${label}`);
             if (!r.reasonId) return toast.error(`Select a resolution reason for ${label}`);
-            if (r.action === 'RETURN' && !r.linkedDocumentType)
-                return toast.error(`A linked document type (e.g. Return Note) is required for ${label}`);
+            if (linkedDocumentTypesForAction(r.action).length > 0) {
+                if (!r.linkedDocumentType)
+                    return toast.error(
+                        `${r.action} needs a linked document type (Debit Note, Credit Note${
+                            r.action === 'CLAIM' ? ', Goods Receiving Claim' : ', Stock Movement'
+                        }) for ${label}`,
+                    );
+                if (!r.linkedDocumentId) return toast.error(`Select the linked document for ${label}`);
+            }
         }
         setIsPending(true);
         submitWithToken(buildPayload());
@@ -216,8 +335,8 @@ const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps)
                     </DialogHeader>
 
                     {rows.length ? (
-                        <div className="max-h-[55vh] overflow-y-auto rounded-md border">
-                            <table className="w-full text-sm">
+                        <div className="max-h-[55vh] overflow-auto rounded-md border">
+                            <table className="w-full min-w-[1080px] text-sm">
                                 <thead className="border-b text-xs text-muted-foreground">
                                     <tr className="text-left">
                                         <th className="p-2">Description</th>
@@ -240,7 +359,10 @@ const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps)
                                                 </div>
                                             </td>
                                             <td className="p-2">
-                                                <Select value={row.action} onValueChange={(value) => updateRow(index, { action: value })}>
+                                                <Select
+                                                    value={row.action}
+                                                    onValueChange={(value) => updateAction(index, value as InvoiceDiscrepancyAction)}
+                                                >
                                                     <SelectTrigger className="h-8 w-32">
                                                         <SelectValue />
                                                     </SelectTrigger>
@@ -291,31 +413,13 @@ const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps)
                                                     onChange={(e) => updateRow(index, { reason: e.target.value })}
                                                 />
                                             </td>
-                                            <td className="p-2">
-                                                <Select
-                                                    value={row.linkedDocumentType || ''}
-                                                    onValueChange={(value) => updateRow(index, { linkedDocumentType: value })}
-                                                >
-                                                    <SelectTrigger className="h-8 w-40">
-                                                        <SelectValue placeholder="Select doc" />
-                                                    </SelectTrigger>
-                                                    <SelectContent>
-                                                        {LINKED_DOCUMENT_TYPES.map((type) => (
-                                                            <SelectItem key={type} value={type}>
-                                                                {type.replace(/_/g, ' ')}
-                                                            </SelectItem>
-                                                        ))}
-                                                    </SelectContent>
-                                                </Select>
-                                            </td>
-                                            <td className="p-2">
-                                                <Input
-                                                    className="h-8 w-36"
-                                                    placeholder="Doc id"
-                                                    value={row.linkedDocumentId || ''}
-                                                    onChange={(e) => updateRow(index, { linkedDocumentId: e.target.value })}
-                                                />
-                                            </td>
+                                            <LinkageFields
+                                                action={row.action}
+                                                linkedDocumentType={row.linkedDocumentType}
+                                                linkedDocumentId={row.linkedDocumentId}
+                                                onTypeChange={(type) => updateLinkedDocumentType(index, type)}
+                                                onIdChange={(id) => updateRow(index, { linkedDocumentId: id })}
+                                            />
                                         </tr>
                                     ))}
                                 </tbody>
@@ -323,7 +427,7 @@ const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps)
                         </div>
                     ) : (
                         <p className="py-6 text-center text-sm text-muted-foreground">
-                            This check has no rejected or unresolved quantities to resolve.
+                            Every line on this check already matches, or its variance has been fully resolved.
                         </p>
                     )}
 
