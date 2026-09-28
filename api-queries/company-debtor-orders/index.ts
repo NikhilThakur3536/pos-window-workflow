@@ -913,3 +913,172 @@ export const useDeleteCompanyDebtorOrderConfiguration = () => {
         },
     });
 };
+
+// --------------------------------------- 3230 INVENTORY POSTING STATUS ---------------------------------------
+//
+// Whether an order's stock has been posted is decided by the store's configured trigger
+// (see 3229 storeInventorySalesConfiguration). The trigger active when the order was placed is
+// snapshotted onto the order, so later config changes never re-trigger posting for old orders.
+
+export const INVENTORY_POSTING_TRIGGERS = ['ACCOUNT_SALE', 'DELIVERY_CONFIRMATION'] as const;
+export type InventoryPostingTrigger = (typeof INVENTORY_POSTING_TRIGGERS)[number];
+
+export const INVENTORY_POSTING_SOURCES = ['ACCOUNT_SALE', 'DELIVERY_CONFIRMATION'] as const;
+export type InventoryPostingSource = (typeof INVENTORY_POSTING_SOURCES)[number];
+
+export interface CompanyDebtorOrderInventoryPostingStatus {
+    saleOrderId: string;
+    companyDebtorId?: string | null;
+    // Trigger captured at order time - the authority for this order.
+    inventoryPostingTriggerSnapshot?: InventoryPostingTrigger | null;
+    inventoryPosted: boolean;
+    inventoryPostedAt?: string | null;
+    inventoryPostingSource?: InventoryPostingSource | null;
+    postedItemCount?: number;
+    message?: string;
+}
+
+export interface GetInventoryPostingStatusInput {
+    saleOrderId: string;
+    companyDebtorId?: string;
+}
+
+export interface GetInventoryPostingStatusResponse {
+    success: boolean;
+    message: string;
+    data?: CompanyDebtorOrderInventoryPostingStatus;
+}
+
+export async function getInventoryPostingStatus(
+    data: GetInventoryPostingStatusInput,
+): Promise<GetInventoryPostingStatusResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.companyDebtorOrder.inventoryPostingStatus.url,
+            method: apiUrls.companyDebtorOrder.inventoryPostingStatus.method,
+            data,
+        })
+    ).data;
+}
+
+export const useGetInventoryPostingStatus = (saleOrderId?: string | null, companyDebtorId?: string | null) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.companyDebtorOrder), 'inventory-posting-status', saleOrderId, companyDebtorId],
+        queryFn: async () =>
+            await getInventoryPostingStatus({ saleOrderId: saleOrderId as string, companyDebtorId: companyDebtorId ?? undefined }),
+        enabled: !!saleOrderId,
+        staleTime: 60 * 1000,
+    });
+};
+
+// --------------------------------------- 3231 CREATE ACCOUNT SALE ---------------------------------------
+//
+// Account Sale is the point where a store pays for the goods it has picked. The preview endpoint is
+// authoritative for what may be invoiced: it returns the maximum invoiceable quantity per line, and the
+// create endpoint rejects any line that exceeds it. This flow is never routed through the normal
+// Account Sale create endpoint.
+
+export interface AccountSalePreviewItem {
+    salesOrderItemId: string;
+    companyStockDetailId: string;
+    description?: string;
+    itemCode?: string;
+    barcode?: string;
+    unitPrice: number;
+    quantity: number;
+    pickedQuantity: number;
+    alreadyInvoicedQuantity: number;
+    // Hard ceiling for this line. The UI clamps input to it and the backend re-validates it.
+    maxInvoiceableQuantity: number;
+    lineTotal?: number;
+}
+
+export interface AccountSalePreview {
+    saleOrderId: string;
+    companyDebtorId?: string | null;
+    invoiceNumber?: string | null;
+    currency?: string | null;
+    items: AccountSalePreviewItem[];
+    subtotal?: number;
+    taxAmount?: number;
+    grandTotal?: number;
+    maxInvoiceableQuantity?: number;
+    message?: string;
+}
+
+export interface GetAccountSalePreviewInput {
+    saleOrderId: string;
+    companyDebtorId?: string;
+}
+
+export interface GetAccountSalePreviewResponse {
+    success: boolean;
+    message: string;
+    data?: AccountSalePreview;
+}
+
+export async function getAccountSalePreview(
+    data: GetAccountSalePreviewInput,
+): Promise<GetAccountSalePreviewResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.companyDebtorOrder.invoicePreview.url,
+            method: apiUrls.companyDebtorOrder.invoicePreview.method,
+            data,
+        })
+    ).data;
+}
+
+export const useGetAccountSalePreview = (saleOrderId?: string | null, companyDebtorId?: string | null) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.companyDebtorOrder), 'account-sale-preview', saleOrderId, companyDebtorId],
+        queryFn: async () =>
+            await getAccountSalePreview({ saleOrderId: saleOrderId as string, companyDebtorId: companyDebtorId ?? undefined }),
+        enabled: !!saleOrderId,
+        staleTime: 30 * 1000,
+    });
+};
+
+export interface CreateAccountSaleInput {
+    saleOrderId: string;
+    companyDebtorId?: string;
+    invoiceDate: string;
+    lifecycleVersion: number;
+    clientEventId: string;
+    items: Array<{ salesOrderItemId: string; quantity: number }>;
+    notes?: string;
+    approvalToken?: string;
+}
+
+export interface CreateAccountSaleResult {
+    saleOrderId: string;
+    invoiceId?: string;
+    invoiceNumber?: string;
+    inventoryPosted?: boolean;
+    inventoryPostedAt?: string | null;
+    inventoryPostingSource?: InventoryPostingSource | null;
+}
+
+export async function createAccountSale(
+    data: CreateAccountSaleInput,
+): Promise<{ success: boolean; message: string; data?: CreateAccountSaleResult }> {
+    const { approvalToken, ...payload } = data;
+    return (
+        await axiosInstance({
+            url: apiUrls.companyDebtorOrder.createAccountSale.url,
+            method: apiUrls.companyDebtorOrder.createAccountSale.method,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
+        })
+    ).data;
+}
+
+export const useCreateAccountSale = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: createAccountSale,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.companyDebtorOrder)] });
+        },
+    });
+};

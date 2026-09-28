@@ -141,8 +141,31 @@ export type DebtorReceiptDetailsSchema = z.infer<typeof debtorReceiptDetailsSche
 export type DebtorReceiptPaymentSchema = z.infer<typeof debtorReceiptPaymentSchema>;
 export type DebtorReceiptCreateSchema = z.infer<typeof debtorReceiptCreateSchema>;
 
+// The backend totals only the CASH portion of a receipt and compares it against
+// the active till's debtorReceiptCashThreshold. When it exceeds the threshold the
+// receipt is routed to Cash Office automatically and the handover is returned here.
+export interface DebtorReceiptCashOfficeHandover {
+    id: string;
+    cashOfficeSessionId?: string;
+    cashOfficeId?: string;
+    cashOfficeName?: string;
+    handoverMode?: 'CASH_OFFICE_HANDOVER' | string;
+    cashAmount?: number;
+    thresholdAmount?: number;
+    status?: string;
+    clientDocumentId?: string;
+    referenceNumber?: string;
+    createdAt?: string;
+}
+
 export type MutateDebtorReceiptResponse = {
     success: boolean;
+    message?: string;
+    data?: {
+        cashOfficeHandover?: DebtorReceiptCashOfficeHandover | null;
+        handoverMode?: string;
+        cashAmount?: number;
+    } | null;
 };
 
 export async function createDebtorReceipt(data: DebtorReceiptCreateSchema): Promise<MutateDebtorReceiptResponse> {

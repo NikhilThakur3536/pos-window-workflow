@@ -38,6 +38,8 @@ import {
     Wrench,
 ScrollText,
     RefreshCw,
+    SlidersHorizontal,
+    Store,
     Users,
     ShoppingCartIcon,
     BuildingIcon,
@@ -363,6 +365,15 @@ export const getMenuData = (
                                                              label: 'Aisle Picklist',
                                                              href: '/processing/company-debtor-orders/aisle-picklist',
                                                              icon: Route,
+                                                         },
+                                                     ]
+                                                   : []),
+                                               ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PICKED_ORDERS.code)
+                                                   ? [
+                                                         {
+                                                             label: 'Picked Orders',
+                                                             href: '/processing/company-debtor-orders/picked-orders',
+                                                             icon: Receipt,
                                                          },
                                                      ]
                                                    : []),
@@ -795,6 +806,24 @@ export const getMenuData = (
                                                                   },
                                                               ]
                                                           : []),
+                                                       ...(isMenuPermission(
+                                                           SYSTEM_MODULES.UTILITIES.SETUP.STORE_SETUP
+                                                               .STORE_INVENTORY_SALES_CONFIGURATION.code,
+                                                       )
+                                                           ? [
+                                                                 {
+                                                                     label: 'Store Setup',
+                                                                     icon: Store,
+                                                                     subMenuItems: [
+                                                                         {
+                                                                             label: 'Store Inventory & Sales Configuration',
+                                                                             href: '/utilities/set-up/store-inventory-sales-configuration',
+                                                                             icon: SlidersHorizontal,
+                                                                         },
+                                                                     ],
+                                                                 },
+                                                             ]
+                                                           : []),
                                                        ...(isMenuPermission(
                                                            SYSTEM_MODULES.UTILITIES.SETUP.MENU_ACCESS_AND_SECURITY
                                                                .MENU_SETUP.code ||
@@ -1276,6 +1305,15 @@ export const getMenuData = (
                                                              label: 'Aisle Picklist',
                                                              href: '/processing/company-debtor-orders/aisle-picklist',
                                                              icon: Route,
+                                                         },
+                                                     ]
+                                                   : []),
+                                               ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PICKED_ORDERS.code)
+                                                   ? [
+                                                         {
+                                                             label: 'Picked Orders',
+                                                             href: '/processing/company-debtor-orders/picked-orders',
+                                                             icon: Receipt,
                                                          },
                                                      ]
                                                    : []),
@@ -1801,6 +1839,24 @@ export const getMenuData = (
                                                           label: 'Tills',
                                                           href: '/utilities/set-up/masters/tills',
                                                           icon: CreditCard,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.UTILITIES.SETUP.STORE_SETUP
+                                                    .STORE_INVENTORY_SALES_CONFIGURATION.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Store Setup',
+                                                          icon: Store,
+                                                          subMenuItems: [
+                                                              {
+                                                                  label: 'Store Inventory & Sales Configuration',
+                                                                  href: '/utilities/set-up/store-inventory-sales-configuration',
+                                                                  icon: SlidersHorizontal,
+                                                              },
+                                                          ],
                                                       },
                                                   ]
                                                 : []),

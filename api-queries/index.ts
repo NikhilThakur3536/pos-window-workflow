@@ -247,6 +247,10 @@ export const apiUrls = {
                 url: '/api/company/till/balance-status',
                 method: 'post',
             },
+            cashCustodyStatus: {
+                url: '/api/company/till/cash-custody-status',
+                method: 'post',
+            },
         },
         pricingTypes: {
             all: {
@@ -2743,6 +2747,9 @@ security: {
         all: { url: '/api/company/eftNotification/all', method: 'post' },
         resolve: { url: '/api/company/eftNotification/resolve', method: 'post' },
     },
+    storeInventorySalesConfiguration: {
+        save: { url: '/api/company/storeInventorySalesConfiguration/save', method: 'post' },
+    },
     companyDebtorOrder: {
         configurationSave: { url: '/api/company/companyDebtorOrder/configuration/save', method: 'post' },
         configurationGet: { url: '/api/company/companyDebtorOrder/configuration/get', method: 'post' },
@@ -2760,6 +2767,12 @@ security: {
         checkingTemplate: { url: '/api/company/companyDebtorOrder/checking-template', method: 'post' },
         dispatch: { url: '/api/company/companyDebtorOrder/dispatch', method: 'post' },
         confirmDelivery: { url: '/api/company/companyDebtorOrder/confirm-delivery', method: 'post' },
+        inventoryPostingStatus: {
+            url: '/api/company/companyDebtorOrder/inventory-posting/status',
+            method: 'post',
+        },
+        invoicePreview: { url: '/api/company/companyDebtorOrder/invoice-preview', method: 'post' },
+        createAccountSale: { url: '/api/company/companyDebtorOrder/create-account-sale', method: 'post' },
         cancel: { url: '/api/company/companyDebtorOrder/cancel', method: 'post' },
     },
     warehouseLocation: {

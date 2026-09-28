@@ -8,6 +8,7 @@ import DeliverySchedule from './delivery-schedule';
 import DispatchReceipt from './dispatch-receipt';
 import StockBatchAllocation from './stock-batch-allocation';
 import AislePicklist from './aisle-picklist';
+import PickedOrders from './picked-orders';
 import { useRouter } from 'next/router';
 
 export type CompanyDebtorOrdersTab =
@@ -16,7 +17,8 @@ export type CompanyDebtorOrdersTab =
     | 'delivery-schedule'
     | 'dispatch-receipt'
     | 'stock-batch-allocation'
-    | 'aisle-picklist';
+    | 'aisle-picklist'
+    | 'picked-orders';
 
 const CompanyDebtorOrders = ({ initialTab }: { initialTab?: CompanyDebtorOrdersTab }) => {
     const router = useRouter();
@@ -56,6 +58,7 @@ const CompanyDebtorOrders = ({ initialTab }: { initialTab?: CompanyDebtorOrdersT
                     <TabsTrigger value="dispatch-receipt">Dispatch & Receipt</TabsTrigger>
                     <TabsTrigger value="stock-batch-allocation">Stock Batch Allocation</TabsTrigger>
                     <TabsTrigger value="aisle-picklist">Aisle Picklist</TabsTrigger>
+                    <TabsTrigger value="picked-orders">Picked Orders</TabsTrigger>
                 </TabsList>
                 <TabsContent value="orders">
                     <Orders />
@@ -74,6 +77,9 @@ const CompanyDebtorOrders = ({ initialTab }: { initialTab?: CompanyDebtorOrdersT
                 </TabsContent>
                 <TabsContent value="aisle-picklist">
                     <AislePicklist />
+                </TabsContent>
+                <TabsContent value="picked-orders">
+                    <PickedOrders />
                 </TabsContent>
             </Tabs>
         </div>

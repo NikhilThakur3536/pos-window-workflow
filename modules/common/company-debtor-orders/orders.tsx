@@ -18,6 +18,7 @@ import {
     useCancelCompanyDebtorOrder,
     useGetCheckingTemplate,
     useGetAllocationPreview,
+    useGetInventoryPostingStatus,
     ORDER_LIFECYCLE_STATUSES,
     COMPANY_DEBTOR_ORDER_SOURCES,
     BATCH_ALLOCATION_STRATEGIES,
@@ -44,7 +45,20 @@ import { DataTable } from '@/components/dynamic-table/data-table';
 import SelectPopover from '@/components/select-popover';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { toast } from 'sonner';
-import { Plus, CalendarClock, PackageCheck, Truck, ClipboardList, HandCoins, XCircle, Eye, Loader2, PenLine } from 'lucide-react';
+import {
+    Plus,
+    CalendarClock,
+    PackageCheck,
+    Truck,
+    ClipboardList,
+    HandCoins,
+    XCircle,
+    Eye,
+    Loader2,
+    PenLine,
+    CheckCircle2,
+    AlertTriangle,
+} from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import OrderItemsEditor from './components/order-items-editor';
 import {
@@ -577,6 +591,8 @@ export const OrderViewDialog = ({
     const saleOrderId = record.saleOrderId || record.id;
     const { data: res, isLoading } = useGetCompanyDebtorOrderById(saleOrderId, record.companyDebtorId);
     const order = res?.data || record;
+    const { data: postingStatusRes } = useGetInventoryPostingStatus(saleOrderId, order.companyDebtorId);
+    const postingStatus = postingStatusRes?.data;
     const debtorName = order.companyDebtorName || (storeName ? storeName(order.companyDebtorId) : '—');
     const { data: warehousesRes } = useGetWarehouses({ limit: 1000, offset: 0 });
     const rawWarehouses = (warehousesRes?.data || []) as
@@ -590,8 +606,22 @@ export const OrderViewDialog = ({
     const events = order.fulfilmentEvents || [];
 
     const fmtDate = (value?: string) => (value ? new Date(value).toLocaleDateString() : '—');
+    const fmtDateTime = (value?: string | null) => (value ? new Date(value).toLocaleString() : '—');
     const fmtMoney = (value?: number | string) =>
         value == null || value === '' ? '—' : Number(value).toFixed(2);
+
+    const postingTrigger =
+        postingStatus?.inventoryPostingTriggerSnapshot === 'ACCOUNT_SALE'
+            ? 'Account Sale'
+            : postingStatus?.inventoryPostingTriggerSnapshot === 'DELIVERY_CONFIRMATION'
+              ? 'Delivery Confirmation'
+              : '—';
+    const postingSourceLabel =
+        postingStatus?.inventoryPostingSource === 'ACCOUNT_SALE'
+            ? 'Account Sale'
+            : postingStatus?.inventoryPostingSource === 'DELIVERY_CONFIRMATION'
+              ? 'Delivery Confirmation'
+              : '—';
 
     return (
         <Dialog open onOpenChange={onClose}>
@@ -714,6 +744,49 @@ export const OrderViewDialog = ({
                                 <div className="text-muted-foreground">Memo</div>
                                 <div className="font-medium">{order.salesMemo || '—'}</div>
                             </div>
+                        </div>
+
+                        <div
+                            className={`space-y-2 rounded-md border p-3 text-sm ${
+                                postingStatus?.inventoryPosted
+                                    ? 'border-green-300 bg-green-50/60'
+                                    : 'border-amber-300 bg-amber-50/60'
+                            }`}
+                        >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                <div className="flex items-center gap-2 font-medium">
+                                    {postingStatus?.inventoryPosted ? (
+                                        <CheckCircle2 className="h-4 w-4 text-green-600" />
+                                    ) : (
+                                        <AlertTriangle className="h-4 w-4 text-amber-600" />
+                                    )}
+                                    Inventory Posting
+                                </div>
+                                <Badge variant={postingStatus?.inventoryPosted ? 'default' : 'secondary'}>
+                                    {postingStatus?.inventoryPosted ? 'Posted' : 'Not Posted'}
+                                </Badge>
+                            </div>
+                            <div className="grid grid-cols-2 gap-3 text-xs md:grid-cols-4">
+                                <div>
+                                    <div className="text-muted-foreground">Trigger</div>
+                                    <div className="font-medium">{postingTrigger}</div>
+                                </div>
+                                <div>
+                                    <div className="text-muted-foreground">Posted At</div>
+                                    <div className="font-medium">{fmtDateTime(postingStatus?.inventoryPostedAt)}</div>
+                                </div>
+                                <div>
+                                    <div className="text-muted-foreground">Source</div>
+                                    <div className="font-medium">{postingSourceLabel}</div>
+                                </div>
+                                <div>
+                                    <div className="text-muted-foreground">Posted Lines</div>
+                                    <div className="font-medium">{postingStatus?.postedItemCount ?? '—'}</div>
+                                </div>
+                            </div>
+                            {postingStatus?.message && !postingStatus.inventoryPosted && (
+                                <div className="text-xs text-amber-800">{postingStatus.message}</div>
+                            )}
                         </div>
 
                         <div>

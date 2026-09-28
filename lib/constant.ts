@@ -90,6 +90,7 @@ export const SYSTEM_MODULES = {
         STOCK_BATCH_ALLOCATION: { code: '50514' },
         REPLENISHMENT_RECOMMENDATIONS: { code: '50518' },
         AISLE_PICKLIST: { code: '50518' },
+        PICKED_ORDERS: { code: '50522' },
     },
     POINT_OF_SALE: {
         code: '80000',
@@ -162,6 +163,10 @@ export const SYSTEM_MODULES = {
                 CURRENCY: { code: '100080' },
                 STOCK_RANGES: { code: '100090' },
                 STOCK_VARIANTS: { code: '100100' },
+            },
+            STORE_SETUP: {
+                code: '100110',
+                STORE_INVENTORY_SALES_CONFIGURATION: { code: '100111' },
             },
             MENU_ACCESS_AND_SECURITY: {
                 code: '90000',

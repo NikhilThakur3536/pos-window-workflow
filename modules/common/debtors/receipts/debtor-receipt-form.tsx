@@ -201,11 +201,23 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
             createDebtorReceipt(payload, {
                 onSuccess: async (data) => {
                     if (data.success) {
+                        const handover = data.data?.cashOfficeHandover;
                         toast.success('Payment confirmed! Debtor receipt generated.');
+                        // The backend auto-routes cash above the till threshold to the
+                        // Cash Office, so tell the user a handover queue now exists.
+                        if (handover) {
+                            const cash = handover.cashAmount ?? data.data?.cashAmount;
+                            toast.success(
+                                `Cash routed to Cash Office (${handover.handoverMode || 'CASH_OFFICE_HANDOVER'})${
+                                    cash != null ? ` · ${currencySymbol} ${Number(cash).toFixed(2)}` : ''
+                                }. A handover has been queued.`,
+                                { duration: 8000 },
+                            );
+                        }
                         resetFormAndStatesAfterSubmission(form);
                         router.refresh();
                     } else {
-                        toast.error('Debtor receipt creation failed');
+                        toast.error(data.message || 'Debtor receipt creation failed');
                     }
                 },
                 onError: (error) => {
@@ -214,7 +226,7 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
                 },
             });
         },
-        [selectedDebtor, receiptDetails,router],
+        [selectedDebtor, receiptDetails, router, currencySymbol],
     );
 
     // Balance Details and Last Payment

@@ -14,11 +14,17 @@ import {
     TillDetails,
     TillCreateSchema,
     TillUpdateSchema,
+    TillCashCustodyRoute,
+    TillDebtorReceiptHandoverMode,
+    TILL_CASH_CUSTODY_ROUTES,
+    TILL_DEBTOR_RECEIPT_HANDOVER_MODES,
     tillCreateSchema,
     tillUpdateSchema,
     useCreateTill,
     useUpdateTill,
 } from '@/api-queries/masters/tills';
+import { useGetSafes } from '@/api-queries/safes';
+import { useGetCashOfficeConfigurations } from '@/api-queries/cash-office';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
@@ -44,6 +50,11 @@ const TillForm = ({ open, editData, onClose }: TillFormProps) => {
     const [scope, setScope] = useState<TillScope>(isStoreTill ? 'STORE' : 'COMPANY');
     const [companyDebtorId, setCompanyDebtorId] = useState(editData?.companyDebtorId || '');
 
+    const { data: safesRes } = useGetSafes({ limit: 1000, offset: 0 });
+    const { data: cashOfficesRes } = useGetCashOfficeConfigurations({ limit: 200, offset: 0 });
+    const safes = safesRes?.data?.rows || [];
+    const cashOffices = cashOfficesRes?.data?.rows || [];
+
     const form = useForm<TillCreateSchema | TillUpdateSchema>({
         resolver: zodResolver(isEditing ? tillUpdateSchema : tillCreateSchema),
         defaultValues: {
@@ -54,11 +65,22 @@ const TillForm = ({ open, editData, onClose }: TillFormProps) => {
                 editData?.cashThreshold !== undefined && editData?.cashThreshold !== null
                     ? Number(editData.cashThreshold)
                     : undefined,
+            cashCustodyRoute: editData?.cashCustodyRoute || 'DIRECT_TO_SAFE',
+            safeId: editData?.safeId || undefined,
+            cashOfficeId: editData?.cashOfficeId || undefined,
+            debtorReceiptCashThreshold:
+                editData?.debtorReceiptCashThreshold !== undefined &&
+                editData?.debtorReceiptCashThreshold !== null
+                    ? Number(editData.debtorReceiptCashThreshold)
+                    : undefined,
+            debtorReceiptHandoverMode: editData?.debtorReceiptHandoverMode || 'KEEP_IN_TILL',
             ...(editData ? { id: editData.id } : { timezone: moment.tz.guess() }),
         },
     });
 
-    const { handleSubmit, control } = form;
+    const { handleSubmit, control, watch, setValue } = form;
+    const custodyRoute = watch('cashCustodyRoute') as TillCashCustodyRoute | undefined;
+    const receiptHandoverMode = watch('debtorReceiptHandoverMode') as TillDebtorReceiptHandoverMode | undefined;
 
     function onSubmit(values: TillCreateSchema | TillUpdateSchema) {
         const payload = {
@@ -253,6 +275,186 @@ const TillForm = ({ open, editData, onClose }: TillFormProps) => {
                                     <FormMessage />
                                 </div>
                             </div>
+
+                            <div className="flex items-start gap-4">
+                                <Label htmlFor="cashCustodyRoute" className="mt-2 min-w-[120px] text-sm font-medium">
+                                    Cash Custody Route :
+                                </Label>
+                                <div className="min-w-0 flex-1">
+                                    <FormField
+                                        control={control}
+                                        name="cashCustodyRoute"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormControl>
+                                                    <Select
+                                                        value={field.value || 'DIRECT_TO_SAFE'}
+                                                        onValueChange={(value) => {
+                                                            const next = value as TillCashCustodyRoute;
+                                                            field.onChange(next);
+                                                            // Clear the destination that the new route forbids
+                                                            // so a stale safeId cannot be submitted.
+                                                            if (next === 'DIRECT_TO_SAFE') setValue('cashOfficeId', undefined);
+                                                            else setValue('safeId', undefined);
+                                                        }}
+                                                    >
+                                                        <SelectTrigger>
+                                                            <SelectValue placeholder="Select cash route" />
+                                                        </SelectTrigger>
+                                                        <SelectContent>
+                                                            {TILL_CASH_CUSTODY_ROUTES.map((route) => (
+                                                                <SelectItem key={route} value={route}>
+                                                                    {route.replace(/_/g, ' ')}
+                                                                </SelectItem>
+                                                            ))}
+                                                        </SelectContent>
+                                                    </Select>
+                                                </FormControl>
+                                                <FormMessage className="!-mt-1 !text-xs" />
+                                            </FormItem>
+                                        )}
+                                    />
+                                </div>
+                            </div>
+
+                            {custodyRoute === 'CASH_OFFICE_THEN_SAFE' ? (
+                                <div className="flex items-start gap-4">
+                                    <Label htmlFor="cashOfficeId" className="mt-2 min-w-[120px] text-sm font-medium">
+                                        Cash Office <MandatoryField />
+                                    </Label>
+                                    <div className="min-w-0 flex-1">
+                                        <FormField
+                                            control={control}
+                                            name="cashOfficeId"
+                                            render={({ field }) => (
+                                                <FormItem>
+                                                    <FormControl>
+                                                        <Select
+                                                            value={field.value || ''}
+                                                            onValueChange={(value) => field.onChange(value === 'none' ? undefined : value)}
+                                                        >
+                                                            <SelectTrigger>
+                                                                <SelectValue placeholder="Select a Cash Office" />
+                                                            </SelectTrigger>
+                                                            <SelectContent>
+                                                                <SelectItem value="none">None</SelectItem>
+                                                                {cashOffices.map((office) => (
+                                                                    <SelectItem key={office.id} value={office.id}>
+                                                                        {office.name} ({office.code})
+                                                                    </SelectItem>
+                                                                ))}
+                                                            </SelectContent>
+                                                        </Select>
+                                                    </FormControl>
+                                                    <FormMessage className="!-mt-1 !text-xs" />
+                                                </FormItem>
+                                            )}
+                                        />
+                                    </div>
+                                </div>
+                            ) : (
+                                <div className="flex items-start gap-4">
+                                    <Label htmlFor="safeId" className="mt-2 min-w-[120px] text-sm font-medium">
+                                        Safe <MandatoryField />
+                                    </Label>
+                                    <div className="min-w-0 flex-1">
+                                        <FormField
+                                            control={control}
+                                            name="safeId"
+                                            render={({ field }) => (
+                                                <FormItem>
+                                                    <FormControl>
+                                                        <Select
+                                                            value={field.value || ''}
+                                                            onValueChange={(value) => field.onChange(value === 'none' ? undefined : value)}
+                                                        >
+                                                            <SelectTrigger>
+                                                                <SelectValue placeholder="Select a Safe" />
+                                                            </SelectTrigger>
+                                                            <SelectContent>
+                                                                <SelectItem value="none">None</SelectItem>
+                                                                {safes.map((safe) => (
+                                                                    <SelectItem key={safe.id} value={safe.id}>
+                                                                        {safe.name} ({safe.code})
+                                                                    </SelectItem>
+                                                                ))}
+                                                            </SelectContent>
+                                                        </Select>
+                                                    </FormControl>
+                                                    <FormMessage className="!-mt-1 !text-xs" />
+                                                </FormItem>
+                                            )}
+                                        />
+                                    </div>
+                                </div>
+                            )}
+
+                            <div className="flex items-start gap-4">
+                                <Label htmlFor="debtorReceiptHandoverMode" className="mt-2 min-w-[120px] text-sm font-medium">
+                                    Receipt Cash Mode :
+                                </Label>
+                                <div className="min-w-0 flex-1">
+                                    <FormField
+                                        control={control}
+                                        name="debtorReceiptHandoverMode"
+                                        render={({ field }) => (
+                                            <FormItem>
+                                                <FormControl>
+                                                    <Select
+                                                        value={field.value || 'KEEP_IN_TILL'}
+                                                        onValueChange={(value) => field.onChange(value as TillDebtorReceiptHandoverMode)}
+                                                    >
+                                                        <SelectTrigger>
+                                                            <SelectValue placeholder="Select receipt cash handling" />
+                                                        </SelectTrigger>
+                                                        <SelectContent>
+                                                            {TILL_DEBTOR_RECEIPT_HANDOVER_MODES.map((mode) => (
+                                                                <SelectItem key={mode} value={mode}>
+                                                                    {mode.replace(/_/g, ' ')}
+                                                                </SelectItem>
+                                                            ))}
+                                                        </SelectContent>
+                                                    </Select>
+                                                </FormControl>
+                                                <FormMessage className="!-mt-1 !text-xs" />
+                                            </FormItem>
+                                        )}
+                                    />
+                                </div>
+                            </div>
+
+                            {receiptHandoverMode === 'CASH_OFFICE_HANDOVER' ? (
+                                <div className="flex items-start gap-4">
+                                    <Label htmlFor="debtorReceiptCashThreshold" className="mt-2 min-w-[120px] text-sm font-medium">
+                                        Cash Threshold <MandatoryField />
+                                    </Label>
+                                    <div className="min-w-0 flex-1">
+                                        <FormField
+                                            control={control}
+                                            name="debtorReceiptCashThreshold"
+                                            render={({ field }) => (
+                                                <FormItem>
+                                                    <FormControl>
+                                                        <Input
+                                                            type="number"
+                                                            min={0}
+                                                            step="0.01"
+                                                            placeholder="Cash receipt amount that triggers a Cash Office handover (e.g. 1000.00)"
+                                                            value={field.value ?? ''}
+                                                            onChange={(e) =>
+                                                                field.onChange(
+                                                                    e.target.value === '' ? undefined : e.target.valueAsNumber,
+                                                                )
+                                                            }
+                                                        />
+                                                    </FormControl>
+                                                    <FormMessage className="!-mt-1 !text-xs" />
+                                                </FormItem>
+                                            )}
+                                        />
+                                    </div>
+                                </div>
+                            ) : null}
                         </div>
 
                         <div className="flex justify-end gap-3">

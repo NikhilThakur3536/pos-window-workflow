@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'react';
 import moment from 'moment-timezone';
-import { AlertTriangle, Banknote, Loader2, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Banknote, Building2, Loader2, ShieldCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
     useGetLiveTillDrawerBalance,
     useGetTillBalanceStatus,
 } from '@/api-queries/till-session';
+import { useGetTillCashCustodyStatus } from '@/api-queries/masters/tills';
 import SafeDropDialog from './safe-drop-dialog';
+import CashOfficeHandoverDialog from './cash-office-handover-dialog';
 
 interface TillDrawerStatusProps {
     tillId: string | null;
@@ -28,6 +30,7 @@ const formatAmount = (value: number | string | undefined | null) =>
 // given an actionable Safe Drop / handover instead of a passive warning.
 const TillDrawerStatus = ({ tillId, tillName, userId, companyDebtorId, enabled }: TillDrawerStatusProps) => {
     const [showSafeDrop, setShowSafeDrop] = useState(false);
+    const [showCashOfficeHandover, setShowCashOfficeHandover] = useState(false);
     const [safeDropRefreshToken, setSafeDropRefreshToken] = useState(0);
 
     const today = useMemo(() => moment().format('YYYY-MM-DD'), []);
@@ -47,6 +50,7 @@ const TillDrawerStatus = ({ tillId, tillName, userId, companyDebtorId, enabled }
 
     const reportQuery = useGetLiveTillDrawerBalance(reportFilter, isActive);
     const balanceStatusQuery = useGetTillBalanceStatus(isActive ? tillId : null);
+    const custodyQuery = useGetTillCashCustodyStatus(isActive ? tillId : null);
 
     // Invalidate the polled report after a safe drop so the drawer amount refreshes.
     const safeDropCompleted = () => {
@@ -54,6 +58,21 @@ const TillDrawerStatus = ({ tillId, tillName, userId, companyDebtorId, enabled }
         reportQuery.refetch();
         balanceStatusQuery.refetch();
     };
+
+    const custody = custodyQuery.data?.data;
+    // The configured route is authoritative; the status response may narrow the
+    // permitted actions further. Only one of the two actions is ever shown.
+    const viaCashOffice = custody?.cashCustodyRoute
+        ? custody.cashCustodyRoute === 'CASH_OFFICE_THEN_SAFE'
+        : false;
+    const tillToSafeAllowed = viaCashOffice
+        ? !!custody?.tillToSafeAllowed && !custody?.cashOfficeHandoverAllowed
+        : custody?.cashCustodyRoute
+          ? !!custody?.tillToSafeAllowed
+          : true;
+    const cashOfficeHandoverAllowed = viaCashOffice
+        ? custody?.cashOfficeHandoverAllowed !== false
+        : false;
 
     const reportRows = reportQuery.data?.data || [];
     const tillRow = useMemo(
@@ -140,14 +159,30 @@ const TillDrawerStatus = ({ tillId, tillName, userId, companyDebtorId, enabled }
                                     Excess: <span className="font-semibold tabular-nums">{formatAmount(excess)}</span>
                                 </div>
                             )}
-                            <Button
-                                type="button"
-                                size="sm"
-                                className="h-8 w-full bg-amber-600 text-xs hover:bg-amber-700"
-                                onClick={() => setShowSafeDrop(true)}
-                            >
-                                Safe Drop
-                            </Button>
+                            {cashOfficeHandoverAllowed ? (
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    className="h-8 w-full bg-amber-600 text-xs hover:bg-amber-700"
+                                    onClick={() => setShowCashOfficeHandover(true)}
+                                >
+                                    <Building2 className="mr-1 h-3.5 w-3.5" />
+                                    Cash Office Handover
+                                </Button>
+                            ) : tillToSafeAllowed ? (
+                                <Button
+                                    type="button"
+                                    size="sm"
+                                    className="h-8 w-full bg-amber-600 text-xs hover:bg-amber-700"
+                                    onClick={() => setShowSafeDrop(true)}
+                                >
+                                    Till to Safe
+                                </Button>
+                            ) : (
+                                <div className="text-xs text-amber-900">
+                                    {custody?.message || 'No cash action is permitted for this till right now.'}
+                                </div>
+                            )}
                         </div>
                     )}
 
@@ -160,7 +195,7 @@ const TillDrawerStatus = ({ tillId, tillName, userId, companyDebtorId, enabled }
                 </CardContent>
             </Card>
 
-            {tillId && (
+            {tillId && tillToSafeAllowed && !cashOfficeHandoverAllowed && (
                 <SafeDropDialog
                     open={showSafeDrop}
                     onClose={() => setShowSafeDrop(false)}
@@ -168,6 +203,22 @@ const TillDrawerStatus = ({ tillId, tillName, userId, companyDebtorId, enabled }
                     tillName={tillName}
                     suggestedAmount={excess > 0 ? excess : drawerBalance}
                     onCompleted={safeDropCompleted}
+                />
+            )}
+
+            {tillId && cashOfficeHandoverAllowed && (
+                <CashOfficeHandoverDialog
+                    open={showCashOfficeHandover}
+                    onClose={() => setShowCashOfficeHandover(false)}
+                    tillId={tillId}
+                    tillName={tillName}
+                    suggestedAmount={excess > 0 ? excess : drawerBalance}
+                    cashOfficeId={custody?.cashOfficeId}
+                    cashOfficeName={custody?.cashOfficeName}
+                    onCompleted={() => {
+                        setSafeDropRefreshToken((token) => token + 1);
+                        reportQuery.refetch();
+                    }}
                 />
             )}
         </>
