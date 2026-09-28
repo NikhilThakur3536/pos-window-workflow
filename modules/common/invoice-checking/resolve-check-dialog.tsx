@@ -228,8 +228,8 @@ const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps)
                 ...(r.discrepancyId ? { discrepancyId: r.discrepancyId } : {}),
                 action: r.action,
                 quantity: r.quantity || 0,
-                reasonId: r.reasonId,
-                ...(r.reason ? { reason: r.reason } : {}),
+                ...(r.reasonId ? { reasonId: r.reasonId } : {}),
+                ...(r.reason?.trim() ? { reason: r.reason.trim() } : {}),
                 ...(needsLinkage && r.linkedDocumentType ? { linkedDocumentType: r.linkedDocumentType } : {}),
                 ...(needsLinkage && r.linkedDocumentId ? { linkedDocumentId: r.linkedDocumentId } : {}),
             };
@@ -275,7 +275,10 @@ const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps)
             const label = r.description || `discrepancy ${r.sequenceNo ?? ''}`.trim() || 'a discrepancy';
             if (!r.quantity || r.quantity <= 0) return toast.error(`Enter the quantity to resolve for ${label}`);
             if (r.quantity > r.availableQty) return toast.error(`Quantity exceeds the resolvable quantity for ${label}`);
-            if (!r.reasonId) return toast.error(`Select a resolution reason for ${label}`);
+            // The documented resolve payload carries a free-text reason; the master
+            // reason id stays optional so either alone is enough.
+            if (!r.reasonId && !r.reason?.trim())
+                return toast.error(`Select or type a resolution reason for ${label}`);
             if (linkedDocumentTypesForAction(r.action).length > 0) {
                 if (!r.linkedDocumentType)
                     return toast.error(
@@ -388,9 +391,12 @@ const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps)
                                             <td className="p-2">
                                                 <Select
                                                     value={row.reasonId || ''}
-                                                    onValueChange={(value) =>
-                                                        updateRow(index, { reasonId: value === 'none' ? '' : value })
-                                                    }
+                                                    onValueChange={(value) => {
+                                                        if (value === 'none') return updateRow(index, { reasonId: '' });
+                                                        const match = reasonOptions.find((r) => r.id === value);
+                                                        const label = match?.reason || match?.name || match?.description || '';
+                                                        updateRow(index, { reasonId: value, reason: label });
+                                                    }}
                                                 >
                                                     <SelectTrigger className="h-8 w-40">
                                                         <SelectValue placeholder="No reason" />

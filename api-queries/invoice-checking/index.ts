@@ -926,22 +926,36 @@ export const useResolveInvoiceCheck = () => {
 
 // Approve / post / cancel are protected lifecycle actions.
 
+// Posting a check that had a variance is a supervisor-gated action. The backend answers with
+// HTTP 428 and the approver's token must then be resent as approvalTokens[<actionCode>].
+export const INVOICE_CHECK_APPROVE_ACTION_CODE = 'INVOICE_CHECK_APPROVE';
+
 export interface InvoiceCheckLifecycleInput {
     id: string;
     reason?: string;
     approvalToken?: string;
+    // Action code the token was granted for. Defaults to INVOICE_CHECK_APPROVE for post.
+    approvalActionCode?: string;
 }
 
 async function invoiceCheckLifecycle(
     api: { url: string; method: string },
     data: InvoiceCheckLifecycleInput,
+    defaultActionCode?: string,
 ): Promise<{ success: boolean; message: string; data?: InvoiceCheckingSession }> {
-    const { approvalToken, ...payload } = data;
+    const { approvalToken, approvalActionCode, ...payload } = data;
+    const actionCode = approvalActionCode || defaultActionCode;
     return (
         await axiosInstance({
             url: api.url,
             method: api.method,
-            data: payload,
+            data: {
+                ...payload,
+                // Documented retry shape: {"approvalTokens": {"<ACTION_CODE>": "<token>"}}.
+                ...(approvalToken && actionCode
+                    ? { approvalTokens: { [actionCode]: approvalToken } }
+                    : {}),
+            },
             ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
         })
     ).data;
@@ -966,7 +980,7 @@ export const useApproveInvoiceCheck = () => {
 export async function postInvoiceCheck(
     data: InvoiceCheckLifecycleInput,
 ): Promise<{ success: boolean; message: string; data?: InvoiceCheckingSession }> {
-    return invoiceCheckLifecycle(apiUrls.invoiceChecking.post, data);
+    return invoiceCheckLifecycle(apiUrls.invoiceChecking.post, data, INVOICE_CHECK_APPROVE_ACTION_CODE);
 }
 
 export const usePostInvoiceCheck = () => {

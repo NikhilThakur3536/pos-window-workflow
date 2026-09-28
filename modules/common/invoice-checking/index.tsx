@@ -12,7 +12,7 @@ import { DataTable } from '@/components/dynamic-table/data-table';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { toast } from 'sonner';
-import { Plus, Eye, ClipboardCheck, Handshake, CheckCircle2, XCircle, Loader2 } from 'lucide-react';
+import { Plus, Eye, ClipboardCheck, Handshake, CheckCircle2, XCircle, Loader2, SendHorizonal } from 'lucide-react';
 import { hasPermission, ViewAccessDeniedDialog } from '@/components/permission-guards';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
@@ -20,6 +20,7 @@ import type { ColumnDef } from '@tanstack/react-table';
 import {
     useGetInvoiceCheckList,
     useApproveInvoiceCheck,
+    usePostInvoiceCheck,
     useCancelInvoiceCheck,
     type InvoiceCheckingSession,
     type InvoiceCheckStatus,
@@ -43,7 +44,7 @@ const STATUS_VARIANTS: Record<string, string> = {
     CANCELLED: 'bg-red-100 text-red-800',
 };
 
-type LifecycleType = 'approve' | 'cancel';
+type LifecycleType = 'approve' | 'post' | 'cancel';
 
 const InvoiceChecking = () => {
     const userGroupPermissions = useUsersPermissions();
@@ -75,6 +76,7 @@ const InvoiceChecking = () => {
     const totalRowCount = query?.data?.data?.count || 0;
 
     const approveMutation = useApproveInvoiceCheck();
+    const postMutation = usePostInvoiceCheck();
     const cancelMutation = useCancelInvoiceCheck();
     const { approval, openApproval, closeApproval, setApproval } = useApprovalRequired();
 
@@ -89,12 +91,21 @@ const InvoiceChecking = () => {
         if (e.key === 'Enter') handleFilters(filters);
     };
 
-    const lifecycleMutation = (type: LifecycleType) =>
-        type === 'approve' ? approveMutation : cancelMutation;
+    const lifecycleMutation = (type: LifecycleType) => {
+        if (type === 'approve') return approveMutation;
+        if (type === 'post') return postMutation;
+        return cancelMutation;
+    };
 
     const handleLifecycleSuccess = (type: LifecycleType, data: { success: boolean; message?: string }) => {
         if (data?.success) {
-            toast.success(type === 'approve' ? 'Invoice check approved' : 'Invoice check cancelled');
+            toast.success(
+                type === 'approve'
+                    ? 'Invoice check approved'
+                    : type === 'post'
+                      ? 'Invoice check posted'
+                      : 'Invoice check cancelled',
+            );
         } else {
             toast.error(data?.message || 'Action failed');
         }
@@ -114,7 +125,7 @@ const InvoiceChecking = () => {
             .catch((error) => {
                 const info = isApprovalRequiredError(error);
                 if (info) {
-                    const label = type === 'approve' ? 'Approve' : 'Cancel';
+                    const label = type === 'approve' ? 'Approve' : type === 'post' ? 'Post' : 'Cancel';
                     setApproval({ ...info, actionLabel: `${label} Invoice Check` });
                 } else {
                     pendingLifecycleRef.current = null;
@@ -131,8 +142,16 @@ const InvoiceChecking = () => {
             return;
         }
         const mutation = lifecycleMutation(meta.type);
+        // Reuse the action code the 428 reported so a retry sends the token against the
+        // right action key rather than only the header.
+        const actionCode = approval?.actionCode;
         mutation
-            .mutateAsync({ id: meta.id, ...(meta.reason ? { reason: meta.reason } : {}), approvalToken: token })
+            .mutateAsync({
+                id: meta.id,
+                ...(meta.reason ? { reason: meta.reason } : {}),
+                approvalToken: token,
+                ...(actionCode ? { approvalActionCode: actionCode } : {}),
+            })
             .then((data) => {
                 pendingLifecycleRef.current = null;
                 closeApproval();
@@ -141,7 +160,7 @@ const InvoiceChecking = () => {
             .catch((error) => {
                 const info = isApprovalRequiredError(error);
                 if (info) {
-                    const label = meta.type === 'approve' ? 'Approve' : 'Cancel';
+                    const label = meta.type === 'approve' ? 'Approve' : meta.type === 'post' ? 'Post' : 'Cancel';
                     setApproval({ ...info, actionLabel: `${label} Invoice Check` });
                 } else {
                     closeApproval();
@@ -299,6 +318,18 @@ const InvoiceChecking = () => {
                                     onClick={() => requireUpdate(() => runLifecycle('approve', session.id))}
                                 >
                                     <CheckCircle2 className="h-4 w-4" />
+                                </Button>
+                            )}
+
+                            {(status === 'CHECKING' || status === 'REVIEW') && (
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-8 w-8 p-0 text-emerald-700"
+                                    title="Post check"
+                                    onClick={() => requireUpdate(() => runLifecycle('post', session.id))}
+                                >
+                                    <SendHorizonal className="h-4 w-4" />
                                 </Button>
                             )}
 

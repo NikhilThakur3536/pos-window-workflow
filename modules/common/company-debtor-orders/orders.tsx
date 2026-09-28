@@ -1235,7 +1235,9 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
             toast.info(`Check session ${checkingSessionId} is already attached`);
             return;
         }
-        const clientDocumentId = `${record.clientDocumentId || record.id}-${direction}-${Date.now()}`;
+        // Documented session id shape is <ORDER_ID>:<DIRECTION>:<VERSION>, which makes a
+        // retry at the same order version land on the same session instead of a duplicate.
+        const clientDocumentId = `${saleOrderId}:${direction}:${record.lifecycleVersion ?? 0}`;
         setIsPending(true);
         checkingTemplate
             .mutateAsync({ saleOrderId, direction, clientDocumentId, ...(companyDebtorId ? { companyDebtorId } : {}) })
@@ -1273,10 +1275,14 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
             .finally(() => setIsPending(false));
     };
 
-    const tryPostCheck = (sessionId: string, approvalToken?: string) => {
+    const tryPostCheck = (sessionId: string, approvalToken?: string, approvalActionCode?: string) => {
         setIsPostingCheck(true);
         postCheckMut
-            .mutateAsync({ id: sessionId, ...(approvalToken ? { approvalToken } : {}) })
+            .mutateAsync({
+                id: sessionId,
+                ...(approvalToken ? { approvalToken } : {}),
+                ...(approvalActionCode ? { approvalActionCode } : {}),
+            })
             .then((res) => {
                 if (res?.success) {
                     setCheckingSessionId(sessionId);
@@ -1309,8 +1315,10 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
     };
 
     const handlePostApproved = (token: string) => {
+        // The 428 tells us which action the token was granted for; it keys approvalTokens.
+        const actionCode = postApprovalCtl.approval?.actionCode;
         postApprovalCtl.closeApproval();
-        if (pendingPostId) tryPostCheck(pendingPostId, token);
+        if (pendingPostId) tryPostCheck(pendingPostId, token, actionCode);
     };
 
     const setLineQty = (list: ActionLine[], setter: (l: ActionLine[]) => void, index: number, qty: number) => {

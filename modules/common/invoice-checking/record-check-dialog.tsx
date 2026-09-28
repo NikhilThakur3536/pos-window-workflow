@@ -33,6 +33,7 @@ interface RecordRow {
     unresolvedQuantity: number;
     discrepancyType?: string;
     reasonId?: string;
+    reason?: string;
     notes?: string;
     expectedBarcode?: string;
     scannedBarcode?: string;
@@ -57,6 +58,11 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
         [reasonRes],
     );
     const discrepancyOptions = INVOICE_DISCREPANCY_TYPES;
+    const reasonLabel = (reasonId?: string) => {
+        if (!reasonId) return undefined;
+        const match = reasonOptions.find((r) => r.id === reasonId);
+        return match?.reason || match?.name || match?.description || undefined;
+    };
 
     const { data: stockRes } = useCompanyStockDetailsList({ limit: 1000, offset: 0, status: 'ACTIVE' });
     const stockById = useMemo(() => {
@@ -152,6 +158,9 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
             unresolvedQuantity: r.unresolvedQuantity || 0,
             ...(r.discrepancyType ? { discrepancyType: r.discrepancyType } : {}),
             ...(r.reasonId ? { reasonId: r.reasonId } : {}),
+            // The check payload documents a free-text reason, so send the typed text
+            // and fall back to the selected master reason's label.
+            ...(r.reason || r.reasonId ? { reason: r.reason || reasonLabel(r.reasonId) } : {}),
             ...(r.notes ? { notes: r.notes } : {}),
             ...(r.expectedBarcode ? { expectedBarcode: r.expectedBarcode } : {}),
             ...(r.scannedBarcode ? { scannedBarcode: r.scannedBarcode } : {}),
@@ -280,6 +289,7 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
                                         <th className="p-2 text-right">Unresolved</th>
                                         <th className="p-2">Discrepancy</th>
                                         <th className="p-2">Reason</th>
+                                        <th className="p-2">Reason Detail</th>
                                         <th className="p-2">Exp Barcode</th>
                                         <th className="p-2">Scanned Barcode</th>
                                         <th className="p-2">Notes</th>
@@ -359,6 +369,14 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
                                                         ))}
                                                     </SelectContent>
                                                 </Select>
+                                            </td>
+                                            <td className="p-2">
+                                                <Input
+                                                    className="h-8 w-52 text-xs"
+                                                    placeholder="Describe the variance"
+                                                    value={row.reason || ''}
+                                                    onChange={(e) => updateRow(index, { reason: e.target.value })}
+                                                />
                                             </td>
                                             <td className="p-2">
                                                 <Input

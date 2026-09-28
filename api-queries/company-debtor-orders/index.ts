@@ -1042,9 +1042,13 @@ export const useGetAccountSalePreview = (saleOrderId?: string | null, companyDeb
 export interface CreateAccountSaleInput {
     saleOrderId: string;
     companyDebtorId?: string;
-    invoiceDate: string;
-    lifecycleVersion: number;
-    clientEventId: string;
+    // The DC terminal raising the sale. The axios interceptor also sets the Terminal-Id
+    // header, but the documented payload carries it explicitly.
+    terminalId?: string;
+    // Optional: the backend defaults these when omitted.
+    invoiceDate?: string;
+    lifecycleVersion?: number;
+    clientEventId?: string;
     items: Array<{ salesOrderItemId: string; quantity: number }>;
     notes?: string;
     approvalToken?: string;

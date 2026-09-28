@@ -173,7 +173,8 @@ export const cashUpSchema = z.object({
 
 export type CashUpSchema = z.infer<typeof cashUpSchema>;
 
-export type CreateCashUpPayload = CashUpSchema & { id?: string };
+// The backend sets status to DRAFT on create, so it is deliberately excluded here.
+export type CreateCashUpPayload = Omit<CashUpSchema, 'status'> & { id?: string };
 
 export type MutateCashUpResponse = {
     success: boolean;
@@ -335,3 +336,81 @@ export function toNonBankableRows(data: GetCashUpTendersResponse['data']): CashU
     if (Array.isArray(data.nonBankable)) return data.nonBankable;
     return toCashUpTenderRows(data).filter((row) => row.nonBankable || row.bankable === false);
 }
+
+// --------------------------------------- CASH UP LIFECYCLE ACTIONS ---------------------------------------
+//
+// Status is never set by the create call; the backend opens every cash-up as DRAFT and
+// the only way forward is one of the actions below, each gated by its own permission:
+//
+//   CASHUP_MANAGE  (DRAFT)    edit / save draft
+//   CASHUP_SUBMIT  (DRAFT)    submit - sends APPROVED and lets the backend decide:
+//                             zero variance approves, a variance leaves it SUBMITTED
+//   CASHUP_APPROVE (SUBMITTED) approve / recount / reject
+
+export interface SubmitCashUpPayload {
+    id: string;
+    // Deliberately APPROVED: the backend downgrades this to SUBMITTED when a variance exists.
+    status: 'APPROVED';
+    notes?: string;
+}
+
+export async function submitCashUp(data: SubmitCashUpPayload): Promise<MutateCashUpResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashUp.update.url,
+            method: apiUrls.cashUp.update.method,
+            data,
+        })
+    ).data;
+}
+
+export const useSubmitCashUp = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: submitCashUp,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashUp)] });
+        },
+    });
+};
+
+export type CashUpDecision = 'APPROVE' | 'RECOUNT' | 'REJECT';
+
+export interface DecideCashUpPayload {
+    id: string;
+    decision: CashUpDecision;
+    notes?: string;
+}
+
+const DECISION_PAYLOADS: Record<CashUpDecision, Omit<CashUpUpdatePayload, 'id'>> = {
+    // Accept the counted variance and approve.
+    APPROVE: { status: 'APPROVED', resolution: 'ACCEPTED' },
+    // Approve but send it back for a recount.
+    RECOUNT: { status: 'APPROVED', resolution: 'RECOUNT' },
+    // A rejection carries no resolution.
+    REJECT: { status: 'REJECTED' },
+};
+
+export async function decideCashUp(data: DecideCashUpPayload): Promise<MutateCashUpResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashUp.update.url,
+            method: apiUrls.cashUp.update.method,
+            data: {
+                id: data.id,
+                ...DECISION_PAYLOADS[data.decision],
+                ...(data.notes ? { notes: data.notes } : {}),
+            },
+        })
+    ).data;
+}
+
+export const useDecideCashUp = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: decideCashUp,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashUp)] });
+        },
+    });
+};

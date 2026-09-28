@@ -97,7 +97,14 @@ export const SYSTEM_MODULES = {
         ACCOUNT_SALES: { code: '50600' },
         CASH_SALE: { code: '80200' },
         CASH_REFUND: { code: '80300' },
-        CASH_UP: { code: '80600' },
+        CASH_UP: {
+            code: '80600',
+            // Cash-up lifecycle actions. Each is a child module so a user group can be
+            // granted a subset (e.g. a cashier may manage+submit but never approve).
+            CASHUP_MANAGE: { code: '80601' },
+            CASHUP_SUBMIT: { code: '80602' },
+            CASHUP_APPROVE: { code: '80603' },
+        },
         CASH_UP_SALES_NON_BANKABLE: { code: '3048' },
         DENOMINATIONS: { code: '80630' },
         TILL_TO_SAFE: { code: '80610' },

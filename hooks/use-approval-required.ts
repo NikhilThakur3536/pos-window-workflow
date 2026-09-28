@@ -17,6 +17,9 @@ export interface ApprovalRequiredInfo {
     approvalRequestId: string;
     allowedMethods: AuthMethod[];
     actionLabel?: string;
+    // Action code the approval was raised for, e.g. INVOICE_CHECK_APPROVE. Needed to
+    // resend the granted token as approvalTokens[<actionCode>].
+    actionCode?: string;
     approvals: ApprovalAction[];
 }
 
@@ -25,6 +28,7 @@ export interface ApprovalRequiredPayload {
     allowedMethods?: AuthMethod[];
     approvals?: ApprovalAction[];
     approvalRequestIds?: Record<string, string>;
+    actionCode?: string;
     [key: string]: unknown;
 }
 
@@ -60,6 +64,8 @@ export const isApprovalRequiredError = (error: unknown): ApprovalRequiredInfo | 
 
     return {
         approvalRequestId: approvals[0].approvalRequestId,
+        // A single-approval 428 carries the action code as a sibling of the request id.
+        actionCode: approvals[0].actionCode || payload?.actionCode || undefined,
         allowedMethods:
             payload?.allowedMethods && payload.allowedMethods.length
                 ? payload.allowedMethods
