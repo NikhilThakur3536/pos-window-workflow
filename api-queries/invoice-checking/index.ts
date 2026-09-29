@@ -56,7 +56,12 @@ async function fetchInvoiceCheckingReport(
         endDate: props.endDate || props.toDate,
     };
     if (props.isCsv) {
-        axiosDownloadCSV({ filters: body, key: 'invoiceChecking', listType: csvKey, label: props.csvLabel || csvLabel });
+        axiosDownloadCSV({
+            filters: body,
+            key: 'invoiceChecking',
+            listType: csvKey,
+            label: props.csvLabel || csvLabel,
+        });
     } else {
         return (
             await axiosInstance({
@@ -71,7 +76,12 @@ async function fetchInvoiceCheckingReport(
 // --------------------------------------- Shortage Report ---------------------------------------
 
 export async function getShortageReport(props: InvoiceCheckingFilter) {
-    return fetchInvoiceCheckingReport(INVOICE_REPORT_DISCREPANCY_TYPES.shortage, props, 'shortageReport', 'Shortage_Report');
+    return fetchInvoiceCheckingReport(
+        INVOICE_REPORT_DISCREPANCY_TYPES.shortage,
+        props,
+        'shortageReport',
+        'Shortage_Report',
+    );
 }
 
 export const useGetShortageReport = (props: InvoiceCheckingFilter) => {
@@ -235,7 +245,12 @@ export interface ReasonMasterFilter {
 
 export async function getReasonMasterList(props: ReasonMasterFilter): Promise<GetReasonMasterResponse | void> {
     if (props.isCsv) {
-        axiosDownloadCSV({ filters: props, key: 'invoiceChecking', listType: 'reasonMasterList', label: props.csvLabel || 'Invoice_Checking_Reason_Master' });
+        axiosDownloadCSV({
+            filters: props,
+            key: 'invoiceChecking',
+            listType: 'reasonMasterList',
+            label: props.csvLabel || 'Invoice_Checking_Reason_Master',
+        });
     } else {
         return (
             await axiosInstance({
@@ -279,7 +294,9 @@ export const useCreateReasonMaster = () => {
     return useMutation({
         mutationFn: createReasonMaster,
         onSuccess: () =>
-            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.stockAdjustmentReason.all), 'reasonMasterList'] }),
+            queryClient.invalidateQueries({
+                queryKey: [getApiKey(apiUrls.stockAdjustmentReason.all), 'reasonMasterList'],
+            }),
     });
 };
 
@@ -298,7 +315,9 @@ export const useUpdateReasonMaster = () => {
     return useMutation({
         mutationFn: updateReasonMaster,
         onSuccess: () =>
-            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.stockAdjustmentReason.all), 'reasonMasterList'] }),
+            queryClient.invalidateQueries({
+                queryKey: [getApiKey(apiUrls.stockAdjustmentReason.all), 'reasonMasterList'],
+            }),
     });
 };
 
@@ -343,7 +362,9 @@ export const useDeleteReasonMaster = () => {
     return useMutation({
         mutationFn: deleteReasonMaster,
         onSuccess: () =>
-            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.stockAdjustmentReason.all), 'reasonMasterList'] }),
+            queryClient.invalidateQueries({
+                queryKey: [getApiKey(apiUrls.stockAdjustmentReason.all), 'reasonMasterList'],
+            }),
     });
 };
 
@@ -380,10 +401,7 @@ export type InvoiceLinkedDocumentType = (typeof INVOICE_LINKED_DOCUMENT_TYPES)[n
 
 // Which linkage types each action accepts. ACCEPT and REJECT resolve the line on
 // their own and require no linkage.
-export const INVOICE_LINKED_DOCUMENT_TYPES_BY_ACTION: Record<
-    string,
-    readonly InvoiceLinkedDocumentType[]
-> = {
+export const INVOICE_LINKED_DOCUMENT_TYPES_BY_ACTION: Record<string, readonly InvoiceLinkedDocumentType[]> = {
     RETURN: ['DEBIT_NOTE', 'CREDIT_NOTE', 'STOCK_MOVEMENT'],
     CLAIM: ['DEBIT_NOTE', 'CREDIT_NOTE', 'GOODS_RECEIVING_CLAIM'],
     ADJUST: ['DEBIT_NOTE', 'CREDIT_NOTE', 'STOCK_MOVEMENT'],
@@ -492,7 +510,15 @@ export const useGetInvoiceLinkageDocuments = (type?: InvoiceLinkedDocumentType) 
     });
 };
 
-export const INVOICE_DISCREPANCY_TYPES = ['SHORT', 'EXCESS', 'DAMAGED', 'WRONG_ITEM', 'PRICE', 'EXPIRY','NONE'] as const;
+export const INVOICE_DISCREPANCY_TYPES = [
+    'SHORT',
+    'EXCESS',
+    'DAMAGED',
+    'WRONG_ITEM',
+    'PRICE',
+    'EXPIRY',
+    'NONE',
+] as const;
 export type InvoiceDiscrepancyType = (typeof INVOICE_DISCREPANCY_TYPES)[number];
 
 export const INVOICE_SOURCE_DOCUMENT_TYPES = [
@@ -506,6 +532,9 @@ export const INVOICE_SOURCE_DOCUMENT_TYPES = [
 export type InvoiceSourceDocumentType = (typeof INVOICE_SOURCE_DOCUMENT_TYPES)[number];
 
 export interface InvoiceCheckingItemRecord {
+    // Present once a check has been recorded; the open response exposes the same value
+    // under data.discrepancies[].id.
+    id?: string;
     sequenceNo?: number;
     companyStockDetailId: string;
     itemCode?: string;
@@ -833,6 +862,9 @@ export const useValidateInvoiceSource = () => {
 // Record (check) actual quantities, counting accepted/rejected/unresolved quantities per line.
 
 export interface CheckInvoiceCheckItemInput {
+    // The discrepancy id from the open response (data.discrepancies[].id). This is how the
+    // backend matches a checked line back to the expected line, so prefer it over sequenceNo.
+    id?: string;
     sequenceNo?: number;
     expectedQuantity?: number;
     actualQuantity: number;
@@ -952,9 +984,7 @@ async function invoiceCheckLifecycle(
             data: {
                 ...payload,
                 // Documented retry shape: {"approvalTokens": {"<ACTION_CODE>": "<token>"}}.
-                ...(approvalToken && actionCode
-                    ? { approvalTokens: { [actionCode]: approvalToken } }
-                    : {}),
+                ...(approvalToken && actionCode ? { approvalTokens: { [actionCode]: approvalToken } } : {}),
             },
             ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
         })

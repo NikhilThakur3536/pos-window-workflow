@@ -36,7 +36,7 @@ import {
     UserX,
     Wallet,
     Wrench,
-ScrollText,
+    ScrollText,
     RefreshCw,
     SlidersHorizontal,
     Store,
@@ -58,6 +58,7 @@ ScrollText,
     Award,
     NotepadText,
     ArrowLeftRight,
+    Ruler,
     UsersRound,
     Notebook,
     Percent,
@@ -130,7 +131,9 @@ export const getMenuData = (
     const isSynchronizationMenuPermission = () => isAnyMenuPermission(...SYNCHRONIZATION_SUBMENU_CODES);
 
     const isOperationsMenuPermission = () =>
-        isMenuPermission(SYSTEM_MODULES.OPERATIONS.code) || isCashOfficeMenuPermission() || isSynchronizationMenuPermission();
+        isMenuPermission(SYSTEM_MODULES.OPERATIONS.code) ||
+        isCashOfficeMenuPermission() ||
+        isSynchronizationMenuPermission();
 
     const cashOfficeSubmenu: SubmenuAction[] = [
         ...(isMenuPermission(SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.DASHBOARD.code)
@@ -183,8 +186,8 @@ export const getMenuData = (
             : []),
     ];
 
-    console.log("user permissions",userGroupPermissions)
-    console.log("auth user type",authUserType)
+    console.log('user permissions', userGroupPermissions);
+    console.log('auth user type', authUserType);
 
     const companyContext = getStoredCompanyContext();
     const isChildCompany = companyContext?.isChildCompany === true;
@@ -204,9 +207,7 @@ export const getMenuData = (
                       ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.code)
                           ? [{ id: 'point-of-sale', label: 'Point of Sale' }]
                           : []),
-                      ...(isOperationsMenuPermission()
-                          ? [{ id: 'operations', label: 'Operations' }]
-                          : []),
+                      ...(isOperationsMenuPermission() ? [{ id: 'operations', label: 'Operations' }] : []),
                   ]
                 : [
                       ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.code)
@@ -224,15 +225,13 @@ export const getMenuData = (
                       ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.code)
                           ? [{ id: 'point-of-sale', label: 'Point of Sale' }]
                           : []),
-                      ...(isOperationsMenuPermission()
-                          ? [{ id: 'operations', label: 'Operations' }]
-                          : []),
+                      ...(isOperationsMenuPermission() ? [{ id: 'operations', label: 'Operations' }] : []),
                       //   { id: 'support', label: 'Support', href: '/' },
                       //   { id: 'windows', label: 'Windows', href: '/' },
                       //   { id: 'help', label: 'Help' },
                       //   { id: 'shortcuts', label: 'Shortcuts', href: '/' },
                   ],
-                  //@ts-ignore    
+        //@ts-ignore
         actionsByTabId:
             authUserType === 'COMPANY-DEBTOR-USER'
                 ? // ------ COMPANY DEBTOR USER ---------
@@ -272,236 +271,236 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_RETURN.code)
                               ? [{ label: 'Goods Return', href: '/processing/goods-return', icon: FileDown }]
                               : []),
-                           ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_DISCOUNT.code)
-                               ? [{ label: 'Goods Discount', href: '/processing/goods-discount', icon: Percent }]
-                               : []),
-                           ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_DEALS.code)
-                               ? [
-                                     {
-                                         label: 'Supplier Deals',
-                                         icon: HandCoins,
-                                         subMenuItems: [
-                                             {
-                                                 label: 'Supplier Deals',
-                                                 href: '/processing/supplier-deals',
-                                                 icon: HandCoins,
-                                             },
-                                             ...(isMenuPermission(
-                                                 SYSTEM_MODULES.PROCESSING.SUPPLIER_DEALS.SUPPLIER_DEAL_ALERTS.code,
-                                             )
-                                                 ? [
-                                                       {
-                                                           label: 'Supplier Deal Alerts',
-                                                           href: '/processing/supplier-deals/alerts',
-                                                           icon: Bell,
-                                                       },
-                                                   ]
-                                                 : []),
-                                         ],
-                                     },
-                                 ]
-                               : []),
-                           ...(isMenuPermission(
-                               SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDERS.code,
-                           ) ||
-                           isMenuPermission(SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDER_SETUP.code) ||
-                           isMenuPermission(SYSTEM_MODULES.PROCESSING.DELIVERY_SCHEDULE.code) ||
-                           isMenuPermission(SYSTEM_MODULES.PROCESSING.DISPATCH_AND_RECEIPT.code) ||
-                           isMenuPermission(SYSTEM_MODULES.PROCESSING.STOCK_BATCH_ALLOCATION.code) ||
-                           isMenuPermission(SYSTEM_MODULES.PROCESSING.AISLE_PICKLIST.code)
-                               ? [
-                                     {
-                                         label: 'Company Debtor Orders',
-                                         icon: ShoppingCart,
-                                         subMenuItems: [
-                                             ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDERS.code)
-                                                 ? [
-                                                       {
-                                                           label: 'Company Debtor Orders',
-                                                           href: '/processing/company-debtor-orders',
-                                                           icon: ShoppingCart,
-                                                       },
-                                                   ]
-                                                 : []),
-                                             ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDER_SETUP.code)
-                                                 ? [
-                                                       {
-                                                           label: 'Company Debtor Order Setup',
-                                                           href: '/processing/company-debtor-orders/setup',
-                                                           icon: Settings,
-                                                       },
-                                                   ]
-                                                 : []),
-                                             ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.DELIVERY_SCHEDULE.code)
-                                                 ? [
-                                                       {
-                                                           label: 'Delivery Schedule',
-                                                           href: '/processing/company-debtor-orders/delivery-schedule',
-                                                           icon: CalendarClock,
-                                                       },
-                                                   ]
-                                                 : []),
-                                              ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.DISPATCH_AND_RECEIPT.code)
-                                                  ? [
-                                                        {
-                                                            label: 'Dispatch & Receipt',
-                                                            href: '/processing/company-debtor-orders/dispatch-receipt',
-                                                            icon: Truck,
-                                                        },
-                                                    ]
-                                                  : []),
-...(isMenuPermission(SYSTEM_MODULES.PROCESSING.STOCK_BATCH_ALLOCATION.code)
-                                                   ? [
-                                                         {
-                                                             label: 'Stock Batch Allocation',
-                                                             href: '/processing/company-debtor-orders/stock-batch-allocation',
-                                                             icon: PackageSearch,
-                                                         },
-                                                     ]
-                                                   : []),
-                                               ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.AISLE_PICKLIST.code)
-                                                   ? [
-                                                         {
-                                                             label: 'Aisle Picklist',
-                                                             href: '/processing/company-debtor-orders/aisle-picklist',
-                                                             icon: Route,
-                                                         },
-                                                     ]
-                                                   : []),
-                                               ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PICKED_ORDERS.code)
-                                                   ? [
-                                                         {
-                                                             label: 'Picked Orders',
-                                                             href: '/processing/company-debtor-orders/picked-orders',
-                                                             icon: Receipt,
-                                                         },
-                                                     ]
-                                                   : []),
-                                          ],
-                                     },
-                                 ]
-                               : []),
-                            //   ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_RECEIVING.code)
-                            //   ? [
-                            //         {
-                            //             label: 'Good Receivings Claim',
-                            //             href: '/processing/claim',
-                            //             icon: TruckElectricIcon,
-                            //         },
-                            //     ]
-                            //   : []),
-                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_DEPARTMENT.code) ||
-                            isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_REQUESTS.code) ||
-                            isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_QUOTATIONS.code) ||
-                            isMenuPermission(SYSTEM_MODULES.PROCESSING.QUOTE_COMPARISON.code) ||
-                            isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_ORDERS.code) ||
-                            isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_INVOICES.code)
-                                ? [
-                                      {
-                                          label: 'Purchase Department',
-                                          icon: ShoppingCart,
-                                          subMenuItems: [
-                                              ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_REQUESTS.code)
-                                                  ? [
-                                                        {
-                                                            label: 'Purchase Requests',
-                                                            href: '/processing/purchase-orders/purchase-requests',
-                                                            icon: ClipboardList,
-                                                        },
-                                                    ]
-                                                  : []),
-                                              ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_QUOTATIONS.code)
-                                                  ? [
-                                                        {
-                                                            label: 'Supplier Quotations',
-                                                            href: '/processing/purchase-orders/supplier-quotations',
-                                                            icon: FileText,
-                                                        },
-                                                    ]
-                                                  : []),
-                                              ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.QUOTE_COMPARISON.code)
-                                                  ? [
-                                                        {
-                                                            label: 'Quote Comparison',
-                                                            href: '/processing/purchase-orders/quote-comparison',
-                                                            icon: Scale,
-                                                        },
-                                                    ]
-                                                  : []),
-                                              ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_ORDERS.code)
-                                                  ? [
-                                                        {
-                                                            label: 'Purchase Orders',
-                                                            href: '/processing/purchase-orders',
-                                                            icon: ClipboardCheck,
-                                                        },
-                                                    ]
-                                                  : []),
-                                              ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_INVOICES.code)
-                                                  ? [
-                                                        {
-                                                            label: 'Supplier Invoices',
-                                                            href: '/processing/purchase-orders/supplier-invoices',
-                                                            icon: Receipt,
-                                                        },
-                                                    ]
-                                                  : []),
-                                          ],
-                                      },
-                                  ]
-                                : []),
-                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.REPLENISHMENT_RECOMMENDATIONS.code)
-                                ? [
-                                      {
-                                          label: 'Replenishment Recommendations',
-                                          href: '/processing/replenishment',
-                                          icon: PackageSearch,
-                                      },
-                                  ]
-                                : []),
-                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.code) ||
-                            isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REPORTS.code) ||
-                            isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REASONS.code)
-                                ? [
-                                      {
-                                          label: 'Invoice Checking',
-                                          icon: FileSearch,
-                                          subMenuItems: [
-                                              ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.code)
-                                                  ? [
-                                                        {
-                                                            label: 'Invoice Checks',
-                                                            href: '/processing/invoice-checking',
-                                                            icon: FileSearch,
-                                                        },
-                                                    ]
-                                                  : []),
-                                              ...(isMenuPermission(
-                                                  SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REPORTS.code,
-                                              )
-                                                  ? [
-                                                        {
-                                                            label: 'Discrepancy Reports',
-                                                            href: '/processing/invoice-checking/discrepancy-reports',
-                                                            icon: FileText,
-                                                        },
-                                                    ]
-                                                  : []),
-                                              ...(isMenuPermission(
-                                                  SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REASONS.code,
-                                              )
-                                                  ? [
-                                                        {
-                                                            label: 'Discrepancy Reasons',
-                                                            href: '/processing/invoice-checking/discrepancy-reasons',
-                                                            icon: ClipboardCheck,
-                                                        },
-                                                    ]
-                                                  : []),
-                                          ],
-                                      },
-                                  ]
-                                : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_DISCOUNT.code)
+                              ? [{ label: 'Goods Discount', href: '/processing/goods-discount', icon: Percent }]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_DEALS.code)
+                              ? [
+                                    {
+                                        label: 'Supplier Deals',
+                                        icon: HandCoins,
+                                        subMenuItems: [
+                                            {
+                                                label: 'Supplier Deals',
+                                                href: '/processing/supplier-deals',
+                                                icon: HandCoins,
+                                            },
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.PROCESSING.SUPPLIER_DEALS.SUPPLIER_DEAL_ALERTS.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Supplier Deal Alerts',
+                                                          href: '/processing/supplier-deals/alerts',
+                                                          icon: Bell,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDERS.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDER_SETUP.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.DELIVERY_SCHEDULE.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.DISPATCH_AND_RECEIPT.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.STOCK_BATCH_ALLOCATION.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.AISLE_PICKLIST.code)
+                              ? [
+                                    {
+                                        label: 'Company Debtor Orders',
+                                        icon: ShoppingCart,
+                                        subMenuItems: [
+                                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDERS.code)
+                                                ? [
+                                                      {
+                                                          label: 'Company Debtor Orders',
+                                                          href: '/processing/company-debtor-orders',
+                                                          icon: ShoppingCart,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDER_SETUP.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Company Debtor Order Setup',
+                                                          href: '/processing/company-debtor-orders/setup',
+                                                          icon: Settings,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.DELIVERY_SCHEDULE.code)
+                                                ? [
+                                                      {
+                                                          label: 'Delivery Schedule',
+                                                          href: '/processing/company-debtor-orders/delivery-schedule',
+                                                          icon: CalendarClock,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.DISPATCH_AND_RECEIPT.code)
+                                                ? [
+                                                      {
+                                                          label: 'Dispatch & Receipt',
+                                                          href: '/processing/company-debtor-orders/dispatch-receipt',
+                                                          icon: Truck,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.STOCK_BATCH_ALLOCATION.code)
+                                                ? [
+                                                      {
+                                                          label: 'Stock Batch Allocation',
+                                                          href: '/processing/company-debtor-orders/stock-batch-allocation',
+                                                          icon: PackageSearch,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.AISLE_PICKLIST.code)
+                                                ? [
+                                                      {
+                                                          label: 'Aisle Picklist',
+                                                          href: '/processing/company-debtor-orders/aisle-picklist',
+                                                          icon: Route,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PICKED_ORDERS.code)
+                                                ? [
+                                                      {
+                                                          label: 'Picked Orders',
+                                                          href: '/processing/company-debtor-orders/picked-orders',
+                                                          icon: Receipt,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
+                                    },
+                                ]
+                              : []),
+                          //   ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_RECEIVING.code)
+                          //   ? [
+                          //         {
+                          //             label: 'Good Receivings Claim',
+                          //             href: '/processing/claim',
+                          //             icon: TruckElectricIcon,
+                          //         },
+                          //     ]
+                          //   : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_DEPARTMENT.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_REQUESTS.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_QUOTATIONS.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.QUOTE_COMPARISON.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_ORDERS.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_INVOICES.code)
+                              ? [
+                                    {
+                                        label: 'Purchase Department',
+                                        icon: ShoppingCart,
+                                        subMenuItems: [
+                                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_REQUESTS.code)
+                                                ? [
+                                                      {
+                                                          label: 'Purchase Requests',
+                                                          href: '/processing/purchase-orders/purchase-requests',
+                                                          icon: ClipboardList,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_QUOTATIONS.code)
+                                                ? [
+                                                      {
+                                                          label: 'Supplier Quotations',
+                                                          href: '/processing/purchase-orders/supplier-quotations',
+                                                          icon: FileText,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.QUOTE_COMPARISON.code)
+                                                ? [
+                                                      {
+                                                          label: 'Quote Comparison',
+                                                          href: '/processing/purchase-orders/quote-comparison',
+                                                          icon: Scale,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_ORDERS.code)
+                                                ? [
+                                                      {
+                                                          label: 'Purchase Orders',
+                                                          href: '/processing/purchase-orders',
+                                                          icon: ClipboardCheck,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_INVOICES.code)
+                                                ? [
+                                                      {
+                                                          label: 'Supplier Invoices',
+                                                          href: '/processing/purchase-orders/supplier-invoices',
+                                                          icon: Receipt,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.REPLENISHMENT_RECOMMENDATIONS.code)
+                              ? [
+                                    {
+                                        label: 'Replenishment Recommendations',
+                                        href: '/processing/replenishment',
+                                        icon: PackageSearch,
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REPORTS.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REASONS.code)
+                              ? [
+                                    {
+                                        label: 'Invoice Checking',
+                                        icon: FileSearch,
+                                        subMenuItems: [
+                                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.code)
+                                                ? [
+                                                      {
+                                                          label: 'Invoice Checks',
+                                                          href: '/processing/invoice-checking',
+                                                          icon: FileSearch,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REPORTS.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Discrepancy Reports',
+                                                          href: '/processing/invoice-checking/discrepancy-reports',
+                                                          icon: FileText,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REASONS.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Discrepancy Reasons',
+                                                          href: '/processing/invoice-checking/discrepancy-reasons',
+                                                          icon: ClipboardCheck,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
+                                    },
+                                ]
+                              : []),
                       ],
                       'debtors': [
                           ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.ENQUIRIES.code) ||
@@ -576,8 +575,12 @@ export const getMenuData = (
                                 ]
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code) ||
-                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.PHYSICAL_STOCK_COUNT.code) ||
-                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.STOCK_COUNT_VARIANCE_LOG.code) ||
+                          isMenuPermission(
+                              SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.PHYSICAL_STOCK_COUNT.code,
+                          ) ||
+                          isMenuPermission(
+                              SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.STOCK_COUNT_VARIANCE_LOG.code,
+                          ) ||
                           isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.PACKAGING_BARCODES.code) ||
                           isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.WAREHOUSE_LOCATIONS.code)
                               ? [
@@ -595,7 +598,8 @@ export const getMenuData = (
                                                   ]
                                                 : []),
                                             ...(isMenuPermission(
-                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.PHYSICAL_STOCK_COUNT.code,
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.PHYSICAL_STOCK_COUNT
+                                                    .code,
                                             )
                                                 ? [
                                                       {
@@ -606,7 +610,8 @@ export const getMenuData = (
                                                   ]
                                                 : []),
                                             ...(isMenuPermission(
-                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.STOCK_COUNT_VARIANCE_LOG.code,
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY
+                                                    .STOCK_COUNT_VARIANCE_LOG.code,
                                             )
                                                 ? [
                                                       {
@@ -617,7 +622,8 @@ export const getMenuData = (
                                                   ]
                                                 : []),
                                             ...(isMenuPermission(
-                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.PACKAGING_BARCODES.code,
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.PACKAGING_BARCODES
+                                                    .code,
                                             )
                                                 ? [
                                                       {
@@ -628,7 +634,8 @@ export const getMenuData = (
                                                   ]
                                                 : []),
                                             ...(isMenuPermission(
-                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.WAREHOUSE_LOCATIONS.code,
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.WAREHOUSE_LOCATIONS
+                                                    .code,
                                             )
                                                 ? [
                                                       {
@@ -692,280 +699,272 @@ export const getMenuData = (
                                     },
                                 ]
                               : []),
-...(isMenuPermission(SYSTEM_MODULES.STOCK.CONTRACT_PRICE_MAINTENANCE.code)
-                               ? [{ label: 'Contract Price Maintenance', href: '/stocks/contract-prices', icon: File }]
-                               : []),
-                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.PRODUCT_PUBLICATION.code)
-                               ? [{ label: 'Product Publication', href: '/stocks/product-publication', icon: Send }]
-                               : []),
-                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.SUPPLIER_PRICING.code)
-                               ? [
-                                     {
-                                         label: 'Supplier Pricing',
-                                         icon: Truck,
-                                         subMenuItems: [
-                                             {
-                                                 label: 'Supplier Pricing',
-                                                 href: '/stocks/supplier-pricing',
-                                                 icon: Truck,
-                                             },
-                                             ...(isMenuPermission(
-                                                 SYSTEM_MODULES.STOCK.MAINTENANCE.SUPPLIER_PRICING.SUPPLIER_COST_COMPARISON.code,
-                                             )
-                                                 ? [
-                                                       {
-                                                           label: 'Supplier Cost Comparison',
-                                                           href: '/stocks/supplier-cost-comparison',
-                                                           icon: Scale,
-                                                       },
-                                                   ]
-                                                 : []),
-                                         ],
-                                     },
-                                 ]
-                               : []),
-                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.PRICE_MAINTENANCE.code)
-                               ? [
-                                     {
-                                         label: 'Price Maintenance',
-                                         icon: Settings2,
-                                         subMenuItems: [
-                                             ...(isMenuPermission(
-                                                 SYSTEM_MODULES.STOCK.PRICE_MAINTENANCE.DISCOUNT_AND_PRICING_MATRIX.code,
-                                             )
-                                                 ? [
-                                                       {
-                                                           label: 'Discount & Pricing Matrix',
-                                                           href: '/stocks/discount-and-pricing-matrix',
-                                                           icon: Percent,
-                                                       },
-                                                   ]
-                                                 : []),
-                                             ...(isMenuPermission(
-                                                 SYSTEM_MODULES.STOCK.PRICE_MAINTENANCE.COST_CONSISTENCY_RULES.code,
-                                             )
-                                                 ? [
-                                                       {
-                                                           label: 'Cost Consistency Rules',
-                                                           href: '/stocks/cost-consistency-rules',
-                                                           icon: Scale,
-                                                       },
-                                                   ]
-                                                 : []),
-                                         ],
-                                     },
-                                 ]
-                               : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.CONTRACT_PRICE_MAINTENANCE.code)
+                              ? [{ label: 'Contract Price Maintenance', href: '/stocks/contract-prices', icon: File }]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.PRODUCT_PUBLICATION.code)
+                              ? [{ label: 'Product Publication', href: '/stocks/product-publication', icon: Send }]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.SUPPLIER_PRICING.code)
+                              ? [
+                                    {
+                                        label: 'Supplier Pricing',
+                                        icon: Truck,
+                                        subMenuItems: [
+                                            {
+                                                label: 'Supplier Pricing',
+                                                href: '/stocks/supplier-pricing',
+                                                icon: Truck,
+                                            },
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.SUPPLIER_PRICING
+                                                    .SUPPLIER_COST_COMPARISON.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Supplier Cost Comparison',
+                                                          href: '/stocks/supplier-cost-comparison',
+                                                          icon: Scale,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.PRICE_MAINTENANCE.code)
+                              ? [
+                                    {
+                                        label: 'Price Maintenance',
+                                        icon: Settings2,
+                                        subMenuItems: [
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.STOCK.PRICE_MAINTENANCE.DISCOUNT_AND_PRICING_MATRIX.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Discount & Pricing Matrix',
+                                                          href: '/stocks/discount-and-pricing-matrix',
+                                                          icon: Percent,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.STOCK.PRICE_MAINTENANCE.COST_CONSISTENCY_RULES.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Cost Consistency Rules',
+                                                          href: '/stocks/cost-consistency-rules',
+                                                          icon: Scale,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
+                                    },
+                                ]
+                              : []),
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code)
-                              ? [{ label: 'Inventory Summary', href: "/inventory-summary", icon: File }]
+                              ? [{ label: 'Inventory Summary', href: '/inventory-summary', icon: File }]
                               : []),
                       ],
-                      
-                                'utilities': [
-                                    ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.SETUP.code)
-                                        ? [
-                                              {
-                                                  label: 'Set Up',
-                                                  icon: Settings,
-                                                  subMenuItems: [
-                                                      {
-                                                          label: 'User Group & Maintenance',
-                                                          href: '/utilities/set-up/user-group-maintenance',
-                                                          icon: Users,
-                                                      },
-                                                      ...(isMenuPermission(
-                                                          SYSTEM_MODULES.UTILITIES.SETUP.COMPANY_DETAILS.code,
-                                                      )
-                                                          ? [
-                                                                {
-                                                                    label: 'Company Details',
-                                                                    href: '/utilities/set-up/company-details',
-                                                                    icon: BuildingIcon,
-                                                                },
-                                                            ]
-                                                          : []),
-...(isMenuPermission(
-                                                           SYSTEM_MODULES.UTILITIES.SETUP.DEFAULT_TABLES.code,
-                                                       )
-                                                           ? [
-                                                                  {
-                                                                      label: 'Default Tables',
-                                                                      href: '/utilities/set-up/masters',
-                                                                      icon: Table,
-                                                                  },
-                                                              ]
-                                                          : []),
-                                                       ...(isMenuPermission(
-                                                           SYSTEM_MODULES.UTILITIES.SETUP.DEFAULT_TABLES.TILLS.code,
-                                                       )
-                                                           ? [
-                                                                  {
-                                                                      label: 'Tills',
-                                                                      href: '/utilities/set-up/masters/tills',
-                                                                      icon: CreditCard,
-                                                                  },
-                                                              ]
-                                                          : []),
-                                                       ...(isMenuPermission(
-                                                           SYSTEM_MODULES.UTILITIES.SETUP.STORE_SETUP
-                                                               .STORE_INVENTORY_SALES_CONFIGURATION.code,
-                                                       )
-                                                           ? [
-                                                                 {
-                                                                     label: 'Store Setup',
-                                                                     icon: Store,
-                                                                     subMenuItems: [
-                                                                         {
-                                                                             label: 'Store Inventory & Sales Configuration',
-                                                                             href: '/utilities/set-up/store-inventory-sales-configuration',
-                                                                             icon: SlidersHorizontal,
-                                                                         },
-                                                                     ],
-                                                                 },
-                                                             ]
-                                                           : []),
-                                                       ...(isMenuPermission(
-                                                           SYSTEM_MODULES.UTILITIES.SETUP.MENU_ACCESS_AND_SECURITY
-                                                               .MENU_SETUP.code ||
-                                                           SYSTEM_MODULES.UTILITIES.SETUP.MENU_ACCESS_AND_SECURITY
-                                                               .MENU_ACCESS.code ||
-                                                           SYSTEM_MODULES.UTILITIES.SETUP.MENU_ACCESS_AND_SECURITY
-                                                               .TILL_SHORTCUTS.code,
-                                                       )
-                                                           ? [
-                                                                 {
-                                                                     label: 'Menu Access & Security',
-                                                                     icon: ShieldCheck,
-                                                                     subMenuItems: [
-                                                                         ...(isMenuPermission(
-                                                                             SYSTEM_MODULES.UTILITIES.SETUP
-                                                                                 .MENU_ACCESS_AND_SECURITY.MENU_SETUP
-                                                                                 .code,
-                                                                         )
-                                                                             ? [
-                                                                                   {
-                                                                                       label: 'Menu Setup',
-                                                                                       href: '/utilities/set-up/menu-setup',
-                                                                                       icon: Settings2,
-                                                                                   },
-                                                                               ]
-                                                                             : []),
-                                                                         ...(isMenuPermission(
-                                                                             SYSTEM_MODULES.UTILITIES.SETUP
-                                                                                 .MENU_ACCESS_AND_SECURITY.MENU_ACCESS
-                                                                                 .code,
-                                                                         )
-                                                                             ? [
-                                                                                   {
-                                                                                       label: 'Menu Access',
-                                                                                       href: '/utilities/set-up/menu-access',
-                                                                                       icon: ShieldCheck,
-                                                                                   },
-                                                                               ]
-                                                                             : []),
-                                                                         ...(isMenuPermission(
-                                                                             SYSTEM_MODULES.UTILITIES.SETUP
-                                                                                 .MENU_ACCESS_AND_SECURITY
-                                                                                 .TILL_SHORTCUTS.code,
-                                                                         )
-                                                                             ? [
-                                                                                   {
-                                                                                       label: 'Till Shortcuts',
-                                                                                       href: '/utilities/set-up/till-shortcuts',
-                                                                                       icon: MonitorDot,
-                                                                                   },
-                                                                               ]
-                                                                             : []),
-                                                                     ],
-                                                                 },
-                                                             ]
-                                                           : []),
-                                                   ],
-                                              },
-                                          ]
-                                        : []),
+
+                      'utilities': [
+                          ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.SETUP.code)
+                              ? [
                                     {
-                                        label: 'Fingerprint Enrollment',
-                                        href: '/security/fingerprint',
-                                        icon: Fingerprint,
-                                    },
-                                    // ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.code)
-                                    //     ? [
-                                    //           {
-                                    //               label: 'Data Import Center',
-                                    //               href: '/utilities/data-import-center',
-                                    //               icon: Database,
-                                    //           },
-                                    //           {
-                                    //               label: 'File Drive',
-                                    //               href: '/utilities/file-drive',
-                                    //               icon: Database,
-                                    //           },
-                                    //           {
-                                    //               label: 'Settings',
-                                    //               href: '/utilities/settings',
-                                    //               icon: Settings2,
-                                    //           },
-                                    //       ]
-                                    //     : []),
-                                    ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.LABELS.code)
-                                        ? [
+                                        label: 'Set Up',
+                                        icon: Settings,
+                                        subMenuItems: [
                                             {
-                                                label: 'Labels',
-                                                href: '/utilities/labels',
-                                                icon: Barcode,
+                                                label: 'User Group & Maintenance',
+                                                href: '/utilities/set-up/user-group-maintenance',
+                                                icon: Users,
                                             },
-                                        ]
-                                        : []),
-                                    ...(isMenuPermission(
-                                        SYSTEM_MODULES.UTILITIES.SETUP.MODULE_PARAMETERS.USER_GROUP_AND_MAINTENANCE
-                                            .USERS.code,
-                                    )
-                                        ? [
-                                              {
-                                                  label: 'Tills Report',
-                                                  href: '/utilities/set-up/users-till-report',
-                                                  icon: Notebook,
-                                              },
-                                              {
-                                                  label: 'Company Safes',
-                                                  icon: Vault,
-                                                  subMenuItems: [
+                                            ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.SETUP.COMPANY_DETAILS.code)
+                                                ? [
                                                       {
-                                                          label: 'Safes',
-                                                          href: '/utilities/safes/company-safes',
-                                                          icon: Vault,
+                                                          label: 'Company Details',
+                                                          href: '/utilities/set-up/company-details',
+                                                          icon: BuildingIcon,
                                                       },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.SETUP.DEFAULT_TABLES.code)
+                                                ? [
                                                       {
-                                                          label: 'Vendors',
-                                                          href: '/utilities/safes/vendors',
-                                                          icon: User,
+                                                          label: 'Default Tables',
+                                                          href: '/utilities/set-up/masters',
+                                                          icon: Table,
                                                       },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.UTILITIES.SETUP.DEFAULT_TABLES.TILLS.code,
+                                            )
+                                                ? [
                                                       {
-                                                          label: 'Transactions',
-                                                          href: '/utilities/safes/transactions',
-                                                          icon: ArrowLeftRight,
+                                                          label: 'Tills',
+                                                          href: '/utilities/set-up/masters/tills',
+                                                          icon: CreditCard,
                                                       },
-                                                  ],
-                                              },
-                                              
-                                          ]
-                                        : []),
-                                        {
-                                                label:"Report",
-                                                icon:Notebook,
-                                                subMenuItems:[
-                                                    {
-                                                       label:'X-Report',
-                                                       href:'/utilities/reports/x-report',
-                                                    },
-                                                    {
-                                                        label:'Pos-Report',
-                                                        href:'/utilities/reports/pos-report'
-                                                    }
-                                                ]
-                                              }
-                                ],
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.UTILITIES.SETUP.STORE_SETUP
+                                                    .STORE_INVENTORY_SALES_CONFIGURATION.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Store Setup',
+                                                          icon: Store,
+                                                          subMenuItems: [
+                                                              {
+                                                                  label: 'Store Inventory & Sales Configuration',
+                                                                  href: '/utilities/set-up/store-inventory-sales-configuration',
+                                                                  icon: SlidersHorizontal,
+                                                              },
+                                                          ],
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.UTILITIES.SETUP.MENU_ACCESS_AND_SECURITY.MENU_SETUP
+                                                    .code ||
+                                                    SYSTEM_MODULES.UTILITIES.SETUP.MENU_ACCESS_AND_SECURITY.MENU_ACCESS
+                                                        .code ||
+                                                    SYSTEM_MODULES.UTILITIES.SETUP.MENU_ACCESS_AND_SECURITY
+                                                        .TILL_SHORTCUTS.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Menu Access & Security',
+                                                          icon: ShieldCheck,
+                                                          subMenuItems: [
+                                                              ...(isMenuPermission(
+                                                                  SYSTEM_MODULES.UTILITIES.SETUP
+                                                                      .MENU_ACCESS_AND_SECURITY.MENU_SETUP.code,
+                                                              )
+                                                                  ? [
+                                                                        {
+                                                                            label: 'Menu Setup',
+                                                                            href: '/utilities/set-up/menu-setup',
+                                                                            icon: Settings2,
+                                                                        },
+                                                                    ]
+                                                                  : []),
+                                                              ...(isMenuPermission(
+                                                                  SYSTEM_MODULES.UTILITIES.SETUP
+                                                                      .MENU_ACCESS_AND_SECURITY.MENU_ACCESS.code,
+                                                              )
+                                                                  ? [
+                                                                        {
+                                                                            label: 'Menu Access',
+                                                                            href: '/utilities/set-up/menu-access',
+                                                                            icon: ShieldCheck,
+                                                                        },
+                                                                    ]
+                                                                  : []),
+                                                              ...(isMenuPermission(
+                                                                  SYSTEM_MODULES.UTILITIES.SETUP
+                                                                      .MENU_ACCESS_AND_SECURITY.TILL_SHORTCUTS.code,
+                                                              )
+                                                                  ? [
+                                                                        {
+                                                                            label: 'Till Shortcuts',
+                                                                            href: '/utilities/set-up/till-shortcuts',
+                                                                            icon: MonitorDot,
+                                                                        },
+                                                                    ]
+                                                                  : []),
+                                                          ],
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
+                                    },
+                                ]
+                              : []),
+                          {
+                              label: 'Fingerprint Enrollment',
+                              href: '/security/fingerprint',
+                              icon: Fingerprint,
+                          },
+                          // ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.code)
+                          //     ? [
+                          //           {
+                          //               label: 'Data Import Center',
+                          //               href: '/utilities/data-import-center',
+                          //               icon: Database,
+                          //           },
+                          //           {
+                          //               label: 'File Drive',
+                          //               href: '/utilities/file-drive',
+                          //               icon: Database,
+                          //           },
+                          //           {
+                          //               label: 'Settings',
+                          //               href: '/utilities/settings',
+                          //               icon: Settings2,
+                          //           },
+                          //       ]
+                          //     : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.LABELS.code)
+                              ? [
+                                    {
+                                        label: 'Labels',
+                                        href: '/utilities/labels',
+                                        icon: Barcode,
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(
+                              SYSTEM_MODULES.UTILITIES.SETUP.MODULE_PARAMETERS.USER_GROUP_AND_MAINTENANCE.USERS.code,
+                          )
+                              ? [
+                                    {
+                                        label: 'Tills Report',
+                                        href: '/utilities/set-up/users-till-report',
+                                        icon: Notebook,
+                                    },
+                                    {
+                                        label: 'Company Safes',
+                                        icon: Vault,
+                                        subMenuItems: [
+                                            {
+                                                label: 'Safes',
+                                                href: '/utilities/safes/company-safes',
+                                                icon: Vault,
+                                            },
+                                            {
+                                                label: 'Vendors',
+                                                href: '/utilities/safes/vendors',
+                                                icon: User,
+                                            },
+                                            {
+                                                label: 'Transactions',
+                                                href: '/utilities/safes/transactions',
+                                                icon: ArrowLeftRight,
+                                            },
+                                        ],
+                                    },
+                                ]
+                              : []),
+                          {
+                              label: 'Report',
+                              icon: Notebook,
+                              subMenuItems: [
+                                  {
+                                      label: 'X-Report',
+                                      href: '/utilities/reports/x-report',
+                                  },
+                                  {
+                                      label: 'Pos-Report',
+                                      href: '/utilities/reports/pos-report',
+                                  },
+                              ],
+                          },
+                      ],
 
                       'point-of-sale': [
                           ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_SALE.code)
@@ -1215,295 +1214,320 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.GOODS_DISCOUNT.code)
                               ? [{ label: 'Goods Receiving Claims', href: '/processing/claim', icon: DollarSign }]
                               : []),
-                           ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_DEALS.code)
-                               ? [
-                                     {
-                                         label: 'Supplier Deals',
-                                         icon: HandCoins,
-                                         subMenuItems: [
-                                             {
-                                                 label: 'Supplier Deals',
-                                                 href: '/processing/supplier-deals',
-                                                 icon: HandCoins,
-                                             },
-                                             ...(isMenuPermission(
-                                                 SYSTEM_MODULES.PROCESSING.SUPPLIER_DEALS.SUPPLIER_DEAL_ALERTS.code,
-                                             )
-                                                 ? [
-                                                       {
-                                                           label: 'Supplier Deal Alerts',
-                                                           href: '/processing/supplier-deals/alerts',
-                                                           icon: Bell,
-                                                       },
-                                                   ]
-                                                 : []),
-                                         ],
-                                     },
-                                 ]
-                               : []),
-...(isMenuPermission(
-                               SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDERS.code,
-                           ) ||
-                           isMenuPermission(SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDER_SETUP.code) ||
-                           isMenuPermission(SYSTEM_MODULES.PROCESSING.DELIVERY_SCHEDULE.code) ||
-                           isMenuPermission(SYSTEM_MODULES.PROCESSING.DISPATCH_AND_RECEIPT.code) ||
-                           isMenuPermission(SYSTEM_MODULES.PROCESSING.STOCK_BATCH_ALLOCATION.code) ||
-                           isMenuPermission(SYSTEM_MODULES.PROCESSING.AISLE_PICKLIST.code)
-                               ? [
-                                     {
-                                         label: 'Company Debtor Orders',
-                                         icon: ShoppingCart,
-                                         subMenuItems: [
-                                             ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDERS.code)
-                                                 ? [
-                                                       {
-                                                           label: 'Company Debtor Orders',
-                                                           href: '/processing/company-debtor-orders',
-                                                           icon: ShoppingCart,
-                                                       },
-                                                   ]
-                                                 : []),
-                                             ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDER_SETUP.code)
-                                                 ? [
-                                                       {
-                                                           label: 'Company Debtor Order Setup',
-                                                           href: '/processing/company-debtor-orders/setup',
-                                                           icon: Settings,
-                                                       },
-                                                   ]
-                                                 : []),
-                                             ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.DELIVERY_SCHEDULE.code)
-                                                 ? [
-                                                       {
-                                                           label: 'Delivery Schedule',
-                                                           href: '/processing/company-debtor-orders/delivery-schedule',
-                                                           icon: CalendarClock,
-                                                       },
-                                                   ]
-                                                 : []),
-                                              ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.DISPATCH_AND_RECEIPT.code)
-                                                  ? [
-                                                        {
-                                                            label: 'Dispatch & Receipt',
-                                                            href: '/processing/company-debtor-orders/dispatch-receipt',
-                                                            icon: Truck,
-                                                        },
-                                                     ]
-                                                  : []),
-...(isMenuPermission(SYSTEM_MODULES.PROCESSING.STOCK_BATCH_ALLOCATION.code)
-                                                   ? [
-                                                         {
-                                                             label: 'Stock Batch Allocation',
-                                                             href: '/processing/company-debtor-orders/stock-batch-allocation',
-                                                             icon: PackageSearch,
-                                                         },
-                                                     ]
-                                                   : []),
-                                               ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.AISLE_PICKLIST.code)
-                                                   ? [
-                                                         {
-                                                             label: 'Aisle Picklist',
-                                                             href: '/processing/company-debtor-orders/aisle-picklist',
-                                                             icon: Route,
-                                                         },
-                                                     ]
-                                                   : []),
-                                               ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PICKED_ORDERS.code)
-                                                   ? [
-                                                         {
-                                                             label: 'Picked Orders',
-                                                             href: '/processing/company-debtor-orders/picked-orders',
-                                                             icon: Receipt,
-                                                         },
-                                                     ]
-                                                   : []),
-                                          ],
-                                     },
-                                 ]
-                               : []),
-                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_DEPARTMENT.code) ||
-                            isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_REQUESTS.code) ||
-                            isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_QUOTATIONS.code) ||
-                            isMenuPermission(SYSTEM_MODULES.PROCESSING.QUOTE_COMPARISON.code) ||
-                            isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_ORDERS.code) ||
-                            isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_INVOICES.code)
-                                ? [
-                                      {
-                                          label: 'Purchase Department',
-                                          icon: ShoppingCart,
-                                          subMenuItems: [
-                                              ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_REQUESTS.code)
-                                                  ? [
-                                                        {
-                                                            label: 'Purchase Requests',
-                                                            href: '/processing/purchase-orders/purchase-requests',
-                                                            icon: ClipboardList,
-                                                        },
-                                                    ]
-                                                  : []),
-                                              ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_QUOTATIONS.code)
-                                                  ? [
-                                                        {
-                                                            label: 'Supplier Quotations',
-                                                            href: '/processing/purchase-orders/supplier-quotations',
-                                                            icon: FileText,
-                                                        },
-                                                    ]
-                                                  : []),
-                                              ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.QUOTE_COMPARISON.code)
-                                                  ? [
-                                                        {
-                                                            label: 'Quote Comparison',
-                                                            href: '/processing/purchase-orders/quote-comparison',
-                                                            icon: Scale,
-                                                        },
-                                                    ]
-                                                  : []),
-                                              ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_ORDERS.code)
-                                                  ? [
-                                                        {
-                                                            label: 'Purchase Orders',
-                                                            href: '/processing/purchase-orders',
-                                                            icon: ClipboardCheck,
-                                                        },
-                                                    ]
-                                                  : []),
-                                              ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_INVOICES.code)
-                                                  ? [
-                                                        {
-                                                            label: 'Supplier Invoices',
-                                                            href: '/processing/purchase-orders/supplier-invoices',
-                                                            icon: Receipt,
-                                                        },
-                                                    ]
-                                                  : []),
-                                          ],
-                                      },
-                                  ]
-                                : []),
-                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.REPLENISHMENT_RECOMMENDATIONS.code)
-                                ? [
-                                      {
-                                          label: 'Replenishment Recommendations',
-                                          href: '/processing/replenishment',
-                                          icon: PackageSearch,
-                                      },
-                                  ]
-                                : []),
-                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.code) ||
-                            isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REPORTS.code) ||
-                            isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REASONS.code)
-                                ? [
-                                      {
-                                          label: 'Invoice Checking',
-                                          icon: FileSearch,
-                                          subMenuItems: [
-                                              ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.code)
-                                                  ? [
-                                                        {
-                                                            label: 'Invoice Checks',
-                                                            href: '/processing/invoice-checking',
-                                                            icon: FileSearch,
-                                                        },
-                                                    ]
-                                                  : []),
-                                              ...(isMenuPermission(
-                                                  SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REPORTS.code,
-                                              )
-                                                  ? [
-                                                        {
-                                                            label: 'Discrepancy Reports',
-                                                            href: '/processing/invoice-checking/discrepancy-reports',
-                                                            icon: FileText,
-                                                        },
-                                                    ]
-                                                  : []),
-                                              ...(isMenuPermission(
-                                                  SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REASONS.code,
-                                              )
-                                                  ? [
-                                                        {
-                                                            label: 'Discrepancy Reasons',
-                                                            href: '/processing/invoice-checking/discrepancy-reasons',
-                                                            icon: ClipboardCheck,
-                                                        },
-                                                    ]
-                                                  : []),
-                                          ],
-                                      },
-                                  ]
-                                : []),
-                       ],
-                       'debtors': [
-                           ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.MAINTENANCE.code)
+                          ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_DEALS.code)
+                              ? [
+                                    {
+                                        label: 'Supplier Deals',
+                                        icon: HandCoins,
+                                        subMenuItems: [
+                                            {
+                                                label: 'Supplier Deals',
+                                                href: '/processing/supplier-deals',
+                                                icon: HandCoins,
+                                            },
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.PROCESSING.SUPPLIER_DEALS.SUPPLIER_DEAL_ALERTS.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Supplier Deal Alerts',
+                                                          href: '/processing/supplier-deals/alerts',
+                                                          icon: Bell,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDERS.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDER_SETUP.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.DELIVERY_SCHEDULE.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.DISPATCH_AND_RECEIPT.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.STOCK_BATCH_ALLOCATION.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.AISLE_PICKLIST.code)
+                              ? [
+                                    {
+                                        label: 'Company Debtor Orders',
+                                        icon: ShoppingCart,
+                                        subMenuItems: [
+                                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDERS.code)
+                                                ? [
+                                                      {
+                                                          label: 'Company Debtor Orders',
+                                                          href: '/processing/company-debtor-orders',
+                                                          icon: ShoppingCart,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDER_SETUP.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Company Debtor Order Setup',
+                                                          href: '/processing/company-debtor-orders/setup',
+                                                          icon: Settings,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.DELIVERY_SCHEDULE.code)
+                                                ? [
+                                                      {
+                                                          label: 'Delivery Schedule',
+                                                          href: '/processing/company-debtor-orders/delivery-schedule',
+                                                          icon: CalendarClock,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.DISPATCH_AND_RECEIPT.code)
+                                                ? [
+                                                      {
+                                                          label: 'Dispatch & Receipt',
+                                                          href: '/processing/company-debtor-orders/dispatch-receipt',
+                                                          icon: Truck,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.STOCK_BATCH_ALLOCATION.code)
+                                                ? [
+                                                      {
+                                                          label: 'Stock Batch Allocation',
+                                                          href: '/processing/company-debtor-orders/stock-batch-allocation',
+                                                          icon: PackageSearch,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.AISLE_PICKLIST.code)
+                                                ? [
+                                                      {
+                                                          label: 'Aisle Picklist',
+                                                          href: '/processing/company-debtor-orders/aisle-picklist',
+                                                          icon: Route,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PICKED_ORDERS.code)
+                                                ? [
+                                                      {
+                                                          label: 'Picked Orders',
+                                                          href: '/processing/company-debtor-orders/picked-orders',
+                                                          icon: Receipt,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_DEPARTMENT.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_REQUESTS.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_QUOTATIONS.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.QUOTE_COMPARISON.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_ORDERS.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_INVOICES.code)
+                              ? [
+                                    {
+                                        label: 'Purchase Department',
+                                        icon: ShoppingCart,
+                                        subMenuItems: [
+                                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_REQUESTS.code)
+                                                ? [
+                                                      {
+                                                          label: 'Purchase Requests',
+                                                          href: '/processing/purchase-orders/purchase-requests',
+                                                          icon: ClipboardList,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_QUOTATIONS.code)
+                                                ? [
+                                                      {
+                                                          label: 'Supplier Quotations',
+                                                          href: '/processing/purchase-orders/supplier-quotations',
+                                                          icon: FileText,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.QUOTE_COMPARISON.code)
+                                                ? [
+                                                      {
+                                                          label: 'Quote Comparison',
+                                                          href: '/processing/purchase-orders/quote-comparison',
+                                                          icon: Scale,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.PURCHASE_ORDERS.code)
+                                                ? [
+                                                      {
+                                                          label: 'Purchase Orders',
+                                                          href: '/processing/purchase-orders',
+                                                          icon: ClipboardCheck,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_INVOICES.code)
+                                                ? [
+                                                      {
+                                                          label: 'Supplier Invoices',
+                                                          href: '/processing/purchase-orders/supplier-invoices',
+                                                          icon: Receipt,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.REPLENISHMENT_RECOMMENDATIONS.code)
+                              ? [
+                                    {
+                                        label: 'Replenishment Recommendations',
+                                        href: '/processing/replenishment',
+                                        icon: PackageSearch,
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REPORTS.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REASONS.code)
+                              ? [
+                                    {
+                                        label: 'Invoice Checking',
+                                        icon: FileSearch,
+                                        subMenuItems: [
+                                            ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.code)
+                                                ? [
+                                                      {
+                                                          label: 'Invoice Checks',
+                                                          href: '/processing/invoice-checking',
+                                                          icon: FileSearch,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REPORTS.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Discrepancy Reports',
+                                                          href: '/processing/invoice-checking/discrepancy-reports',
+                                                          icon: FileText,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.PROCESSING.INVOICE_CHECKING.DISCREPANCY_REASONS.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Discrepancy Reasons',
+                                                          href: '/processing/invoice-checking/discrepancy-reasons',
+                                                          icon: ClipboardCheck,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
+                                    },
+                                ]
+                              : []),
+                      ],
+                      'debtors': [
+                          ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.MAINTENANCE.code)
                               ? [{ label: 'Maintenance', href: '/debtors/maintenance', icon: UserCog }]
                               : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.MASTERS.DEBTOR_GROUPS.code) ||
+                          isMenuPermission(SYSTEM_MODULES.DEBTORS.MAINTENANCE.code)
+                              ? [
+                                    {
+                                        label: 'Masters',
+                                        icon: Users,
+                                        subMenuItems: [
+                                            {
+                                                label: 'Debtor Groups',
+                                                href: '/debtors/debtor-groups',
+                                                icon: UsersRound,
+                                            },
+                                        ],
+                                    },
+                                ]
+                              : []),
                           ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.RECEIPTS.code) ||
-                           isMenuPermission(SYSTEM_MODULES.DEBTORS.ALLOCATIONS.code) ||
-                           isMenuPermission(SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION.code) ||
-                           isMenuPermission(SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION_LOG.code) ||
-                           isMenuPermission(SYSTEM_MODULES.DEBTORS.AGEING_AND_CREDIT_ALLOCATION.code)
-                               ? [
-                                     {
-                                         label: 'Receipts & Allocations',
-                                         icon: Wallet,
-                                         subMenuItems: [
-                                             ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.RECEIPTS.code)
-                                                 ? [
-                                                       {
-                                                           label: 'Receipts',
-                                                           href: '/debtors/receipts',
-                                                           icon: Receipt,
-                                                       },
-                                                   ]
-                                                 : []),
-                                             ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.ALLOCATIONS.code)
-                                                 ? [
-                                                       {
-                                                           label: 'Allocations',
-                                                           href: '/debtors/allocations',
-                                                           icon: ArrowRightLeft,
-                                                       },
-                                                   ]
-                                                 : []),
-                                              ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION_LOG.code) ||
-                                              isMenuPermission(SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION.code)
-                                                  ? [
-                                                        {
-                                                            label: 'Group Payment Allocation',
-                                                            href: '/debtors/group-allocation',
-                                                            icon: UsersRound,
-                                                        },
-                                                    ]
-                                                  : []),
-...(isMenuPermission(SYSTEM_MODULES.DEBTORS.RECONCILIATION.code)
-                                                   ? [
-                                                         {
-                                                             label: 'Payment Reconciliation',
-                                                             href: '/debtors/reconciliation',
-                                                             icon: ArrowRightLeft,
-                                                         },
-                                                     ]
-                                                   : []),
-                                               ...(isMenuPermission(
-                                                   SYSTEM_MODULES.DEBTORS.AGEING_AND_CREDIT_ALLOCATION.code,
-                                               )
-                                                   ? [
-                                                         {
-                                                             label: 'Invoice Ageing & Credit Allocation',
-                                                             href: '/debtors/ageing',
-                                                             icon: CalendarClock,
-                                                         },
-                                                     ]
-                                                   : []),
-                                           ],
-                                      },
-                                  ]
-                                : []),
-                           // { label: 'Cash Deposits', href: '/', icon: Wallet },
-                           // { label: 'Deposit Refunds', href: '/', icon: HandCoins },
-                           // { label: 'Journals', href: '/', icon: Calculator },
-                           ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.TRANSACTIONS.code)
+                          isMenuPermission(SYSTEM_MODULES.DEBTORS.ALLOCATIONS.code) ||
+                          isMenuPermission(SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION.code) ||
+                          isMenuPermission(SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION_LOG.code) ||
+                          isMenuPermission(SYSTEM_MODULES.DEBTORS.AGEING_AND_CREDIT_ALLOCATION.code)
+                              ? [
+                                    {
+                                        label: 'Receipts & Allocations',
+                                        icon: Wallet,
+                                        subMenuItems: [
+                                            ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.RECEIPTS.code)
+                                                ? [
+                                                      {
+                                                          label: 'Receipts',
+                                                          href: '/debtors/receipts',
+                                                          icon: Receipt,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.ALLOCATIONS.code)
+                                                ? [
+                                                      {
+                                                          label: 'Allocations',
+                                                          href: '/debtors/allocations',
+                                                          icon: ArrowRightLeft,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION_LOG.code) ||
+                                            isMenuPermission(SYSTEM_MODULES.DEBTORS.GROUP_ALLOCATION.code)
+                                                ? [
+                                                      {
+                                                          label: 'Group Payment Allocation',
+                                                          href: '/debtors/group-allocation',
+                                                          icon: UsersRound,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.RECONCILIATION.code)
+                                                ? [
+                                                      {
+                                                          label: 'Payment Reconciliation',
+                                                          href: '/debtors/reconciliation',
+                                                          icon: ArrowRightLeft,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.UTILITIES.SETUP.DEFAULT_TABLES.TILLS.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Tills',
+                                                          href: '/utilities/set-up/masters/tills',
+                                                          icon: CreditCard,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.SETUP.DEFAULT_TABLES.UOM.code)
+                                                ? [
+                                                      {
+                                                          label: 'UOM',
+                                                          href: '/utilities/set-up/masters/uom',
+                                                          icon: Ruler,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
+                                    },
+                                ]
+                              : []),
+                          // { label: 'Cash Deposits', href: '/', icon: Wallet },
+                          // { label: 'Deposit Refunds', href: '/', icon: HandCoins },
+                          // { label: 'Journals', href: '/', icon: Calculator },
+                          ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.TRANSACTIONS.code)
                               ? [{ label: 'Transactions', href: '/debtors/transactions', icon: CreditCard }]
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.ENQUIRIES.code) ||
@@ -1540,7 +1564,7 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.STATEMENTS.code)
                               ? [{ label: 'Statements', href: '/debtors/statements', icon: ScrollText }]
                               : []),
-...(isMenuPermission(SYSTEM_MODULES.DEBTORS.PRICE_MISMATCH_CREDIT_NOTE.code)
+                          ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.PRICE_MISMATCH_CREDIT_NOTE.code)
                               ? [
                                     {
                                         label: 'Price-Mismatch Credit Note',
@@ -1590,7 +1614,13 @@ export const getMenuData = (
                                     { label: 'View Stocks', href: '/stocks', icon: ShoppingCart },
                                     ...(isChildCompany
                                         ? []
-                                        : [{ label: 'Add Stock Item', href: '/stocks?action=true', icon: ClipboardCheck }]),
+                                        : [
+                                              {
+                                                  label: 'Add Stock Item',
+                                                  href: '/stocks?action=true',
+                                                  icon: ClipboardCheck,
+                                              },
+                                          ]),
                                 ]
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_VARIANTS.code) ||
@@ -1623,7 +1653,9 @@ export const getMenuData = (
                                 ]
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code) ||
-                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.STOCK_COUNT_VARIANCE_LOG.code) ||
+                          isMenuPermission(
+                              SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.STOCK_COUNT_VARIANCE_LOG.code,
+                          ) ||
                           isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.PACKAGING_BARCODES.code) ||
                           isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.WAREHOUSE_LOCATIONS.code)
                               ? [
@@ -1641,7 +1673,8 @@ export const getMenuData = (
                                                   ]
                                                 : []),
                                             ...(isMenuPermission(
-                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.STOCK_COUNT_VARIANCE_LOG.code,
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY
+                                                    .STOCK_COUNT_VARIANCE_LOG.code,
                                             )
                                                 ? [
                                                       {
@@ -1652,7 +1685,8 @@ export const getMenuData = (
                                                   ]
                                                 : []),
                                             ...(isMenuPermission(
-                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.PACKAGING_BARCODES.code,
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.PACKAGING_BARCODES
+                                                    .code,
                                             )
                                                 ? [
                                                       {
@@ -1663,7 +1697,8 @@ export const getMenuData = (
                                                   ]
                                                 : []),
                                             ...(isMenuPermission(
-                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.WAREHOUSE_LOCATIONS.code,
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.WAREHOUSE_LOCATIONS
+                                                    .code,
                                             )
                                                 ? [
                                                       {
@@ -1730,70 +1765,71 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_INVENTORY.code)
                               ? [{ label: 'Inventory Summary', href: '/inventory-summary', icon: Archive }]
                               : []),
-...(isMenuPermission(SYSTEM_MODULES.STOCK.CONTRACT_PRICE_MAINTENANCE.code)
-                               ? [{ label: 'Contract Price Maintenance', href: '/stocks/contract-prices', icon: File }]
-                               : []),
-                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.PRODUCT_PUBLICATION.code)
-                               ? [{ label: 'Product Publication', href: '/stocks/product-publication', icon: Send }]
-                               : []),
-                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.SUPPLIER_PRICING.code)
-                               ? [
-                                     {
-                                         label: 'Supplier Pricing',
-                                         icon: Truck,
-                                         subMenuItems: [
-                                             {
-                                                 label: 'Supplier Pricing',
-                                                 href: '/stocks/supplier-pricing',
-                                                 icon: Truck,
-                                             },
-                                             ...(isMenuPermission(
-                                                 SYSTEM_MODULES.STOCK.MAINTENANCE.SUPPLIER_PRICING.SUPPLIER_COST_COMPARISON.code,
-                                             )
-                                                 ? [
-                                                       {
-                                                           label: 'Supplier Cost Comparison',
-                                                           href: '/stocks/supplier-cost-comparison',
-                                                           icon: Scale,
-                                                       },
-                                                   ]
-                                                 : []),
-                                         ],
-                                     },
-                                 ]
-                               : []),
-                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.PRICE_MAINTENANCE.code)
-                               ? [
-                                     {
-                                         label: 'Price Maintenance',
-                                         icon: Settings2,
-                                         subMenuItems: [
-                                             ...(isMenuPermission(
-                                                 SYSTEM_MODULES.STOCK.PRICE_MAINTENANCE.DISCOUNT_AND_PRICING_MATRIX.code,
-                                             )
-                                                 ? [
-                                                       {
-                                                           label: 'Discount & Pricing Matrix',
-                                                           href: '/stocks/discount-and-pricing-matrix',
-                                                           icon: Percent,
-                                                       },
-                                                   ]
-                                                 : []),
-                                             ...(isMenuPermission(
-                                                 SYSTEM_MODULES.STOCK.PRICE_MAINTENANCE.COST_CONSISTENCY_RULES.code,
-                                             )
-                                                 ? [
-                                                       {
-                                                           label: 'Cost Consistency Rules',
-                                                           href: '/stocks/cost-consistency-rules',
-                                                           icon: Scale,
-                                                       },
-                                                   ]
-                                                 : []),
-                                         ],
-                                     },
-                                 ]
-                               : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.CONTRACT_PRICE_MAINTENANCE.code)
+                              ? [{ label: 'Contract Price Maintenance', href: '/stocks/contract-prices', icon: File }]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.PRODUCT_PUBLICATION.code)
+                              ? [{ label: 'Product Publication', href: '/stocks/product-publication', icon: Send }]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.SUPPLIER_PRICING.code)
+                              ? [
+                                    {
+                                        label: 'Supplier Pricing',
+                                        icon: Truck,
+                                        subMenuItems: [
+                                            {
+                                                label: 'Supplier Pricing',
+                                                href: '/stocks/supplier-pricing',
+                                                icon: Truck,
+                                            },
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.SUPPLIER_PRICING
+                                                    .SUPPLIER_COST_COMPARISON.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Supplier Cost Comparison',
+                                                          href: '/stocks/supplier-cost-comparison',
+                                                          icon: Scale,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.PRICE_MAINTENANCE.code)
+                              ? [
+                                    {
+                                        label: 'Price Maintenance',
+                                        icon: Settings2,
+                                        subMenuItems: [
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.STOCK.PRICE_MAINTENANCE.DISCOUNT_AND_PRICING_MATRIX.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Discount & Pricing Matrix',
+                                                          href: '/stocks/discount-and-pricing-matrix',
+                                                          icon: Percent,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.STOCK.PRICE_MAINTENANCE.COST_CONSISTENCY_RULES.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Cost Consistency Rules',
+                                                          href: '/stocks/cost-consistency-rules',
+                                                          icon: Scale,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
+                                    },
+                                ]
+                              : []),
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.ENQUIRIES.code)
                               ? [{ label: 'Enquiries', href: '/stocks/enquiries', icon: HelpCircle }]
                               : []),
@@ -1833,7 +1869,9 @@ export const getMenuData = (
                                                       },
                                                   ]
                                                 : []),
-                                            ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.SETUP.DEFAULT_TABLES.TILLS.code)
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.UTILITIES.SETUP.DEFAULT_TABLES.TILLS.code,
+                                            )
                                                 ? [
                                                       {
                                                           label: 'Tills',
@@ -1864,7 +1902,8 @@ export const getMenuData = (
                                                 SYSTEM_MODULES.UTILITIES.SETUP.MENU_ACCESS_AND_SECURITY.MENU_SETUP.code,
                                             ) ||
                                             isMenuPermission(
-                                                SYSTEM_MODULES.UTILITIES.SETUP.MENU_ACCESS_AND_SECURITY.MENU_ACCESS.code,
+                                                SYSTEM_MODULES.UTILITIES.SETUP.MENU_ACCESS_AND_SECURITY.MENU_ACCESS
+                                                    .code,
                                             ) ||
                                             isMenuPermission(
                                                 SYSTEM_MODULES.UTILITIES.SETUP.MENU_ACCESS_AND_SECURITY.TILL_SHORTCUTS
@@ -1876,8 +1915,8 @@ export const getMenuData = (
                                                           icon: ShieldCheck,
                                                           subMenuItems: [
                                                               ...(isMenuPermission(
-                                                                  SYSTEM_MODULES.UTILITIES.SETUP.MENU_ACCESS_AND_SECURITY
-                                                                      .MENU_SETUP.code,
+                                                                  SYSTEM_MODULES.UTILITIES.SETUP
+                                                                      .MENU_ACCESS_AND_SECURITY.MENU_SETUP.code,
                                                               )
                                                                   ? [
                                                                         {
@@ -1888,8 +1927,8 @@ export const getMenuData = (
                                                                     ]
                                                                   : []),
                                                               ...(isMenuPermission(
-                                                                  SYSTEM_MODULES.UTILITIES.SETUP.MENU_ACCESS_AND_SECURITY
-                                                                      .MENU_ACCESS.code,
+                                                                  SYSTEM_MODULES.UTILITIES.SETUP
+                                                                      .MENU_ACCESS_AND_SECURITY.MENU_ACCESS.code,
                                                               )
                                                                   ? [
                                                                         {
@@ -1900,8 +1939,8 @@ export const getMenuData = (
                                                                     ]
                                                                   : []),
                                                               ...(isMenuPermission(
-                                                                  SYSTEM_MODULES.UTILITIES.SETUP.MENU_ACCESS_AND_SECURITY
-                                                                      .TILL_SHORTCUTS.code,
+                                                                  SYSTEM_MODULES.UTILITIES.SETUP
+                                                                      .MENU_ACCESS_AND_SECURITY.TILL_SHORTCUTS.code,
                                                               )
                                                                   ? [
                                                                         {
@@ -1979,19 +2018,19 @@ export const getMenuData = (
                                                   ],
                                               },
                                               {
-                                                label:"Report",
-                                                icon:Notebook,
-                                                subMenuItems:[
-                                                    {
-                                                       label:'X-Report',
-                                                       href:'/utilities/reports/x-report',
-                                                    },
-                                                    {
-                                                        label:'Pos-Report',
-                                                        href:'/utilities/reports/pos-report'
-                                                    }
-                                                ]
-                                              }
+                                                  label: 'Report',
+                                                  icon: Notebook,
+                                                  subMenuItems: [
+                                                      {
+                                                          label: 'X-Report',
+                                                          href: '/utilities/reports/x-report',
+                                                      },
+                                                      {
+                                                          label: 'Pos-Report',
+                                                          href: '/utilities/reports/pos-report',
+                                                      },
+                                                  ],
+                                              },
                                           ]
                                         : []),
                                 ],

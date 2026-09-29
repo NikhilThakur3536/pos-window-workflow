@@ -185,7 +185,9 @@ const toText = (value: unknown): string | undefined => {
     return String(value);
 };
 
-export const mapCompanyDebtorOrder = (raw: Partial<CompanyDebtorOrder> & Record<string, unknown>): CompanyDebtorOrder => {
+export const mapCompanyDebtorOrder = (
+    raw: Partial<CompanyDebtorOrder> & Record<string, unknown>,
+): CompanyDebtorOrder => {
     const debtor = raw.CompanyDebtor as Record<string, unknown> | null | undefined;
     const warehouse = raw.warehouse as Record<string, unknown> | null | undefined;
 
@@ -235,12 +237,10 @@ export const mapCompanyDebtorOrder = (raw: Partial<CompanyDebtorOrder> & Record<
         ...(raw as unknown as CompanyDebtorOrder),
         id: raw.id as string,
         saleOrderId: (raw.saleOrderId as string) || (raw.id as string),
-        companyDebtorName:
-            toText(raw.companyDebtorName) || toText(debtor?.name) || (raw.name as string) || undefined,
+        companyDebtorName: toText(raw.companyDebtorName) || toText(debtor?.name) || (raw.name as string) || undefined,
         companyDebtorAccountNumber:
             toText(raw.companyDebtorAccountNumber) || toText(debtor?.accountNumber) || undefined,
-        warehouseName:
-            toText(raw.warehouseName) || toText(warehouse?.warehouse) || undefined,
+        warehouseName: toText(raw.warehouseName) || toText(warehouse?.warehouse) || undefined,
         createdByName:
             toText(raw.createdByName) ||
             toText(raw.addedByUser) ||
@@ -609,8 +609,11 @@ export interface AllocateInventoryInput {
     overrideBatchAllocation?: boolean;
     overrideReason?: string;
     items: Array<{
+        // The sale order item id from companyDebtorOrder/get.
         id?: string;
         quantity: number;
+        // Per-line allocation strategy. AUTO lets the server pick the batches.
+        strategy?: BatchAllocationStrategy;
         companyStockInventoryId?: string;
         batchAllocations?: AllocateBatchAllocation[];
     }>;
@@ -644,9 +647,9 @@ export const useAllocateInventory = () => {
 export interface ConfirmPickedInput {
     saleOrderId: string;
     companyDebtorId?: string;
-    lifecycleVersion: number;
-    clientEventId: string;
-    items: Array<{ id?: string; companyStockDetailId: string; quantity: number }>;
+    lifecycleVersion?: number;
+    clientEventId?: string;
+    items: Array<{ id?: string; companyStockDetailId?: string; quantity: number }>;
 }
 
 export async function confirmPicked(
@@ -671,44 +674,60 @@ export const useConfirmPicked = () => {
     });
 };
 
-export async function getCheckingTemplate(
-    saleOrderId: string,
-    direction: CheckDirection,
-    clientDocumentId: string,
-    companyDebtorId?: string,
-): Promise<{ success: boolean; message: string; data?: unknown }> {
+export interface CheckingTemplateData {
+    sourceDocumentType?: string;
+    sourceDocumentId?: string;
+    sourceDocumentNumber?: string;
+    warehouseId?: string;
+    companyDebtorId?: string;
+    direction?: CheckDirection;
+    clientDocumentId?: string;
+    items?: Array<{
+        companyStockDetailId?: string;
+        expectedQuantity?: number;
+        expectedUnitPrice?: number;
+        batchNumber?: string;
+        expiryDate?: string;
+    }>;
+}
+
+export interface GetCheckingTemplateInput {
+    saleOrderId: string;
+    companyDebtorId?: string;
+    direction: CheckDirection;
+}
+
+export interface GetCheckingTemplateResponse {
+    success: boolean;
+    message?: string;
+    data?: CheckingTemplateData | null;
+}
+
+export async function getCheckingTemplate(data: GetCheckingTemplateInput): Promise<GetCheckingTemplateResponse> {
     return (
         await axiosInstance({
             url: apiUrls.companyDebtorOrder.checkingTemplate.url,
             method: apiUrls.companyDebtorOrder.checkingTemplate.method,
-            data: { saleOrderId, direction, clientDocumentId, ...(companyDebtorId ? { companyDebtorId } : {}) },
+            data,
         })
     ).data;
 }
 
 export const useGetCheckingTemplate = () => {
     return useMutation({
-        mutationFn: ({
-            saleOrderId,
-            direction,
-            clientDocumentId,
-            companyDebtorId,
-        }: {
-            saleOrderId: string;
-            direction: CheckDirection;
-            clientDocumentId: string;
-            companyDebtorId?: string;
-        }) => getCheckingTemplate(saleOrderId, direction, clientDocumentId, companyDebtorId),
+        mutationFn: getCheckingTemplate,
     });
 };
 
 export interface DispatchOrderInput {
     saleOrderId: string;
     companyDebtorId?: string;
-    lifecycleVersion: number;
-    clientEventId: string;
+    lifecycleVersion?: number;
+    clientEventId?: string;
+    // Only dispatch once the outgoing check carrying this session is POSTED. Each line's
+    // quantity must equal the accepted quantity on the corresponding posted check line.
     invoiceCheckingSessionId: string;
-    items: Array<{ id?: string; companyStockDetailId: string; quantity: number }>;
+    items: Array<{ id?: string; companyStockDetailId?: string; quantity: number }>;
     approvalToken?: string;
 }
 
@@ -739,11 +758,13 @@ export const useDispatchOrder = () => {
 export interface ConfirmDeliveryInput {
     saleOrderId: string;
     companyDebtorId?: string;
-    lifecycleVersion: number;
-    clientEventId: string;
+    lifecycleVersion?: number;
+    clientEventId?: string;
+    // The INCOMING check session. Same template -> open -> check -> resolve -> post flow
+    // as the outgoing leg, then this call closes the delivery.
     invoiceCheckingSessionId: string;
     notes?: string;
-    items: Array<{ id?: string; companyStockDetailId: string; quantity: number; rejectedQuantity?: number }>;
+    items: Array<{ id?: string; companyStockDetailId?: string; quantity: number; rejectedQuantity?: number }>;
     approvalToken?: string;
 }
 
@@ -965,7 +986,10 @@ export const useGetInventoryPostingStatus = (saleOrderId?: string | null, compan
     return useQuery({
         queryKey: [getApiKey(apiUrls.companyDebtorOrder), 'inventory-posting-status', saleOrderId, companyDebtorId],
         queryFn: async () =>
-            await getInventoryPostingStatus({ saleOrderId: saleOrderId as string, companyDebtorId: companyDebtorId ?? undefined }),
+            await getInventoryPostingStatus({
+                saleOrderId: saleOrderId as string,
+                companyDebtorId: companyDebtorId ?? undefined,
+            }),
         enabled: !!saleOrderId,
         staleTime: 60 * 1000,
     });
@@ -1017,9 +1041,7 @@ export interface GetAccountSalePreviewResponse {
     data?: AccountSalePreview;
 }
 
-export async function getAccountSalePreview(
-    data: GetAccountSalePreviewInput,
-): Promise<GetAccountSalePreviewResponse> {
+export async function getAccountSalePreview(data: GetAccountSalePreviewInput): Promise<GetAccountSalePreviewResponse> {
     return (
         await axiosInstance({
             url: apiUrls.companyDebtorOrder.invoicePreview.url,
@@ -1033,7 +1055,10 @@ export const useGetAccountSalePreview = (saleOrderId?: string | null, companyDeb
     return useQuery({
         queryKey: [getApiKey(apiUrls.companyDebtorOrder), 'account-sale-preview', saleOrderId, companyDebtorId],
         queryFn: async () =>
-            await getAccountSalePreview({ saleOrderId: saleOrderId as string, companyDebtorId: companyDebtorId ?? undefined }),
+            await getAccountSalePreview({
+                saleOrderId: saleOrderId as string,
+                companyDebtorId: companyDebtorId ?? undefined,
+            }),
         enabled: !!saleOrderId,
         staleTime: 30 * 1000,
     });

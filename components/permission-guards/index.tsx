@@ -1,6 +1,7 @@
 import { UserGroupPermissionDetails } from '@/api-queries/user-groups/user-group-permissions';
 import { AlertCircle, ShieldX } from 'lucide-react';
 import { Dialog, DialogContent } from '@/components/ui/dialog';
+import { SYSTEM_MODULES } from '@/lib/constant';
 import { cn } from '@/lib/utils';
 
 export const hasPermission = (
@@ -57,6 +58,21 @@ export const hasPermission = (
                       return false;
               }
           });
+};
+
+// Debtor groups are a master of the debtor record, so anyone who can maintain a debtor
+// implicitly maintains their groups. DEBTOR_GROUPS (10011) is checked first; DEBTOR
+// MAINTENANCE (10100) is the fallback until the child code is issued. Keeping this in one
+// place stops the menu, the route guard and the action buttons from disagreeing.
+export const hasDebtorGroupPermission = (
+    modulePermissions: UserGroupPermissionDetails[] | undefined | null,
+    permissions: string[],
+): boolean => {
+    if (modulePermissions === null) return true;
+    return (
+        hasPermission(modulePermissions, SYSTEM_MODULES.DEBTORS.MASTERS.DEBTOR_GROUPS.code, permissions) ||
+        hasPermission(modulePermissions, SYSTEM_MODULES.DEBTORS.MAINTENANCE.code, permissions)
+    );
 };
 
 const isElectronApp = process.env.NEXT_PUBLIC_IS_ELECTRON_APP === 'true';

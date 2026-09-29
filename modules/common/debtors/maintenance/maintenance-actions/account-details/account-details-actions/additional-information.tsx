@@ -1,5 +1,5 @@
 import { useForm, Controller } from 'react-hook-form';
-import { useEffect } from 'react';
+import { useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -8,6 +8,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import { UpdatedCompanyCreditor } from '@/types/creditor.types';
 import { useUpdateDebtorFn } from '@/api-queries/debtor';
+import { useGetActiveDebtorGroups, debtorGroupLabel } from '@/api-queries/debtor/company-debtor-group';
 import { toast } from 'sonner';
 
 interface AdditionalInformationFormData {
@@ -77,6 +78,14 @@ const AdditionalInformation = ({ debtor, onClose }: { debtor: any | null; onClos
 
     const { mutate: updateDebtorFn } = useUpdateDebtorFn();
 
+    // 3022 - group payment allocation resolves invoices from the debtor's group,
+    // so the groups come from the Debtor Group master rather than a fixed list.
+    const debtorGroupsQuery = useGetActiveDebtorGroups();
+    const debtorGroups = useMemo(() => debtorGroupsQuery.data?.data?.rows || [], [debtorGroupsQuery.data]);
+    // A debtor can sit in a group that is no longer ACTIVE; keep it selectable so the
+    // saved value does not silently fall back to "No Group" on the next edit.
+    const currentGroupId = debtor?.companyDebtorGroupId || debtor?.CompanyCreditorSetting?.companyDebtorGroupId || '';
+
     const onSubmit = (data: AdditionalInformationFormData) => {
         if (debtor) {
             const { debtorGroup, ...settingsData } = data;
@@ -136,14 +145,17 @@ const AdditionalInformation = ({ debtor, onClose }: { debtor: any | null; onClos
                                             </SelectTrigger>
                                             <SelectContent>
                                                 <SelectItem value="__none__">No Group</SelectItem>
-                                                {field.value && !['__none__', 'No Group', 'Group A', 'Group B', 'Group C'].includes(field.value) ? (
-                                                    <SelectItem key={field.value} value={field.value}>
-                                                        {field.value}
+                                                {debtorGroups.map((group) => (
+                                                    <SelectItem key={group.id} value={group.id}>
+                                                        {debtorGroupLabel(group)}
                                                     </SelectItem>
-                                                ) : null}
-                                                <SelectItem value="Group A">Group A</SelectItem>
-                                                <SelectItem value="Group B">Group B</SelectItem>
-                                                <SelectItem value="Group C">Group C</SelectItem>
+                                                ))}
+                                                {currentGroupId &&
+                                                    !debtorGroups.some((group) => group.id === currentGroupId) && (
+                                                        <SelectItem value={currentGroupId}>
+                                                            {currentGroupId} (inactive group)
+                                                        </SelectItem>
+                                                    )}
                                             </SelectContent>
                                         </Select>
                                     )}

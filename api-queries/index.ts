@@ -445,6 +445,30 @@ export const apiUrls = {
             method: 'post',
         },
     },
+    // Debtor Groups master - the group a debtor belongs to, resolved by 3022
+    // group payment allocation when allocating a receipt across invoices.
+    companyDebtorGroup: {
+        create: {
+            url: '/api/company/companyDebtorGroup/create',
+            method: 'post',
+        },
+        list: {
+            url: '/api/company/companyDebtorGroup/all',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/companyDebtorGroup/get',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/companyDebtorGroup/update',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/companyDebtorGroup/delete',
+            method: 'post',
+        },
+    },
     debtorReceipts: {
         list: {
             url: '/api/company/debtorReceipts/all',
@@ -2808,6 +2832,23 @@ security: {
         summary: { url: '/api/company/supplierDeal/alert/summary', method: 'post' },
         generate: { url: '/api/company/supplierDeal/alert/generate', method: 'post' },
         acknowledge: { url: '/api/company/supplierDeal/alert/acknowledge', method: 'post' },
+    },
+    // UOM is a REST resource (unlike most masters here, which use POST + /all):
+    //   GET    /api/company/uom?limit&offset
+    //   POST   /api/company/uom
+    //   GET    /api/company/uom/{id}
+    //   PUT    /api/company/uom/{id}
+    //   DELETE /api/company/uom/{id}
+    //   GET    /api/company/uom/conversion?limit&offset
+    //   POST   /api/company/uom/conversion
+    uom: {
+        list: { url: '/api/company/uom', method: 'get' },
+        create: { url: '/api/company/uom', method: 'post' },
+        get: { url: (id: string) => `/api/company/uom/${id}`, method: 'get' },
+        update: { url: (id: string) => `/api/company/uom/${id}`, method: 'put' },
+        delete: { url: (id: string) => `/api/company/uom/${id}`, method: 'delete' },
+        conversionList: { url: '/api/company/uom/conversion', method: 'get' },
+        conversionCreate: { url: '/api/company/uom/conversion', method: 'post' },
     },
     denominations: {
         create: { url: '/api/company/denominations/create', method: 'post' },

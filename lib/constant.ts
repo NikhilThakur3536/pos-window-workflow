@@ -20,7 +20,7 @@ export const getApiBaseUrl = () => {
 
 const AUTH_TOKEN_KEY = 'pos_auth_token';
 
-export {  AUTH_TOKEN_KEY };
+export { AUTH_TOKEN_KEY };
 
 // Tenders Type
 
@@ -31,7 +31,7 @@ export const TENDER_TYPES = {
     CHEQUE: 'CHEQUE',
     COUPON: 'COUPON',
     VOUCHER: 'VOUCHER',
-    DEBIT_CARD:'DEBIT_CARD',
+    DEBIT_CARD: 'DEBIT_CARD',
     EFT: 'EFT',
 };
 
@@ -166,10 +166,11 @@ export const SYSTEM_MODULES = {
                 STOCK_SUB_CATEGORIES: { code: '100040' },
                 SELL_PRICE_VARIANT_GROUPS: { code: '100050' },
                 COST_PRICE_VARIANT_GROUPS: { code: '100060' },
-                WAREHOUSE: {code : '100070'},
+                WAREHOUSE: { code: '100070' },
                 CURRENCY: { code: '100080' },
                 STOCK_RANGES: { code: '100090' },
                 STOCK_VARIANTS: { code: '100100' },
+                UOM: { code: '100120' },
             },
             STORE_SETUP: {
                 code: '100110',
@@ -191,9 +192,9 @@ export const SYSTEM_MODULES = {
                 },
             },
         },
-        LABELS:{
-            code:'11030'
-        }
+        LABELS: {
+            code: '11030',
+        },
     },
     STOCK: {
         code: '30000',
@@ -242,6 +243,12 @@ export const SYSTEM_MODULES = {
     DEBTORS: {
         code: '10000',
         MAINTENANCE: { code: '10100' },
+        MASTERS: {
+            code: '10010',
+            // 3022 - Debtor groups are the master that group payment allocation
+            // resolves from, so debtors must be assignable to one.
+            DEBTOR_GROUPS: { code: '10011' },
+        },
         RECEIPTS: { code: '10200' },
         ALLOCATIONS: { code: '10300' },
         TRANSACTIONS: { code: '10400' },

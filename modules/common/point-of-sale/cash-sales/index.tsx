@@ -2,7 +2,7 @@ import { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ListOnlyTable } from '@/components/list-only-table';
-import { Dialog,DialogContent,DialogHeader,DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { MinusIcon, PackagePlus, PlusIcon, Trash2Icon } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { toast } from 'sonner';
@@ -57,10 +57,7 @@ import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
 import { AppliedPromotionDetails } from '@/api-queries/promotions';
 import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
 import { useGetStockDispositions, StockDisposition } from '@/api-queries/nst';
-import {
-    useCheckCashOfficePaymentRouting,
-    CashOfficePaymentRoutingResult,
-} from '@/api-queries/cash-office';
+import { useCheckCashOfficePaymentRouting, CashOfficePaymentRoutingResult } from '@/api-queries/cash-office';
 import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approval-required';
 import ApprovalDialog from '@/components/approval/ApprovalDialog';
 import OverrideReasonDialog from '@/components/approval/override-reason-dialog';
@@ -72,6 +69,25 @@ import { useTillSessionState } from '@/stores/till-session.store';
 import { useGetUserTills } from '@/api-queries/user/user-tills';
 import OpenTillDialog from './open-till-dialog';
 import TillDrawerStatus from './till-drawer-status';
+
+// Approval action codes the cash-sale create endpoint can require. The server names the
+// action in its 428 body and the granted token must be resent under that same key.
+//
+//   POS_DISCOUNT_OVERRIDE       the pricing matrix flagged a discount / price override
+//   POS_NEGATIVE_STOCK_OVERRIDE the sale would drive available stock below zero
+//
+// The client never sends a flag such as negativeStockOverride to pre-empt the decision -
+// it submits the normal payload and lets the backend decide, then retries with the token.
+export const NEGATIVE_STOCK_ACTION_CODE = 'POS_NEGATIVE_STOCK_OVERRIDE';
+export const DISCOUNT_OVERRIDE_ACTION_CODE = 'POS_DISCOUNT_OVERRIDE';
+// Used only when a 428 arrives without an action code, so a token is still keyed
+// against the action it was actually requested for.
+const DEFAULT_APPROVAL_ACTION_CODE = DISCOUNT_OVERRIDE_ACTION_CODE;
+
+export type CashSaleApprovalTokens = {
+    POS_DISCOUNT_OVERRIDE?: string;
+    POS_NEGATIVE_STOCK_OVERRIDE?: string;
+};
 
 export interface SplitPaymentEntry {
     tenderTypeId: string;
@@ -222,13 +238,25 @@ export default function POSScreen() {
     const [showPaymentScreen, setShowPaymentScreen] = useState(false);
     const [cashOfficeRouting, setCashOfficeRouting] = useState<CashOfficePaymentRoutingResult | null>(null);
     const [isCheckingCashOfficeRouting, setIsCheckingCashOfficeRouting] = useState(false);
-    console.log("cartitems",cartItems)
+    console.log('cartitems', cartItems);
 
     const { mutate: createCashSales, isPending } = useCreateCashSales(isOnline);
     const { mutate: checkCashOfficePaymentRouting, isPending: isCashOfficeRoutingPending } =
         useCheckCashOfficePaymentRouting();
     const { approval, openApproval, closeApproval, setApproval } = useApprovalRequired();
-    const pendingApprovalRef = useRef<{ args: PaymentSuccessType } | null>(null);
+    // Tokens granted by the supervisor, keyed by the action code the 428 reported. A
+    // single sale can need more than one (e.g. a discount override and a negative
+    // stock override), so they accumulate rather than overwrite.
+    const securityRequestReferenceRef = useRef<string | null>(null);
+    // Holds the exact arguments of the submission that returned 428, plus every
+    // approval token granted so far. Retrying reuses `args` verbatim so items,
+    // quantities, terminal, store and securityRequestReference stay identical.
+    const pendingApprovalRef = useRef<{
+        args: PaymentSuccessType;
+        approvedTokens: CashSaleApprovalTokens;
+        payload?: CashSaleCreateSchema;
+        securityReference?: string;
+    } | null>(null);
     const debounceRef = useRef<NodeJS.Timeout | null>(null);
     const createVoidedSale = useCreateVoidedSales();
     const createSuspendedSale = useCreateSuspendedSale();
@@ -256,15 +284,13 @@ export default function POSScreen() {
         return Math.max(0, quickAddPrice.priceInclusive * quickAddQuantity);
     }, [quickAddPrice, quickAddQuantity]);
 
-    const { data} =
-    useGetCompanyDefaultSettingsOnesList(true, {
-      page: 1,
-      limit: 100,
-      search: '',
-      sortBy: 'createdAt',
-      sortOrder: 'DESC',
+    const { data } = useGetCompanyDefaultSettingsOnesList(true, {
+        page: 1,
+        limit: 100,
+        search: '',
+        sortBy: 'createdAt',
+        sortOrder: 'DESC',
     });
-
 
     // ----------------- Modals Start -----------------
 
@@ -296,29 +322,26 @@ export default function POSScreen() {
     const [quickAddDiscount, setQuickAddDiscount] = useState(0);
     const [isCommentFieldFocused, setIsCommentFieldFocused] = useState(false);
     const allowCashSaleNegativeStock =
-    data?.data?.rows?.find(
-        (item) =>
-            item.settingOne?.name === 'ALLOW_CASH_SALE_NEGATIVE_STOCK'
-    )?.value === true;
+        data?.data?.rows?.find((item) => item.settingOne?.name === 'ALLOW_CASH_SALE_NEGATIVE_STOCK')?.value === true;
 
     const calculateLineTotal = useCallback(() => {
-    if (!formProduct || !formPrice) return 0;
+        if (!formProduct || !formPrice) return 0;
 
-    const price = formPrice.priceInclusive || 0;
-    const quantity = Math.max(0, Number(formQuantity) || 0);
-    const discountPercent = Math.max(0, Number(formDiscount) || 0);
+        const price = formPrice.priceInclusive || 0;
+        const quantity = Math.max(0, Number(formQuantity) || 0);
+        const discountPercent = Math.max(0, Number(formDiscount) || 0);
 
-    const baseAmount = price * quantity;
-    const discountAmount = baseAmount * (discountPercent / 100);
+        const baseAmount = price * quantity;
+        const discountAmount = baseAmount * (discountPercent / 100);
 
-    return Math.max(0, baseAmount - discountAmount);
-}, [formProduct, formPrice, formQuantity, formDiscount]);
+        return Math.max(0, baseAmount - discountAmount);
+    }, [formProduct, formPrice, formQuantity, formDiscount]);
 
-const lineTotal = useMemo(() => calculateLineTotal(), [calculateLineTotal]);
+    const lineTotal = useMemo(() => calculateLineTotal(), [calculateLineTotal]);
 
     const subtotal = quickAddQuantity * (quickAddPrice?.priceInclusive || 0);
 
-    const finalTotal = Math.max(0,subtotal - (quickAddDiscount || 0));
+    const finalTotal = Math.max(0, subtotal - (quickAddDiscount || 0));
 
     // useEffect(() => {
     //     if (formProduct === null) {
@@ -331,16 +354,16 @@ const lineTotal = useMemo(() => calculateLineTotal(), [calculateLineTotal]);
     //     }
     // }, [formProduct]);
     useEffect(() => {
-        console.log("formproduct",formProduct)
-    if (formProduct === null) {
-        setFormQuantity(1);
-        setFormPrice(null);
-        setFormDiscount(0);
-        setFormComment('');
-        setFormTaxRate(0);
-        setFormLineComment('');
-    }
-}, [formProduct]);
+        console.log('formproduct', formProduct);
+        if (formProduct === null) {
+            setFormQuantity(1);
+            setFormPrice(null);
+            setFormDiscount(0);
+            setFormComment('');
+            setFormTaxRate(0);
+            setFormLineComment('');
+        }
+    }, [formProduct]);
 
     useEffect(() => {
         if (showQuickAddDialog) {
@@ -378,80 +401,66 @@ const lineTotal = useMemo(() => calculateLineTotal(), [calculateLineTotal]);
     // );
 
     const handleSelectProductForForm = useCallback(
-    (product: StockDetails | null, companyStockPrice: CartItemPricingType | null) => {
-        if (!product || !companyStockPrice) return;
-        const { priceInclusive, priceExclusive } = companyStockPrice;
-        const taxRate = ((priceInclusive - priceExclusive) / priceExclusive) * 100;
+        (product: StockDetails | null, companyStockPrice: CartItemPricingType | null) => {
+            if (!product || !companyStockPrice) return;
+            const { priceInclusive, priceExclusive } = companyStockPrice;
+            const taxRate = ((priceInclusive - priceExclusive) / priceExclusive) * 100;
 
-        setFormProduct(product);
-        setFormQuantity((prev) => {
-            // If same product is selected again, keep current quantity
-            if (formProduct?.id === product.id) {
-                return prev || 1;
-            }
-            return 1;
-        });
-        setFormPrice(companyStockPrice);
-        setFormTaxRate(taxRate || 0);
-        setFormDiscount((prevDisc) => {
-            if (formProduct?.id === product.id) return prevDisc || 0;
-            return 0;
-        });
-        setFormComment((prevComment) => {
-            if (formProduct?.id === product.id) return prevComment;
-            return '';
-        });
-        setFormLineComment((prevLineComment) => {
-            if (formProduct?.id === product.id) return prevLineComment;
-            return '';
-        });
-        setScannedBarcode('');
-    },
-    [formProduct?.id],
-);
+            setFormProduct(product);
+            setFormQuantity((prev) => {
+                // If same product is selected again, keep current quantity
+                if (formProduct?.id === product.id) {
+                    return prev || 1;
+                }
+                return 1;
+            });
+            setFormPrice(companyStockPrice);
+            setFormTaxRate(taxRate || 0);
+            setFormDiscount((prevDisc) => {
+                if (formProduct?.id === product.id) return prevDisc || 0;
+                return 0;
+            });
+            setFormComment((prevComment) => {
+                if (formProduct?.id === product.id) return prevComment;
+                return '';
+            });
+            setFormLineComment((prevLineComment) => {
+                if (formProduct?.id === product.id) return prevLineComment;
+                return '';
+            });
+            setScannedBarcode('');
+        },
+        [formProduct?.id],
+    );
 
     const addQuickItemToCart = useCallback(
-        (
-            product: StockDetails,
-            pricing: CartItemPricingType,
-            quantity: number = 1,
-            discount: number = 0
-        ) => {
-
+        (product: StockDetails, pricing: CartItemPricingType, quantity: number = 1, discount: number = 0) => {
             const quantityToAdd = Math.max(1, quantity);
             const finalDiscount = Math.max(0, discount);
 
             setCartItems((prevItems) => {
                 const existingItemIndex = prevItems.findIndex(
-                    (item) =>
-                        item.id === product.id &&
-                        !item.selectedSerialNumber
+                    (item) => item.id === product.id && !item.selectedSerialNumber,
                 );
 
                 if (existingItemIndex > -1) {
-                    const existingItem =
-                        prevItems[existingItemIndex];
+                    const existingItem = prevItems[existingItemIndex];
 
-                    const newQuantity =
-                        existingItem.quantity + quantityToAdd;
+                    const newQuantity = existingItem.quantity + quantityToAdd;
 
-                    const baseAmount =
-                        pricing.priceInclusive *
-                        newQuantity;
+                    const baseAmount = pricing.priceInclusive * newQuantity;
 
                     const updatedItems = [...prevItems];
 
                     updatedItems[existingItemIndex] = {
                         ...existingItem,
                         quantity: newQuantity,
-                        discount: finalDiscount ,
+                        discount: finalDiscount,
                         lineTotal: baseAmount - finalDiscount,
-                        unitPrice:
-                            pricing.priceInclusive,
+                        unitPrice: pricing.priceInclusive,
                         comment: '',
                         lineComment: '',
-                        companyStockPricingId:
-                            pricing.id,
+                        companyStockPricingId: pricing.id,
                         selectedPricing: pricing,
                     };
 
@@ -472,8 +481,7 @@ const lineTotal = useMemo(() => calculateLineTotal(), [calculateLineTotal]);
                         lineTotal: baseAmount,
                         comment: '',
                         lineComment: '',
-                        companyStockPricingId:
-                            pricing.id,
+                        companyStockPricingId: pricing.id,
                         selectedPricing: pricing,
                         ...(disp
                             ? {
@@ -487,130 +495,115 @@ const lineTotal = useMemo(() => calculateLineTotal(), [calculateLineTotal]);
                     },
                 ];
             });
-
-
         },
-        [buildDispositionAttach]
+        [buildDispositionAttach],
     );
 
-    const handleQuickAddFromScan = useCallback((product: StockDetails | null, pricing: CartItemPricingType | null) => {
-    if (!product || !pricing) return;
+    const handleQuickAddFromScan = useCallback(
+        (product: StockDetails | null, pricing: CartItemPricingType | null) => {
+            if (!product || !pricing) return;
 
-    console.log('Fast Mode:', fastScanMode);
-        console.log('Session:', barcodeSessionActive);
+            console.log('Fast Mode:', fastScanMode);
+            console.log('Session:', barcodeSessionActive);
 
-    if (barcodeSessionActive && fastScanMode) {
+            if (barcodeSessionActive && fastScanMode) {
+                addQuickItemToCart(product, pricing, 1);
 
-            addQuickItemToCart(
-                product,
-                pricing,
-                1
-            );
+                setScannedBarcode('');
 
+                return;
+            }
+
+            const { priceInclusive, priceExclusive } = pricing;
+            const taxRate = ((priceInclusive - priceExclusive) / priceExclusive) * 100;
+
+            setQuickAddProduct(product);
+            setQuickAddPrice(pricing);
+            setQuickAddQuantity(1);
+            setShowQuickAddDialog(true);
+
+            // Clear normal form to avoid conflict
+            setFormProduct(null);
+            setFormPrice(null);
             setScannedBarcode('');
+        },
+        [fastScanMode, barcodeSessionActive],
+    );
 
-            return;
+    // const handleConfirmQuickAdd = useCallback(() => {
+    //     if (!quickAddProduct || !quickAddPrice) return;
+
+    //     const quantityToAdd = Math.max(1, quickAddQuantity);
+    //     const finalDiscount = 0; // Default in quick add
+
+    //     setCartItems((prevItems) => {
+    //         const existingItemIndex = prevItems.findIndex(
+    //             (item) => item.id === quickAddProduct.id && !item.selectedSerialNumber
+    //         );
+
+    //         if (existingItemIndex > -1) {
+    //             const existingItem = prevItems[existingItemIndex];
+    //             const newQuantity = existingItem.quantity + quantityToAdd;
+    //             const baseAmount = quickAddPrice.priceInclusive * newQuantity;
+    //             const newLineTotal = baseAmount - finalDiscount;
+
+    //             const updatedItems = [...prevItems];
+    //             updatedItems[existingItemIndex] = {
+    //                 ...existingItem,
+    //                 quantity: newQuantity,
+    //                 discount: finalDiscount,
+    //                 lineTotal: newLineTotal,
+    //                 unitPrice: quickAddPrice.priceInclusive,
+    //                 comment: '',
+    //                 lineComment: '',
+    //                 companyStockPricingId: quickAddPrice.id,
+    //                 selectedPricing: quickAddPrice,
+    //             };
+    //             return updatedItems;
+    //         }
+
+    //         // New item - Exact same shape as original handleAddProductToCart
+    //         const baseAmount = quickAddPrice.priceInclusive * quantityToAdd;
+
+    //         return [
+    //             ...prevItems,
+    //             {
+    //                 ...quickAddProduct,
+    //                 quantity: quantityToAdd,
+    //                 discount: finalDiscount,
+    //                 unitPrice: quickAddPrice.priceInclusive,
+    //                 lineTotal: baseAmount - finalDiscount,
+    //                 comment: '',
+    //                 lineComment: '',
+    //                 companyStockPricingId: quickAddPrice.id,
+    //                 selectedPricing: quickAddPrice,
+    //             },
+    //         ];
+    //     });
+
+    //     toast.success(`${quickAddProduct.description} added to cart`);
+    //     setShowQuickAddDialog(false);
+    //     setQuickAddProduct(null);
+    //     setQuickAddPrice(null);
+    // }, [quickAddProduct, quickAddPrice, quickAddQuantity]);
+
+    const handleConfirmQuickAdd = useCallback(() => {
+        if (!quickAddProduct || !quickAddPrice) return;
+
+        addQuickItemToCart(quickAddProduct, quickAddPrice, quickAddQuantity, quickAddDiscount);
+
+        if (!barcodeSessionActive) {
+            setBarcodeSessionActive(true);
         }
 
-    const { priceInclusive, priceExclusive } = pricing;
-    const taxRate = ((priceInclusive - priceExclusive) / priceExclusive) * 100;
+        console.log('Session Started');
+        console.log('Fast Mode:', fastScanMode);
 
-    setQuickAddProduct(product);
-    setQuickAddPrice(pricing);
-    setQuickAddQuantity(1);
-    setShowQuickAddDialog(true);
-
-    // Clear normal form to avoid conflict
-    setFormProduct(null);
-    setFormPrice(null);
-    setScannedBarcode('');
-}, [fastScanMode,barcodeSessionActive]);
-
-// const handleConfirmQuickAdd = useCallback(() => {
-//     if (!quickAddProduct || !quickAddPrice) return;
-
-//     const quantityToAdd = Math.max(1, quickAddQuantity);
-//     const finalDiscount = 0; // Default in quick add
-
-//     setCartItems((prevItems) => {
-//         const existingItemIndex = prevItems.findIndex(
-//             (item) => item.id === quickAddProduct.id && !item.selectedSerialNumber
-//         );
-
-//         if (existingItemIndex > -1) {
-//             const existingItem = prevItems[existingItemIndex];
-//             const newQuantity = existingItem.quantity + quantityToAdd;
-//             const baseAmount = quickAddPrice.priceInclusive * newQuantity;
-//             const newLineTotal = baseAmount - finalDiscount;
-
-//             const updatedItems = [...prevItems];
-//             updatedItems[existingItemIndex] = {
-//                 ...existingItem,
-//                 quantity: newQuantity,
-//                 discount: finalDiscount,
-//                 lineTotal: newLineTotal,
-//                 unitPrice: quickAddPrice.priceInclusive,
-//                 comment: '',
-//                 lineComment: '',
-//                 companyStockPricingId: quickAddPrice.id,
-//                 selectedPricing: quickAddPrice,
-//             };
-//             return updatedItems;
-//         }
-
-//         // New item - Exact same shape as original handleAddProductToCart
-//         const baseAmount = quickAddPrice.priceInclusive * quantityToAdd;
-
-//         return [
-//             ...prevItems,
-//             {
-//                 ...quickAddProduct,
-//                 quantity: quantityToAdd,
-//                 discount: finalDiscount,
-//                 unitPrice: quickAddPrice.priceInclusive,
-//                 lineTotal: baseAmount - finalDiscount,
-//                 comment: '',
-//                 lineComment: '',
-//                 companyStockPricingId: quickAddPrice.id,
-//                 selectedPricing: quickAddPrice,
-//             },
-//         ];
-//     });
-
-//     toast.success(`${quickAddProduct.description} added to cart`);
-//     setShowQuickAddDialog(false);
-//     setQuickAddProduct(null);
-//     setQuickAddPrice(null);
-// }, [quickAddProduct, quickAddPrice, quickAddQuantity]);     
-
-const handleConfirmQuickAdd = useCallback(() => {
-    if (!quickAddProduct || !quickAddPrice) return;
-
-    addQuickItemToCart(
-        quickAddProduct,
-        quickAddPrice,
-        quickAddQuantity,
-        quickAddDiscount
-    );
-
-    if (!barcodeSessionActive) {
-        setBarcodeSessionActive(true);
-    }
-
-     console.log('Session Started');
-    console.log('Fast Mode:', fastScanMode);
-
-    setShowQuickAddDialog(false);
-    setQuickAddProduct(null);
-    setQuickAddPrice(null);
-    setQuickAddDiscount(0)
-}, [
-    quickAddProduct,
-    quickAddPrice,
-    quickAddQuantity,
-    addQuickItemToCart,
-    quickAddDiscount
-]);
+        setShowQuickAddDialog(false);
+        setQuickAddProduct(null);
+        setQuickAddPrice(null);
+        setQuickAddDiscount(0);
+    }, [quickAddProduct, quickAddPrice, quickAddQuantity, addQuickItemToCart, quickAddDiscount]);
 
     // const handleAddProductToCart = useCallback(async () => {
     //     if (!formProduct || !formPrice) {
@@ -712,130 +705,133 @@ const handleConfirmQuickAdd = useCallback(() => {
     //     // }
     // }, [formProduct, formPrice, formQuantity, formDiscount, formComment, formLineComment]);
     const handleAddProductToCart = useCallback(async () => {
-    if (!formProduct || !formPrice) {
-        toast.error('Please select a product first by clicking the Stock Code input.');
-        return;
-    }
-
-    const quantityToAdd = Math.max(1, formQuantity);
-
-    const existingItem = cartItems.find((item) => item.id === formProduct.id && !item.selectedSerialNumber);
-
-    const totalQuantity = existingItem ? existingItem.quantity + quantityToAdd : quantityToAdd;
-
-    let discountAmount = 0;
-    const manualDiscountPercent = Math.max(0, Number(formDiscount) || 0);
-
-    if (!isCompanyDebtor && isOnline) {
-        try {
-            setIsLoading(true);
-
-            const result = await getApplicableDiscount({
-                isApplicableForCashSale: true,
-                companyStockDetailId: formProduct.id,
-                quantity: totalQuantity,
-            });
-
-            const quantityWiseDiscountPercent = result?.data?.discountPercent || 0;
-            const baseAmount = formPrice.priceInclusive * totalQuantity;
-            discountAmount = baseAmount * (quantityWiseDiscountPercent / 100);
-
-            if (discountAmount > 0) {
-                toast.success(
-                    `A discount of ${currencySymbol} ${discountAmount.toFixed(2)} has been applied to ${formProduct.description}.`,
-                );
-            }
-        } finally {
-            setIsLoading(false);
-        }
-    }
-
-    setCartItems((prevItems) => {
-        const existingItemIndex = prevItems.findIndex(
-            (item) => item.id === formProduct.id && !item.selectedSerialNumber,
-        );
-
-        if (existingItemIndex > -1) {
-            const updatedItems = [...prevItems];
-            const existingItem = updatedItems[existingItemIndex];
-
-            if (existingItem.quantity === (formProduct.availableStock ?? formProduct.stockOnHand) && !supervisorDetails) {
-                toast.error('Max limit reached');
-                return prevItems;
-            }
-
-            const newQuantity = existingItem.quantity + quantityToAdd;
-            const baseAmount = existingItem.unitPrice * newQuantity;
-
-            // Calculate final discount (quantity-wise + manual percentage)
-            let finalDiscount = discountAmount;
-            if (finalDiscount === 0) {
-                finalDiscount = baseAmount * (manualDiscountPercent / 100);
-            }
-
-            const newLineTotal = baseAmount - finalDiscount;
-
-            updatedItems[existingItemIndex] = {
-                ...existingItem,
-                quantity: newQuantity,
-                discount: finalDiscount,
-                lineTotal: newLineTotal,
-                comment: formComment,
-                lineComment: formLineComment,
-                companyStockPricingId: existingItem?.selectedPricing?.id || '',
-                selectedPricing: existingItem?.selectedPricing,
-            };
-
-            return updatedItems;
+        if (!formProduct || !formPrice) {
+            toast.error('Please select a product first by clicking the Stock Code input.');
+            return;
         }
 
-        // New item
-        const disp = buildDispositionAttach(formProduct.id, formPrice.priceInclusive);
-        const unitPrice = disp ? disp.unitPrice : formPrice.priceInclusive;
-        const baseAmount = unitPrice * quantityToAdd;
-        const manualDiscountAmount = baseAmount * (manualDiscountPercent / 100);
-        const finalDiscount = disp ? 0 : discountAmount || manualDiscountAmount;
+        const quantityToAdd = Math.max(1, formQuantity);
 
-        return [
-            ...prevItems,
-            {
-                ...formProduct,
-                quantity: quantityToAdd,
-                discount: finalDiscount,
-                unitPrice,
-                lineTotal: baseAmount - finalDiscount,
-                comment: formComment,
-                lineComment: formLineComment,
-                companyStockPricingId: formPrice?.id,
-                selectedPricing: formPrice,
-                ...(disp
-                    ? {
-                          stockDispositionId: disp.stockDispositionId,
-                          stockDispositionVersion: disp.stockDispositionVersion,
-                          dispositionType: disp.dispositionType,
-                          originalUnitPrice: disp.originalUnitPrice,
-                          dispositionDiscountAmount: disp.dispositionDiscountAmount,
-                      }
-                    : {}),
-            },
-        ];
-    });
+        const existingItem = cartItems.find((item) => item.id === formProduct.id && !item.selectedSerialNumber);
 
-    setFormProduct(null);
-}, [
-    formProduct,
-    formPrice,
-    formQuantity,
-    formDiscount,
-    formComment,
-    formLineComment,
-    cartItems,
-    isCompanyDebtor,
-    isOnline,
-    supervisorDetails,
-    currencySymbol,
-    buildDispositionAttach,
-]);
+        const totalQuantity = existingItem ? existingItem.quantity + quantityToAdd : quantityToAdd;
+
+        let discountAmount = 0;
+        const manualDiscountPercent = Math.max(0, Number(formDiscount) || 0);
+
+        if (!isCompanyDebtor && isOnline) {
+            try {
+                setIsLoading(true);
+
+                const result = await getApplicableDiscount({
+                    isApplicableForCashSale: true,
+                    companyStockDetailId: formProduct.id,
+                    quantity: totalQuantity,
+                });
+
+                const quantityWiseDiscountPercent = result?.data?.discountPercent || 0;
+                const baseAmount = formPrice.priceInclusive * totalQuantity;
+                discountAmount = baseAmount * (quantityWiseDiscountPercent / 100);
+
+                if (discountAmount > 0) {
+                    toast.success(
+                        `A discount of ${currencySymbol} ${discountAmount.toFixed(2)} has been applied to ${formProduct.description}.`,
+                    );
+                }
+            } finally {
+                setIsLoading(false);
+            }
+        }
+
+        setCartItems((prevItems) => {
+            const existingItemIndex = prevItems.findIndex(
+                (item) => item.id === formProduct.id && !item.selectedSerialNumber,
+            );
+
+            if (existingItemIndex > -1) {
+                const updatedItems = [...prevItems];
+                const existingItem = updatedItems[existingItemIndex];
+
+                if (
+                    existingItem.quantity === (formProduct.availableStock ?? formProduct.stockOnHand) &&
+                    !supervisorDetails
+                ) {
+                    toast.error('Max limit reached');
+                    return prevItems;
+                }
+
+                const newQuantity = existingItem.quantity + quantityToAdd;
+                const baseAmount = existingItem.unitPrice * newQuantity;
+
+                // Calculate final discount (quantity-wise + manual percentage)
+                let finalDiscount = discountAmount;
+                if (finalDiscount === 0) {
+                    finalDiscount = baseAmount * (manualDiscountPercent / 100);
+                }
+
+                const newLineTotal = baseAmount - finalDiscount;
+
+                updatedItems[existingItemIndex] = {
+                    ...existingItem,
+                    quantity: newQuantity,
+                    discount: finalDiscount,
+                    lineTotal: newLineTotal,
+                    comment: formComment,
+                    lineComment: formLineComment,
+                    companyStockPricingId: existingItem?.selectedPricing?.id || '',
+                    selectedPricing: existingItem?.selectedPricing,
+                };
+
+                return updatedItems;
+            }
+
+            // New item
+            const disp = buildDispositionAttach(formProduct.id, formPrice.priceInclusive);
+            const unitPrice = disp ? disp.unitPrice : formPrice.priceInclusive;
+            const baseAmount = unitPrice * quantityToAdd;
+            const manualDiscountAmount = baseAmount * (manualDiscountPercent / 100);
+            const finalDiscount = disp ? 0 : discountAmount || manualDiscountAmount;
+
+            return [
+                ...prevItems,
+                {
+                    ...formProduct,
+                    quantity: quantityToAdd,
+                    discount: finalDiscount,
+                    unitPrice,
+                    lineTotal: baseAmount - finalDiscount,
+                    comment: formComment,
+                    lineComment: formLineComment,
+                    companyStockPricingId: formPrice?.id,
+                    selectedPricing: formPrice,
+                    ...(disp
+                        ? {
+                              stockDispositionId: disp.stockDispositionId,
+                              stockDispositionVersion: disp.stockDispositionVersion,
+                              dispositionType: disp.dispositionType,
+                              originalUnitPrice: disp.originalUnitPrice,
+                              dispositionDiscountAmount: disp.dispositionDiscountAmount,
+                          }
+                        : {}),
+                },
+            ];
+        });
+
+        setFormProduct(null);
+    }, [
+        formProduct,
+        formPrice,
+        formQuantity,
+        formDiscount,
+        formComment,
+        formLineComment,
+        cartItems,
+        isCompanyDebtor,
+        isOnline,
+        supervisorDetails,
+        currencySymbol,
+        buildDispositionAttach,
+    ]);
 
     // const handleSelectSerialNumber = useCallback(
     //     (serialNumber: SerialNumber, selectedProductForSerialNumber: Product) => {
@@ -863,53 +859,46 @@ const handleConfirmQuickAdd = useCallback(() => {
 
     const [scannedBarcode, setScannedBarcode] = useState<string>('');
     useEffect(() => {
-    const handleFastModeShortcut = (e: KeyboardEvent) => {
-        const target = e.target as HTMLElement;
+        const handleFastModeShortcut = (e: KeyboardEvent) => {
+            const target = e.target as HTMLElement;
 
-        const isTyping =
-            target instanceof HTMLInputElement ||
-            target instanceof HTMLTextAreaElement ||
-            target instanceof HTMLSelectElement ||
-            target.isContentEditable;
+            const isTyping =
+                target instanceof HTMLInputElement ||
+                target instanceof HTMLTextAreaElement ||
+                target instanceof HTMLSelectElement ||
+                target.isContentEditable;
 
-        if (isTyping) return;
+            if (isTyping) return;
 
-        if (e.shiftKey && e.key.toLowerCase() === 'f') {
-            e.preventDefault();
+            if (e.shiftKey && e.key.toLowerCase() === 'f') {
+                e.preventDefault();
 
-            setFastScanMode((prev) => {
-                const next = !prev;
+                setFastScanMode((prev) => {
+                    const next = !prev;
 
-                toast.success(
-                    next
-                        ? 'Fast Scan Mode Enabled'
-                        : 'Fast Scan Mode Disabled'
-                );
+                    toast.success(next ? 'Fast Scan Mode Enabled' : 'Fast Scan Mode Disabled');
 
-                return next;
-            });
-        }
-    };
+                    return next;
+                });
+            }
+        };
 
-    window.addEventListener('keydown', handleFastModeShortcut);
+        window.addEventListener('keydown', handleFastModeShortcut);
 
-    return () => {
-        window.removeEventListener(
-            'keydown',
-            handleFastModeShortcut
-        );
-    };
-}, []);
+        return () => {
+            window.removeEventListener('keydown', handleFastModeShortcut);
+        };
+    }, []);
 
     const handleScannedProduct = (barcode: string) => {
-         if (!barcodeSessionActive) {
-        setPendingBarcode(barcode);
-        setBarcodeSessionActive(true);
-        setShowBarcodeSessionDialog(true);
+        if (!barcodeSessionActive) {
+            setPendingBarcode(barcode);
+            setBarcodeSessionActive(true);
+            setShowBarcodeSessionDialog(true);
+            setScannedBarcode(String(barcode));
+            return;
+        }
         setScannedBarcode(String(barcode));
-        return;
-    }
-    setScannedBarcode(String(barcode));
     };
 
     // On product Selection close
@@ -1065,7 +1054,14 @@ const handleConfirmQuickAdd = useCallback(() => {
                 return false;
             }
         },
-        [cartItems, appliedPromotionDiscount, selectedDebtor, pricingMatrixMutation, isItemDiscounted, isItemPriceOverridden],
+        [
+            cartItems,
+            appliedPromotionDiscount,
+            selectedDebtor,
+            pricingMatrixMutation,
+            isItemDiscounted,
+            isItemPriceOverridden,
+        ],
     );
 
     // Debounced re-resolve while the cashier edits lines — only when the cart
@@ -1176,7 +1172,15 @@ const handleConfirmQuickAdd = useCallback(() => {
     });
 
     const handlePaymentSuccess = useCallback(
-        async (paymentArgs: PaymentSuccessType, approvalToken?: string) => {
+        async (
+            paymentArgs: PaymentSuccessType,
+            approvedTokens: CashSaleApprovalTokens = {},
+            // Held across the 428 retry so the resubmitted request carries the same
+            // securityRequestReference the server first saw.
+            securityReferenceRef?: string,
+            // The exact payload of the first attempt, replayed on retry.
+            retainedPayload?: CashSaleCreateSchema,
+        ) => {
             const {
                 netAmountToPay,
                 changeDue,
@@ -1198,7 +1202,8 @@ const handleConfirmQuickAdd = useCallback(() => {
             // resolve flags POS_DISCOUNT_OVERRIDE the cashier must type an override
             // reason, which is sent with the create request (mirrors Account Sales).
             // This is skipped on the approval retry — the reason was already captured.
-            if (!approvalToken) {
+            const isApprovalRetry = Object.keys(approvedTokens).length > 0;
+            if (!isApprovalRetry) {
                 const documentDiscount =
                     Number(manualDiscount || 0) +
                     Number(loyaltyPointRes?.redeemableValue || 0) +
@@ -1215,11 +1220,15 @@ const handleConfirmQuickAdd = useCallback(() => {
                 }
             }
 
-            const payload: CashSaleCreateSchema = {
+            // Build the payload from the current cart. On a 428 retry we ignore this and
+            // replay the retained first-attempt payload instead, so items, quantities,
+            // terminal, store, customer, payments and securityRequestReference stay
+            // byte-identical even if the cashier edits the cart behind the dialog.
+            const livePayload: CashSaleCreateSchema = {
                 ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
                 ...(suspendedSaleId ? { suspendedSaleId } : {}),
                 totalPrice: total,
-                ...( payments && payments.length > 0
+                ...(payments && payments.length > 0
                     ? {
                           payments: payments.map((payment) => ({
                               tenderTypeId: payment.tenderTypeId,
@@ -1254,8 +1263,8 @@ const handleConfirmQuickAdd = useCallback(() => {
                               bankAccountNumber,
                               reference: chequeReference,
                           }
-                        : (selectedPaymentMethod?.type === TENDER_TYPES?.CREDIT_CARD ||
-         selectedPaymentMethod?.type === TENDER_TYPES?.DEBIT_CARD)
+                        : selectedPaymentMethod?.type === TENDER_TYPES?.CREDIT_CARD ||
+                            selectedPaymentMethod?.type === TENDER_TYPES?.DEBIT_CARD
                           ? {
                                 cardNumber,
                                 cardExpiryDate,
@@ -1321,21 +1330,30 @@ const handleConfirmQuickAdd = useCallback(() => {
                           promotionDiscountAmount: +appliedPromotionDiscount || 0,
                       }
                     : {}),
-                ...(approvalToken
-                    ? {
-                          approvalTokens: { POS_DISCOUNT_OVERRIDE: approvalToken },
-                      }
+            };
+
+            // Retry replays the original request and only swaps in the granted tokens.
+            const payload: CashSaleCreateSchema = {
+                ...(retainedPayload || livePayload),
+                ...(Object.keys(approvedTokens).length > 0
+                    ? { approvalTokens: approvedTokens as CashSaleCreateSchema['approvalTokens'] }
                     : {}),
             };
 
             // When the pricing matrix flagged a discount / price override, send the
             // cashier's reason plus a security request reference so the server can run
-            // its approval flow (returns 428 when a token is still missing).
+            // its approval flow (returns 428 when a token is still missing). The
+            // reference is generated once and reused on retry so the server can tie the
+            // granted approval back to the original request.
+            const resolvedSecurityReference =
+                securityReferenceRef || securityRequestReferenceRef.current || generateSecurityReference();
+            securityRequestReferenceRef.current = resolvedSecurityReference;
+
             const payloadWithOverride = hasDiscountOverrideRef.current
                 ? {
                       ...payload,
                       reason: overrideReasonRef.current || 'Discount override requested',
-                      securityRequestReference: generateSecurityReference(),
+                      securityRequestReference: resolvedSecurityReference,
                   }
                 : payload;
 
@@ -1466,7 +1484,8 @@ const handleConfirmQuickAdd = useCallback(() => {
                                             return {
                                                 ...row,
                                                 stockOnHand: row.stockOnHand - cartItem.quantity,
-                                                availableStock: (row.availableStock ?? row.stockOnHand) - cartItem.quantity,
+                                                availableStock:
+                                                    (row.availableStock ?? row.stockOnHand) - cartItem.quantity,
                                             };
                                         else return row;
                                     }),
@@ -1489,7 +1508,10 @@ const handleConfirmQuickAdd = useCallback(() => {
                                             toast.warning(
                                                 `Till balance is above the safe threshold (Safe drop required). Excess: ${currencySymbol}${Number(
                                                     balance.excess || 0,
-                                                ).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
+                                                ).toLocaleString(undefined, {
+                                                    minimumFractionDigits: 2,
+                                                    maximumFractionDigits: 2,
+                                                })}`,
                                             );
                                         } else if (balance?.message) {
                                             toast.warning(balance.message);
@@ -1507,8 +1529,22 @@ const handleConfirmQuickAdd = useCallback(() => {
                 onError: (error) => {
                     const approvalInfo = isApprovalRequiredError(error);
                     if (approvalInfo) {
-                        pendingApprovalRef.current = { args: paymentArgs };
-                        setApproval({ ...approvalInfo, actionLabel: 'Create Cash Sale' });
+                        // Remember the exact payload and any tokens already granted, so a
+                        // second 428 (a different action) does not lose the first token and
+                        // the retry always replays the identical request.
+                        pendingApprovalRef.current = {
+                            args: paymentArgs,
+                            approvedTokens: { ...approvedTokens },
+                            payload: payloadWithOverride,
+                            securityReference: resolvedSecurityReference,
+                        };
+                        setApproval({
+                            ...approvalInfo,
+                            actionLabel:
+                                approvalInfo.actionCode === NEGATIVE_STOCK_ACTION_CODE
+                                    ? 'Negative Stock Override'
+                                    : 'Create Cash Sale',
+                        });
                     } else {
                         // @ts-ignore
                         toast.error(error?.response?.data?.message || 'Internal Server Error!');
@@ -1516,21 +1552,61 @@ const handleConfirmQuickAdd = useCallback(() => {
                 },
             });
         },
-        [cartItems, customerData, appliedPromotion, appliedPromotionDiscount, total, selectedDebtor, checkPricingOverride, askReason],
+        [
+            cartItems,
+            customerData,
+            appliedPromotion,
+            appliedPromotionDiscount,
+            total,
+            selectedDebtor,
+            checkPricingOverride,
+            askReason,
+        ],
     );
 
     const handleCashSaleApproved = useCallback(
-        (token: string) => {
+        (token: string, tokens?: Record<string, string>) => {
             const meta = pendingApprovalRef.current;
             if (!meta) {
                 closeApproval();
                 return;
             }
-            pendingApprovalRef.current = null;
             closeApproval();
-            handlePaymentSuccess(meta.args, token);
+
+            // The dialog approves every approvalRequestId in the 428 and returns an
+            // actionCode -> approvalToken map. Fall back to the action code the 428
+            // reported, then to the single scalar token, so a token is never sent
+            // under the wrong action key.
+            const actionCode = approval?.actionCode;
+            const nextTokens: CashSaleApprovalTokens = { ...meta.approvedTokens };
+
+            if (tokens && Object.keys(tokens).length) {
+                Object.assign(nextTokens, tokens);
+            } else if (token) {
+                const key =
+                    actionCode === NEGATIVE_STOCK_ACTION_CODE || actionCode === DISCOUNT_OVERRIDE_ACTION_CODE
+                        ? actionCode
+                        : DEFAULT_APPROVAL_ACTION_CODE;
+                nextTokens[key] = token;
+            }
+
+            if (!Object.keys(nextTokens).length) {
+                pendingApprovalRef.current = null;
+                toast.error('Approval did not return a token. Sale not completed.');
+                return;
+            }
+
+            // Keep pendingApprovalRef populated so a second 428 (a different action)
+            // can merge into the same token set, and replay the original payload.
+            pendingApprovalRef.current = { ...meta, approvedTokens: nextTokens };
+            handlePaymentSuccess(
+                meta.args,
+                nextTokens,
+                meta.securityReference || securityRequestReferenceRef.current || undefined,
+                meta.payload,
+            );
         },
-        [handlePaymentSuccess, closeApproval],
+        [handlePaymentSuccess, closeApproval, approval],
     );
 
     function onCloseInvoice() {
@@ -1548,45 +1624,47 @@ const handleConfirmQuickAdd = useCallback(() => {
 
     const [voidSaleReason, setVoidSaleReason] = useState('');
 
-    const handleVoidSale = useCallback((data:{reason:string;representativeId:string}) => {
-        
-        const { reason, representativeId } = data;
-        
-        const payload: VoidSaleCreateSchema = {
-            timezone: moment.tz.guess(),
-            reason: voidSaleReason,
-            ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
-            ...(representativeId ? { representativeId } : {}),
-            items: cartItems.map((item) => ({
-                companyStockDetailId: item.id,
-                companyStockPricingId: item.selectedPricing.id,
-                companyTaxRateId:item?.companyTaxRateId,
-                quantity: item.quantity,
-                representaticeId:item.representativeId,
-                unitPrice: item.unitPrice,
-                lineTotal: item.lineTotal,
-                discount: item.discount,
-                comment: item.comment,
-                lineComment: item.lineComment,
-            })),
-            ...(customerData ? { customer: customerData } : {}),
-        };
+    const handleVoidSale = useCallback(
+        (data: { reason: string; representativeId: string }) => {
+            const { reason, representativeId } = data;
 
-        createVoidedSale.mutate(payload, {
-            onSuccess: (data) => {
-                if (data.success) {
-                    toast.success(`Sale Voided Successfully!`);
-                } else {
-                    toast.error('Voiding sale failed');
-                }
-            },
-            onError: (error) => {
-                // @ts-ignore
-                toast.error(error?.response?.data?.message || 'Internal Server Error!');
-            },
-        });
-        handleResetAllSaleState();
-    }, [cartItems, customerData, voidSaleReason]);
+            const payload: VoidSaleCreateSchema = {
+                timezone: moment.tz.guess(),
+                reason: voidSaleReason,
+                ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
+                ...(representativeId ? { representativeId } : {}),
+                items: cartItems.map((item) => ({
+                    companyStockDetailId: item.id,
+                    companyStockPricingId: item.selectedPricing.id,
+                    companyTaxRateId: item?.companyTaxRateId,
+                    quantity: item.quantity,
+                    representaticeId: item.representativeId,
+                    unitPrice: item.unitPrice,
+                    lineTotal: item.lineTotal,
+                    discount: item.discount,
+                    comment: item.comment,
+                    lineComment: item.lineComment,
+                })),
+                ...(customerData ? { customer: customerData } : {}),
+            };
+
+            createVoidedSale.mutate(payload, {
+                onSuccess: (data) => {
+                    if (data.success) {
+                        toast.success(`Sale Voided Successfully!`);
+                    } else {
+                        toast.error('Voiding sale failed');
+                    }
+                },
+                onError: (error) => {
+                    // @ts-ignore
+                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                },
+            });
+            handleResetAllSaleState();
+        },
+        [cartItems, customerData, voidSaleReason],
+    );
 
     // Cart Columns
     const deviceType = process.env.NEXT_PUBLIC_APP_TYPE;
@@ -1635,9 +1713,7 @@ const handleConfirmQuickAdd = useCallback(() => {
                     <TooltipProvider>
                         <Tooltip>
                             <TooltipTrigger asChild>
-                                <span className="block truncate">
-                                    {item.description}
-                                </span>
+                                <span className="block truncate">{item.description}</span>
                             </TooltipTrigger>
                             <TooltipContent className="max-w-xs">
                                 <p>{item.description}</p>
@@ -1690,7 +1766,10 @@ const handleConfirmQuickAdd = useCallback(() => {
                                 className="h-6 w-6 bg-transparent"
                                 onClick={(e) => {
                                     e.preventDefault();
-                                    if ((item.availableStock ?? item.stockOnHand) === item.quantity && !supervisorDetails) {
+                                    if (
+                                        (item.availableStock ?? item.stockOnHand) === item.quantity &&
+                                        !supervisorDetails
+                                    ) {
                                         setIsInventoryZero(true);
                                         toast.error('Max limit reached');
                                     } else {
@@ -1722,7 +1801,7 @@ const handleConfirmQuickAdd = useCallback(() => {
                 label: 'Stock',
                 className: 'w-[60px] text-center',
                 render: (item: CashSaleCartItem) => {
-                    const remainingStock = item.availableStock || 0
+                    const remainingStock = item.availableStock || 0;
                     return (
                         <div className={`font-semibold ${remainingStock <= 5 ? 'text-red-600' : 'text-green-700'}`}>
                             {remainingStock}
@@ -1850,7 +1929,7 @@ const handleConfirmQuickAdd = useCallback(() => {
                 items: cartItems.map((item) => ({
                     companyStockDetailId: item.id,
                     companyStockPricingId: item.selectedPricing.id,
-                    companyTaxRateId:item?.companyTaxRateId??null,
+                    companyTaxRateId: item?.companyTaxRateId ?? null,
                     quantity: item.quantity,
                     unitPrice: item.unitPrice,
                     lineTotal: item.lineTotal,
@@ -1860,10 +1939,10 @@ const handleConfirmQuickAdd = useCallback(() => {
                 })),
                 customerName: customer.customerName,
                 customerPhoneNumber: customer.customerPhoneNumber,
-                representativeId:customer.representativeId
+                representativeId: customer.representativeId,
             };
 
-            createSuspendedSale.mutate(payload, {                
+            createSuspendedSale.mutate(payload, {
                 onSuccess: (data) => {
                     if (data.success) {
                         toast.success(`Cart Suspended Successfully for ${customer.customerName}!`);
@@ -1888,19 +1967,19 @@ const handleConfirmQuickAdd = useCallback(() => {
         setSelectedRep(sale?.representative);
 
         const suspendedCart = sale?.companySuspendedSaleItems;
-        console.log("suspendedcart",suspendedCart)
+        console.log('suspendedcart', suspendedCart);
 
         setCartItems(
             suspendedCart?.map((item) => {
                 console.log(`Item ${item.id} tax fields:`, {
-                companyTaxRateId: item.companyTaxRateId,
-                taxRateId: item.taxRateId,
-                CompanyStockDetail: item.CompanyStockDetail?.companyTaxRateId,
-            });
+                    companyTaxRateId: item.companyTaxRateId,
+                    taxRateId: item.taxRateId,
+                    CompanyStockDetail: item.CompanyStockDetail?.companyTaxRateId,
+                });
                 return {
                     ...item.CompanyStockDetail,
                     companyStockPricingId: item.selectedPricing.id,
-                    companyTaxRateId:item.taxRateId??null,
+                    companyTaxRateId: item.taxRateId ?? null,
                     quantity: item?.quantity || 1,
                     discount: item?.discount,
                     unitPrice: item?.unitPrice,
@@ -2027,7 +2106,7 @@ const handleConfirmQuickAdd = useCallback(() => {
                                     //         />
                                     //     </div>
                                     // </VoidSale>
-                                    <VoidSale 
+                                    <VoidSale
                                         onClick={handleVoidSale}
                                         defaultRepresentativeId={selectedRep?.id || undefined}
                                     />
@@ -2059,11 +2138,13 @@ const handleConfirmQuickAdd = useCallback(() => {
 
                     <div className="mt-4 flex items-center justify-between border-t pt-4">
                         <div className="flex items-center gap-2">
-                            {deviceType ==='WAREHOUSE-USER' &&(<DebtorSelection
-                                selectedDebtor={selectedDebtor}
-                                onSelectDebtor={setSelectedDebtor}
-                                isOnline={isOnline}
-                            />)}
+                            {deviceType === 'WAREHOUSE-USER' && (
+                                <DebtorSelection
+                                    selectedDebtor={selectedDebtor}
+                                    onSelectDebtor={setSelectedDebtor}
+                                    isOnline={isOnline}
+                                />
+                            )}
 
                             {selectedDebtor && (
                                 <CreditCharge
@@ -2092,175 +2173,175 @@ const handleConfirmQuickAdd = useCallback(() => {
                     <div
                         className={`flex ${screenHeight} w-1/2 flex-col justify-between rounded-lg bg-white p-4 shadow-md`}
                     >
-                    <div className="mb-4 grid grid-cols-2 gap-x-4 gap-y-2">
-    <div className="col-span-2 flex items-center gap-2">
-        <Label htmlFor="stockCode" className="w-24 text-right">
-            Stock Code:
-        </Label>
+                        <div className="mb-4 grid grid-cols-2 gap-x-4 gap-y-2">
+                            <div className="col-span-2 flex items-center gap-2">
+                                <Label htmlFor="stockCode" className="w-24 text-right">
+                                    Stock Code:
+                                </Label>
 
-        <div className="relative flex-1">
-            <ProductSearchSelection
-                onClose={onProductSelectionClose}
-                onSelectProduct={(product, price) => {
-                    if (scannedBarcode) {
-                        handleQuickAddFromScan(product, price);
-                    } else {
-                        handleSelectProductForForm(product, price);
-                    }
-                }}
-                selectedProduct={formProduct}
-                companyDebtorId={selectedDebtor?.id || null}
-                isOnline={isOnline}
-                scannedBarcode={scannedBarcode}
-                key={scannedBarcode}
-                isEmptyStockValidation={!allowCashSaleNegativeStock}
-            />
-        </div>
-    </div>
+                                <div className="relative flex-1">
+                                    <ProductSearchSelection
+                                        onClose={onProductSelectionClose}
+                                        onSelectProduct={(product, price) => {
+                                            if (scannedBarcode) {
+                                                handleQuickAddFromScan(product, price);
+                                            } else {
+                                                handleSelectProductForForm(product, price);
+                                            }
+                                        }}
+                                        selectedProduct={formProduct}
+                                        companyDebtorId={selectedDebtor?.id || null}
+                                        isOnline={isOnline}
+                                        scannedBarcode={scannedBarcode}
+                                        key={scannedBarcode}
+                                        isEmptyStockValidation={!allowCashSaleNegativeStock}
+                                    />
+                                </div>
+                            </div>
 
-    <div className="flex items-center gap-2">
-        <Label htmlFor="unitPrice" className="w-24 text-right">
-            Unit Price:
-        </Label>
-        <Input
-            id="unitPrice"
-            value={formPrice?.priceInclusive?.toFixed(2) || ''}
-            readOnly
-            className="flex-1"
-        />
-    </div>
+                            <div className="flex items-center gap-2">
+                                <Label htmlFor="unitPrice" className="w-24 text-right">
+                                    Unit Price:
+                                </Label>
+                                <Input
+                                    id="unitPrice"
+                                    value={formPrice?.priceInclusive?.toFixed(2) || ''}
+                                    readOnly
+                                    className="flex-1"
+                                />
+                            </div>
 
-    {/* Quantity */}
-    <div className="flex items-center gap-2">
-        <Label htmlFor="quantity" className="w-24 text-right">
-            Quantity:
-        </Label>
-        <Input
-            id="quantity"
-            type="number"
-            step="1"
-            min="1"
-            value={formQuantity}
-            onChange={(e) => {
-                const val = e.target.value;
-                if (val === '') {
-                    setFormQuantity(0);
-                } else {
-                    const num = parseFloat(val);
-                    if (!isNaN(num)) {
-                        setFormQuantity(num);
-                    }
-                }
-            }}
-            disabled={!formProduct}
-            className="flex-1"
-        />
-    </div>
+                            {/* Quantity */}
+                            <div className="flex items-center gap-2">
+                                <Label htmlFor="quantity" className="w-24 text-right">
+                                    Quantity:
+                                </Label>
+                                <Input
+                                    id="quantity"
+                                    type="number"
+                                    step="1"
+                                    min="1"
+                                    value={formQuantity}
+                                    onChange={(e) => {
+                                        const val = e.target.value;
+                                        if (val === '') {
+                                            setFormQuantity(0);
+                                        } else {
+                                            const num = parseFloat(val);
+                                            if (!isNaN(num)) {
+                                                setFormQuantity(num);
+                                            }
+                                        }
+                                    }}
+                                    disabled={!formProduct}
+                                    className="flex-1"
+                                />
+                            </div>
 
-    {/* Line Total */}
-    <div className="flex items-center gap-2">
-        <Label htmlFor="lineTotal" className="w-24 text-right">
-            Line Total:
-        </Label>
-        <Input
-            id="lineTotal"
-            value={lineTotal.toFixed(2)}
-            readOnly
-            className="flex-1 font-bold text-green-600"
-        />
-    </div>
+                            {/* Line Total */}
+                            <div className="flex items-center gap-2">
+                                <Label htmlFor="lineTotal" className="w-24 text-right">
+                                    Line Total:
+                                </Label>
+                                <Input
+                                    id="lineTotal"
+                                    value={lineTotal.toFixed(2)}
+                                    readOnly
+                                    className="flex-1 font-bold text-green-600"
+                                />
+                            </div>
 
-    {/* Discount */}
-    <div className="flex items-center gap-2">
-        <Label htmlFor="discount" className="w-24 text-right">
-            Discount:
-        </Label>
-        <Input
-            id="discount"
-            type="number"
-            step="0.01"
-            min="0"
-            value={formDiscount}
-            onChange={(e) => {
-                const val = e.target.value;
-                if (val === '') {
-                    setFormDiscount(0);
-                } else {
-                    const num = parseFloat(val);
-                    if (!isNaN(num)) {
-                        setFormDiscount(num);
-                    }
-                }
-            }}
-            disabled={!formProduct}
-            className="flex-1"
-        />
-    </div>
+                            {/* Discount */}
+                            <div className="flex items-center gap-2">
+                                <Label htmlFor="discount" className="w-24 text-right">
+                                    Discount:
+                                </Label>
+                                <Input
+                                    id="discount"
+                                    type="number"
+                                    step="0.01"
+                                    min="0"
+                                    value={formDiscount}
+                                    onChange={(e) => {
+                                        const val = e.target.value;
+                                        if (val === '') {
+                                            setFormDiscount(0);
+                                        } else {
+                                            const num = parseFloat(val);
+                                            if (!isNaN(num)) {
+                                                setFormDiscount(num);
+                                            }
+                                        }
+                                    }}
+                                    disabled={!formProduct}
+                                    className="flex-1"
+                                />
+                            </div>
 
-    <div className="flex items-center gap-2">
-        <Label htmlFor="taxRate" className="w-24 text-right">
-            Tax Rate:
-        </Label>
-        <Input id="taxRate" value={`${formTaxRate.toFixed(2)}%`} readOnly className="flex-1" />
-    </div>
+                            <div className="flex items-center gap-2">
+                                <Label htmlFor="taxRate" className="w-24 text-right">
+                                    Tax Rate:
+                                </Label>
+                                <Input id="taxRate" value={`${formTaxRate.toFixed(2)}%`} readOnly className="flex-1" />
+                            </div>
 
-    <RepSelection selectedRep={selectedRep} onSelectRep={setSelectedRep} isOnline={isOnline} />
+                            <RepSelection selectedRep={selectedRep} onSelectRep={setSelectedRep} isOnline={isOnline} />
 
-    <div className="col-span-2 flex items-center gap-2">
-        <Label htmlFor="lineComment" className="w-24 text-right">
-            Line Comment:
-        </Label>
-        <Input
-            id="lineComment"
-            value={formLineComment}
-            onChange={(e) => setFormLineComment(e.target.value.slice(0, 30))}
-            onFocus={() => setIsCommentFieldFocused(true)}
-            onBlur={() => setIsCommentFieldFocused(false)}
-            autoComplete="off"
-            disabled={!formProduct}
-            className="flex-1"
-            maxLength={30}
-            placeholder="Max 30 characters"
-        />
-    </div>
+                            <div className="col-span-2 flex items-center gap-2">
+                                <Label htmlFor="lineComment" className="w-24 text-right">
+                                    Line Comment:
+                                </Label>
+                                <Input
+                                    id="lineComment"
+                                    value={formLineComment}
+                                    onChange={(e) => setFormLineComment(e.target.value.slice(0, 30))}
+                                    onFocus={() => setIsCommentFieldFocused(true)}
+                                    onBlur={() => setIsCommentFieldFocused(false)}
+                                    autoComplete="off"
+                                    disabled={!formProduct}
+                                    className="flex-1"
+                                    maxLength={30}
+                                    placeholder="Max 30 characters"
+                                />
+                            </div>
 
-    <div className="col-span-2 flex items-center gap-2">
-        <Label htmlFor="comment" className="w-24 text-right">
-            Comment:
-        </Label>
-        <Input
-            id="comment"
-            value={formComment}
-            onChange={(e) => setFormComment(e.target.value)}
-            onFocus={() => setIsCommentFieldFocused(true)}
-            onBlur={() => setIsCommentFieldFocused(false)}
-            autoComplete="off"
-            disabled={!formProduct}
-            className="flex-1"
-        />
-    </div>
+                            <div className="col-span-2 flex items-center gap-2">
+                                <Label htmlFor="comment" className="w-24 text-right">
+                                    Comment:
+                                </Label>
+                                <Input
+                                    id="comment"
+                                    value={formComment}
+                                    onChange={(e) => setFormComment(e.target.value)}
+                                    onFocus={() => setIsCommentFieldFocused(true)}
+                                    onBlur={() => setIsCommentFieldFocused(false)}
+                                    autoComplete="off"
+                                    disabled={!formProduct}
+                                    className="flex-1"
+                                />
+                            </div>
 
-    <div className="col-span-2 mt-2 flex items-center justify-between">
-        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <span>Fast Mode:</span>
-            <div className="flex items-center gap-1">
-                <kbd className="rounded border bg-muted px-2 py-1 text-xs font-semibold shadow-sm">Shift</kbd>
-                <span>+</span>
-                <kbd className="rounded border bg-muted px-2 py-1 text-xs font-semibold shadow-sm">F</kbd>
-            </div>
-            <span>to enable quick barcode scanning</span>
-        </div>
+                            <div className="col-span-2 mt-2 flex items-center justify-between">
+                                <div className="text-muted-foreground flex items-center gap-2 text-sm">
+                                    <span>Fast Mode:</span>
+                                    <div className="flex items-center gap-1">
+                                        <kbd className="bg-muted rounded border px-2 py-1 text-xs font-semibold shadow-sm">
+                                            Shift
+                                        </kbd>
+                                        <span>+</span>
+                                        <kbd className="bg-muted rounded border px-2 py-1 text-xs font-semibold shadow-sm">
+                                            F
+                                        </kbd>
+                                    </div>
+                                    <span>to enable quick barcode scanning</span>
+                                </div>
 
-        <Button
-            size="lg"
-            onClick={handleAddProductToCart}
-            disabled={!formProduct}
-        >
-            <PackagePlus className="!h-5 !w-5 shrink-0" />
-            Add to Cart
-        </Button>
-    </div>
-</div>
+                                <Button size="lg" onClick={handleAddProductToCart} disabled={!formProduct}>
+                                    <PackagePlus className="!h-5 !w-5 shrink-0" />
+                                    Add to Cart
+                                </Button>
+                            </div>
+                        </div>
 
                         <div>
                             <div className="space-y-2 border-t pt-4">
@@ -2333,10 +2414,10 @@ const handleConfirmQuickAdd = useCallback(() => {
                     enabled={isOnline && !!openSessionForDrawer}
                 />
             </div>
-            
-           <Dialog open={showQuickAddDialog} onOpenChange={setShowQuickAddDialog}>
+
+            <Dialog open={showQuickAddDialog} onOpenChange={setShowQuickAddDialog}>
                 <DialogContent
-                    className="sm:max-w-3xl overflow-hidden p-0"
+                    className="overflow-hidden p-0 sm:max-w-3xl"
                     onEscapeKeyDown={(e) => {
                         e.preventDefault();
                         e.stopPropagation();
@@ -2346,14 +2427,14 @@ const handleConfirmQuickAdd = useCallback(() => {
                     }}
                 >
                     {/* Header */}
-                    <div className="bg-gradient-to-r from-primary/10 to-primary/5 border-b px-6 py-5">
+                    <div className="from-primary/10 to-primary/5 border-b bg-gradient-to-r px-6 py-5">
                         <DialogHeader>
                             <DialogTitle className="text-center text-2xl font-bold">
                                 {quickAddProduct?.description}
                             </DialogTitle>
 
                             <div className="mt-2 flex justify-center">
-                                <span className="rounded-full border bg-background px-4 py-1 text-sm font-medium">
+                                <span className="bg-background rounded-full border px-4 py-1 text-sm font-medium">
                                     Barcode: {quickAddProduct?.itemCode}
                                 </span>
                             </div>
@@ -2364,18 +2445,12 @@ const handleConfirmQuickAdd = useCallback(() => {
                         <div className="grid gap-6">
                             <div className="grid grid-cols-3 gap-4">
                                 <div className="space-y-2">
-                                    <Label htmlFor="quick-quantity">
-                                        Quantity
-                                    </Label>
+                                    <Label htmlFor="quick-quantity">Quantity</Label>
                                     <div className="flex overflow-hidden rounded-xl border">
                                         <Button
                                             type="button"
-                                            className="h-16 w-16 rounded-none bg-red-600 text-white text-4xl font-black hover:bg-red-700"
-                                            onClick={() =>
-                                                setQuickAddQuantity((prev) =>
-                                                    Math.max(1, prev - 1)
-                                                )
-                                            }
+                                            className="h-16 w-16 rounded-none bg-red-600 text-4xl font-black text-white hover:bg-red-700"
+                                            onClick={() => setQuickAddQuantity((prev) => Math.max(1, prev - 1))}
                                         >
                                             −
                                         </Button>
@@ -2386,12 +2461,7 @@ const handleConfirmQuickAdd = useCallback(() => {
                                             value={quickAddQuantity}
                                             autoFocus
                                             onChange={(e) =>
-                                                setQuickAddQuantity(
-                                                    Math.max(
-                                                        1,
-                                                        Number(e.target.value) || 1
-                                                    )
-                                                )
+                                                setQuickAddQuantity(Math.max(1, Number(e.target.value) || 1))
                                             }
                                             onKeyDown={(e) => {
                                                 if (e.key === 'Enter') {
@@ -2405,17 +2475,13 @@ const handleConfirmQuickAdd = useCallback(() => {
                                                     priceInputRef.current?.focus();
                                                 }
                                             }}
-                                            className="h-16 border-0 text-center text-3xl font-bold focus-visible:ring-0 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                                            className="h-16 [appearance:textfield] border-0 text-center text-3xl font-bold focus-visible:ring-0 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                                         />
 
                                         <Button
                                             type="button"
-                                            className="h-16 w-16 rounded-none bg-blue-600 text-white text-4xl font-black hover:bg-blue-700"
-                                            onClick={() =>
-                                                setQuickAddQuantity(
-                                                    (prev) => prev + 1
-                                                )
-                                            }
+                                            className="h-16 w-16 rounded-none bg-blue-600 text-4xl font-black text-white hover:bg-blue-700"
+                                            onClick={() => setQuickAddQuantity((prev) => prev + 1)}
                                         >
                                             +
                                         </Button>
@@ -2424,9 +2490,7 @@ const handleConfirmQuickAdd = useCallback(() => {
 
                                 {/* Price */}
                                 <div className="space-y-2">
-                                    <Label htmlFor="quick-price">
-                                        Unit Price ({currencySymbol})
-                                    </Label>
+                                    <Label htmlFor="quick-price">Unit Price ({currencySymbol})</Label>
 
                                     <Input
                                         id="quick-price"
@@ -2445,18 +2509,13 @@ const handleConfirmQuickAdd = useCallback(() => {
                                                 discountInputRef.current?.focus();
                                             }
                                         }}
-                                        value={
-                                            quickAddPrice?.priceInclusive || 0
-                                        }
+                                        value={quickAddPrice?.priceInclusive || 0}
                                         onChange={(e) => {
                                             if (!quickAddPrice) return;
 
                                             setQuickAddPrice({
                                                 ...quickAddPrice,
-                                                priceInclusive: Math.max(
-                                                    0,
-                                                    Number(e.target.value) || 0
-                                                ),
+                                                priceInclusive: Math.max(0, Number(e.target.value) || 0),
                                             });
                                         }}
                                         className="h-16 text-center text-3xl font-bold"
@@ -2465,9 +2524,7 @@ const handleConfirmQuickAdd = useCallback(() => {
 
                                 {/* Discount */}
                                 <div className="space-y-2">
-                                    <Label htmlFor="quick-discount">
-                                        Discount ({currencySymbol})
-                                    </Label>
+                                    <Label htmlFor="quick-discount">Discount ({currencySymbol})</Label>
 
                                     <Input
                                         id="quick-discount"
@@ -2475,14 +2532,7 @@ const handleConfirmQuickAdd = useCallback(() => {
                                         type="number"
                                         step="0.01"
                                         value={quickAddDiscount}
-                                        onChange={(e) =>
-                                            setQuickAddDiscount(
-                                                Math.max(
-                                                    0,
-                                                    Number(e.target.value) || 0
-                                                )
-                                            )
-                                        }
+                                        onChange={(e) => setQuickAddDiscount(Math.max(0, Number(e.target.value) || 0))}
                                         onKeyDown={(e) => {
                                             if (e.key === 'Enter') {
                                                 e.preventDefault();
@@ -2500,13 +2550,10 @@ const handleConfirmQuickAdd = useCallback(() => {
                             </div>
 
                             {/* Summary */}
-                            <div className="rounded-xl border bg-muted/30 p-6">
+                            <div className="bg-muted/30 rounded-xl border p-6">
                                 <div className="space-y-3">
-
                                     <div className="flex justify-between">
-                                        <span className="text-muted-foreground">
-                                            Subtotal
-                                        </span>
+                                        <span className="text-muted-foreground">Subtotal</span>
                                         <span className="font-medium">
                                             {currencySymbol}
                                             {subtotal.toFixed(2)}
@@ -2521,7 +2568,7 @@ const handleConfirmQuickAdd = useCallback(() => {
                                         </span>
                                     </div>
 
-                                    <div className="border-t pt-3 flex justify-between text-lg font-semibold">
+                                    <div className="flex justify-between border-t pt-3 text-lg font-semibold">
                                         <span>Total</span>
                                         <span>
                                             {currencySymbol}
@@ -2531,7 +2578,7 @@ const handleConfirmQuickAdd = useCallback(() => {
                                 </div>
 
                                 <div className="mt-5 text-center">
-                                    <div className="text-xs uppercase tracking-widest text-muted-foreground">
+                                    <div className="text-muted-foreground text-xs tracking-widest uppercase">
                                         Final Amount
                                     </div>
 
@@ -2570,7 +2617,7 @@ const handleConfirmQuickAdd = useCallback(() => {
                     </div>
 
                     {/* Footer */}
-                    <div className="border-t bg-muted/20 px-6 py-4">
+                    <div className="bg-muted/20 border-t px-6 py-4">
                         <div className="flex justify-end gap-3">
                             <Button
                                 type="button"
@@ -2578,25 +2625,13 @@ const handleConfirmQuickAdd = useCallback(() => {
                                 onClick={() => setFastScanMode((prev) => !prev)}
                                 className="min-w-[180px]"
                             >
-                                {fastScanMode
-                                    ? 'Fast Scan: ON'
-                                    : 'Fast Scan: OFF'}
+                                {fastScanMode ? 'Fast Scan: ON' : 'Fast Scan: OFF'}
                             </Button>
-                            <Button
-                                variant="outline"
-                                size="lg"
-                                onClick={() =>
-                                    setShowQuickAddDialog(false)
-                                }
-                            >
+                            <Button variant="outline" size="lg" onClick={() => setShowQuickAddDialog(false)}>
                                 Cancel (Esc)
                             </Button>
 
-                            <Button
-                                size="lg"
-                                className="min-w-[180px] font-semibold"
-                                onClick={handleConfirmQuickAdd}
-                            >
+                            <Button size="lg" className="min-w-[180px] font-semibold" onClick={handleConfirmQuickAdd}>
                                 Add to Cart
                             </Button>
                         </div>
@@ -2616,19 +2651,20 @@ const handleConfirmQuickAdd = useCallback(() => {
                             <DialogTitle>Payment must be collected at Cash Office</DialogTitle>
                         </DialogHeader>
                         <div className="space-y-4 py-4">
-                            <p className="text-sm text-muted-foreground">
-                                This sale of <span className="font-semibold">{currencySymbol} {cashOfficeRouting.invoiceAmount.toFixed(2)}</span>{' '}
+                            <p className="text-muted-foreground text-sm">
+                                This sale of{' '}
+                                <span className="font-semibold">
+                                    {currencySymbol} {cashOfficeRouting.invoiceAmount.toFixed(2)}
+                                </span>{' '}
                                 exceeds the Cash Office payment threshold of{' '}
-                                <span className="font-semibold">{currencySymbol} {cashOfficeRouting.thresholdAmount.toFixed(2)}</span>.
-                                Payment cannot be collected at this till.
+                                <span className="font-semibold">
+                                    {currencySymbol} {cashOfficeRouting.thresholdAmount.toFixed(2)}
+                                </span>
+                                . Payment cannot be collected at this till.
                             </p>
 
                             <div className="mt-4 flex gap-2">
-                                <Button
-                                    variant="outline"
-                                    className="flex-1"
-                                    onClick={() => setCashOfficeRouting(null)}
-                                >
+                                <Button variant="outline" className="flex-1" onClick={() => setCashOfficeRouting(null)}>
                                     Close
                                 </Button>
                                 <Button

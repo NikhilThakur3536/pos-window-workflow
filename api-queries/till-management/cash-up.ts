@@ -153,10 +153,17 @@ export const cashUpDenominationItem = z.object({
     count: z.number().min(0, 'Count is required'),
 });
 
-export const CASH_UP_STATUSES = ['DRAFT', 'SUBMITTED', 'APPROVED', 'REJECTED'] as const;
+export const CASH_UP_STATUSES = ['DRAFT', 'SUBMITTED', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED'] as const;
 export type CashUpStatus = (typeof CASH_UP_STATUSES)[number];
 
-export const CASH_UP_RESOLUTIONS = ['PENDING', 'ACCEPTED', 'REJECTED', 'RECOUNT', 'INVESTIGATE', 'SAFE_ADJUSTMENT'] as const;
+export const CASH_UP_RESOLUTIONS = [
+    'PENDING',
+    'ACCEPTED',
+    'REJECTED',
+    'RECOUNT',
+    'INVESTIGATE',
+    'SAFE_ADJUSTMENT',
+] as const;
 export type CashUpResolution = (typeof CASH_UP_RESOLUTIONS)[number];
 
 export const cashUpSchema = z.object({
@@ -271,32 +278,66 @@ export interface CashUpTendersFilter {
     isCsv?: boolean;
 }
 
+// One line of the `report` array. Note this is NOT a generic tender row: the endpoint
+// breaks sales down by saleType/tenderTypeId, and carries the collection, refund and
+// bankability detail alongside the amount.
 export interface CashUpTenderRow {
-    id?: string;
+    saleType?: string;
     tenderTypeId?: string;
-    tenderCode?: string;
-    tenderDescription?: string;
-    transactionCount?: number;
-    salesAmount?: number;
-    bankable?: boolean;
-    nonBankable?: boolean;
+    sourceType?: string | null;
+    description?: string;
+    // Number of documents of this tender.
+    count?: number;
+    // Denomination/note detail carried by this line, when the backend sends it.
+    detail?: number;
+    // Net amount for this tender after refunds.
+    amount?: number;
+    // Total taken before refunds.
+    grossCollection?: number;
+    refundAmount?: number;
+    isBankable?: boolean;
+    // Tolerated for payloads that include a row id.
+    id?: string;
     [key: string]: unknown;
 }
 
-export interface CashUpTendersSummary {
-    totalSales?: number;
+export interface CashUpTendersTotals {
+    totalCollection?: number;
+    grossCollection?: number;
+    refundAmount?: number;
+    transactionCount?: number;
+    salesTransactionCount?: number;
+    refundTransactionCount?: number;
+}
+
+export interface CashUpTendersBankableTotals {
     bankableTotal?: number;
     nonBankableTotal?: number;
-    totalCount?: number;
-    [key: string]: unknown;
+    cashInDrawer?: number;
+}
+
+export interface CashUpTendersAppliedFilters {
+    companyIds?: string[];
+    terminalIds?: string[];
+    tenderTypeIds?: string[];
+    sourceTypes?: string[];
+    companyDebtorId?: string | null;
+    dateFrom?: string;
+    dateTo?: string;
 }
 
 export interface CashUpTendersData {
-    rows?: CashUpTenderRow[];
-    items?: CashUpTenderRow[];
-    tenders?: CashUpTenderRow[];
-    summary?: CashUpTendersSummary;
-    nonBankable?: CashUpTenderRow[];
+    date?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    tillId?: string;
+    report?: CashUpTenderRow[];
+    // Untyped on the backend as far as we consume it; surfaced for the preview only.
+    collections?: unknown[];
+    totals?: CashUpTendersTotals;
+    bankableTotals?: CashUpTendersBankableTotals;
+    reconciliationWarnings?: unknown[];
+    appliedFilters?: CashUpTendersAppliedFilters;
     [key: string]: unknown;
 }
 
@@ -325,16 +366,16 @@ export const useGetCashUpTenders = (props: CashUpTendersFilter) => {
 
 export function toCashUpTenderRows(data: GetCashUpTendersResponse['data']): CashUpTenderRow[] {
     if (!data) return [];
+    // The endpoint returns the breakdown under `report`. The other keys are tolerated
+    // in case the shape varies, but `report` is what the backend actually sends.
+    if (Array.isArray(data.report)) return data.report;
     if (Array.isArray(data.rows)) return data.rows;
     if (Array.isArray(data.items)) return data.items;
-    if (Array.isArray(data.tenders)) return data.tenders;
     return [];
 }
 
 export function toNonBankableRows(data: GetCashUpTendersResponse['data']): CashUpTenderRow[] {
-    if (!data) return [];
-    if (Array.isArray(data.nonBankable)) return data.nonBankable;
-    return toCashUpTenderRows(data).filter((row) => row.nonBankable || row.bankable === false);
+    return toCashUpTenderRows(data).filter((row) => row.isBankable === false);
 }
 
 // --------------------------------------- CASH UP LIFECYCLE ACTIONS ---------------------------------------
@@ -342,15 +383,17 @@ export function toNonBankableRows(data: GetCashUpTendersResponse['data']): CashU
 // Status is never set by the create call; the backend opens every cash-up as DRAFT and
 // the only way forward is one of the actions below, each gated by its own permission:
 //
-//   CASHUP_MANAGE  (DRAFT)    edit / save draft
-//   CASHUP_SUBMIT  (DRAFT)    submit - sends APPROVED and lets the backend decide:
-//                             zero variance approves, a variance leaves it SUBMITTED
-//   CASHUP_APPROVE (SUBMITTED) approve / recount / reject
+//   DRAFT            -> SUBMITTED         CASHUP_SUBMIT   submit
+//   SUBMITTED        -> PENDING_APPROVAL  CASHUP_SUBMIT   send for approval
+//   PENDING_APPROVAL -> APPROVED/REJECTED CASHUP_APPROVE  approve / recount / reject
+//
+// Submit and send-for-approval are deliberately separate: a cashier finalises their own
+// count first, and only then hands it to a supervisor. Submitting never auto-approves,
+// regardless of whether a variance exists.
 
 export interface SubmitCashUpPayload {
     id: string;
-    // Deliberately APPROVED: the backend downgrades this to SUBMITTED when a variance exists.
-    status: 'APPROVED';
+    status: 'SUBMITTED';
     notes?: string;
 }
 
@@ -368,6 +411,35 @@ export const useSubmitCashUp = () => {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: submitCashUp,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashUp)] });
+        },
+    });
+};
+
+// Hand a submitted cash-up to a supervisor. This is the step that actually queues it for
+// approval - a submitted cash-up is still the cashier's own draft until this is called.
+
+export interface SendForApprovalPayload {
+    id: string;
+    status: 'APPROVED';
+    notes?: string;
+}
+
+export async function sendCashUpForApproval(data: SendForApprovalPayload): Promise<MutateCashUpResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.cashUp.update.url,
+            method: apiUrls.cashUp.update.method,
+            data,
+        })
+    ).data;
+}
+
+export const useSendCashUpForApproval = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: sendCashUpForApproval,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashUp)] });
         },

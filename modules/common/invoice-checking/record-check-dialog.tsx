@@ -4,7 +4,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
@@ -22,6 +29,9 @@ import ApprovalDialog from '@/components/approval/ApprovalDialog';
 import { useCompanyStockDetailsList, type StockDetails } from '@/api-queries/company/stock-details';
 
 interface RecordRow {
+    // The discrepancy id from the open response. The check endpoint keys lines by this,
+    // so it must be carried through to the payload.
+    id?: string;
     sequenceNo?: number;
     companyStockDetailId: string;
     description?: string;
@@ -81,6 +91,7 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
 
     const buildRows = (): RecordRow[] => {
         const fromItems = (session?.items || []).map((it, idx) => ({
+            id: it.id,
             sequenceNo: it.sequenceNo ?? idx + 1,
             companyStockDetailId: it.companyStockDetailId,
             description: it.description || stockById[it.companyStockDetailId]?.description || '',
@@ -100,9 +111,15 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
         // The listing payload returns checked lines under `discrepancies` (with nested stockDetail),
         // so fall back to it when the session has no `items`.
         return (session?.discrepancies || []).map((d, idx) => ({
+            id: d.id,
             sequenceNo: d.sequenceNo ?? idx + 1,
             companyStockDetailId: d.companyStockDetailId || '',
-            description: d.stockDetail?.description || d.description || d.itemCode || stockById[d.companyStockDetailId || '']?.description || '',
+            description:
+                d.stockDetail?.description ||
+                d.description ||
+                d.itemCode ||
+                stockById[d.companyStockDetailId || '']?.description ||
+                '',
             itemCode: d.itemCode || d.stockDetail?.itemCode || stockById[d.companyStockDetailId || '']?.itemCode || '',
             expectedQuantity: Number(d.expectedQuantity) || 0,
             actualQuantity: Number(d.actualQuantity ?? d.expectedQuantity) || 0,
@@ -112,7 +129,8 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
             discrepancyType: d.discrepancyType || '',
             reasonId: d.reasonId || '',
             notes: d.notes || '',
-            expectedBarcode: d.expectedBarcode || d.stockDetail?.barcode || stockById[d.companyStockDetailId || '']?.barcode || '',
+            expectedBarcode:
+                d.expectedBarcode || d.stockDetail?.barcode || stockById[d.companyStockDetailId || '']?.barcode || '',
             scannedBarcode: d.scannedBarcode || '',
             actualUnitPrice:
                 d.actualUnitPrice != null
@@ -133,15 +151,17 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
     }, [open, session?.id]);
 
     const updateRow = (index: number, patch: Partial<RecordRow>) => {
-        setRows((prev) => prev.map((row, idx) => {
-            if (idx !== index) return row;
-            const next = { ...row, ...patch };
-            const actual = next.actualQuantity ?? 0;
-            const rejected = next.rejectedQuantity ?? 0;
-            const unresolved = next.unresolvedQuantity ?? 0;
-            next.acceptedQuantity = Math.max(0, actual - rejected - unresolved);
-            return next;
-        }));
+        setRows((prev) =>
+            prev.map((row, idx) => {
+                if (idx !== index) return row;
+                const next = { ...row, ...patch };
+                const actual = next.actualQuantity ?? 0;
+                const rejected = next.rejectedQuantity ?? 0;
+                const unresolved = next.unresolvedQuantity ?? 0;
+                next.acceptedQuantity = Math.max(0, actual - rejected - unresolved);
+                return next;
+            }),
+        );
     };
 
     const rowsWithDiscrepancy = rows.filter((r) => r.rejectedQuantity > 0 || r.unresolvedQuantity > 0);
@@ -150,6 +170,9 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
         id: session?.id || '',
         direction,
         items: rows.map((r) => ({
+            // The endpoint identifies each line by its discrepancy id; sequenceNo alone
+            // does not bind a checked line back to the expected one.
+            ...(r.id ? { id: r.id } : {}),
             sequenceNo: r.sequenceNo,
             expectedQuantity: r.expectedQuantity,
             actualQuantity: r.actualQuantity || 0,
@@ -261,7 +284,7 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
                                 value={direction}
                                 onValueChange={(value) => setDirection(value as InvoiceCheckDirection)}
                             >
-                                <SelectTrigger className="w-40 h-9">
+                                <SelectTrigger className="h-9 w-40">
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -278,7 +301,7 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
                     {rows.length ? (
                         <div className="max-h-[55vh] overflow-y-auto rounded-md border">
                             <table className="w-full text-sm">
-                                <thead className="border-b text-xs text-muted-foreground">
+                                <thead className="text-muted-foreground border-b text-xs">
                                     <tr className="text-left">
                                         <th className="p-2">#</th>
                                         <th className="p-2">Description</th>
@@ -299,7 +322,9 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
                                 <tbody>
                                     {rows.map((row, index) => (
                                         <tr key={row.sequenceNo ?? index} className="border-b align-top">
-                                            <td className="p-2 text-xs text-muted-foreground">{row.sequenceNo ?? index + 1}</td>
+                                            <td className="text-muted-foreground p-2 text-xs">
+                                                {row.sequenceNo ?? index + 1}
+                                            </td>
                                             <td className="max-w-[200px] truncate p-2">
                                                 {row.description ||
                                                     stockById[row.companyStockDetailId]?.description ||
@@ -313,7 +338,11 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
                                                     min={0}
                                                     className="h-8 w-20 text-right"
                                                     value={row.actualQuantity || ''}
-                                                    onChange={(e) => updateRow(index, { actualQuantity: Number(e.target.value) || 0 })}
+                                                    onChange={(e) =>
+                                                        updateRow(index, {
+                                                            actualQuantity: Number(e.target.value) || 0,
+                                                        })
+                                                    }
                                                 />
                                             </td>
                                             <td className="p-2 text-right font-medium">{row.acceptedQuantity}</td>
@@ -323,7 +352,11 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
                                                     min={0}
                                                     className="h-8 w-20 text-right"
                                                     value={row.rejectedQuantity || ''}
-                                                    onChange={(e) => updateRow(index, { rejectedQuantity: Number(e.target.value) || 0 })}
+                                                    onChange={(e) =>
+                                                        updateRow(index, {
+                                                            rejectedQuantity: Number(e.target.value) || 0,
+                                                        })
+                                                    }
                                                 />
                                             </td>
                                             <td className="p-2">
@@ -332,13 +365,19 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
                                                     min={0}
                                                     className="h-8 w-20 text-right"
                                                     value={row.unresolvedQuantity || ''}
-                                                    onChange={(e) => updateRow(index, { unresolvedQuantity: Number(e.target.value) || 0 })}
+                                                    onChange={(e) =>
+                                                        updateRow(index, {
+                                                            unresolvedQuantity: Number(e.target.value) || 0,
+                                                        })
+                                                    }
                                                 />
                                             </td>
                                             <td className="p-2">
                                                 <Select
                                                     value={row.discrepancyType || ''}
-                                                    onValueChange={(value) => updateRow(index, { discrepancyType: value })}
+                                                    onValueChange={(value) =>
+                                                        updateRow(index, { discrepancyType: value })
+                                                    }
                                                 >
                                                     <SelectTrigger className="h-8 w-36">
                                                         <SelectValue placeholder="None" />
@@ -355,7 +394,9 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
                                             <td className="p-2">
                                                 <Select
                                                     value={row.reasonId || ''}
-                                                    onValueChange={(value) => updateRow(index, { reasonId: value === 'none' ? '' : value })}
+                                                    onValueChange={(value) =>
+                                                        updateRow(index, { reasonId: value === 'none' ? '' : value })
+                                                    }
                                                 >
                                                     <SelectTrigger className="h-8 w-44">
                                                         <SelectValue placeholder="No reason" />
@@ -383,7 +424,9 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
                                                     className="h-8 w-24 font-mono text-xs"
                                                     placeholder="Expected"
                                                     value={row.expectedBarcode || ''}
-                                                    onChange={(e) => updateRow(index, { expectedBarcode: e.target.value })}
+                                                    onChange={(e) =>
+                                                        updateRow(index, { expectedBarcode: e.target.value })
+                                                    }
                                                 />
                                             </td>
                                             <td className="p-2">
@@ -391,7 +434,9 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
                                                     className="h-8 w-24 font-mono text-xs"
                                                     placeholder="Scanned"
                                                     value={row.scannedBarcode || ''}
-                                                    onChange={(e) => updateRow(index, { scannedBarcode: e.target.value })}
+                                                    onChange={(e) =>
+                                                        updateRow(index, { scannedBarcode: e.target.value })
+                                                    }
                                                 />
                                             </td>
                                             <td className="p-2">
@@ -409,7 +454,11 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
                                                     step="0.01"
                                                     className="h-8 w-24 text-right"
                                                     value={row.actualUnitPrice ?? ''}
-                                                    onChange={(e) => updateRow(index, { actualUnitPrice: Number(e.target.value) || 0 })}
+                                                    onChange={(e) =>
+                                                        updateRow(index, {
+                                                            actualUnitPrice: Number(e.target.value) || 0,
+                                                        })
+                                                    }
                                                 />
                                             </td>
                                         </tr>
@@ -418,7 +467,7 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
                             </table>
                         </div>
                     ) : (
-                        <p className="py-6 text-center text-sm text-muted-foreground">No lines available to record.</p>
+                        <p className="text-muted-foreground py-6 text-center text-sm">No lines available to record.</p>
                     )}
 
                     <DialogFooter>

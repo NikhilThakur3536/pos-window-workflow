@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Eye, Trash2, Plus, ShieldCheck, LogOut, Edit, Send } from 'lucide-react';
+import { Eye, Trash2, Plus, ShieldCheck, LogOut, Edit, Send, UserCheck } from 'lucide-react';
+import { hasPermission } from '@/components/permission-guards';
+import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
+import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 import CashUpForm from './form';
 import CashUpViewDialog from './view-dialog';
 import CashUpDecisionDialog from './decision-dialog';
@@ -15,7 +18,8 @@ import {
     CashUpUser,
     useGetCashUps,
     useRemoveCashUp,
-    useUpdateCashUp,
+    useSubmitCashUp,
+    useSendCashUpForApproval,
 } from '@/api-queries/till-management/cash-up';
 import { useCloseTillSession } from '@/api-queries/till-session';
 import { useTillSessionState } from '@/stores/till-session.store';
@@ -43,17 +47,49 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
 
     const { mutate: closeTillSession, isPending: isClosingSession } = useCloseTillSession();
 
-    const { mutate: updateCashUp } = useUpdateCashUp();
+    // The cash-up lifecycle is split across three permissions so a user group can hold
+    // only part of it (e.g. a cashier may manage + submit but never approve).
+    //
+    // Each child code is checked first, then falls back to the parent CASH_UP code. The
+    // child codes are not issued yet, so a group that only carries 80600 would otherwise
+    // see an empty action column and no way to raise a cash-up at all.
+    const userGroupPermissions = useUsersPermissions();
+    const CASH_UP_CODE = SYSTEM_MODULES.POINT_OF_SALE.CASH_UP.code;
+
+    const canManage =
+        hasPermission(userGroupPermissions, SYSTEM_MODULES.POINT_OF_SALE.CASH_UP.CASHUP_MANAGE.code, [
+            SYSTEM_PERMISSIONS.READ,
+            SYSTEM_PERMISSIONS.CREATE,
+            SYSTEM_PERMISSIONS.UPDATE,
+        ]) || hasPermission(userGroupPermissions, CASH_UP_CODE, [SYSTEM_PERMISSIONS.CREATE]);
+    const canSubmit =
+        hasPermission(userGroupPermissions, SYSTEM_MODULES.POINT_OF_SALE.CASH_UP.CASHUP_SUBMIT.code, [
+            SYSTEM_PERMISSIONS.READ,
+            SYSTEM_PERMISSIONS.UPDATE,
+        ]) || hasPermission(userGroupPermissions, CASH_UP_CODE, [SYSTEM_PERMISSIONS.UPDATE]);
+    const canApprove = hasPermission(userGroupPermissions, SYSTEM_MODULES.POINT_OF_SALE.CASH_UP.CASHUP_APPROVE.code, [
+        SYSTEM_PERMISSIONS.READ,
+        SYSTEM_PERMISSIONS.UPDATE,
+    ]);
+    const canDelete =
+        hasPermission(userGroupPermissions, SYSTEM_MODULES.POINT_OF_SALE.CASH_UP.CASHUP_MANAGE.code, [
+            SYSTEM_PERMISSIONS.DELETE,
+        ]) || hasPermission(userGroupPermissions, CASH_UP_CODE, [SYSTEM_PERMISSIONS.DELETE]);
+
+    const { mutate: submitCashUp } = useSubmitCashUp();
+    const { mutate: sendForApproval } = useSendCashUpForApproval();
 
     const handleSubmitCashUp = (row: CashUpDetails) => {
         setSubmitId(row.id);
-        updateCashUp(
+        // Submit only finalises the cashier's own count. It never approves, zero variance
+        // or not - handing it to a supervisor is a separate, explicit step.
+        submitCashUp(
             { id: row.id, status: 'SUBMITTED' },
             {
                 onSuccess: (res) => {
                     setSubmitId(null);
                     if (res?.success) {
-                        toast.success('Cash up submitted for approval.');
+                        toast.success('Cash up submitted.');
                     } else {
                         toast.error(res?.message || 'Failed to submit cash up.');
                     }
@@ -67,11 +103,30 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
         );
     };
 
+    const handleSendForApproval = (row: CashUpDetails) => {
+        setSubmitId(row.id);
+        sendForApproval(
+            { id: row.id, status: 'APPROVED' },
+            {
+                onSuccess: (res) => {
+                    setSubmitId(null);
+                    if (res?.success) {
+                        toast.success('Cash up sent for approval.');
+                    } else {
+                        toast.error(res?.message || 'Failed to send cash up for approval.');
+                    }
+                },
+                onError: (error) => {
+                    setSubmitId(null);
+                    // @ts-ignore
+                    toast.error(error?.response?.data?.message || 'Failed to send cash up for approval.');
+                },
+            },
+        );
+    };
+
     const handleCloseSession = (row: CashUpDetails) => {
-        const terminalId =
-            row.till?.terminalId ||
-            useTillSessionState.getState().tillSession?.till?.terminalId ||
-            '';
+        const terminalId = row.till?.terminalId || useTillSessionState.getState().tillSession?.till?.terminalId || '';
         setClosingCashUpId(row.id);
         closeTillSession(
             { data: { cashUpId: row.id }, terminalId },
@@ -145,7 +200,7 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
                 <div>
                     {platformDisplay(row.original)}
                     {row.original.till?.tillNumber && (
-                        <div className="text-xs text-muted-foreground">{row.original.till.tillNumber}</div>
+                        <div className="text-muted-foreground text-xs">{row.original.till.tillNumber}</div>
                     )}
                 </div>
             ),
@@ -154,7 +209,9 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
             accessorKey: 'cashUpDate',
             header: (data) => <TableHeaderToggle {...data}>Cash Up Date</TableHeaderToggle>,
             cell: ({ row }) => (
-                <div>{row.getValue('cashUpDate') ? moment(row.getValue('cashUpDate')).format('DD/MM/YYYY') : 'N/A'}</div>
+                <div>
+                    {row.getValue('cashUpDate') ? moment(row.getValue('cashUpDate')).format('DD/MM/YYYY') : 'N/A'}
+                </div>
             ),
         },
         {
@@ -167,9 +224,7 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
             header: (data) => <TableHeaderToggle {...data}>Shift</TableHeaderToggle>,
             cell: ({ row }) => (
                 <div>
-                    {row.original.shift?.currentShiftNumber
-                        ? `Shift ${row.original.shift.currentShiftNumber}`
-                        : 'N/A'}
+                    {row.original.shift?.currentShiftNumber ? `Shift ${row.original.shift.currentShiftNumber}` : 'N/A'}
                     {row.original.shift?.status && (
                         <div className="text-xs text-blue-600">{row.original.shift.status}</div>
                     )}
@@ -195,14 +250,18 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
             accessorKey: 'expectedTotal',
             header: (data) => <TableHeaderToggle {...data}>Expected</TableHeaderToggle>,
             cell: ({ row }) => (
-                <div className="text-right">{expectedTotal(row.original) !== null ? formatMoney(expectedTotal(row.original)) : '—'}</div>
+                <div className="text-right">
+                    {expectedTotal(row.original) !== null ? formatMoney(expectedTotal(row.original)) : '—'}
+                </div>
             ),
         },
         {
             accessorKey: 'declaredTotal',
             header: (data) => <TableHeaderToggle {...data}>Declared</TableHeaderToggle>,
             cell: ({ row }) => (
-                <div className="text-right">{declaredTotal(row.original) !== null ? formatMoney(declaredTotal(row.original)) : '—'}</div>
+                <div className="text-right">
+                    {declaredTotal(row.original) !== null ? formatMoney(declaredTotal(row.original)) : '—'}
+                </div>
             ),
         },
         {
@@ -229,10 +288,12 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
                     status === 'APPROVED'
                         ? 'bg-green-50 text-green-700'
                         : status === 'REJECTED'
-                        ? 'bg-red-50 text-red-700'
-                        : status === 'SUBMITTED'
-                        ? 'bg-cyan-50 text-cyan-700'
-                        : 'bg-blue-50 text-blue-700';
+                          ? 'bg-red-50 text-red-700'
+                          : status === 'APPROVED'
+                            ? 'bg-amber-50 text-amber-700'
+                            : status === 'SUBMITTED'
+                              ? 'bg-cyan-50 text-cyan-700'
+                              : 'bg-blue-50 text-blue-700';
                 return (
                     <Badge variant="outline" className={className}>
                         {status || '—'}
@@ -250,7 +311,9 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
             header: () => <div className="text-center">Actions</div>,
             cell: ({ row }) => {
                 const status = row.original.status || '';
-                const isDraft = status === 'DRAFT' || status === 'REJECTED';
+                // Edit and submit are only ever offered on a DRAFT - a rejected or
+                // submitted cash-up is locked for the managing user.
+                const isDraft = status === 'DRAFT';
                 return (
                     <div className="flex items-center justify-center gap-1">
                         <Button
@@ -261,7 +324,7 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
                         >
                             <Eye className="h-4 w-4" />
                         </Button>
-                        {status === 'SUBMITTED' && (
+                        {status === 'APPROVED' && canApprove && (
                             <Button
                                 variant="ghost"
                                 size="sm"
@@ -272,7 +335,7 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
                                 <ShieldCheck className="h-4 w-4" />
                             </Button>
                         )}
-                        {isDraft && (
+                        {isDraft && canManage && (
                             <Button
                                 variant="ghost"
                                 size="sm"
@@ -287,16 +350,28 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
                                 <Edit className="h-4 w-4" />
                             </Button>
                         )}
-                        {isDraft && (
+                        {isDraft && canSubmit && (
                             <Button
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => handleSubmitCashUp(row.original)}
                                 disabled={submitId === row.original.id}
-                                title="Submit Cash Up for approval"
+                                title="Submit Cash Up"
                                 className="h-8 w-8 p-0 text-blue-700 hover:bg-blue-50"
                             >
                                 <Send className="h-4 w-4" />
+                            </Button>
+                        )}
+                        {status === 'SUBMITTED' && canSubmit && (
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => handleSendForApproval(row.original)}
+                                disabled={submitId === row.original.id}
+                                title="Send Cash Up for approval"
+                                className="h-8 w-8 p-0 text-indigo-700 hover:bg-indigo-50"
+                            >
+                                <UserCheck className="h-4 w-4" />
                             </Button>
                         )}
                         {row.original.status === 'APPROVED' && (
@@ -311,7 +386,7 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
                                 <LogOut className="h-4 w-4" />
                             </Button>
                         )}
-                        {isDraft && (
+                        {isDraft && canDelete && (
                             <Button
                                 variant="ghost"
                                 size="sm"
@@ -400,10 +475,12 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
                                 showClearButton={showClearButton}
                             />
                         </div>
-                        <Button onClick={onAddData} className="flex items-center gap-2">
-                            <Plus className="h-4 w-4" />
-                            New Cash Up
-                        </Button>
+                        {canManage && (
+                            <Button onClick={onAddData} className="flex items-center gap-2">
+                                <Plus className="h-4 w-4" />
+                                New Cash Up
+                            </Button>
+                        )}
                     </div>
                 </DataTable>
 

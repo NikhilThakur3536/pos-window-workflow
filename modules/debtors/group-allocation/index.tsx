@@ -211,9 +211,8 @@ const GroupAllocationModule = () => {
 
         return {
             debtorReceiptId: selectedReceipt.id,
-            companyDebtorGroupId: effectiveGroupId,
+            // Unique per submission so a retry cannot double-post the batch.
             clientDocumentId: generateUUIDForData(),
-            allocationDate,
             allocations,
             ...(approvalToken ? { approvalToken } : {}),
         };
@@ -713,8 +712,8 @@ const GroupAllocationModule = () => {
                                 </span>
                             </div>
                             <div className="flex items-center justify-between border-b py-1">
-                                <span className="text-muted-foreground">Allocation no:</span>
-                                <span>{lastBatch?.allocationNumber || 'N/A'}</span>
+                                <span className="text-muted-foreground">Batch number:</span>
+                                <span className="font-semibold">{lastBatch?.batchNumber || 'N/A'}</span>
                             </div>
                             <div className="flex items-center justify-between border-b py-1">
                                 <span className="text-muted-foreground">Total allocated:</span>

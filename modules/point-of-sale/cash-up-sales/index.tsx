@@ -49,25 +49,27 @@ const CashUpSalesModule = ({ moduleCode }: CashUpSalesModuleProps) => {
     const nonBankableRows = useMemo(() => toNonBankableRows(tendersQuery.data?.data), [tendersQuery.data]);
     const reportData = tendersQuery.data?.data || {};
 
+    // The endpoint sends server-computed totals under `totals` / `bankableTotals`; only
+    // fall back to summing the report lines when they are absent.
     const totalSales = useMemo(() => {
-        if (typeof reportData.summary?.totalSales === 'number') return reportData.summary.totalSales;
-        return tenderRows.reduce((sum, row) => sum + Number(row.salesAmount || 0), 0);
+        if (typeof reportData.totals?.totalCollection === 'number') return reportData.totals.totalCollection;
+        return tenderRows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
     }, [reportData, tenderRows]);
 
     const bankableTotal = useMemo(() => {
-        if (typeof reportData.summary?.bankableTotal === 'number') return reportData.summary.bankableTotal;
-        return tenderRows.filter((row) => row.bankable !== false && !row.nonBankable).reduce(
-            (sum, row) => sum + Number(row.salesAmount || 0),
-            0,
-        );
+        if (typeof reportData.bankableTotals?.bankableTotal === 'number')
+            return reportData.bankableTotals.bankableTotal;
+        return tenderRows
+            .filter((row) => row.isBankable !== false)
+            .reduce((sum, row) => sum + Number(row.amount || 0), 0);
     }, [reportData, tenderRows]);
 
     const nonBankableTotal = useMemo(() => {
-        if (typeof reportData.summary?.nonBankableTotal === 'number') return reportData.summary.nonBankableTotal;
-        return tenderRows.filter((row) => row.nonBankable || row.bankable === false).reduce(
-            (sum, row) => sum + Number(row.salesAmount || 0),
-            0,
-        );
+        if (typeof reportData.bankableTotals?.nonBankableTotal === 'number')
+            return reportData.bankableTotals.nonBankableTotal;
+        return tenderRows
+            .filter((row) => row.isBankable === false)
+            .reduce((sum, row) => sum + Number(row.amount || 0), 0);
     }, [reportData, tenderRows]);
 
     const applyFilters = () => setApplied(true);
@@ -80,17 +82,12 @@ const CashUpSalesModule = ({ moduleCode }: CashUpSalesModuleProps) => {
 
     const columns: ColumnDef<CashUpTenderRow>[] = [
         {
-            accessorKey: 'tenderCode',
-            header: (data) => <TableHeaderToggle {...data}>Tender Code</TableHeaderToggle>,
-            cell: ({ row }) => <div className="font-medium">{row.original.tenderCode || 'N/A'}</div>,
-        },
-        {
-            accessorKey: 'tenderDescription',
+            accessorKey: 'description',
             header: (data) => <TableHeaderToggle {...data}>Tender</TableHeaderToggle>,
             cell: ({ row }) => (
                 <div>
-                    {row.original.tenderDescription || 'N/A'}{' '}
-                    {row.original.nonBankable || row.original.bankable === false ? (
+                    {row.original.description || row.original.saleType || 'N/A'}{' '}
+                    {row.original.isBankable === false ? (
                         <span className="ml-1 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
                             NON-BANKABLE
                         </span>
@@ -99,43 +96,43 @@ const CashUpSalesModule = ({ moduleCode }: CashUpSalesModuleProps) => {
             ),
         },
         {
-            accessorKey: 'transactionCount',
+            accessorKey: 'count',
             header: (data) => <TableHeaderToggle {...data}>Transactions</TableHeaderToggle>,
-            cell: ({ row }) => <div>{Number(row.original.transactionCount || 0)}</div>,
+            cell: ({ row }) => <div>{Number(row.original.count || 0)}</div>,
         },
         {
-            accessorKey: 'salesAmount',
+            accessorKey: 'amount',
             header: (data) => <TableHeaderToggle {...data}>Amount</TableHeaderToggle>,
             cell: ({ row }) => (
                 <div className="font-semibold">
-                    {currencySymbol} {Number(row.original.salesAmount || 0).toFixed(2)}
+                    {currencySymbol} {Number(row.original.amount || 0).toFixed(2)}
                 </div>
             ),
+        },
+        {
+            accessorKey: 'refundAmount',
+            header: (data) => <TableHeaderToggle {...data}>Refunds</TableHeaderToggle>,
+            cell: ({ row }) => <div>{Number(row.original.refundAmount || 0).toFixed(2)}</div>,
         },
     ];
 
     const nonBankableColumns: ColumnDef<CashUpTenderRow>[] = [
         {
-            accessorKey: 'tenderCode',
-            header: (data) => <TableHeaderToggle {...data}>Tender Code</TableHeaderToggle>,
-            cell: ({ row }) => <div className="font-medium">{row.original.tenderCode || 'N/A'}</div>,
-        },
-        {
-            accessorKey: 'tenderDescription',
+            accessorKey: 'description',
             header: (data) => <TableHeaderToggle {...data}>Tender</TableHeaderToggle>,
-            cell: ({ row }) => <div>{row.original.tenderDescription || 'N/A'}</div>,
+            cell: ({ row }) => <div>{row.original.description || row.original.saleType || 'N/A'}</div>,
         },
         {
-            accessorKey: 'transactionCount',
+            accessorKey: 'count',
             header: (data) => <TableHeaderToggle {...data}>Transactions</TableHeaderToggle>,
-            cell: ({ row }) => <div>{Number(row.original.transactionCount || 0)}</div>,
+            cell: ({ row }) => <div>{Number(row.original.count || 0)}</div>,
         },
         {
-            accessorKey: 'salesAmount',
+            accessorKey: 'amount',
             header: (data) => <TableHeaderToggle {...data}>Amount</TableHeaderToggle>,
             cell: ({ row }) => (
                 <div className="font-semibold text-amber-700">
-                    {currencySymbol} {Number(row.original.salesAmount || 0).toFixed(2)}
+                    {currencySymbol} {Number(row.original.amount || 0).toFixed(2)}
                 </div>
             ),
         },
@@ -145,7 +142,7 @@ const CashUpSalesModule = ({ moduleCode }: CashUpSalesModuleProps) => {
         <PageLoader isLoading={tendersQuery.isLoading && !!applied}>
             <div className="space-y-4 p-3">
                 <div className="text-lg font-bold">Cash-Up Sales & Non-Bankable Totals</div>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-muted-foreground text-xs">
                     Total sales breakdown along with non-bankable transaction totals for the cash-up settlement.
                 </p>
 
@@ -247,7 +244,7 @@ const CashUpSalesModule = ({ moduleCode }: CashUpSalesModuleProps) => {
 
                 {!applied ? (
                     <Card>
-                        <CardContent className="p-6 text-center text-sm text-muted-foreground">
+                        <CardContent className="text-muted-foreground p-6 text-center text-sm">
                             Apply a date range to load the sales and non-bankable totals.
                         </CardContent>
                     </Card>
@@ -256,29 +253,33 @@ const CashUpSalesModule = ({ moduleCode }: CashUpSalesModuleProps) => {
                         <div className="flex items-center gap-2 text-sm font-semibold">
                             <ReceiptText className="h-4 w-4" /> Sales Breakdown by Tender
                         </div>
-                        <DataTable
-                            query={tendersQuery}
-                            data={tenderRows}
-                            columns={columns}
-                            totalRowCount={tenderRows.length}
-                        />
+                        <div className="max-h-[60vh] overflow-auto rounded-md border">
+                            <DataTable
+                                query={tendersQuery}
+                                data={tenderRows}
+                                columns={columns}
+                                totalRowCount={tenderRows.length}
+                            />
+                        </div>
 
                         <div className="flex items-center gap-2 text-sm font-semibold">
                             <Coins className="h-4 w-4 text-amber-600" /> Non-Bankable Transactions
-                            <span className="text-xs font-normal text-muted-foreground">
+                            <span className="text-muted-foreground text-xs font-normal">
                                 {nonBankableRows.length} tender(s)
                             </span>
                         </div>
                         {nonBankableRows.length ? (
-                            <DataTable
-                                query={tendersQuery}
-                                data={nonBankableRows}
-                                columns={nonBankableColumns}
-                                totalRowCount={nonBankableRows.length}
-                            />
+                            <div className="max-h-[40vh] overflow-auto rounded-md border">
+                                <DataTable
+                                    query={tendersQuery}
+                                    data={nonBankableRows}
+                                    columns={nonBankableColumns}
+                                    totalRowCount={nonBankableRows.length}
+                                />
+                            </div>
                         ) : (
                             <Card>
-                                <CardContent className="p-6 text-center text-sm text-muted-foreground">
+                                <CardContent className="text-muted-foreground p-6 text-center text-sm">
                                     No non-bankable transactions for the selected period.
                                 </CardContent>
                             </Card>

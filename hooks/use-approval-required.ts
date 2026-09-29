@@ -35,8 +35,7 @@ export interface ApprovalRequiredPayload {
 export const isApprovalRequiredError = (error: unknown): ApprovalRequiredInfo | null => {
     // @ts-ignore
     const response = error?.response as
-        | { status?: number; data?: { code?: string; data?: ApprovalRequiredPayload } }
-        | undefined;
+        { status?: number; data?: { code?: string; data?: ApprovalRequiredPayload } } | undefined;
 
     if (response?.status !== 428) return null;
     if (response?.data?.code !== 'APPROVAL_REQUIRED') return null;
@@ -61,6 +60,14 @@ export const isApprovalRequiredError = (error: unknown): ApprovalRequiredInfo | 
     }
 
     if (!approvals.length) return null;
+
+    // A single-action 428 may carry the action code only as a sibling of the request id
+    // rather than inside each entry. Backfill it so the dialog keys the granted token by
+    // the real action (POS_NEGATIVE_STOCK_OVERRIDE) instead of a generic APPROVAL_1.
+    // Multi-action 428s are left alone: the server names each action individually.
+    if (payload?.actionCode && approvals.every((item) => !item.actionCode)) {
+        approvals = approvals.map((item) => ({ ...item, actionCode: payload.actionCode as string }));
+    }
 
     return {
         approvalRequestId: approvals[0].approvalRequestId,

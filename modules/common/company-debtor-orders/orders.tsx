@@ -141,7 +141,9 @@ const Orders = () => {
     const { filters, appliedFilters, handleFilters, pagination, setPagination } = useTableFilters(initialFilters);
 
     const query = useGetCompanyDebtorOrderList({
-        ...(appliedFilters.lifecycleStatus ? { lifecycleStatus: appliedFilters.lifecycleStatus as OrderLifecycleStatus } : {}),
+        ...(appliedFilters.lifecycleStatus
+            ? { lifecycleStatus: appliedFilters.lifecycleStatus as OrderLifecycleStatus }
+            : {}),
         ...(appliedFilters.store ? { companyDebtorId: appliedFilters.store } : {}),
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
@@ -177,18 +179,17 @@ const Orders = () => {
             header: 'Reference',
             cell: ({ row }) => (
                 <div>
-                    <div className="line-clamp-2 max-w-[110px] break-words font-semibold">
+                    <div className="line-clamp-2 max-w-[110px] font-semibold break-words">
                         {row.original.clientDocumentId || '—'}
                     </div>
-                    <div className="font-mono text-xs text-muted-foreground">v{row.original.lifecycleVersion ?? 0}</div>
+                    <div className="text-muted-foreground font-mono text-xs">v{row.original.lifecycleVersion ?? 0}</div>
                 </div>
             ),
         },
         {
             accessorKey: 'companyDebtorName',
             header: 'Debtor / Store',
-            cell: ({ row }) =>
-                row.original.companyDebtorName || storeName(row.original.companyDebtorId),
+            cell: ({ row }) => row.original.companyDebtorName || storeName(row.original.companyDebtorId),
         },
         {
             accessorKey: 'orderSource',
@@ -203,20 +204,28 @@ const Orders = () => {
                     label: row.original.lifecycleStatus,
                     className: '',
                 };
-                return <Badge variant="outline" className={s.className}>{s.label}</Badge>;
+                return (
+                    <Badge variant="outline" className={s.className}>
+                        {s.label}
+                    </Badge>
+                );
             },
         },
         {
             accessorKey: 'requestedDeliveryDate',
             header: 'Requested Delivery',
             cell: ({ row }) =>
-                row.original.requestedDeliveryDate ? new Date(row.original.requestedDeliveryDate).toLocaleDateString() : '—',
+                row.original.requestedDeliveryDate
+                    ? new Date(row.original.requestedDeliveryDate).toLocaleDateString()
+                    : '—',
         },
         {
             accessorKey: 'scheduledDeliveryDate',
             header: 'Scheduled',
             cell: ({ row }) =>
-                row.original.scheduledDeliveryDate ? new Date(row.original.scheduledDeliveryDate).toLocaleDateString() : '—',
+                row.original.scheduledDeliveryDate
+                    ? new Date(row.original.scheduledDeliveryDate).toLocaleDateString()
+                    : '—',
         },
         {
             accessorKey: 'totalAmount',
@@ -235,41 +244,89 @@ const Orders = () => {
                 const status = r.lifecycleStatus;
                 return (
                     <div className="flex items-center justify-center gap-0.5">
-                        <Button variant="ghost" size="sm" className="h-8 w-8 p-0" title="View" onClick={() => setViewTarget(r)}>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 w-8 p-0"
+                            title="View"
+                            onClick={() => setViewTarget(r)}
+                        >
                             <Eye className="h-4 w-4 text-gray-600" />
                         </Button>
                         {status === 'REQUESTED' && (
-                            <Button variant="ghost" size="sm" className="h-8 w-8 p-0" title="Edit order" onClick={() => setEditTarget(r)}>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0"
+                                title="Edit order"
+                                onClick={() => setEditTarget(r)}
+                            >
                                 <PenLine className="h-4 w-4 text-gray-600" />
                             </Button>
                         )}
                         {status === 'REQUESTED' && !isStoreUser && (
-                            <Button variant="ghost" size="sm" className="h-8 w-8 p-0" title="Schedule delivery" onClick={() => openLifecycle(r, 'schedule')}>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0"
+                                title="Schedule delivery"
+                                onClick={() => openLifecycle(r, 'schedule')}
+                            >
                                 <CalendarClock className="h-4 w-4 text-indigo-600" />
                             </Button>
                         )}
                         {['SCHEDULED', 'PART_ALLOCATED'].includes(status) && !isStoreUser && (
-                            <Button variant="ghost" size="sm" className="h-8 w-8 p-0" title="Allocate inventory" onClick={() => openLifecycle(r, 'allocate')}>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0"
+                                title="Allocate inventory"
+                                onClick={() => openLifecycle(r, 'allocate')}
+                            >
                                 <PackageCheck className="h-4 w-4 text-violet-600" />
                             </Button>
                         )}
                         {['ALLOCATED', 'PART_PICKED'].includes(status) && !isStoreUser && (
-                            <Button variant="ghost" size="sm" className="h-8 w-8 p-0" title="Confirm picked" onClick={() => openLifecycle(r, 'pick')}>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0"
+                                title="Confirm picked"
+                                onClick={() => openLifecycle(r, 'pick')}
+                            >
                                 <ClipboardList className="h-4 w-4 text-amber-600" />
                             </Button>
                         )}
                         {['PICKED', 'PART_DISPATCHED'].includes(status) && !isStoreUser && (
-                            <Button variant="ghost" size="sm" className="h-8 w-8 p-0" title="Dispatch" onClick={() => openLifecycle(r, 'dispatch')}>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0"
+                                title="Dispatch"
+                                onClick={() => openLifecycle(r, 'dispatch')}
+                            >
                                 <Truck className="h-4 w-4 text-blue-600" />
                             </Button>
                         )}
                         {status === 'DISPATCHED' && (
-                            <Button variant="ghost" size="sm" className="h-8 w-8 p-0" title="Confirm delivery" onClick={() => openLifecycle(r, 'delivery')}>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0"
+                                title="Confirm delivery"
+                                onClick={() => openLifecycle(r, 'delivery')}
+                            >
                                 <HandCoins className="h-4 w-4 text-emerald-600" />
                             </Button>
                         )}
                         {!['DELIVERED', 'PART_DELIVERED', 'DELIVERED_WITH_EXCEPTION', 'CANCELLED'].includes(status) && (
-                            <Button variant="ghost" size="sm" className="h-8 w-8 p-0" title="Cancel" onClick={() => openLifecycle(r, 'cancel')}>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0"
+                                title="Cancel"
+                                onClick={() => openLifecycle(r, 'cancel')}
+                            >
                                 <XCircle className="h-4 w-4 text-red-600" />
                             </Button>
                         )}
@@ -282,7 +339,14 @@ const Orders = () => {
     return (
         <PageLoader isLoading={query.isLoading}>
             <div className="space-y-4 px-2">
-                <DataTable query={query} data={rows} columns={columns} pagination={pagination} setPagination={setPagination} totalRowCount={totalRowCount}>
+                <DataTable
+                    query={query}
+                    data={rows}
+                    columns={columns}
+                    pagination={pagination}
+                    setPagination={setPagination}
+                    totalRowCount={totalRowCount}
+                >
                     <div className="space-y-3">
                         <div className="flex flex-wrap items-end justify-between gap-3">
                             <div className="flex flex-wrap items-end gap-3">
@@ -293,8 +357,13 @@ const Orders = () => {
                                             title="Status"
                                             onlyTitle="All Statuses"
                                             selectedValue={filters.lifecycleStatus || ''}
-                                            options={[{ label: 'All Statuses', value: '' }, ...ORDER_LIFECYCLE_STATUSES.map((s) => ({ label: s, value: s }))]}
-                                            onSelect={(value) => handleFilters({ ...filters, lifecycleStatus: String(value || '') })}
+                                            options={[
+                                                { label: 'All Statuses', value: '' },
+                                                ...ORDER_LIFECYCLE_STATUSES.map((s) => ({ label: s, value: s })),
+                                            ]}
+                                            onSelect={(value) =>
+                                                handleFilters({ ...filters, lifecycleStatus: String(value || '') })
+                                            }
                                         />
                                     </div>
                                 </div>
@@ -302,7 +371,7 @@ const Orders = () => {
                                     <Label className="text-xs">Debtor / Store</Label>
                                     <div className="mt-1">
                                         {isStoreUser && myDebtorId ? (
-                                            <div className="flex h-10 items-center rounded-md border bg-muted px-3 text-sm text-muted-foreground">
+                                            <div className="bg-muted text-muted-foreground flex h-10 items-center rounded-md border px-3 text-sm">
                                                 {storeName(myDebtorId)}
                                             </div>
                                         ) : (
@@ -310,8 +379,16 @@ const Orders = () => {
                                                 title="Debtor / Store"
                                                 onlyTitle={myDebtorId ? 'My store' : 'All stores'}
                                                 selectedValue={filters.store || ''}
-                                                options={[{ label: 'All stores', value: '' }, ...stores.map((s) => ({ label: s.name || s.tradingAs || s.id, value: s.id }))]}
-                                                onSelect={(value) => handleFilters({ ...filters, store: String(value || '') })}
+                                                options={[
+                                                    { label: 'All stores', value: '' },
+                                                    ...stores.map((s) => ({
+                                                        label: s.name || s.tradingAs || s.id,
+                                                        value: s.id,
+                                                    })),
+                                                ]}
+                                                onSelect={(value) =>
+                                                    handleFilters({ ...filters, store: String(value || '') })
+                                                }
                                             />
                                         )}
                                     </div>
@@ -321,7 +398,7 @@ const Orders = () => {
                                 <Plus className="mr-1 h-4 w-4" /> New Order
                             </Button>
                         </div>
-                        <div className="text-xs text-muted-foreground">Showing {totalRowCount} orders</div>
+                        <div className="text-muted-foreground text-xs">Showing {totalRowCount} orders</div>
                     </div>
                 </DataTable>
 
@@ -334,18 +411,18 @@ const Orders = () => {
                 />
 
                 {viewTarget && (
-                    <OrderViewDialog
-                        record={viewTarget}
-                        onClose={() => setViewTarget(null)}
-                        storeName={storeName}
+                    <OrderViewDialog record={viewTarget} onClose={() => setViewTarget(null)} storeName={storeName} />
+                )}
+
+                {editTarget && <UpdateOrderDialog record={editTarget} onClose={() => setEditTarget(null)} />}
+
+                {actionTarget && (
+                    <LifecycleActionDialog
+                        record={actionTarget}
+                        kind={actionKind}
+                        onClose={() => setActionTarget(null)}
                     />
                 )}
-
-                {editTarget && (
-                    <UpdateOrderDialog record={editTarget} onClose={() => setEditTarget(null)} />
-                )}
-
-                {actionTarget && <LifecycleActionDialog record={actionTarget} kind={actionKind} onClose={() => setActionTarget(null)} />}
             </div>
         </PageLoader>
     );
@@ -391,7 +468,9 @@ const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId, isStoreUser 
             {
                 onSuccess: (data) => {
                     if (data.success) {
-                        toast.success(`Company debtor order created (${data.data?.clientDocumentId || data.data?.salesOrderNumber || ''})`);
+                        toast.success(
+                            `Company debtor order created (${data.data?.clientDocumentId || data.data?.salesOrderNumber || ''})`,
+                        );
                         setStoreId(defaultStoreId || '');
                         setSource('OFFLINE');
                         setDate('');
@@ -416,15 +495,16 @@ const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId, isStoreUser 
                 <DialogHeader>
                     <DialogTitle>Create Company Debtor Order</DialogTitle>
                     <DialogDescription>
-                        Reference: <span className="font-mono">{clientDocumentId}</span>. Creating does not reserve inventory.
+                        Reference: <span className="font-mono">{clientDocumentId}</span>. Creating does not reserve
+                        inventory.
                     </DialogDescription>
                 </DialogHeader>
                 <div className="space-y-4">
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                         <div>
-                            <div className="mb-1 text-sm font-medium text-muted-foreground">Debtor / Store</div>
+                            <div className="text-muted-foreground mb-1 text-sm font-medium">Debtor / Store</div>
                             {isStoreUser && defaultStoreId ? (
-                                <div className="flex h-10 items-center rounded-md border bg-muted px-3 text-sm">
+                                <div className="bg-muted flex h-10 items-center rounded-md border px-3 text-sm">
                                     {stores.find((s) => s.id === defaultStoreId)?.name ||
                                         stores.find((s) => s.id === defaultStoreId)?.tradingAs ||
                                         'My store'}
@@ -440,7 +520,7 @@ const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId, isStoreUser 
                             )}
                         </div>
                         <div>
-                            <div className="mb-1 text-sm font-medium text-muted-foreground">Order Source</div>
+                            <div className="text-muted-foreground mb-1 text-sm font-medium">Order Source</div>
                             <SelectPopover
                                 title="Source"
                                 onlyTitle="Select source"
@@ -451,14 +531,29 @@ const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId, isStoreUser 
                         </div>
                         <div>
                             <Label className="text-sm font-medium">Requested Delivery Date</Label>
-                            <Input type="date" className="mt-1" value={date} onChange={(e) => setDate(e.target.value)} />
+                            <Input
+                                type="date"
+                                className="mt-1"
+                                value={date}
+                                onChange={(e) => setDate(e.target.value)}
+                            />
                         </div>
                     </div>
                     <div>
                         <Label className="text-sm font-medium">Sales Memo</Label>
-                        <Input className="mt-1" value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="Optional" />
+                        <Input
+                            className="mt-1"
+                            value={memo}
+                            onChange={(e) => setMemo(e.target.value)}
+                            placeholder="Optional"
+                        />
                     </div>
-                    <OrderItemsEditor items={items} onChange={setItems} companyDebtorId={storeId} skipDebtorProductFilter />
+                    <OrderItemsEditor
+                        items={items}
+                        onChange={setItems}
+                        companyDebtorId={storeId}
+                        skipDebtorProductFilter
+                    />
                 </div>
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose}>
@@ -485,9 +580,7 @@ const UpdateOrderDialog = ({ record, onClose }: { record: CompanyDebtorOrder; on
         liveOrder.requestedDeliveryDate ? String(liveOrder.requestedDeliveryDate).slice(0, 10) : '',
     );
     const [memo, setMemo] = useState(liveOrder.salesMemo || '');
-    const [items, setItems] = useState<CompanyDebtorOrderItem[]>(
-        (liveOrder.items || []).map((i) => ({ ...i })),
-    );
+    const [items, setItems] = useState<CompanyDebtorOrderItem[]>((liveOrder.items || []).map((i) => ({ ...i })));
 
     const version = liveOrder.lifecycleVersion ?? 0;
     // Stable per edit-session so a retry reuses the same clientEventId (idempotent updates).
@@ -535,8 +628,8 @@ const UpdateOrderDialog = ({ record, onClose }: { record: CompanyDebtorOrder; on
                 <DialogHeader>
                     <DialogTitle>Edit Company Debtor Order</DialogTitle>
                     <DialogDescription>
-                        Reference: <span className="font-mono">{liveOrder.clientDocumentId || '—'}</span> • v{version} → v
-                        {version + 1}
+                        Reference: <span className="font-mono">{liveOrder.clientDocumentId || '—'}</span> • v{version} →
+                        v{version + 1}
                     </DialogDescription>
                 </DialogHeader>
                 <PageLoader isLoading={isLoading}>
@@ -544,18 +637,28 @@ const UpdateOrderDialog = ({ record, onClose }: { record: CompanyDebtorOrder; on
                         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                             <div>
                                 <Label className="text-sm font-medium">Debtor / Store</Label>
-                                <div className="mt-1 flex h-10 items-center rounded-md border bg-muted px-3 text-sm">
+                                <div className="bg-muted mt-1 flex h-10 items-center rounded-md border px-3 text-sm">
                                     {storeName}
                                 </div>
                             </div>
                             <div>
                                 <Label className="text-sm font-medium">Requested Delivery Date</Label>
-                                <Input type="date" className="mt-1" value={date} onChange={(e) => setDate(e.target.value)} />
+                                <Input
+                                    type="date"
+                                    className="mt-1"
+                                    value={date}
+                                    onChange={(e) => setDate(e.target.value)}
+                                />
                             </div>
                         </div>
                         <div>
                             <Label className="text-sm font-medium">Sales Memo</Label>
-                            <Input className="mt-1" value={memo} onChange={(e) => setMemo(e.target.value)} placeholder="Optional" />
+                            <Input
+                                className="mt-1"
+                                value={memo}
+                                onChange={(e) => setMemo(e.target.value)}
+                                placeholder="Optional"
+                            />
                         </div>
                         <OrderItemsEditor
                             items={items}
@@ -596,8 +699,7 @@ export const OrderViewDialog = ({
     const debtorName = order.companyDebtorName || (storeName ? storeName(order.companyDebtorId) : '—');
     const { data: warehousesRes } = useGetWarehouses({ limit: 1000, offset: 0 });
     const rawWarehouses = (warehousesRes?.data || []) as
-        | WarehouseDetails[]
-        | { count?: number; rows?: WarehouseDetails[] };
+        WarehouseDetails[] | { count?: number; rows?: WarehouseDetails[] };
     const warehouses = Array.isArray(rawWarehouses) ? rawWarehouses : rawWarehouses?.rows || [];
     const warehouseName =
         order.warehouseName ||
@@ -607,8 +709,7 @@ export const OrderViewDialog = ({
 
     const fmtDate = (value?: string) => (value ? new Date(value).toLocaleDateString() : '—');
     const fmtDateTime = (value?: string | null) => (value ? new Date(value).toLocaleString() : '—');
-    const fmtMoney = (value?: number | string) =>
-        value == null || value === '' ? '—' : Number(value).toFixed(2);
+    const fmtMoney = (value?: number | string) => (value == null || value === '' ? '—' : Number(value).toFixed(2));
 
     const postingTrigger =
         postingStatus?.inventoryPostingTriggerSnapshot === 'ACCOUNT_SALE'
@@ -662,13 +763,13 @@ export const OrderViewDialog = ({
                             </div>
                             <div>
                                 <div className="text-muted-foreground">Sales Order #</div>
-                                <div className="line-clamp-2 max-w-[110px] break-words font-medium">
+                                <div className="line-clamp-2 max-w-[110px] font-medium break-words">
                                     {order.salesOrderNumber || '—'}
                                 </div>
                             </div>
                             <div>
                                 <div className="text-muted-foreground">Invoice #</div>
-                                <div className="line-clamp-2 max-w-[110px] break-words font-medium">
+                                <div className="line-clamp-2 max-w-[110px] font-medium break-words">
                                     {order.invoiceNumber || '—'}
                                 </div>
                             </div>
@@ -804,7 +905,7 @@ export const OrderViewDialog = ({
                                     <div className="mb-1 text-sm font-medium">Batch Allocations</div>
                                     <div className="max-h-64 overflow-y-auto rounded-md border">
                                         <table className="w-full text-sm">
-                                            <thead className="border-b text-xs text-muted-foreground">
+                                            <thead className="text-muted-foreground border-b text-xs">
                                                 <tr className="text-left">
                                                     <th className="p-2">Product</th>
                                                     <th className="p-2">Batch</th>
@@ -819,12 +920,20 @@ export const OrderViewDialog = ({
                                                 {itemsWithBatches.flatMap((item, idx) =>
                                                     (item.stockDispatchAllocations || []).map((a, j) => (
                                                         <tr key={`${item.id || idx}-${a.id || j}`} className="border-b">
-                                                            <td className="p-2">{item.description || item.itemCode || '—'}</td>
-                                                            <td className="p-2 font-mono text-xs">{a.batchNumber || '—'}</td>
+                                                            <td className="p-2">
+                                                                {item.description || item.itemCode || '—'}
+                                                            </td>
+                                                            <td className="p-2 font-mono text-xs">
+                                                                {a.batchNumber || '—'}
+                                                            </td>
                                                             <td className="p-2">{fmtDate(a.expiryDate)}</td>
                                                             <td className="p-2">{a.warehouseName || '—'}</td>
-                                                            <td className="p-2 text-right tabular-nums">{a.allocatedQuantity ?? '—'}</td>
-                                                            <td className="p-2 text-right tabular-nums">{a.pickedQuantity ?? '—'}</td>
+                                                            <td className="p-2 text-right tabular-nums">
+                                                                {a.allocatedQuantity ?? '—'}
+                                                            </td>
+                                                            <td className="p-2 text-right tabular-nums">
+                                                                {a.pickedQuantity ?? '—'}
+                                                            </td>
                                                             <td className="p-2 text-right tabular-nums">
                                                                 {a.dispatchedQuantity ?? '—'}
                                                             </td>
@@ -843,7 +952,7 @@ export const OrderViewDialog = ({
                                 <div className="mb-1 text-sm font-medium">Fulfilment History</div>
                                 <div className="max-h-64 overflow-y-auto rounded-md border">
                                     <table className="w-full text-sm">
-                                        <thead className="border-b text-xs text-muted-foreground">
+                                        <thead className="text-muted-foreground border-b text-xs">
                                             <tr className="text-left">
                                                 <th className="p-2">Event</th>
                                                 <th className="p-2">From → To</th>
@@ -859,7 +968,9 @@ export const OrderViewDialog = ({
                                                     <td className="p-2">
                                                         {event.fromStatus || '—'} → {event.toStatus || '—'}
                                                     </td>
-                                                    <td className="p-2">{event.eventAt ? new Date(event.eventAt).toLocaleString() : '—'}</td>
+                                                    <td className="p-2">
+                                                        {event.eventAt ? new Date(event.eventAt).toLocaleString() : '—'}
+                                                    </td>
                                                     <td className="p-2">{fmtDate(event.scheduledDeliveryDate)}</td>
                                                     <td className="p-2 text-right">
                                                         {event.itemQuantities?.length ?? 0}
@@ -894,6 +1005,32 @@ interface ActionLine {
     quantity: number;
     rejectedQuantity?: number;
 }
+
+// The posted check is the authority for how much may leave the store: a dispatch line
+// must match the accepted quantity for the same product. Returns an error message, or
+// null when every line lines up.
+const findAcceptedQuantityMismatch = (lines: ActionLine[], session: InvoiceCheckingSession | null): string | null => {
+    if (!session) return null;
+
+    const acceptedByStock = new Map<string, number>();
+    (session.discrepancies || []).forEach((d) => {
+        if (!d.companyStockDetailId) return;
+        const qty = Number(d.acceptedQuantity ?? 0) || 0;
+        acceptedByStock.set(d.companyStockDetailId, (acceptedByStock.get(d.companyStockDetailId) || 0) + qty);
+    });
+
+    for (const line of lines) {
+        const expected = acceptedByStock.get(line.companyStockDetailId);
+        // Nothing recorded for this product on the posted check, so there is nothing to
+        // dispatch against it.
+        if (expected === undefined) continue;
+        if (line.quantity !== expected) {
+            const label = line.description || line.itemCode || 'an item';
+            return `Dispatch quantity for ${label} must equal the accepted quantity of ${expected} (currently ${line.quantity})`;
+        }
+    }
+    return null;
+};
 
 interface AllocationInventoryRow {
     itemId?: string;
@@ -937,11 +1074,8 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
 
     const { data: dialogWarehousesRes } = useGetWarehouses({ limit: 1000, offset: 0 });
     const rawDialogWarehouses = (dialogWarehousesRes?.data || []) as
-        | WarehouseDetails[]
-        | { count?: number; rows?: WarehouseDetails[] };
-    const dialogWarehouses = Array.isArray(rawDialogWarehouses)
-        ? rawDialogWarehouses
-        : rawDialogWarehouses?.rows || [];
+        WarehouseDetails[] | { count?: number; rows?: WarehouseDetails[] };
+    const dialogWarehouses = Array.isArray(rawDialogWarehouses) ? rawDialogWarehouses : rawDialogWarehouses?.rows || [];
     const warehouseNameById = useMemo(() => {
         const map: Record<string, string> = {};
         dialogWarehouses.forEach((w) => {
@@ -963,7 +1097,9 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
     // action (e.g. after a network error) reuses the same event id. The backend
     // de-duplicates workflow events by clientEventId while the lifecycleVersion is
     // unchanged, which keeps retries idempotent.
-    const [clientEventId] = useState(() => `${record.clientDocumentId || record.id}-${kind.toUpperCase()}-${Date.now()}`);
+    const [clientEventId] = useState(
+        () => `${record.clientDocumentId || record.id}-${kind.toUpperCase()}-${Date.now()}`,
+    );
     const okMessage = ACTION_OK_MESSAGES[kind] || 'Action successful';
     const actionLabel = ACTION_TITLES[kind] || 'Order action';
 
@@ -1020,6 +1156,9 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
     const [isPreviewingAllocation, setIsPreviewingAllocation] = useState(false);
     const [checkingSessionId, setCheckingSessionId] = useState('');
     const [checkingSession, setCheckingSession] = useState<InvoiceCheckingSession | null>(null);
+    // Retained after the session dialog closes so the accepted quantities stay available
+    // to validate the dispatch lines against.
+    const [postedSession, setPostedSession] = useState<InvoiceCheckingSession | null>(null);
     const [pendingPostId, setPendingPostId] = useState('');
     const [isPostingCheck, setIsPostingCheck] = useState(false);
     const [notes, setNotes] = useState('');
@@ -1093,21 +1232,24 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
         }
         if (kind === 'allocate') {
             if (allocMode === 'manual') {
-                const items = allocLines.map((line) => ({
-                    id: line.id,
-                    quantity: autoQty(line),
-                    batchAllocations: allocRows
-                        .filter(
-                            (r) =>
-                                r.companyStockDetailId === line.companyStockDetailId &&
-                                r.quantity > 0 &&
-                                r.companyStockInventoryId,
-                        )
-                        .map((r) => ({
-                            companyStockInventoryId: r.companyStockInventoryId,
-                            quantity: r.quantity,
-                        })),
-                }));
+                const items = allocLines
+                    .filter((line) => autoQty(line) > 0)
+                    .map((line) => ({
+                        id: line.id,
+                        quantity: autoQty(line),
+                        strategy: allocStrategy,
+                        batchAllocations: allocRows
+                            .filter(
+                                (r) =>
+                                    r.companyStockDetailId === line.companyStockDetailId &&
+                                    r.quantity > 0 &&
+                                    r.companyStockInventoryId,
+                            )
+                            .map((r) => ({
+                                companyStockInventoryId: r.companyStockInventoryId,
+                                quantity: r.quantity,
+                            })),
+                    }));
                 return allocateMut.mutateAsync({
                     ...base,
                     overrideBatchAllocation: true,
@@ -1116,24 +1258,25 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                     approvalToken,
                 });
             }
-            const items = allocLines.map((line) => ({ id: line.id, quantity: autoQty(line) }));
+            const items = allocLines
+                .filter((line) => autoQty(line) > 0)
+                .map((line) => ({ id: line.id, quantity: autoQty(line), strategy: allocStrategy }));
             return allocateMut.mutateAsync({ ...base, items, approvalToken });
         }
         if (kind === 'pick') {
-            const items = pickLines
-                .filter((l) => l.quantity > 0)
-                .map((l) => ({ id: l.id, companyStockDetailId: l.companyStockDetailId, quantity: l.quantity }));
-            return pickMut.mutateAsync({ ...base, items });
+            const items = pickLines.filter((l) => l.quantity > 0).map((l) => ({ id: l.id, quantity: l.quantity }));
+            return pickMut.mutateAsync({ saleOrderId, ...(companyDebtorId ? { companyDebtorId } : {}), items });
         }
         if (kind === 'dispatch') {
             return dispatchMut.mutateAsync({
                 ...base,
                 invoiceCheckingSessionId: checkingSessionId,
-                items: dispatchLines.map((l) => ({
-                    id: l.id,
-                    companyStockDetailId: l.companyStockDetailId,
-                    quantity: l.quantity,
-                })),
+                items: dispatchLines
+                    .filter((l) => l.quantity > 0)
+                    .map((l) => ({
+                        id: l.id,
+                        quantity: l.quantity,
+                    })),
                 approvalToken,
             });
         }
@@ -1142,12 +1285,13 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                 ...base,
                 invoiceCheckingSessionId: checkingSessionId,
                 notes: notes || undefined,
-                items: deliveryLines.map((l) => ({
-                    id: l.id,
-                    companyStockDetailId: l.companyStockDetailId,
-                    quantity: l.quantity,
-                    rejectedQuantity: l.rejectedQuantity ?? 0,
-                })),
+                items: deliveryLines
+                    .filter((l) => l.quantity > 0 || (l.rejectedQuantity ?? 0) > 0)
+                    .map((l) => ({
+                        id: l.id,
+                        quantity: l.quantity,
+                        rejectedQuantity: l.rejectedQuantity ?? 0,
+                    })),
                 approvalToken,
             });
         }
@@ -1157,13 +1301,13 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
         throw new Error('Unknown action');
     };
 
-interface LifecycleActionResponse {
-    success: boolean;
-    message: string;
-    data?: CompanyDebtorOrder;
-}
+    interface LifecycleActionResponse {
+        success: boolean;
+        message: string;
+        data?: CompanyDebtorOrder;
+    }
 
-const handleSuccess = (data?: LifecycleActionResponse) => {
+    const handleSuccess = (data?: LifecycleActionResponse) => {
         if (data?.success) {
             toast.success(okMessage);
             onClose();
@@ -1207,6 +1351,8 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
 
     const handleActions = () => {
         if (kind === 'schedule' && !scheduleDate) return toast.error('Select a scheduled delivery date');
+        if (kind === 'pick' && !pickLines.some((l) => l.quantity > 0))
+            return toast.error('Enter a picked quantity for at least one item');
         if (kind === 'allocate' && allocMode === 'auto' && !allocLines.some((line) => autoQty(line) > 0))
             return toast.error('Enter an allocation quantity for at least one item');
         if (kind === 'allocate' && allocMode === 'manual') {
@@ -1224,6 +1370,12 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
             }
         }
         if (kind === 'dispatch' && !checkingSessionId) return toast.error('Generate and post the outgoing check first');
+        if (kind === 'dispatch') {
+            // The backend requires each dispatch line to equal the accepted quantity on the
+            // posted check, so catch a mismatch here rather than letting the call fail.
+            const mismatch = findAcceptedQuantityMismatch(dispatchLines, postedSession);
+            if (mismatch) return toast.error(mismatch);
+        }
         if (kind === 'delivery' && !checkingSessionId) return toast.error('Generate and post the incoming check first');
         if (kind === 'delivery' && deliveryLines.some((l) => (l.rejectedQuantity ?? 0) > 0) && !notes.trim())
             return toast.error('Notes are required when any quantity is rejected');
@@ -1240,7 +1392,7 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
         const clientDocumentId = `${saleOrderId}:${direction}:${record.lifecycleVersion ?? 0}`;
         setIsPending(true);
         checkingTemplate
-            .mutateAsync({ saleOrderId, direction, clientDocumentId, ...(companyDebtorId ? { companyDebtorId } : {}) })
+            .mutateAsync({ saleOrderId, direction, ...(companyDebtorId ? { companyDebtorId } : {}) })
             .then(async (resData) => {
                 if (!resData?.success) {
                     throw new Error(resData?.message || 'Could not generate template');
@@ -1310,6 +1462,9 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
             toast.error('Checked, but no session id was returned');
             return;
         }
+        // Keep the checked line so the dispatch quantities can be defaulted to, and
+        // validated against, the accepted quantity.
+        setPostedSession(session);
         setPendingPostId(sessionId);
         tryPostCheck(sessionId);
     };
@@ -1341,7 +1496,8 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                 <DialogHeader>
                     <DialogTitle>{ACTION_TITLES[kind]}</DialogTitle>
                     <DialogDescription>
-                        {record.clientDocumentId || '—'} • {isRefreshing ? 'syncing…' : ''} v{version} → v{nextVersion}. Quantities are cumulative totals.
+                        {record.clientDocumentId || '—'} • {isRefreshing ? 'syncing…' : ''} v{version} → v{nextVersion}.
+                        Quantities are cumulative totals.
                     </DialogDescription>
                 </DialogHeader>
 
@@ -1350,14 +1506,19 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                         <div className="space-y-4">
                             <div>
                                 <Label className="text-sm font-medium">Scheduled Delivery Date</Label>
-                                <Input type="date" className="mt-1" value={scheduleDate} onChange={(e) => setScheduleDate(e.target.value)} />
-                                <p className="mt-1 text-xs text-muted-foreground">
+                                <Input
+                                    type="date"
+                                    className="mt-1"
+                                    value={scheduleDate}
+                                    onChange={(e) => setScheduleDate(e.target.value)}
+                                />
+                                <p className="text-muted-foreground mt-1 text-xs">
                                     The backend adjusts the date to the store&apos;s configured weekly delivery day.
                                 </p>
                             </div>
                             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                                 <div>
-                                    <div className="mb-1 text-sm font-medium text-muted-foreground">Debtors</div>
+                                    <div className="text-muted-foreground mb-1 text-sm font-medium">Debtors</div>
                                     <SelectPopover
                                         title="Store"
                                         onlyTitle="All stores"
@@ -1373,12 +1534,17 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                                     />
                                 </div>
                                 <div>
-                                    <div className="mb-1 text-sm font-medium text-muted-foreground">Responsible User</div>
+                                    <div className="text-muted-foreground mb-1 text-sm font-medium">
+                                        Responsible User
+                                    </div>
                                     <SelectPopover
                                         title="User"
                                         onlyTitle="Select user"
                                         selectedValue={responsibleUserId || ''}
-                                        options={users.map((u) => ({ label: `${u.firstName} ${u.surname}`.trim(), value: u.id }))}
+                                        options={users.map((u) => ({
+                                            label: `${u.firstName} ${u.surname}`.trim(),
+                                            value: u.id,
+                                        }))}
                                         onSelect={(value) => setResponsibleUserId(String(value || ''))}
                                     />
                                 </div>
@@ -1390,20 +1556,28 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                         <div className="space-y-4">
                             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                                 <div>
-                                    <div className="mb-1 text-sm font-medium text-muted-foreground">Batch Allocation Strategy</div>
+                                    <div className="text-muted-foreground mb-1 text-sm font-medium">
+                                        Batch Allocation Strategy
+                                    </div>
                                     <SelectPopover
                                         title="Strategy"
                                         onlyTitle="Select strategy"
                                         selectedValue={allocStrategy}
                                         options={BATCH_ALLOCATION_STRATEGIES.map((s) => ({ label: s, value: s }))}
-                                        onSelect={(value) => setAllocStrategy((value as BatchAllocationStrategy) || 'AUTO')}
+                                        onSelect={(value) =>
+                                            setAllocStrategy((value as BatchAllocationStrategy) || 'AUTO')
+                                        }
                                     />
                                     {appliedStrategy ? (
-                                        <p className="mt-1 text-xs text-muted-foreground">Applied by backend: {appliedStrategy}</p>
+                                        <p className="text-muted-foreground mt-1 text-xs">
+                                            Applied by backend: {appliedStrategy}
+                                        </p>
                                     ) : null}
                                 </div>
                                 <div>
-                                    <div className="mb-1 text-sm font-medium text-muted-foreground">Allocation Mode</div>
+                                    <div className="text-muted-foreground mb-1 text-sm font-medium">
+                                        Allocation Mode
+                                    </div>
                                     <div className="flex gap-2">
                                         <Button
                                             type="button"
@@ -1425,21 +1599,21 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                                 </div>
                             </div>
 
-                            <p className="text-xs text-muted-foreground">
+                            <p className="text-muted-foreground text-xs">
                                 {allocMode === 'auto'
                                     ? 'Enter the cumulative quantity per item. The backend selects the batches using the strategy above (AUTO = FEFO when expiry dates exist, otherwise FIFO).'
                                     : 'Adjust the quantity per batch. Batch totals must equal the item target. Manual changes require a reason and supervisor approval.'}
                             </p>
 
                             {isPreviewingAllocation ? (
-                                <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
+                                <div className="text-muted-foreground flex items-center gap-2 py-6 text-sm">
                                     <Loader2 className="h-4 w-4 animate-spin" /> Loading allocation preview…
                                 </div>
                             ) : (
                                 <>
                                     <table className="w-full text-sm">
                                         <thead>
-                                            <tr className="border-b text-left text-xs text-muted-foreground">
+                                            <tr className="text-muted-foreground border-b text-left text-xs">
                                                 <th className="py-1">Product</th>
                                                 {allocMode === 'manual' && <th className="py-1">Batch</th>}
                                                 {allocMode === 'manual' && <th className="py-1">Expiry</th>}
@@ -1462,7 +1636,9 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                                                       );
                                                       return (
                                                           <tr key={allocKey(line)} className="border-b">
-                                                              <td className="py-1">{line.description || line.itemCode || '—'}</td>
+                                                              <td className="py-1">
+                                                                  {line.description || line.itemCode || '—'}
+                                                              </td>
                                                               <td className="py-1 text-right tabular-nums">
                                                                   {item?.requestedQuantity ?? '—'}
                                                               </td>
@@ -1470,7 +1646,9 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                                                                   {item?.allocatedQuantity ?? '—'}
                                                               </td>
                                                               <td className="py-1 text-right tabular-nums">
-                                                                  {(item?.shortageQuantity ?? 0) > 0 ? item?.shortageQuantity : '—'}
+                                                                  {(item?.shortageQuantity ?? 0) > 0
+                                                                      ? item?.shortageQuantity
+                                                                      : '—'}
                                                               </td>
                                                               <td className="py-1 text-right">
                                                                   <Input
@@ -1481,7 +1659,8 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                                                                       onChange={(e) =>
                                                                           setAllocQty((prev) => ({
                                                                               ...prev,
-                                                                              [allocKey(line)]: Number(e.target.value) || 0,
+                                                                              [allocKey(line)]:
+                                                                                  Number(e.target.value) || 0,
                                                                           }))
                                                                       }
                                                                   />
@@ -1495,7 +1674,9 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                                                           className="border-b align-top"
                                                       >
                                                           <td className="py-1">{r.description || r.itemCode || '—'}</td>
-                                                          <td className="py-1 font-mono text-xs">{r.batchNumber || '—'}</td>
+                                                          <td className="py-1 font-mono text-xs">
+                                                              {r.batchNumber || '—'}
+                                                          </td>
                                                           <td className="py-1">{fmtDate(r.expiryDate)}</td>
                                                           <td className="py-1">{fmtDate(r.receivedAt)}</td>
                                                           <td className="py-1">{r.priority ?? '—'}</td>
@@ -1506,7 +1687,9 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                                                                   min={0}
                                                                   className="ml-auto h-7 w-20"
                                                                   value={r.quantity}
-                                                                  onChange={(e) => setAllocRowQty(i, Number(e.target.value) || 0)}
+                                                                  onChange={(e) =>
+                                                                      setAllocRowQty(i, Number(e.target.value) || 0)
+                                                                  }
                                                               />
                                                           </td>
                                                       </tr>
@@ -1515,14 +1698,14 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                                     </table>
 
                                     {allocMode === 'manual' && !allocRows.length ? (
-                                        <p className="py-4 text-sm text-muted-foreground">
-                                            No inventory is available to allocate for this order. Confirm stock levels and try
-                                            again.
+                                        <p className="text-muted-foreground py-4 text-sm">
+                                            No inventory is available to allocate for this order. Confirm stock levels
+                                            and try again.
                                         </p>
                                     ) : allocMode === 'auto' && !allocItems.length ? (
-                                        <p className="py-4 text-sm text-muted-foreground">
-                                            No inventory is available to allocate for this order. Confirm stock levels and try
-                                            again.
+                                        <p className="text-muted-foreground py-4 text-sm">
+                                            No inventory is available to allocate for this order. Confirm stock levels
+                                            and try again.
                                         </p>
                                     ) : null}
 
@@ -1535,8 +1718,9 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                                                 onChange={(e) => setOverrideReason(e.target.value)}
                                                 placeholder="e.g. Selected another batch due to damaged packaging"
                                             />
-                                            <p className="mt-1 text-xs text-muted-foreground">
-                                                A supervisor approval token may be requested (428). Quantities are cumulative totals.
+                                            <p className="text-muted-foreground mt-1 text-xs">
+                                                A supervisor approval token may be requested (428). Quantities are
+                                                cumulative totals.
                                             </p>
                                         </div>
                                     ) : null}
@@ -1547,10 +1731,12 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
 
                     {kind === 'pick' && (
                         <div className="space-y-3">
-                            <p className="text-xs text-muted-foreground">Confirm the picked (cumulative) quantity per item.</p>
+                            <p className="text-muted-foreground text-xs">
+                                Confirm the picked (cumulative) quantity per item.
+                            </p>
                             <table className="w-full text-sm">
                                 <thead>
-                                    <tr className="border-b text-left text-xs text-muted-foreground">
+                                    <tr className="text-muted-foreground border-b text-left text-xs">
                                         <th className="py-1">Product</th>
                                         <th className="py-1 text-right">Picked Qty</th>
                                     </tr>
@@ -1560,7 +1746,20 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                                         <tr key={i} className="border-b">
                                             <td className="py-1">{l.description || l.itemCode || '—'}</td>
                                             <td className="py-1 text-right">
-                                                <Input type="number" min={0} className="h-7 w-20 ml-auto" value={l.quantity} onChange={(e) => setLineQty(pickLines, setPickLines, i, Number(e.target.value) || 0)} />
+                                                <Input
+                                                    type="number"
+                                                    min={0}
+                                                    className="ml-auto h-7 w-20"
+                                                    value={l.quantity}
+                                                    onChange={(e) =>
+                                                        setLineQty(
+                                                            pickLines,
+                                                            setPickLines,
+                                                            i,
+                                                            Number(e.target.value) || 0,
+                                                        )
+                                                    }
+                                                />
                                             </td>
                                         </tr>
                                     ))}
@@ -1571,8 +1770,9 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
 
                     {kind === 'dispatch' && (
                         <div className="space-y-4">
-                            <p className="text-xs text-muted-foreground">
-                                The outgoing check must be POSTED first. Generate the checking template then complete the invoice-checking flow.
+                            <p className="text-muted-foreground text-xs">
+                                The outgoing check must be POSTED first. Generate the checking template then complete
+                                the invoice-checking flow.
                             </p>
                             <div className="flex items-end justify-between gap-3">
                                 <div className="min-w-[220px] flex-1">
@@ -1582,8 +1782,9 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                                             Session attached: {checkingSessionId}
                                         </div>
                                     ) : (
-                                        <div className="mt-1 rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-                                            No posted check attached yet. Generate the template and complete the checking flow.
+                                        <div className="bg-muted/40 text-muted-foreground mt-1 rounded-md border px-3 py-2 text-xs">
+                                            No posted check attached yet. Generate the template and complete the
+                                            checking flow.
                                         </div>
                                     )}
                                 </div>
@@ -1592,12 +1793,16 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                                     onClick={() => handleCheckingTemplate('OUTGOING')}
                                     disabled={isPending || isPostingCheck || !!checkingSessionId}
                                 >
-                                    {isPostingCheck ? 'Posting check…' : checkingSessionId ? 'Check Attached' : 'Generate Outgoing Template'}
+                                    {isPostingCheck
+                                        ? 'Posting check…'
+                                        : checkingSessionId
+                                          ? 'Check Attached'
+                                          : 'Generate Outgoing Template'}
                                 </Button>
                             </div>
                             <table className="w-full text-sm">
                                 <thead>
-                                    <tr className="border-b text-left text-xs text-muted-foreground">
+                                    <tr className="text-muted-foreground border-b text-left text-xs">
                                         <th className="py-1">Product</th>
                                         <th className="py-1 text-right">Dispatch Qty</th>
                                     </tr>
@@ -1607,7 +1812,20 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                                         <tr key={i} className="border-b">
                                             <td className="py-1">{l.description || l.itemCode || '—'}</td>
                                             <td className="py-1 text-right">
-                                                <Input type="number" min={0} className="h-7 w-20 ml-auto" value={l.quantity} onChange={(e) => setLineQty(dispatchLines, setDispatchLines, i, Number(e.target.value) || 0)} />
+                                                <Input
+                                                    type="number"
+                                                    min={0}
+                                                    className="ml-auto h-7 w-20"
+                                                    value={l.quantity}
+                                                    onChange={(e) =>
+                                                        setLineQty(
+                                                            dispatchLines,
+                                                            setDispatchLines,
+                                                            i,
+                                                            Number(e.target.value) || 0,
+                                                        )
+                                                    }
+                                                />
                                             </td>
                                         </tr>
                                     ))}
@@ -1618,8 +1836,9 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
 
                     {kind === 'delivery' && (
                         <div className="space-y-4">
-                            <p className="text-xs text-muted-foreground">
-                                The incoming check must be POSTED first. Enter accepted quantity and optional rejected quantity per item.
+                            <p className="text-muted-foreground text-xs">
+                                The incoming check must be POSTED first. Enter accepted quantity and optional rejected
+                                quantity per item.
                             </p>
                             <div className="flex items-end justify-between gap-3">
                                 <div className="min-w-[220px] flex-1">
@@ -1629,8 +1848,9 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                                             Session attached: {checkingSessionId}
                                         </div>
                                     ) : (
-                                        <div className="mt-1 rounded-md border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-                                            No posted check attached yet. Generate the template and complete the checking flow.
+                                        <div className="bg-muted/40 text-muted-foreground mt-1 rounded-md border px-3 py-2 text-xs">
+                                            No posted check attached yet. Generate the template and complete the
+                                            checking flow.
                                         </div>
                                     )}
                                 </div>
@@ -1639,16 +1859,25 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                                     onClick={() => handleCheckingTemplate('INCOMING')}
                                     disabled={isPending || isPostingCheck || !!checkingSessionId}
                                 >
-                                    {isPostingCheck ? 'Posting check…' : checkingSessionId ? 'Check Attached' : 'Generate Incoming Template'}
+                                    {isPostingCheck
+                                        ? 'Posting check…'
+                                        : checkingSessionId
+                                          ? 'Check Attached'
+                                          : 'Generate Incoming Template'}
                                 </Button>
                             </div>
                             <div>
                                 <Label className="text-sm font-medium">Notes</Label>
-                                <Input className="mt-1" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Received by store" />
+                                <Input
+                                    className="mt-1"
+                                    value={notes}
+                                    onChange={(e) => setNotes(e.target.value)}
+                                    placeholder="Received by store"
+                                />
                             </div>
                             <table className="w-full text-sm">
                                 <thead>
-                                    <tr className="border-b text-left text-xs text-muted-foreground">
+                                    <tr className="text-muted-foreground border-b text-left text-xs">
                                         <th className="py-1">Product</th>
                                         <th className="py-1 text-right">Accepted Qty</th>
                                         <th className="py-1 text-right">Rejected Qty</th>
@@ -1659,10 +1888,29 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                                         <tr key={i} className="border-b">
                                             <td className="py-1">{l.description || l.itemCode || '—'}</td>
                                             <td className="py-1 text-right">
-                                                <Input type="number" min={0} className="h-7 w-20 ml-auto" value={l.quantity} onChange={(e) => setLineQty(deliveryLines, setDeliveryLines, i, Number(e.target.value) || 0)} />
+                                                <Input
+                                                    type="number"
+                                                    min={0}
+                                                    className="ml-auto h-7 w-20"
+                                                    value={l.quantity}
+                                                    onChange={(e) =>
+                                                        setLineQty(
+                                                            deliveryLines,
+                                                            setDeliveryLines,
+                                                            i,
+                                                            Number(e.target.value) || 0,
+                                                        )
+                                                    }
+                                                />
                                             </td>
                                             <td className="py-1 text-right">
-                                                <Input type="number" min={0} className="h-7 w-20 ml-auto" value={l.rejectedQuantity ?? 0} onChange={(e) => setLineRejected(i, Number(e.target.value) || 0)} />
+                                                <Input
+                                                    type="number"
+                                                    min={0}
+                                                    className="ml-auto h-7 w-20"
+                                                    value={l.rejectedQuantity ?? 0}
+                                                    onChange={(e) => setLineRejected(i, Number(e.target.value) || 0)}
+                                                />
                                             </td>
                                         </tr>
                                     ))}
@@ -1674,8 +1922,15 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                     {kind === 'cancel' && (
                         <div>
                             <Label className="text-sm font-medium">Notes</Label>
-                            <Input className="mt-1" value={cancelNotes} onChange={(e) => setCancelNotes(e.target.value)} placeholder="Order cancelled by store" />
-                            <p className="mt-1 text-xs text-muted-foreground">Cancellation releases reserved inventory and keeps the audit history.</p>
+                            <Input
+                                className="mt-1"
+                                value={cancelNotes}
+                                onChange={(e) => setCancelNotes(e.target.value)}
+                                placeholder="Order cancelled by store"
+                            />
+                            <p className="text-muted-foreground mt-1 text-xs">
+                                Cancellation releases reserved inventory and keeps the audit history.
+                            </p>
                         </div>
                     )}
                 </div>
@@ -1685,7 +1940,11 @@ const handleSuccess = (data?: LifecycleActionResponse) => {
                         Cancel
                     </Button>
                     <Button onClick={handleActions} disabled={isPending}>
-                        {isPending ? 'Submitting…' : kind === 'cancel' ? 'Cancel Order' : `Confirm ${ACTION_TITLES[kind]}`}
+                        {isPending
+                            ? 'Submitting…'
+                            : kind === 'cancel'
+                              ? 'Cancel Order'
+                              : `Confirm ${ACTION_TITLES[kind]}`}
                     </Button>
                 </DialogFooter>
             </DialogContent>

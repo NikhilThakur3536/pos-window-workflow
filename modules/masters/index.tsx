@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { CreditCard, Building, Store, Settings, TicketPercent, Grid, Tags, Warehouse,Building2,Type,Languages,Receipt,MapPin,Users,FileText, Layers, UserRound, Coins, Wallet } from 'lucide-react';
+import { CreditCard, Building, Store, Settings, TicketPercent, Grid, Tags, Warehouse,Building2,Type,Languages,Receipt,MapPin,Users,FileText, Layers, UserRound, Coins, Wallet, Ruler } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 
 const MastersList = () => {
@@ -27,6 +27,7 @@ const MastersList = () => {
         { name: 'State', href: '/utilities/set-up/masters/state', icon: MapPin },
         // { name: 'Stock Categories', href: '/utilities/set-up/masters/stock-categories', icon: Layers },
         { name: 'Store Department', href: '/utilities/set-up/masters/store-department', icon: Building2 },
+        { name: 'Units of Measure', href: '/utilities/set-up/masters/uom', icon: Ruler },
     ];
 
     const [search, setSearch] = useState('');

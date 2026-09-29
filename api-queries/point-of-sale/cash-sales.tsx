@@ -26,9 +26,9 @@ export type FilterProps = {
     isCsv?: boolean;
     csvLabel?: string;
     companyDebtorId?: string;
-    filters?:{
-        status:string | undefined;
-    }
+    filters?: {
+        status: string | undefined;
+    };
 };
 
 export interface DiscountType {
@@ -48,14 +48,14 @@ export interface CashSalesDetails extends CashSaleCreateSchema, DiscountType {
     SalesRepresentative?: SalesRepresentativeDetails;
     notSynced?: boolean;
     invoiceDate: string;
-    status:string
+    status: string;
 }
 
 // Invoice
 
 export interface CashSaleCartItemBase {
     companyStockPricingId: string;
-    availableStock?:number;
+    availableStock?: number;
     quantity: number;
     selectedSerialNumber?: string;
     unitPrice: number;
@@ -70,7 +70,7 @@ export interface CashSaleCartItemBase {
     taxName?: string;
     taxPercent?: number;
     companyTaxRateId?: string | null;
-    taxRateId?:string;
+    taxRateId?: string;
     stockDispositionId?: string;
     stockDispositionVersion?: number;
     dispositionType?: string;
@@ -260,9 +260,14 @@ export const cashSalesBaseSchema = z.object({
 export const cashSalesCreateSchema = cashSalesBaseSchema
     .extend({
         timezone: z.string(),
+        // One entry per action the security policy required. The 428 tells us which
+        // action code applies, and the granted token is resent under that same key.
+        //   POS_DISCOUNT_OVERRIDE    pricing matrix flagged a discount / price override
+        //   POS_NEGATIVE_STOCK_OVERRIDE  the sale would drive stock negative
         approvalTokens: z
             .object({
                 POS_DISCOUNT_OVERRIDE: z.string().optional(),
+                POS_NEGATIVE_STOCK_OVERRIDE: z.string().optional(),
             })
             .optional(),
     })

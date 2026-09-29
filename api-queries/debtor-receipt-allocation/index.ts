@@ -92,10 +92,14 @@ export function toGroupEligibleInvoices(data: GroupEligibleResponse['data']): Gr
 
 export interface GroupAllocateInput {
     debtorReceiptId: string;
-    companyDebtorGroupId: string;
+    // Required by the caller for idempotency: resubmitting the same value returns the
+    // original batch instead of creating a duplicate posting.
     clientDocumentId: string;
-    allocationDate: string;
     allocations: GroupAllocationLine[];
+    // The backend resolves the group from the receipt's debtor and creates the batch,
+    // so the group id is not sent.
+    companyDebtorGroupId?: string;
+    allocationDate?: string;
     timezone?: string;
     approvalToken?: string;
 }
@@ -109,7 +113,10 @@ export interface GroupAllocationBatchItem {
 
 export interface GroupAllocationBatch {
     id?: string;
+    // Retained only so a completed batch can be reversed.
     allocationBatchId?: string;
+    // The human-facing reference the backend generates for the batch.
+    batchNumber?: string;
     allocationNumber?: string;
     allocationType?: GroupAllocationType;
     clientDocumentId?: string;

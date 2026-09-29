@@ -32,8 +32,7 @@ const CashUpViewDialog = ({ data, onClose }: CashUpViewDialogProps) => {
         return sum + conv * d.count;
     }, 0);
 
-    const denomLabel = (d: CashUpDenomination) =>
-        d.denomination?.label || d.Denomination?.label || d.denominationId;
+    const denomLabel = (d: CashUpDenomination) => d.denomination?.label || d.Denomination?.label || d.denominationId;
 
     const denomValue = (d: CashUpDenomination) =>
         Number(d.value) ||
@@ -41,13 +40,13 @@ const CashUpViewDialog = ({ data, onClose }: CashUpViewDialogProps) => {
 
     return (
         <Dialog open={!!data} onOpenChange={() => onClose()}>
-            <DialogContent className="sm:max-w-[520px]">
-                <DialogHeader>
+            <DialogContent className="flex max-h-[90vh] flex-col overflow-hidden sm:max-w-[520px]">
+                <DialogHeader className="shrink-0">
                     <DialogTitle>Cash Up Details</DialogTitle>
                 </DialogHeader>
 
                 {data ? (
-                    <div className="space-y-4">
+                    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
                         <div className="grid grid-cols-2 gap-3 text-sm">
                             <div>
                                 <span className="text-muted-foreground">Cash Up Date: </span>
@@ -86,7 +85,11 @@ const CashUpViewDialog = ({ data, onClose }: CashUpViewDialogProps) => {
                             </div>
                             <div>
                                 <span className="text-muted-foreground">Variance: </span>
-                                <span>{data.variance !== undefined && data.variance !== null ? formatMoney(data.variance) : 'N/A'}</span>
+                                <span>
+                                    {data.variance !== undefined && data.variance !== null
+                                        ? formatMoney(data.variance)
+                                        : 'N/A'}
+                                </span>
                             </div>
                             <div>
                                 <span className="text-muted-foreground">Resolution: </span>
@@ -100,14 +103,24 @@ const CashUpViewDialog = ({ data, onClose }: CashUpViewDialogProps) => {
 
                         <div className="max-h-72 space-y-2 overflow-y-auto rounded-md border p-3">
                             {(data.denominations || []).length === 0 && (
-                                <div className="text-center text-sm text-muted-foreground">No denominations recorded.</div>
+                                <div className="text-muted-foreground text-center text-sm">
+                                    No denominations recorded.
+                                </div>
                             )}
                             {(data.denominations || []).map((d, idx) => (
-                                <div key={d.id || idx} className="flex items-center justify-between border-b pb-2 last:border-0">
+                                <div
+                                    key={d.id || idx}
+                                    className="flex items-center justify-between border-b pb-2 last:border-0"
+                                >
                                     <span className="text-sm">{denomLabel(d)}</span>
                                     <span className="text-sm">
-                                        {d.count} x {formatMoney(String(d.denomination?.conversionValue || d.Denomination?.conversionValue || 0))} ={' '}
-                                        <strong>{formatMoney(String(denomValue(d)))}</strong>
+                                        {d.count} x{' '}
+                                        {formatMoney(
+                                            String(
+                                                d.denomination?.conversionValue || d.Denomination?.conversionValue || 0,
+                                            ),
+                                        )}{' '}
+                                        = <strong>{formatMoney(String(denomValue(d)))}</strong>
                                     </span>
                                 </div>
                             ))}
@@ -173,12 +186,12 @@ const CashUpViewDialog = ({ data, onClose }: CashUpViewDialogProps) => {
                             </div>
                         </div>
 
-                        <div className="flex items-center justify-between rounded-md bg-muted px-4 py-3">
+                        <div className="bg-muted flex items-center justify-between rounded-md px-4 py-3">
                             <span className="text-sm font-medium">Total</span>
                             <span className="text-lg font-bold">{formatMoney(String(total))}</span>
                         </div>
 
-                        <div className="flex justify-end">
+                        <div className="flex shrink-0 justify-end border-t pt-4">
                             <Button type="button" variant="outline" onClick={onClose}>
                                 Close
                             </Button>
