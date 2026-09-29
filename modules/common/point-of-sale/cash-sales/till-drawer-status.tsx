@@ -1,12 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import moment from 'moment-timezone';
-import { AlertTriangle, Banknote, Building2, Loader2, ShieldCheck } from 'lucide-react';
+import { AlertTriangle, Banknote, Building2, Loader2, ShieldCheck, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import {
-    useGetLiveTillDrawerBalance,
-    useGetTillBalanceStatus,
-} from '@/api-queries/till-session';
+import { useGetLiveTillDrawerBalance, useGetTillBalanceStatus } from '@/api-queries/till-session';
 import { useGetTillCashCustodyStatus } from '@/api-queries/masters/tills';
 import SafeDropDialog from './safe-drop-dialog';
 import CashOfficeHandoverDialog from './cash-office-handover-dialog';
@@ -32,6 +29,14 @@ const TillDrawerStatus = ({ tillId, tillName, userId, companyDebtorId, enabled }
     const [showSafeDrop, setShowSafeDrop] = useState(false);
     const [showCashOfficeHandover, setShowCashOfficeHandover] = useState(false);
     const [safeDropRefreshToken, setSafeDropRefreshToken] = useState(0);
+    // The cashier can dismiss the panel for the current visit. It comes back on its own
+    // when the screen is revisited (component remount resets this) or when the till
+    // session changes, so it is never permanently hidden.
+    const [dismissed, setDismissed] = useState(false);
+
+    useEffect(() => {
+        setDismissed(false);
+    }, [tillId]);
 
     const today = useMemo(() => moment().format('YYYY-MM-DD'), []);
 
@@ -47,10 +52,12 @@ const TillDrawerStatus = ({ tillId, tillName, userId, companyDebtorId, enabled }
     );
 
     const isActive = enabled && !!tillId;
+    const isVisible = isActive && !dismissed;
 
-    const reportQuery = useGetLiveTillDrawerBalance(reportFilter, isActive);
-    const balanceStatusQuery = useGetTillBalanceStatus(isActive ? tillId : null);
-    const custodyQuery = useGetTillCashCustodyStatus(isActive ? tillId : null);
+    // No polling while the panel is dismissed; it refetches as soon as it is shown again.
+    const reportQuery = useGetLiveTillDrawerBalance(reportFilter, isVisible);
+    const balanceStatusQuery = useGetTillBalanceStatus(isVisible ? tillId : null);
+    const custodyQuery = useGetTillCashCustodyStatus(isVisible ? tillId : null);
 
     // Invalidate the polled report after a safe drop so the drawer amount refreshes.
     const safeDropCompleted = () => {
@@ -62,23 +69,16 @@ const TillDrawerStatus = ({ tillId, tillName, userId, companyDebtorId, enabled }
     const custody = custodyQuery.data?.data;
     // The configured route is authoritative; the status response may narrow the
     // permitted actions further. Only one of the two actions is ever shown.
-    const viaCashOffice = custody?.cashCustodyRoute
-        ? custody.cashCustodyRoute === 'CASH_OFFICE_THEN_SAFE'
-        : false;
+    const viaCashOffice = custody?.cashCustodyRoute ? custody.cashCustodyRoute === 'CASH_OFFICE_THEN_SAFE' : false;
     const tillToSafeAllowed = viaCashOffice
         ? !!custody?.tillToSafeAllowed && !custody?.cashOfficeHandoverAllowed
         : custody?.cashCustodyRoute
           ? !!custody?.tillToSafeAllowed
           : true;
-    const cashOfficeHandoverAllowed = viaCashOffice
-        ? custody?.cashOfficeHandoverAllowed !== false
-        : false;
+    const cashOfficeHandoverAllowed = viaCashOffice ? custody?.cashOfficeHandoverAllowed !== false : false;
 
     const reportRows = reportQuery.data?.data || [];
-    const tillRow = useMemo(
-        () => reportRows.find((row) => row.tillId === tillId),
-        [reportRows, tillId],
-    );
+    const tillRow = useMemo(() => reportRows.find((row) => row.tillId === tillId), [reportRows, tillId]);
 
     const drawerBalance = Number(
         tillRow?.netDrawerBalance ?? reportQuery.data?.summary?.totalCashCurrentlyInTills ?? 0,
@@ -91,55 +91,68 @@ const TillDrawerStatus = ({ tillId, tillName, userId, companyDebtorId, enabled }
     const isAboveThreshold = !!balanceStatus?.isAboveThreshold;
     const excess = Number(balanceStatus?.excess || 0);
 
-    if (!isActive) return null;
+    if (!isActive || dismissed) return null;
 
     return (
         <>
             <Card
-                className={`fixed bottom-4 right-4 z-30 w-[300px] shadow-lg ${
+                className={`fixed right-4 bottom-4 z-30 w-[300px] shadow-lg ${
                     isAboveThreshold ? 'border-amber-400 bg-amber-50' : 'bg-background'
                 }`}
                 data-testid="till-drawer-status"
                 data-refresh-token={safeDropRefreshToken}
             >
-                <CardContent className="p-3 space-y-2">
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2 text-sm font-medium">
+                <CardContent className="space-y-2 p-3">
+                    <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2 text-sm font-medium">
                             {isAboveThreshold ? (
-                                <AlertTriangle className="h-4 w-4 text-amber-600" />
+                                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
                             ) : (
-                                <Banknote className="h-4 w-4 text-muted-foreground" />
+                                <Banknote className="text-muted-foreground h-4 w-4 shrink-0" />
                             )}
-                            <span>{tillName || 'Till Drawer'}</span>
+                            <span className="truncate">{tillName || 'Till Drawer'}</span>
                         </div>
-                        {reportQuery.isFetching && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />}
+                        <div className="flex shrink-0 items-center gap-1">
+                            {reportQuery.isFetching && (
+                                <Loader2 className="text-muted-foreground h-3.5 w-3.5 animate-spin" />
+                            )}
+                            <button
+                                type="button"
+                                aria-label="Close till drawer status"
+                                title="Hide until you return to this screen"
+                                onClick={() => setDismissed(true)}
+                                className="text-muted-foreground hover:bg-muted hover:text-foreground rounded p-0.5 transition-colors"
+                            >
+                                <X className="h-4 w-4" />
+                            </button>
+                        </div>
                     </div>
 
                     <div className="space-y-0.5">
-                        <div className="text-xs text-muted-foreground">In drawer</div>
-                        <div className="text-xl font-semibold tabular-nums">
-                            {formatAmount(drawerBalance)}
-                        </div>
+                        <div className="text-muted-foreground text-xs">In drawer</div>
+                        <div className="text-xl font-semibold tabular-nums">{formatAmount(drawerBalance)}</div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
+                    <div className="text-muted-foreground grid grid-cols-2 gap-2 text-xs">
                         <div>
                             <div>Opening float</div>
-                            <div className="font-medium text-foreground tabular-nums">{formatAmount(openingFloat)}</div>
+                            <div className="text-foreground font-medium tabular-nums">{formatAmount(openingFloat)}</div>
                         </div>
                         <div>
                             <div>Cash sales</div>
-                            <div className="font-medium text-foreground tabular-nums">{formatAmount(totalCashSales)}</div>
+                            <div className="text-foreground font-medium tabular-nums">
+                                {formatAmount(totalCashSales)}
+                            </div>
                         </div>
                         <div>
                             <div>Safe drops</div>
-                            <div className="font-medium text-foreground tabular-nums">
+                            <div className="text-foreground font-medium tabular-nums">
                                 {formatAmount(totalDropsToSafe)}
                             </div>
                         </div>
                         <div>
                             <div>Transactions</div>
-                            <div className="font-medium text-foreground tabular-nums">
+                            <div className="text-foreground font-medium tabular-nums">
                                 {tillRow?.transactionCount ?? 0}
                             </div>
                         </div>
@@ -187,7 +200,7 @@ const TillDrawerStatus = ({ tillId, tillName, userId, companyDebtorId, enabled }
                     )}
 
                     {!isAboveThreshold && balanceStatusQuery.isFetched && (
-                        <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <div className="text-muted-foreground flex items-center gap-1.5 text-xs">
                             <ShieldCheck className="h-3.5 w-3.5" />
                             Within safe threshold
                         </div>

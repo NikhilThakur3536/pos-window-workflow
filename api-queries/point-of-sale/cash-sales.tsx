@@ -260,6 +260,13 @@ export const cashSalesBaseSchema = z.object({
 export const cashSalesCreateSchema = cashSalesBaseSchema
     .extend({
         timezone: z.string(),
+        // Set when the cashier explicitly chose to sell below available stock. The
+        // backend still validates it against ALLOW_CASH_SALE_NEGATIVE_STOCK and may
+        // reject with the stock-block message when the company setting is off.
+        negativeStockOverride: z.boolean().optional(),
+        // Mandatory only when the POS_NEGATIVE_STOCK_OVERRIDE security action is
+        // configured with requireReason: true.
+        reason: z.string().optional(),
         // One entry per action the security policy required. The 428 tells us which
         // action code applies, and the granted token is resent under that same key.
         //   POS_DISCOUNT_OVERRIDE    pricing matrix flagged a discount / price override

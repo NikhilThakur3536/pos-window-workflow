@@ -104,6 +104,8 @@ export const SYSTEM_MODULES = {
             CASHUP_MANAGE: { code: '80601' },
             CASHUP_SUBMIT: { code: '80602' },
             CASHUP_APPROVE: { code: '80603' },
+            // Read-only cash tender breakdown per till (submenu under Cash-Up).
+            CASHUP_TENDERS: { code: '80604' },
         },
         CASH_UP_SALES_NON_BANKABLE: { code: '3048' },
         DENOMINATIONS: { code: '80630' },

@@ -357,10 +357,11 @@ export async function getCashUpTenders(props: CashUpTendersFilter): Promise<GetC
     ).data;
 }
 
-export const useGetCashUpTenders = (props: CashUpTendersFilter) => {
+export const useGetCashUpTenders = (props: CashUpTendersFilter, options?: { enabled?: boolean }) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.cashUp.tenders.url), props],
         queryFn: async () => await getCashUpTenders(props),
+        ...(options?.enabled !== undefined ? { enabled: options.enabled } : {}),
     });
 };
 

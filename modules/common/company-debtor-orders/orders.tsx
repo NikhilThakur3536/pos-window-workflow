@@ -1646,9 +1646,7 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                                                                   {item?.allocatedQuantity ?? '—'}
                                                               </td>
                                                               <td className="py-1 text-right tabular-nums">
-                                                                  {(item?.shortageQuantity ?? 0) > 0
-                                                                      ? item?.shortageQuantity
-                                                                      : '—'}
+                                                                  {(item?.shortageQuantity ?? 0)}
                                                               </td>
                                                               <td className="py-1 text-right">
                                                                   <Input

@@ -62,6 +62,9 @@ import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approv
 import ApprovalDialog from '@/components/approval/ApprovalDialog';
 import OverrideReasonDialog from '@/components/approval/override-reason-dialog';
 import { useOverrideReason } from '@/hooks/use-override-reason';
+import { useNegativeStockOverride, getNegativeStockLines } from '@/hooks/use-negative-stock-override';
+import NegativeStockOverrideDialog from './negative-stock-override-dialog';
+import { useGetSecurityActions } from '@/api-queries/security';
 import { useRouter } from 'next/router';
 import { useResolvePricingMatrix } from '@/api-queries/pricing-policy';
 import { useActiveTillSession, getTillBalanceStatus, isTillSessionActive } from '@/api-queries/till-session';
@@ -269,6 +272,17 @@ export default function POSScreen() {
     const hasDiscountOverrideRef = useRef(false);
     const { overrideReasonOpen, askReason, closeOverrideReason, clearReason } = useOverrideReason();
     const overrideReasonRef = useRef<string | null>(null);
+    // Negative stock override is independent of the discount override, so it keeps its
+    // own reason and refs. Both can be true on the same sale and both reasons are sent.
+    const {
+        negativeStockOverrideOpen,
+        negativeStockRequireReason: negativeStockDialogRequireReason,
+        negativeStockLines,
+        askNegativeStockOverride,
+        closeNegativeStockOverride,
+    } = useNegativeStockOverride();
+    const negativeStockOverrideRef = useRef(false);
+    const negativeStockReasonRef = useRef<string | null>(null);
 
     const [showQuickAddDialog, setShowQuickAddDialog] = useState(false);
     const [quickAddProduct, setQuickAddProduct] = useState<StockDetails | null>(null);
@@ -323,6 +337,22 @@ export default function POSScreen() {
     const [isCommentFieldFocused, setIsCommentFieldFocused] = useState(false);
     const allowCashSaleNegativeStock =
         data?.data?.rows?.find((item) => item.settingOne?.name === 'ALLOW_CASH_SALE_NEGATIVE_STOCK')?.value === true;
+
+    // The POS_NEGATIVE_STOCK_OVERRIDE security action is fetched once when the POS
+    // screen loads. requireReason decides whether the negative-stock override popup
+    // also demands a reason, which is sent with the create payload.
+    const { data: securityActionsData, isPending: isSecurityActionsPending } = useGetSecurityActions();
+    const negativeStockRequireReason = useMemo(() => {
+        // Until the action list arrives we cannot know whether a reason is mandatory.
+        // Fail safe and ask for one: an unnecessary prompt is a minor annoyance, while
+        // omitting the reason is a hard rejection from the create endpoint
+        // ("A reason is required for POS_NEGATIVE_STOCK_OVERRIDE.").
+        if (isSecurityActionsPending || !securityActionsData) return true;
+
+        return Boolean(
+            securityActionsData.data?.find((action) => action.code === NEGATIVE_STOCK_ACTION_CODE)?.requireReason,
+        );
+    }, [securityActionsData, isSecurityActionsPending]);
 
     const calculateLineTotal = useCallback(() => {
         if (!formProduct || !formPrice) return 0;
@@ -1162,6 +1192,9 @@ export default function POSScreen() {
         setHasDiscountOverride(false);
         overrideReasonRef.current = null;
         clearReason();
+        negativeStockOverrideRef.current = false;
+        negativeStockReasonRef.current = null;
+        securityRequestReferenceRef.current = null;
     }, []);
 
     const getAppliedDiscountObj = (data: CashSalesDetails) => ({
@@ -1217,6 +1250,34 @@ export default function POSScreen() {
                         return;
                     }
                     overrideReasonRef.current = enteredReason;
+                }
+
+                // Negative stock: the cart quantity is greater than the available stock.
+                // The cashier decides whether to proceed. A reason is demanded only when
+                // the POS_NEGATIVE_STOCK_OVERRIDE action is configured requireReason: true.
+                // Skipped on an approval retry because it was already confirmed.
+                const negativeStockLines = getNegativeStockLines(cartItems);
+                if (negativeStockLines.length) {
+                    const result = await askNegativeStockOverride(
+                        negativeStockLines.map((item) => ({
+                            id: item.id,
+                            name: item.description || item.itemCode || 'Item',
+                            quantity: item.quantity,
+                            available: item.availableStock ?? item.stockOnHand ?? 0,
+                        })),
+                        negativeStockRequireReason,
+                    );
+
+                    if (!result?.proceed) {
+                        toast.error('Sale cancelled: negative stock override was not accepted.');
+                        return;
+                    }
+
+                    negativeStockOverrideRef.current = true;
+                    negativeStockReasonRef.current = result.reason || null;
+                } else {
+                    negativeStockOverrideRef.current = false;
+                    negativeStockReasonRef.current = null;
                 }
             }
 
@@ -1349,13 +1410,25 @@ export default function POSScreen() {
                 securityReferenceRef || securityRequestReferenceRef.current || generateSecurityReference();
             securityRequestReferenceRef.current = resolvedSecurityReference;
 
-            const payloadWithOverride = hasDiscountOverrideRef.current
-                ? {
-                      ...payload,
-                      reason: overrideReasonRef.current || 'Discount override requested',
-                      securityRequestReference: resolvedSecurityReference,
-                  }
-                : payload;
+            // Discount override -> the cashier's reason + a security request reference.
+            // Negative stock override -> negativeStockOverride: true, plus the reason
+            // when the action is configured requireReason: true. A negative-stock
+            // override is its own security action, so it also carries a reference.
+            // Both can apply to one sale, so the reasons are combined rather than
+            // overwriting each other.
+            const overrideReasons = [
+                negativeStockReasonRef.current,
+                hasDiscountOverrideRef.current ? overrideReasonRef.current || 'Discount override requested' : null,
+            ].filter((value): value is string => Boolean(value));
+
+            const payloadWithOverride = {
+                ...payload,
+                ...(negativeStockOverrideRef.current ? { negativeStockOverride: true } : {}),
+                ...(overrideReasons.length ? { reason: overrideReasons.join(' | ') } : {}),
+                ...(hasDiscountOverrideRef.current || negativeStockOverrideRef.current
+                    ? { securityRequestReference: resolvedSecurityReference }
+                    : {}),
+            };
 
             createCashSales(payloadWithOverride, {
                 onSuccess: async (data) => {
@@ -1561,6 +1634,8 @@ export default function POSScreen() {
             selectedDebtor,
             checkPricingOverride,
             askReason,
+            askNegativeStockOverride,
+            negativeStockRequireReason,
         ],
     );
 
@@ -2693,6 +2768,7 @@ export default function POSScreen() {
                 open={openApproval}
                 onClose={closeApproval}
                 approvalRequestId={approval?.approvalRequestId || undefined}
+                approvals={approval?.approvals}
                 allowedMethods={approval?.allowedMethods}
                 actionLabel={approval?.actionLabel}
                 onApproved={handleCashSaleApproved}
@@ -2702,6 +2778,19 @@ export default function POSScreen() {
                 open={overrideReasonOpen}
                 onConfirm={(reason) => closeOverrideReason(reason)}
                 onCancel={() => closeOverrideReason(null)}
+            />
+
+            <NegativeStockOverrideDialog
+                open={negativeStockOverrideOpen}
+                requireReason={negativeStockDialogRequireReason}
+                lines={negativeStockLines}
+                onConfirm={(result) =>
+                    closeNegativeStockOverride({
+                        proceed: true,
+                        reason: result.reason,
+                    })
+                }
+                onCancel={() => closeNegativeStockOverride(null)}
             />
         </PageLoader>
     );

@@ -11,6 +11,15 @@ import {
     Coins,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import {
+    Table,
+    TableBody,
+    TableCell,
+    TableHead,
+    TableHeader,
+    TableRow,
+} from '@/components/ui/table';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
@@ -37,6 +46,24 @@ import moment from 'moment';
 
 interface TillManagementReportProps {
     moduleCode: string;
+}
+
+export interface TillTransferRecord {
+    id: string;
+    referenceNumber: string | null;
+    tillId: string;
+    safeId: string;
+    amount: string;
+    openingBalance: string;
+    closingBalance: string;
+    reason: string | null;
+    status: string;
+    type: string; // e.g. TILL_TO_SAFE
+    cashFlow: string; // e.g. CASH_IN
+    createdAt: string;
+    Till?: { id: string; name?: string; tillNumber?: string; currentBalance?: number };
+    Safe?: { id: string; name?: string; code?: string; amount?: string };
+    user?: { id: string; firstName?: string; surname?: string; email?: string };
 }
 
 const TillManagementReportModule = ({ moduleCode }: TillManagementReportProps) => {
@@ -232,7 +259,7 @@ const TillManagementReportModule = ({ moduleCode }: TillManagementReportProps) =
                             <>
                                 <Separator className="my-2" />
                                 <div className="text-md font-semibold">Transfers to Safe</div>
-                                <TransfersTable transfers={reports?.transfers || []} />
+                                <TransfersTable transfers={(reports?.transfers || []) as TillTransferRecord[]} />
                             </>
                         ) : null}
                     </>
@@ -289,21 +316,85 @@ function CashierSummary({ rows }: { rows: UserTillReportDetails[] }) {
     );
 }
 
-function TransfersTable({ transfers }: { transfers: Record<string, unknown>[] }) {
+const formatLabel = (value?: string | null) =>
+    value
+        ? value
+              .toLowerCase()
+              .split('_')
+              .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+              .join(' ')
+        : 'N/A';
+
+const statusVariant = (status: string): 'default' | 'secondary' | 'destructive' | 'outline' => {
+    switch (status) {
+        case 'ACTIVE':
+        case 'APPROVED':
+            return 'default';
+        case 'REVERSED':
+        case 'REJECTED':
+            return 'destructive';
+        default:
+            return 'secondary';
+    }
+};
+
+function TransfersTable({ transfers }: { transfers: TillTransferRecord[] }) {
+    const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
+    const money = (v?: string | number | null) => `${currencySymbol} ${Number(v ?? 0).toFixed(2)}`;
+
+    if (transfers.length === 0) {
+        return (
+            <div className="rounded-md border p-3 text-center text-sm text-muted-foreground">
+                No transfers.
+            </div>
+        );
+    }
+
     return (
-        <div className="rounded-md border p-3 text-sm">
-            {transfers.length === 0 ? (
-                <div className="text-center text-muted-foreground">No transfers.</div>
-            ) : (
-                <div className="space-y-1">
-                    {transfers.map((t, idx) => (
-                        <div key={(t.id as string) || idx} className="flex justify-between border-b py-1 last:border-0">
-                            <span>{String(t.tillId || '')}</span>
-                            <span>{String(t.amount ?? '')}</span>
-                        </div>
+        <div className="rounded-md border">
+            <Table>
+                <TableHeader>
+                    <TableRow>
+                        <TableHead>Reference</TableHead>
+                        <TableHead>Till</TableHead>
+                        <TableHead>Safe</TableHead>
+                        <TableHead>Type</TableHead>
+                        <TableHead className="text-right">Amount</TableHead>
+                        <TableHead className="text-right">Opening Balance</TableHead>
+                        <TableHead className="text-right">Closing Balance</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Transferred By</TableHead>
+                        <TableHead>Date</TableHead>
+                        <TableHead>Reason</TableHead>
+                    </TableRow>
+                </TableHeader>
+                <TableBody>
+                    {transfers.map((t) => (
+                        <TableRow key={t.id}>
+                            <TableCell>{t.referenceNumber || 'N/A'}</TableCell>
+                            <TableCell>{t.Till?.name || t.Till?.tillNumber || t.tillId}</TableCell>
+                            <TableCell>
+                                {t.Safe?.name || t.safeId}
+                                {t.Safe?.code ? ` (${t.Safe.code})` : ''}
+                            </TableCell>
+                            <TableCell>{formatLabel(t.type)}</TableCell>
+                            <TableCell className="text-right font-medium">{money(t.amount)}</TableCell>
+                            <TableCell className="text-right">{money(t.openingBalance)}</TableCell>
+                            <TableCell className="text-right">{money(t.closingBalance)}</TableCell>
+                            <TableCell>
+                                <Badge variant={statusVariant(t.status)}>{formatLabel(t.status)}</Badge>
+                            </TableCell>
+                            <TableCell>
+                                {t.user ? `${t.user.firstName ?? ''} ${t.user.surname ?? ''}`.trim() : 'N/A'}
+                            </TableCell>
+                            <TableCell>
+                                {t.createdAt ? moment(t.createdAt).format('DD/MM/YYYY HH:mm') : 'N/A'}
+                            </TableCell>
+                            <TableCell>{t.reason || '-'}</TableCell>
+                        </TableRow>
                     ))}
-                </div>
-            )}
+                </TableBody>
+            </Table>
         </div>
     );
 }

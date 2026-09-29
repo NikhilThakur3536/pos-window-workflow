@@ -1030,8 +1030,25 @@ export const getMenuData = (
                               ? [
                                     {
                                         label: 'Cash-Up',
-                                        href: '/point-of-sale/cash-up',
                                         icon: Calculator,
+                                        subMenuItems: [
+                                            {
+                                                label: 'Cash-Up',
+                                                href: '/point-of-sale/cash-up',
+                                                icon: Calculator,
+                                            },
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.POINT_OF_SALE.CASH_UP.CASHUP_TENDERS.code,
+                                            ) || isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_UP.code)
+                                                ? [
+                                                      {
+                                                          label: 'Cash Tenders',
+                                                          href: '/point-of-sale/cash-up/cash-tenders',
+                                                          icon: Banknote,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
                                     },
                                 ]
                               : []),
@@ -2188,8 +2205,25 @@ export const getMenuData = (
                               ? [
                                     {
                                         label: 'Cash-Up',
-                                        href: '/point-of-sale/cash-up',
                                         icon: Calculator,
+                                        subMenuItems: [
+                                            {
+                                                label: 'Cash-Up',
+                                                href: '/point-of-sale/cash-up',
+                                                icon: Calculator,
+                                            },
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.POINT_OF_SALE.CASH_UP.CASHUP_TENDERS.code,
+                                            ) || isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.CASH_UP.code)
+                                                ? [
+                                                      {
+                                                          label: 'Cash Tenders',
+                                                          href: '/point-of-sale/cash-up/cash-tenders',
+                                                          icon: Banknote,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
                                     },
                                 ]
                               : []),
