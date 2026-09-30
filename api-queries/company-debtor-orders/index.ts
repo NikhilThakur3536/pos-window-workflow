@@ -530,7 +530,11 @@ export interface AllocationPreviewItem {
 }
 
 export interface AllocationPreviewInput {
-    saleOrderId: string;
+    // The preview is keyed by the order id itself, unlike the lifecycle endpoints
+    // that use saleOrderId. Both are sent: id is the sale-order-level identifier the
+    // preview resolves against, and saleOrderId is kept for the same-shape endpoints.
+    id: string;
+    saleOrderId?: string;
     companyDebtorId?: string;
     strategy?: BatchAllocationStrategy;
     items?: Array<{ id?: string; quantity: number }>;

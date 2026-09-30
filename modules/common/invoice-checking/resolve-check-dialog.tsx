@@ -4,7 +4,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
@@ -44,6 +51,9 @@ interface ResolveCheckDialogProps {
     session: InvoiceCheckingSession | null;
     open: boolean;
     onClose: () => void;
+    // Fired once the resolve call is accepted. The company debtor order flow uses
+    // this to post the check straight after the decisions are saved.
+    onResolved?: (session: InvoiceCheckingSession) => void;
 }
 
 const LinkageFields = ({
@@ -73,7 +83,7 @@ const LinkageFields = ({
 
     if (!allowedTypes.length) {
         return (
-            <td className="p-2 text-xs text-muted-foreground" colSpan={2}>
+            <td className="text-muted-foreground p-2 text-xs" colSpan={2}>
                 {action} needs no linked document
             </td>
         );
@@ -82,7 +92,10 @@ const LinkageFields = ({
     return (
         <>
             <td className="p-2">
-                <Select value={linkedDocumentType || ''} onValueChange={(value) => onTypeChange(value as InvoiceLinkedDocumentType)}>
+                <Select
+                    value={linkedDocumentType || ''}
+                    onValueChange={(value) => onTypeChange(value as InvoiceLinkedDocumentType)}
+                >
                     <SelectTrigger className="h-8 w-44">
                         <SelectValue placeholder="Select doc" />
                     </SelectTrigger>
@@ -96,14 +109,12 @@ const LinkageFields = ({
                 </Select>
             </td>
             <td className="p-2">
-                <Select
-                    value={linkedDocumentId || ''}
-                    onValueChange={onIdChange}
-                    disabled={!linkedDocumentType}
-                >
+                <Select value={linkedDocumentId || ''} onValueChange={onIdChange} disabled={!linkedDocumentType}>
                     <SelectTrigger className="h-8 w-44">
                         <SelectValue
-                            placeholder={!linkedDocumentType ? 'Pick a type first' : isFetching ? 'Loading…' : 'Select document'}
+                            placeholder={
+                                !linkedDocumentType ? 'Pick a type first' : isFetching ? 'Loading…' : 'Select document'
+                            }
                         />
                     </SelectTrigger>
                     <SelectContent>
@@ -115,7 +126,9 @@ const LinkageFields = ({
                         {documents.map((doc) => (
                             <SelectItem key={doc.value} value={doc.value}>
                                 <span className="block truncate font-medium">{doc.label}</span>
-                                {doc.meta ? <span className="block truncate text-xs text-muted-foreground">{doc.meta}</span> : null}
+                                {doc.meta ? (
+                                    <span className="text-muted-foreground block truncate text-xs">{doc.meta}</span>
+                                ) : null}
                             </SelectItem>
                         ))}
                     </SelectContent>
@@ -125,7 +138,7 @@ const LinkageFields = ({
     );
 };
 
-const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps) => {
+const ResolveCheckDialog = ({ session, open, onClose, onResolved }: ResolveCheckDialogProps) => {
     const resolveMutation = useResolveInvoiceCheck();
     const { approval, openApproval, closeApproval, setApproval } = useApprovalRequired();
 
@@ -169,9 +182,10 @@ const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps)
             const allowedTypes = linkedDocumentTypesForAction(action);
             // Drop legacy linkage (RETURN_NOTE, CREDIT_NOTE_REQ, RETURN_ORDER, OTHER)
             // that is not valid for this action.
-            const existingType = INVOICE_LINKED_DOCUMENT_TYPES.find((t) => t === existingResolution?.linkedDocumentType);
-            const linkedDocumentType =
-                existingType && allowedTypes.includes(existingType) ? existingType : undefined;
+            const existingType = INVOICE_LINKED_DOCUMENT_TYPES.find(
+                (t) => t === existingResolution?.linkedDocumentType,
+            );
+            const linkedDocumentType = existingType && allowedTypes.includes(existingType) ? existingType : undefined;
 
             return {
                 discrepancyId: d.id,
@@ -237,12 +251,16 @@ const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps)
         }),
     });
 
-    const handleSuccess = (data: { success: boolean; message?: string }) => {
+    const handleSuccess = (data: { success: boolean; message?: string; data?: InvoiceCheckingSession }) => {
         if (data?.success) {
             toast.success('Discrepancies resolved');
             setIsPending(false);
             pendingMetaRef.current = null;
             onClose();
+            // Resolve only records the decision, so hand the refreshed session back to
+            // the caller to decide what happens next (the order flow posts the check).
+            const resolved = data.data || detailSession || session;
+            if (resolved) onResolved?.(resolved);
         } else {
             toast.error(data?.message || 'Resolve failed');
         }
@@ -274,11 +292,11 @@ const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps)
         for (const r of rows) {
             const label = r.description || `discrepancy ${r.sequenceNo ?? ''}`.trim() || 'a discrepancy';
             if (!r.quantity || r.quantity <= 0) return toast.error(`Enter the quantity to resolve for ${label}`);
-            if (r.quantity > r.availableQty) return toast.error(`Quantity exceeds the resolvable quantity for ${label}`);
+            if (r.quantity > r.availableQty)
+                return toast.error(`Quantity exceeds the resolvable quantity for ${label}`);
             // The documented resolve payload carries a free-text reason; the master
             // reason id stays optional so either alone is enough.
-            if (!r.reasonId && !r.reason?.trim())
-                return toast.error(`Select or type a resolution reason for ${label}`);
+            if (!r.reasonId && !r.reason?.trim()) return toast.error(`Select or type a resolution reason for ${label}`);
             if (linkedDocumentTypesForAction(r.action).length > 0) {
                 if (!r.linkedDocumentType)
                     return toast.error(
@@ -333,14 +351,16 @@ const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps)
                         <DialogTitle>Resolve Discrepancies</DialogTitle>
                         <DialogDescription>
                             {session?.sourceDocumentNumber || session?.sourceDocumentId || session?.id} ·{' '}
-                            {rows.length ? `${rows.length} discrepancy(ies) · ${totalResolved} unit(s) to resolve` : 'No discrepancies'}
+                            {rows.length
+                                ? `${rows.length} discrepancy(ies) · ${totalResolved} unit(s) to resolve`
+                                : 'No discrepancies'}
                         </DialogDescription>
                     </DialogHeader>
 
                     {rows.length ? (
                         <div className="max-h-[55vh] overflow-auto rounded-md border">
                             <table className="w-full min-w-[1080px] text-sm">
-                                <thead className="border-b text-xs text-muted-foreground">
+                                <thead className="text-muted-foreground border-b text-xs">
                                     <tr className="text-left">
                                         <th className="p-2">Description</th>
                                         <th className="p-2">Action</th>
@@ -353,10 +373,13 @@ const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps)
                                 </thead>
                                 <tbody>
                                     {rows.map((row, index) => (
-                                        <tr key={`${row.discrepancyId || ''}-${row.sequenceNo || index}`} className="border-b align-top">
+                                        <tr
+                                            key={`${row.discrepancyId || ''}-${row.sequenceNo || index}`}
+                                            className="border-b align-top"
+                                        >
                                             <td className="max-w-[200px] truncate p-2">
                                                 <div className="truncate">{row.description || '—'}</div>
-                                                <div className="text-xs text-muted-foreground">
+                                                <div className="text-muted-foreground text-xs">
                                                     {row.expectedQuantity ? `Expected ${row.expectedQuantity}` : ''}
                                                     {row.availableQty ? ` · To resolve ${row.availableQty}` : ''}
                                                 </div>
@@ -364,7 +387,9 @@ const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps)
                                             <td className="p-2">
                                                 <Select
                                                     value={row.action}
-                                                    onValueChange={(value) => updateAction(index, value as InvoiceDiscrepancyAction)}
+                                                    onValueChange={(value) =>
+                                                        updateAction(index, value as InvoiceDiscrepancyAction)
+                                                    }
                                                 >
                                                     <SelectTrigger className="h-8 w-32">
                                                         <SelectValue />
@@ -385,7 +410,9 @@ const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps)
                                                     max={row.availableQty}
                                                     className="h-8 w-24 text-right"
                                                     value={row.quantity || ''}
-                                                    onChange={(e) => updateRow(index, { quantity: Number(e.target.value) || 0 })}
+                                                    onChange={(e) =>
+                                                        updateRow(index, { quantity: Number(e.target.value) || 0 })
+                                                    }
                                                 />
                                             </td>
                                             <td className="p-2">
@@ -394,7 +421,8 @@ const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps)
                                                     onValueChange={(value) => {
                                                         if (value === 'none') return updateRow(index, { reasonId: '' });
                                                         const match = reasonOptions.find((r) => r.id === value);
-                                                        const label = match?.reason || match?.name || match?.description || '';
+                                                        const label =
+                                                            match?.reason || match?.name || match?.description || '';
                                                         updateRow(index, { reasonId: value, reason: label });
                                                     }}
                                                 >
@@ -432,7 +460,7 @@ const ResolveCheckDialog = ({ session, open, onClose }: ResolveCheckDialogProps)
                             </table>
                         </div>
                     ) : (
-                        <p className="py-6 text-center text-sm text-muted-foreground">
+                        <p className="text-muted-foreground py-6 text-center text-sm">
                             Every line on this check already matches, or its variance has been fully resolved.
                         </p>
                     )}

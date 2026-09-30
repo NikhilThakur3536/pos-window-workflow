@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -36,6 +36,7 @@ import {
     type InvoiceCheckingSession,
 } from '@/api-queries/invoice-checking';
 import RecordCheckDialog from '../invoice-checking/record-check-dialog';
+import ResolveCheckDialog from '../invoice-checking/resolve-check-dialog';
 import type { CompanyCreditor } from '@/types';
 import { useDebtorList } from '@/api-queries/debtor';
 import { useGetUsers } from '@/api-queries/user';
@@ -1100,6 +1101,12 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
     const [clientEventId] = useState(
         () => `${record.clientDocumentId || record.id}-${kind.toUpperCase()}-${Date.now()}`,
     );
+    // The pick endpoint is additionally guarded by its own event id. It is minted on the
+    // first "Confirm Pick" rather than on mount, so a pick the user walks away from
+    // never consumes an id. Retries of that same pick (network error, or re-sending
+    // after an approval) reuse it, and a new pick action mounts a fresh dialog and
+    // therefore gets a new id.
+    const pickClientEventIdRef = useRef<string | null>(null);
     const okMessage = ACTION_OK_MESSAGES[kind] || 'Action successful';
     const actionLabel = ACTION_TITLES[kind] || 'Order action';
 
@@ -1160,6 +1167,9 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
     // to validate the dispatch lines against.
     const [postedSession, setPostedSession] = useState<InvoiceCheckingSession | null>(null);
     const [pendingPostId, setPendingPostId] = useState('');
+    // Any discrepancy the check leaves OPEN has to be decided before the check can
+    // be posted, so the recorded session parks here until the resolve call is done.
+    const [resolveTarget, setResolveTarget] = useState<InvoiceCheckingSession | null>(null);
     const [isPostingCheck, setIsPostingCheck] = useState(false);
     const [notes, setNotes] = useState('');
     const [cancelNotes, setCancelNotes] = useState('');
@@ -1177,6 +1187,7 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
         setIsPreviewingAllocation(true);
         allocationPreview
             .mutateAsync({
+                id: saleOrderId,
                 saleOrderId,
                 ...(companyDebtorId ? { companyDebtorId } : {}),
                 strategy: allocStrategy,
@@ -1265,7 +1276,14 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
         }
         if (kind === 'pick') {
             const items = pickLines.filter((l) => l.quantity > 0).map((l) => ({ id: l.id, quantity: l.quantity }));
-            return pickMut.mutateAsync({ saleOrderId, ...(companyDebtorId ? { companyDebtorId } : {}), items });
+            if (!pickClientEventIdRef.current) pickClientEventIdRef.current = crypto.randomUUID();
+            return pickMut.mutateAsync({
+                saleOrderId,
+                ...(companyDebtorId ? { companyDebtorId } : {}),
+                lifecycleVersion: version,
+                clientEventId: pickClientEventIdRef.current,
+                items,
+            });
         }
         if (kind === 'dispatch') {
             return dispatchMut.mutateAsync({
@@ -1466,6 +1484,27 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
         // validated against, the accepted quantity.
         setPostedSession(session);
         setPendingPostId(sessionId);
+
+        // A check can only be posted once every discrepancy has a decision. Anything
+        // still OPEN (short, damaged, over) opens the resolve dialog first, and the
+        // post is picked up again from onResolved.
+        const openDiscrepancies = (session.discrepancies || []).filter((d) => d.status === 'OPEN');
+        if (openDiscrepancies.length) {
+            setResolveTarget(session);
+            return;
+        }
+        tryPostCheck(sessionId);
+    };
+
+    const handleCheckResolved = (resolved: InvoiceCheckingSession) => {
+        setResolveTarget(null);
+        const sessionId = resolved?.id || pendingPostId;
+        if (!sessionId) {
+            toast.error('Resolved, but no session id was returned');
+            return;
+        }
+        setPendingPostId(sessionId);
+        setPostedSession(resolved);
         tryPostCheck(sessionId);
     };
 
@@ -1646,7 +1685,7 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                                                                   {item?.allocatedQuantity ?? '—'}
                                                               </td>
                                                               <td className="py-1 text-right tabular-nums">
-                                                                  {(item?.shortageQuantity ?? 0)}
+                                                                  {item?.shortageQuantity ?? 0}
                                                               </td>
                                                               <td className="py-1 text-right">
                                                                   <Input
@@ -1961,6 +2000,12 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                 open={!!checkingSession}
                 onClose={() => setCheckingSession(null)}
                 onRecorded={handleCheckingRecorded}
+            />
+            <ResolveCheckDialog
+                session={resolveTarget}
+                open={!!resolveTarget}
+                onClose={() => setResolveTarget(null)}
+                onResolved={handleCheckResolved}
             />
             <ApprovalDialog
                 open={postApprovalCtl.openApproval}
