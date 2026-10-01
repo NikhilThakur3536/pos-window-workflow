@@ -96,13 +96,70 @@ const ActionCell = ({ row }: { row: StockInventoryDetails }) => {
 };
 
 // Stable column definitions: created once, never re-created on state change.
+// const columns: ColumnDef<StockInventoryDetails>[] = [
+//     {
+//         accessorKey: 'CompanyStockDetail.description',
+//         header: 'Stock Details',
+//         cell: ({ row }) => {
+//             const name = row?.original?.CompanyStockDetail?.description || 'N/A';
+//             const itemCode = row?.original?.CompanyStockDetail?.itemCode || 'N/A';
+//             return (
+//                 <div className="space-y-1">
+//                     <div className="flex items-center gap-2">
+//                         <Box className="!h-4 !w-4" />
+//                         {name || 'N/A'}
+//                     </div>
+//                     <div className="flex items-center gap-2">
+//                         <QrCode className="!h-4 !w-4" /> {itemCode || 'N/A'}
+//                     </div>
+//                 </div>
+//             );
+//         },
+//     },
+//     {
+//         accessorKey: 'warehouse.warehouse',
+//         header: 'Warehouse',
+//         cell: ({ row }) => {
+//             const wh = row?.original?.warehouse;
+//             return <div>{wh?.warehouse || wh?.name || wh?.description || 'N/A'}</div>;
+//         },
+//     },
+//     {
+//         accessorKey: 'stockOnHand',
+//         header: 'Stock On Hand',
+//         cell: ({ row }) => <div className="font-medium">{row.original.stockOnHand}</div>,
+//     },
+//     {
+//         accessorKey: 'availableStock',
+//         header: 'Available',
+//         cell: ({ row }) => <div>{row.original.availableStock}</div>,
+//     },
+//     {
+//         id: 'countedQuantity',
+//         header: () => <div className="min-w-[120px]">Counted Quantity</div>,
+//         cell: ({ row }) => <CountedQuantityCell id={row.original.id} />,
+//     },
+//     {
+//         id: 'remarks',
+//         header: () => <div className="min-w-[160px]">Remarks</div>,
+//         cell: ({ row }) => <RemarksCell id={row.original.id} />,
+//     },
+//     {
+//         id: 'action',
+//         header: () => <div className="text-center">Action</div>,
+//         cell: ({ row }) => <ActionCell row={row.original} />,
+//     },
+// ];
 const columns: ColumnDef<StockInventoryDetails>[] = [
     {
         accessorKey: 'CompanyStockDetail.description',
         header: 'Stock Details',
         cell: ({ row }) => {
-            const name = row?.original?.CompanyStockDetail?.description || 'N/A';
-            const itemCode = row?.original?.CompanyStockDetail?.itemCode || 'N/A';
+            const name =
+                row?.original?.CompanyStockDetail?.description || 'N/A';
+            const itemCode =
+                row?.original?.CompanyStockDetail?.itemCode || 'N/A';
+
             return (
                 <div className="space-y-1">
                     <div className="flex items-center gap-2">
@@ -110,7 +167,8 @@ const columns: ColumnDef<StockInventoryDetails>[] = [
                         {name || 'N/A'}
                     </div>
                     <div className="flex items-center gap-2">
-                        <QrCode className="!h-4 !w-4" /> {itemCode || 'N/A'}
+                        <QrCode className="!h-4 !w-4" />
+                        {itemCode || 'N/A'}
                     </div>
                 </div>
             );
@@ -121,33 +179,168 @@ const columns: ColumnDef<StockInventoryDetails>[] = [
         header: 'Warehouse',
         cell: ({ row }) => {
             const wh = row?.original?.warehouse;
-            return <div>{wh?.warehouse || wh?.name || wh?.description || 'N/A'}</div>;
+
+            return (
+                <div>
+                    {wh?.warehouse ||
+                        wh?.name ||
+                        wh?.description ||
+                        'N/A'}
+                </div>
+            );
         },
     },
     {
         accessorKey: 'stockOnHand',
         header: 'Stock On Hand',
-        cell: ({ row }) => <div className="font-medium">{row.original.stockOnHand}</div>,
+        cell: ({ row }) => (
+            <div className="font-medium">
+                {row.original.stockOnHand}
+            </div>
+        ),
     },
     {
         accessorKey: 'availableStock',
         header: 'Available',
-        cell: ({ row }) => <div>{row.original.availableStock}</div>,
+        cell: ({ row }) => (
+            <div>{row.original.availableStock}</div>
+        ),
     },
+
+    // Expiry Date
+    {
+        accessorKey: 'expiryDate',
+        header: 'Expiry Date',
+        cell: ({ row }) => {
+            const date = row.original.expiryDate;
+
+            return (
+                <div>
+                    {date
+                        ? new Date(date).toLocaleDateString()
+                        : 'N/A'}
+                </div>
+            );
+        },
+    },
+
+    // Last Restock Date
+    {
+        accessorKey: 'lastRestockDate',
+        header: 'Last Restock',
+        cell: ({ row }) => {
+            const date = row.original.lastRestockDate;
+
+            return (
+                <div>
+                    {date
+                        ? new Date(date).toLocaleDateString()
+                        : 'N/A'}
+                </div>
+            );
+        },
+    },
+
+    // Last Sale Date
+    {
+        accessorKey: 'lastSaleDate',
+        header: 'Last Sale',
+        cell: ({ row }) => {
+            const date = row.original.lastSaleDate;
+
+            return (
+                <div>
+                    {date
+                        ? new Date(date).toLocaleDateString()
+                        : 'N/A'}
+                </div>
+            );
+        },
+    },
+
+    // Last Physical Count Date
+    {
+        accessorKey: 'lastPhysicalCountDate',
+        header: 'Last Physical Count',
+        cell: ({ row }) => {
+            const date = row.original.lastPhysicalCountDate;
+
+            return (
+                <div>
+                    {date
+                        ? new Date(date).toLocaleDateString()
+                        : 'N/A'}
+                </div>
+            );
+        },
+    },
+
+    // Created Date
+    {
+        accessorKey: 'createdAt',
+        header: 'Created Date',
+        cell: ({ row }) => {
+            const date = row.original.createdAt;
+
+            return (
+                <div>
+                    {date
+                        ? new Date(date).toLocaleDateString()
+                        : 'N/A'}
+                </div>
+            );
+        },
+    },
+
+    // Updated Date
+    {
+        accessorKey: 'updatedAt',
+        header: 'Updated Date',
+        cell: ({ row }) => {
+            const date = row.original.updatedAt;
+
+            return (
+                <div>
+                    {date
+                        ? new Date(date).toLocaleDateString()
+                        : 'N/A'}
+                </div>
+            );
+        },
+    },
+
     {
         id: 'countedQuantity',
-        header: () => <div className="min-w-[120px]">Counted Quantity</div>,
-        cell: ({ row }) => <CountedQuantityCell id={row.original.id} />,
+        header: () => (
+            <div className="min-w-[120px]">
+                Counted Quantity
+            </div>
+        ),
+        cell: ({ row }) => (
+            <CountedQuantityCell id={row.original.id} />
+        ),
     },
     {
         id: 'remarks',
-        header: () => <div className="min-w-[160px]">Remarks</div>,
-        cell: ({ row }) => <RemarksCell id={row.original.id} />,
+        header: () => (
+            <div className="min-w-[160px]">
+                Remarks
+            </div>
+        ),
+        cell: ({ row }) => (
+            <RemarksCell id={row.original.id} />
+        ),
     },
     {
         id: 'action',
-        header: () => <div className="text-center">Action</div>,
-        cell: ({ row }) => <ActionCell row={row.original} />,
+        header: () => (
+            <div className="text-center">
+                Action
+            </div>
+        ),
+        cell: ({ row }) => (
+            <ActionCell row={row.original} />
+        ),
     },
 ];
 
