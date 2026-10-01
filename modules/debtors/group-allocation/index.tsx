@@ -179,6 +179,7 @@ const GroupAllocationModule = () => {
         selectedReceipt?.CompanyDebtor?.companyDebtorGroupId ||
         selectedReceipt?.CompanyDebtor?.CompanyCreditorSetting?.debtorGroupId ||
         '';
+        const effectiveGroupName = eligibleData?.groupName;
 
     // Authoritative receipt unallocated amount: backend /eligible endpoint can provide the current balance
     const receiptUnallocated = useMemo(() => {
@@ -631,7 +632,7 @@ const GroupAllocationModule = () => {
                                     <span className="text-muted-foreground">
                                         Group mapping from receipt debtor:{' '}
                                         <span className="font-medium text-foreground">
-                                            {effectiveGroupId || 'Not assigned - assign companyDebtorGroupId to debtors'}
+                                            {effectiveGroupName || 'Not assigned - assign companyDebtorGroupId to debtors'}
                                         </span>
                                     </span>
                                 </div>
@@ -894,7 +895,7 @@ const GroupAllocationModule = () => {
                                 </div>
                                 <div>
                                     <Label className="text-xs text-muted-foreground">Receipt</Label>
-                                    <div>{allocationDetail?.receiptNumber || 'N/A'}</div>
+                                    <div>{allocationDetail?.receipt?.referenceNumber || 'N/A'}</div>
                                 </div>
                                 <div>
                                     <Label className="text-xs text-muted-foreground">Allocation Type</Label>

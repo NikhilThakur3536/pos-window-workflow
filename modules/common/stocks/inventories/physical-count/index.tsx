@@ -182,7 +182,10 @@ const PhysicalStockCount = () => {
     const physicalCount = usePhysicalCountStock();
 
     const setCountValue = (id: string, key: 'countedQuantity' | 'remarks', value: string) => {
-        setCounts((prev) => ({ ...prev, [id]: { ...(prev[id] || { countedQuantity: '', remarks: '' }), [key]: value } }));
+        setCounts((prev) => ({
+            ...prev,
+            [id]: { ...(prev[id] || { countedQuantity: '', remarks: '' }), [key]: value },
+        }));
         setSavedIds((prev) => {
             if (!prev[id]) return prev;
             const next = { ...prev };
@@ -218,7 +221,9 @@ const PhysicalStockCount = () => {
                     setIsSavingId(null);
                     if (data.success) {
                         setSavedIds((prev) => ({ ...prev, [row.id]: true }));
-                        setCounts((prev) => (prev[row.id] ? { ...prev, [row.id]: { ...prev[row.id], remarks: '' } } : prev));
+                        setCounts((prev) =>
+                            prev[row.id] ? { ...prev, [row.id]: { ...prev[row.id], remarks: '' } } : prev,
+                        );
                         toast.success('Stock count submitted successfully');
                     } else {
                         toast.error(data.message || 'Stock count submission failed');
@@ -266,6 +271,7 @@ const PhysicalStockCount = () => {
                             setPagination={setPagination}
                             totalRowCount={totalRowCount}
                             onRowClick={handleRowClick}
+                            getRowId={(row) => row.id}
                         >
                             <div className="mb-3 flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-center">
                                 <div className="flex w-full items-center gap-2">
@@ -283,7 +289,7 @@ const PhysicalStockCount = () => {
                                     />
                                 </div>
 
-                                <div className="flex items-center gap-4 text-sm text-muted-foreground">
+                                <div className="text-muted-foreground flex items-center gap-4 text-sm">
                                     <div className="flex items-center gap-1">
                                         <Label className="text-xs">Total Items:</Label>
                                         <span className="font-medium">{totalRowCount}</span>

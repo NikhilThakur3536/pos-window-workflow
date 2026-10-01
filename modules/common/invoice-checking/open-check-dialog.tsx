@@ -4,7 +4,14 @@ import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import SelectPopover from '@/components/select-popover';
 import { toast } from 'sonner';
@@ -19,9 +26,11 @@ import {
 import { useDebtorList } from '@/api-queries/debtor';
 import { useCreditorList } from '@/api-queries/creditor';
 import { useGetWarehouses } from '@/api-queries/warehouse';
+import { useGetCheckingTemplate } from '@/api-queries/company-debtor-orders';
 import { ProductSelection } from '@/modules/common/hoc/product-selection';
 import type { StockDetails } from '@/api-queries/company/stock-details';
 import { useNetworkStore } from '@/stores/network.store';
+import SourceDocumentSelect, { SOURCE_DOCUMENT_LIST_TYPES, toApiSourceDocumentType } from './source-document-select';
 
 interface OpenItem {
     companyStockDetailId: string;
@@ -52,6 +61,7 @@ const OpenInvoiceCheckDialog = ({ open, onClose }: OpenInvoiceCheckDialogProps) 
 
     const openMutation = useOpenInvoiceCheck();
     const validateMutation = useValidateInvoiceSource();
+    const checkingTemplateMutation = useGetCheckingTemplate();
 
     const [sourceDocumentType, setSourceDocumentType] = useState<string>('GRV');
     const [sourceDocumentId, setSourceDocumentId] = useState('');
@@ -105,31 +115,73 @@ const OpenInvoiceCheckDialog = ({ open, onClose }: OpenInvoiceCheckDialogProps) 
         setItems([]);
     };
 
-    const handleValidateSource = () => {
-        if (!sourceDocumentType) return toast.error('Select a source document type');
-        if (!sourceDocumentId) return toast.error('Enter a source document id / number');
+    const applyTemplateItems = (data?: {
+        sourceDocumentNumber?: string;
+        warehouseId?: string | null;
+        companyDebtorId?: string | null;
+        items?: Array<{
+            companyStockDetailId?: string;
+            description?: string;
+            expectedQuantity?: number;
+            expectedUnitPrice?: number;
+            batchNumber?: string;
+            expiryDate?: string;
+        }> | null;
+    }) => {
+        if (!data) return;
+        if (data.sourceDocumentNumber) setSourceDocumentNumber(data.sourceDocumentNumber);
+        if (data.warehouseId) setWarehouseId(data.warehouseId);
+        if (data.companyDebtorId) setCompanyDebtorId(data.companyDebtorId);
+        if (!Array.isArray(data.items) || !data.items.length) {
+            toast.success('Source document validated');
+            return;
+        }
+        setItems(
+            data.items.map((it) => ({
+                companyStockDetailId: it.companyStockDetailId || '',
+                description: it.description || '',
+                expectedQuantity: it.expectedQuantity || 1,
+                expectedUnitPrice: it.expectedUnitPrice || 0,
+                ...(it.batchNumber ? { batchNumber: it.batchNumber } : {}),
+                ...(it.expiryDate ? { expiryDate: it.expiryDate } : {}),
+            })),
+        );
+        toast.success('Source document items loaded');
+    };
 
+    // Store orders read their expected lines from companyDebtorOrder/checking-template;
+    // every other type uses invoiceChecking/validate-source.
+    const handleLoadSourceLines = (documentId: string) => {
+        if (sourceDocumentType === 'SALES_ORDER') {
+            checkingTemplateMutation.mutate(
+                {
+                    saleOrderId: documentId,
+                    ...(companyDebtorId ? { companyDebtorId } : {}),
+                    direction: direction === 'INCOMING' ? 'INCOMING' : 'OUTGOING',
+                },
+                {
+                    onSuccess: (res) => {
+                        if (res?.success && res.data) {
+                            applyTemplateItems(res.data);
+                        } else {
+                            toast.error(res?.message || 'Could not load the sales order');
+                        }
+                    },
+                    onError: (error: any) => {
+                        toast.error(error?.response?.data?.message || 'Could not load the sales order');
+                    },
+                },
+            );
+            return;
+        }
         validateMutation.mutate(
-            { sourceDocumentType, sourceDocumentId },
+            { sourceDocumentType, sourceDocumentId: documentId },
             {
                 onSuccess: (res) => {
                     if (res?.success) {
                         const data = res.data;
-                        if (data?.sourceDocumentNumber) setSourceDocumentNumber(data.sourceDocumentNumber);
                         if (data?.notes) setNotes(data.notes);
-                        if (Array.isArray(data?.items) && data.items.length) {
-                            setItems(
-                                data.items.map((it) => ({
-                                    companyStockDetailId: it.companyStockDetailId || '',
-                                    description: it.description || '',
-                                    expectedQuantity: it.expectedQuantity || 1,
-                                    expectedUnitPrice: it.expectedUnitPrice || 0,
-                                })),
-                            );
-                            toast.success('Source document items loaded');
-                        } else {
-                            toast.success('Source document validated');
-                        }
+                        applyTemplateItems(data);
                     } else {
                         toast.error(res?.message || 'Validation failed');
                     }
@@ -158,8 +210,9 @@ const OpenInvoiceCheckDialog = ({ open, onClose }: OpenInvoiceCheckDialogProps) 
             return toast.error('Expected quantity must be at least 1');
 
         const payload: OpenInvoiceCheckInput = {
-            clientDocumentId: typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `IC-${Date.now()}`,
-            sourceDocumentType,
+            clientDocumentId:
+                typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : `IC-${Date.now()}`,
+            sourceDocumentType: toApiSourceDocumentType(sourceDocumentType),
             ...(sourceDocumentId ? { sourceDocumentId } : {}),
             ...(sourceDocumentNumber ? { sourceDocumentNumber } : {}),
             direction,
@@ -205,8 +258,8 @@ const OpenInvoiceCheckDialog = ({ open, onClose }: OpenInvoiceCheckDialogProps) 
                         <DialogTitle>Open Invoice Check</DialogTitle>
                         <DialogDescription>
                             Start a new invoice-checking session from a source document. The received goods are counted
-                            (checked), discrepancies are resolved and the session is approved by a manager before the goods
-                            are accepted.
+                            (checked), discrepancies are resolved and the session is approved by a manager before the
+                            goods are accepted.
                         </DialogDescription>
                     </DialogHeader>
 
@@ -221,20 +274,45 @@ const OpenInvoiceCheckDialog = ({ open, onClose }: OpenInvoiceCheckDialogProps) 
                                     <SelectContent>
                                         {INVOICE_SOURCE_DOCUMENT_TYPES.map((type) => (
                                             <SelectItem key={type} value={type}>
-                                                {type === 'GRV' ? 'GRV / Goods Received' : type.split('_').map((w) => w[0] + w.slice(1).toLowerCase()).join(' ')}
+                                                {type === 'GRV'
+                                                    ? 'GRV / Goods Received'
+                                                    : type
+                                                          .split('_')
+                                                          .map((w) => w[0] + w.slice(1).toLowerCase())
+                                                          .join(' ')}
                                             </SelectItem>
                                         ))}
                                     </SelectContent>
                                 </Select>
                             </div>
                             <div>
-                                <Label className="text-sm font-medium">Source Document Id / No.</Label>
-                                <Input
-                                    className="mt-1"
-                                    placeholder="e.g. GRV-000123"
+                                <SourceDocumentSelect
+                                    sourceDocumentType={sourceDocumentType}
+                                    companyDebtorId={companyDebtorId || undefined}
+                                    companyCreditorId={companyCreditorId || undefined}
+                                    disabled={isPending}
                                     value={sourceDocumentId}
-                                    onChange={(e) => setSourceDocumentId(e.target.value)}
+                                    onSelect={(option) => {
+                                        setSourceDocumentId(option?.id || '');
+                                        setSourceDocumentNumber(option?.number || '');
+                                        setItems([]);
+                                        setNotes('');
+                                        // the picked document is known good, so pull its lines right away
+                                        if (option?.id) handleLoadSourceLines(option.id);
+                                    }}
                                 />
+                                {!SOURCE_DOCUMENT_LIST_TYPES.includes(sourceDocumentType) && (
+                                    <div className="mt-1">
+                                        <Input
+                                            placeholder="e.g. DN-000123"
+                                            value={sourceDocumentId}
+                                            onChange={(e) => {
+                                                setSourceDocumentId(e.target.value);
+                                                setItems([]);
+                                            }}
+                                        />
+                                    </div>
+                                )}
                             </div>
                             <div>
                                 <Label className="text-sm font-medium">Direction</Label>
@@ -296,7 +374,14 @@ const OpenInvoiceCheckDialog = ({ open, onClose }: OpenInvoiceCheckDialogProps) 
                                             selectedValue={warehouseId || ''}
                                             options={warehouses.map((w: any) => ({
                                                 label: String(
-                                                    (w.warehouse || w.description || w.name || w.code || w.id || '').trim(),
+                                                    (
+                                                        w.warehouse ||
+                                                        w.description ||
+                                                        w.name ||
+                                                        w.code ||
+                                                        w.id ||
+                                                        ''
+                                                    ).trim(),
                                                 ),
                                                 value: w.id,
                                             }))}
@@ -304,8 +389,14 @@ const OpenInvoiceCheckDialog = ({ open, onClose }: OpenInvoiceCheckDialogProps) 
                                         />
                                     </div>
                                 </div>
-                                <Button type="button" variant="outline" size="sm" onClick={handleValidateSource} disabled={validateMutation.isPending}>
-                                    {validateMutation.isPending ? (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    onClick={() => handleLoadSourceLines(sourceDocumentId)}
+                                    disabled={validateMutation.isPending || checkingTemplateMutation.isPending}
+                                >
+                                    {validateMutation.isPending || checkingTemplateMutation.isPending ? (
                                         <Loader2 className="mr-1 h-4 w-4 animate-spin" />
                                     ) : (
                                         <SearchCheck className="mr-1 h-4 w-4" />
@@ -329,7 +420,7 @@ const OpenInvoiceCheckDialog = ({ open, onClose }: OpenInvoiceCheckDialogProps) 
                             <Button variant="outline" size="sm" onClick={() => setIsProductSelectionOpen(true)}>
                                 <Plus className="mr-1 h-4 w-4" /> Add Product
                             </Button>
-                            <span className="text-sm text-muted-foreground">
+                            <span className="text-muted-foreground text-sm">
                                 {items.length} line(s) · {totalQuantity} expected unit(s)
                             </span>
                         </div>
@@ -337,7 +428,7 @@ const OpenInvoiceCheckDialog = ({ open, onClose }: OpenInvoiceCheckDialogProps) 
                         {items.length ? (
                             <div className="max-h-[38vh] overflow-y-auto rounded-md border">
                                 <table className="w-full text-sm">
-                                    <thead className="border-b text-xs text-muted-foreground">
+                                    <thead className="text-muted-foreground border-b text-xs">
                                         <tr className="text-left">
                                             <th className="p-2">Code</th>
                                             <th className="p-2">Description</th>
@@ -359,7 +450,11 @@ const OpenInvoiceCheckDialog = ({ open, onClose }: OpenInvoiceCheckDialogProps) 
                                                         min={1}
                                                         className="h-8 w-20 text-right"
                                                         value={it.expectedQuantity || ''}
-                                                        onChange={(e) => updateItem(index, { expectedQuantity: Number(e.target.value) || 0 })}
+                                                        onChange={(e) =>
+                                                            updateItem(index, {
+                                                                expectedQuantity: Number(e.target.value) || 0,
+                                                            })
+                                                        }
                                                     />
                                                 </td>
                                                 <td className="p-2">
@@ -369,14 +464,20 @@ const OpenInvoiceCheckDialog = ({ open, onClose }: OpenInvoiceCheckDialogProps) 
                                                         step="0.01"
                                                         className="h-8 w-24 text-right"
                                                         value={it.expectedUnitPrice ?? ''}
-                                                        onChange={(e) => updateItem(index, { expectedUnitPrice: Number(e.target.value) || 0 })}
+                                                        onChange={(e) =>
+                                                            updateItem(index, {
+                                                                expectedUnitPrice: Number(e.target.value) || 0,
+                                                            })
+                                                        }
                                                     />
                                                 </td>
                                                 <td className="p-2">
                                                     <Input
                                                         className="h-8 w-28"
                                                         value={it.batchNumber || ''}
-                                                        onChange={(e) => updateItem(index, { batchNumber: e.target.value })}
+                                                        onChange={(e) =>
+                                                            updateItem(index, { batchNumber: e.target.value })
+                                                        }
                                                     />
                                                 </td>
                                                 <td className="p-2">
@@ -384,7 +485,9 @@ const OpenInvoiceCheckDialog = ({ open, onClose }: OpenInvoiceCheckDialogProps) 
                                                         type="date"
                                                         className="h-8 w-36"
                                                         value={it.expiryDate || ''}
-                                                        onChange={(e) => updateItem(index, { expiryDate: e.target.value })}
+                                                        onChange={(e) =>
+                                                            updateItem(index, { expiryDate: e.target.value })
+                                                        }
                                                     />
                                                 </td>
                                                 <td className="p-2 text-center">
@@ -417,7 +520,12 @@ const OpenInvoiceCheckDialog = ({ open, onClose }: OpenInvoiceCheckDialogProps) 
                         >
                             Cancel
                         </Button>
-                        <Button type="button" className="bg-blue-600 hover:bg-blue-700" onClick={handleSubmit} disabled={isPending || openMutation.isPending}>
+                        <Button
+                            type="button"
+                            className="bg-blue-600 hover:bg-blue-700"
+                            onClick={handleSubmit}
+                            disabled={isPending || openMutation.isPending}
+                        >
                             {isPending || openMutation.isPending ? (
                                 <>
                                     <Loader2 className="mr-1 h-4 w-4 animate-spin" /> Opening…

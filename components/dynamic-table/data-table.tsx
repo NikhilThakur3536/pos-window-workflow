@@ -143,6 +143,10 @@ interface DataTableProps<TData, TQuery> {
     viewColumns?: boolean;
     children?: ReactNode;
     rowClassName?: (rowData: TData, row: Row<TData>) => string;
+    // Optional stable row identity. Without it react-table falls back to the row
+    // index, so a row can get a new key when the page/filter changes and its cells
+    // remount (which drops focus from any input the user is typing in).
+    getRowId?: (row: TData, index: number) => string;
 }
 
 // Module-level stable reference. A default parameter value like `data = []`
@@ -164,6 +168,7 @@ export function DataTable<TData, TQuery>({
     viewColumns = true,
     rowClassName,
     children,
+    getRowId,
 }: DataTableProps<TData, TQuery>) {
     // Memoize the table state to prevent unnecessary re-renders. When the
     // caller does not pass `pagination`/`setPagination` (client-side,
@@ -199,6 +204,7 @@ export function DataTable<TData, TQuery>({
         () => ({
             data,
             columns,
+            ...(getRowId ? { getRowId: (original: TData, index: number) => getRowId(original, index) } : {}),
             getCoreRowModel: getCoreRowModel(),
             getSortedRowModel: getSortedRowModel(),
             getPaginationRowModel: getPaginationRowModel(),
@@ -208,7 +214,7 @@ export function DataTable<TData, TQuery>({
             pageCount,
             state: tableState,
         }),
-        [data, columns, setPagination, manualPagination, pageCount, tableState],
+        [data, columns, getRowId, setPagination, manualPagination, pageCount, tableState],
     );
 
     const table = useReactTable(tableConfig);

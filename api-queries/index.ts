@@ -5,24 +5,25 @@ import { useTerminalConfigsState } from '@/stores/terminal.store';
 import { useTillSessionState } from '@/stores/till-session.store';
 import axios, { AxiosError } from 'axios';
 import { toast } from 'sonner';
- 
+
 // Only Online
- 
+
 export const axiosInstance = axios.create();
- 
+
 axiosInstance.interceptors.request.use((config) => {
     // const { online } = useNetworkStore.getState();
     // if (!online) {
     //     return Promise.reject(new Error('Offline mode — API call skipped'));
     // }
- 
+
     config.baseURL = getApiBaseUrl();
- 
-// When Online
+
+    // When Online
     const token = useAuthUser.getState().user?.token;
     const companyId = useAuthUser.getState().company?.id;
     const terminalId =
-        useTillSessionState.getState().tillSession?.till?.terminalId || useTerminalConfigsState.getState().uniqueDeviceId;
+        useTillSessionState.getState().tillSession?.till?.terminalId ||
+        useTerminalConfigsState.getState().uniqueDeviceId;
 
     if (token) config.headers.Authorization = `Bearer ${token}`;
     if (companyId) config.headers['Company-Id'] = companyId;
@@ -32,54 +33,54 @@ axiosInstance.interceptors.request.use((config) => {
     if (isTillScoped && !config.headers['Terminal-Id'] && terminalId) config.headers['Terminal-Id'] = terminalId;
     return config;
 });
- 
 
 export const axiosNetworkInstance = axios.create();
- 
+
 axiosNetworkInstance.interceptors.request.use((config) => {
-    config.baseURL = getApiBaseUrl(); 
- 
+    config.baseURL = getApiBaseUrl();
+
     const token = useAuthUser.getState().user?.token;
     const companyId = useAuthUser.getState().company?.id;
- 
+
     if (token) config.headers.Authorization = `Bearer ${token}`;
     if (companyId) config.headers['Company-Id'] = companyId;
     return config;
 });
- 
+
 // Form Data
- 
+
 export const axiosFormDataInstance = axios.create({
     headers: {
         'Content-Type': 'multipart/form-data',
     },
 });
- 
+
 axiosFormDataInstance.interceptors.request.use((config) => {
-    config.baseURL = `${getApiBaseUrl()}/api`; 
- 
+    config.baseURL = `${getApiBaseUrl()}/api`;
+
     const { online } = useNetworkStore.getState();
     if (!online) {
         return Promise.reject(new Error('Offline mode — API call skipped'));
     }
- 
+
     const token = useAuthUser.getState().user?.token;
     const companyId = useAuthUser.getState().company?.id;
     const terminalId =
-        useTillSessionState.getState().tillSession?.till?.terminalId || useTerminalConfigsState.getState().uniqueDeviceId;
- 
+        useTillSessionState.getState().tillSession?.till?.terminalId ||
+        useTerminalConfigsState.getState().uniqueDeviceId;
+
     if (token) config.headers.Authorization = `Bearer ${token}`;
     if (companyId) config.headers['Company-Id'] = companyId;
     // Terminal-Id identifies a till for POS / till requests only. NST endpoints resolve
     // their own store scope from Company-Id, so the header is left off them.
     const isTillScoped = !config.url?.includes('/api/company/stockDisposition');
     if (isTillScoped && !config.headers['Terminal-Id'] && terminalId) config.headers['Terminal-Id'] = terminalId;
- 
+
     return config;
 });
- 
+
 // Handle Error
- 
+
 export const handleError = (message: string, error: unknown) => {
     if (error instanceof Error) toast.error(message, { description: error.message });
     else if (error instanceof AxiosError) toast.error(message, { description: error.response?.data?.error });
@@ -115,9 +116,9 @@ export const apiUrls = {
             },
         },
     },
-    DocumentPrint:{
- url: "api/company/documentPrint/print",
-        method: "POST",
+    DocumentPrint: {
+        url: 'api/company/documentPrint/print',
+        method: 'POST',
     },
 
     // Locations
@@ -394,16 +395,14 @@ export const apiUrls = {
                 url: '/api/company/reports/inventory-summary',
                 method: 'POST' as const,
             },
-             xReport: {
-    url: "/api/company/reports/x-report",
-    method: "POST",
-  },
-    posReports: {
-    url: "/api/company/reports/pos-reports",
-    method: "POST",
-  },
-
-
+            xReport: {
+                url: '/api/company/reports/x-report',
+                method: 'POST',
+            },
+            posReports: {
+                url: '/api/company/reports/pos-reports',
+                method: 'POST',
+            },
         },
     } as const,
     vendors: {
@@ -2209,148 +2208,146 @@ export const apiUrls = {
         report: { url: '/api/company/stockDisposition/report', method: 'post' },
     },
 
-    location:{
-
+    location: {
         country: {
-        list: {
-            url: '/api/company/location/country/list',
-            method: 'post',
+            list: {
+                url: '/api/company/location/country/list',
+                method: 'post',
+            },
+            create: {
+                url: '/api/company/location/country/add',
+                method: 'post',
+            },
+            get: {
+                url: '/api/company/location/country/get',
+                method: 'post',
+            },
+            update: {
+                url: '/api/company/location/country/edit',
+                method: 'post',
+            },
+            delete: {
+                url: '/api/company/location/country/remove',
+                method: 'post',
+            },
         },
-        create: {
-            url: '/api/company/location/country/add',
-            method: 'post',
-        },
-        get: {
-            url: '/api/company/location/country/get',
-            method: 'post',
-        },
-        update: {
-            url: '/api/company/location/country/edit',
-            method: 'post',
-        },
-        delete: {
-            url: '/api/company/location/country/remove',
-            method: 'post',
-        },
-    },
- 
-    state: {
-        list: {
-            url: '/api/company/location/state/list',
-            method: 'post',
-        },
-        create: {
-            url: '/api/company/location/state/add',
-            method: 'post',
-        },
-        get: {
-            url: '/api/company/location/state/get',
-            method: 'post',
-        },
-        update: {
-            url: '/api/company/location/state/edit',
-            method: 'post',
-        },
-        delete: {
-            url: '/api/company/location/state/remove',
-            method: 'post',
-        },
-    },
- 
-    district: {
-        list: {
-            url: '/api/company/location/district/list',
-            method: 'post',
-        },
-        create: {
-            url: '/api/company/location/district/add',
-            method: 'post',
-        },
-        get: {
-            url: '/api/company/location/district/get',
-            method: 'post',
-        },
-        update: {
-            url: '/api/company/location/district/edit',
-            method: 'post',
-        },
-        delete: {
-            url: '/api/company/location/district/remove',
-            method: 'post',
-        },
-    },
- 
-    city: {
-        list: {
-            url: '/api/company/location/city/list',
-            method: 'post',
-        },
-        create: {
-            url: '/api/company/location/city/add',
-            method: 'post',
-        },
-        get: {
-            url: '/api/company/location/city/get',
-            method: 'post',
-        },
-        update: {
-            url: '/api/company/location/city/edit',
-            method: 'post',
-        },
-        delete: {
-            url: '/api/company/location/city/remove',
-            method: 'post',
-        },
-    },
- 
-    area: {
-        list: {
-            url: '/api/company/location/area/list',
-            method: 'post',
-        },
-        create: {
-            url: '/api/company/location/area/add',
-            method: 'post',
-        },
-        get: {
-            url: '/api/company/location/area/get',
-            method: 'post',
-        },
-        update: {
-            url: '/api/company/location/area/edit',
-            method: 'post',
-        },
-        delete: {
-            url: '/api/company/location/area/remove',
-            method: 'post',
-        },
-    },
- 
 
-    region: {
-        list: {
-            url: '/api/company/location/region/list',
-            method: 'post',
+        state: {
+            list: {
+                url: '/api/company/location/state/list',
+                method: 'post',
+            },
+            create: {
+                url: '/api/company/location/state/add',
+                method: 'post',
+            },
+            get: {
+                url: '/api/company/location/state/get',
+                method: 'post',
+            },
+            update: {
+                url: '/api/company/location/state/edit',
+                method: 'post',
+            },
+            delete: {
+                url: '/api/company/location/state/remove',
+                method: 'post',
+            },
         },
-        create: {
-            url: '/api/company/location/region/add',
-            method: 'post',
+
+        district: {
+            list: {
+                url: '/api/company/location/district/list',
+                method: 'post',
+            },
+            create: {
+                url: '/api/company/location/district/add',
+                method: 'post',
+            },
+            get: {
+                url: '/api/company/location/district/get',
+                method: 'post',
+            },
+            update: {
+                url: '/api/company/location/district/edit',
+                method: 'post',
+            },
+            delete: {
+                url: '/api/company/location/district/remove',
+                method: 'post',
+            },
         },
-    },
- 
-    subRegion: {
-        list: {
-            url: '/api/company/location/subRegion/list',
-            method: 'post',
+
+        city: {
+            list: {
+                url: '/api/company/location/city/list',
+                method: 'post',
+            },
+            create: {
+                url: '/api/company/location/city/add',
+                method: 'post',
+            },
+            get: {
+                url: '/api/company/location/city/get',
+                method: 'post',
+            },
+            update: {
+                url: '/api/company/location/city/edit',
+                method: 'post',
+            },
+            delete: {
+                url: '/api/company/location/city/remove',
+                method: 'post',
+            },
         },
-    },
- 
-    locationConfigurations: {
-        list: {
-            url: '/api/company/locationConfiguration/list',
-            method: 'post',
+
+        area: {
+            list: {
+                url: '/api/company/location/area/list',
+                method: 'post',
+            },
+            create: {
+                url: '/api/company/location/area/add',
+                method: 'post',
+            },
+            get: {
+                url: '/api/company/location/area/get',
+                method: 'post',
+            },
+            update: {
+                url: '/api/company/location/area/edit',
+                method: 'post',
+            },
+            delete: {
+                url: '/api/company/location/area/remove',
+                method: 'post',
+            },
         },
-    },
+
+        region: {
+            list: {
+                url: '/api/company/location/region/list',
+                method: 'post',
+            },
+            create: {
+                url: '/api/company/location/region/add',
+                method: 'post',
+            },
+        },
+
+        subRegion: {
+            list: {
+                url: '/api/company/location/subRegion/list',
+                method: 'post',
+            },
+        },
+
+        locationConfigurations: {
+            list: {
+                url: '/api/company/locationConfiguration/list',
+                method: 'post',
+            },
+        },
     },
 
     suspendedSales: {
@@ -2371,7 +2368,6 @@ export const apiUrls = {
             method: 'post',
         },
     },
-    
 
     stockDefaultPrice: {
         list: {
@@ -2667,98 +2663,98 @@ export const apiUrls = {
         method: 'GET',
     },
     companyReports: {
-    // Data Sources
-    listDataSources: {
-        url: '/api/company/reports/designer/data-sources',
-        method: 'GET',
+        // Data Sources
+        listDataSources: {
+            url: '/api/company/reports/designer/data-sources',
+            method: 'GET',
+        },
+        getDataSource: {
+            url: '/api/company/reports/designer/data-sources/',
+            method: 'GET',
+        },
+        availableDataSources: {
+            url: '/api/company/reports/designer/data-sources/available',
+            method: 'POST',
+        },
+        // Templates
+        listTemplates: {
+            url: '/api/company/reports/templates',
+            method: 'GET',
+        },
+        createTemplate: {
+            url: '/api/company/reports/templates',
+            method: 'POST',
+        },
+        getTemplate: {
+            url: '/api/company/reports/templates/',
+            method: 'GET',
+        },
+        updateTemplate: {
+            url: '/api/company/reports/templates/',
+            method: 'PUT',
+        },
+        deleteTemplate: {
+            url: '/api/company/reports/templates/',
+            method: 'DELETE',
+        },
+        // Versions
+        listVersions: {
+            url: '/api/company/reports/templates/',
+            method: 'GET',
+        },
+        publishTemplate: {
+            url: '/api/company/reports/templates/',
+            method: 'POST',
+        },
+        rollbackTemplate: {
+            url: '/api/company/reports/templates/',
+            method: 'POST',
+        },
+        // Preview / Export
+        previewTemplate: {
+            url: '/api/company/reports/templates/',
+            method: 'POST',
+        },
+        exportTemplate: {
+            url: '/api/company/reports/templates/',
+            method: 'POST',
+        },
+        // Report Designer Document
+        designerDocument: {
+            url: '/api/company/reports/designer/',
+            method: 'GET',
+        },
+        designerSelectObject: {
+            url: '/api/company/reports/designer/',
+            method: 'POST',
+        },
+        designerUpdateProperty: {
+            url: '/api/company/reports/designer/',
+            method: 'PATCH',
+        },
+        designerSave: {
+            url: '/api/company/reports/designer/',
+            method: 'POST',
+        },
     },
-    getDataSource: {
-        url: '/api/company/reports/designer/data-sources/',
-        method: 'GET',
+    security: {
+        actions: { url: '/api/company/security/actions', method: 'post' },
+        actionsTree: { url: '/api/company/security/actions/tree', method: 'post' },
+        actionPolicy: { url: '/api/company/security/actions/policy', method: 'post' },
+        groupActions: { url: '/api/company/security/groups/actions', method: 'post' },
+        groupActionsUpdate: { url: '/api/company/security/groups/actions/update', method: 'post' },
+        groupEffectivePermissions: {
+            url: '/api/company/security/groups/effective-permissions',
+            method: 'post',
+        },
+        authorize: { url: '/api/company/security/authorize', method: 'post' },
+        approvalsApprove: { url: '/api/company/security/approvals/approve', method: 'post' },
+        approvalsGet: { url: '/api/company/security/approvals/get', method: 'post' },
+        approvalsReject: { url: '/api/company/security/approvals/reject', method: 'post' },
+        approvalsCancel: { url: '/api/company/security/approvals/cancel', method: 'post' },
+        approvalsList: { url: '/api/company/security/approvals/list', method: 'post' },
+        approvalsSummary: { url: '/api/company/security/approvals/summary', method: 'post' },
     },
-    availableDataSources: {
-        url: '/api/company/reports/designer/data-sources/available',
-        method: 'POST',
-    },
-    // Templates
-    listTemplates: {
-        url: '/api/company/reports/templates',
-        method: 'GET',
-    },
-    createTemplate: {
-        url: '/api/company/reports/templates',
-        method: 'POST',
-    },
-    getTemplate: {
-        url: '/api/company/reports/templates/',
-        method: 'GET',
-    },
-    updateTemplate: {
-        url: '/api/company/reports/templates/',
-        method: 'PUT',
-    },
-    deleteTemplate: {
-        url: '/api/company/reports/templates/',
-        method: 'DELETE',
-    },
-    // Versions
-    listVersions: {
-        url: '/api/company/reports/templates/',
-        method: 'GET',
-    },
-    publishTemplate: {
-        url: '/api/company/reports/templates/',
-        method: 'POST',
-    },
-    rollbackTemplate: {
-        url: '/api/company/reports/templates/',
-        method: 'POST',
-    },
-    // Preview / Export
-    previewTemplate: {
-        url: '/api/company/reports/templates/',
-        method: 'POST',
-    },
-    exportTemplate: {
-        url: '/api/company/reports/templates/',
-        method: 'POST',
-    },
-    // Report Designer Document
-    designerDocument: {
-        url: '/api/company/reports/designer/',
-        method: 'GET',
-    },
-    designerSelectObject: {
-        url: '/api/company/reports/designer/',
-        method: 'POST',
-    },
-    designerUpdateProperty: {
-        url: '/api/company/reports/designer/',
-        method: 'PATCH',
-    },
-    designerSave: {
-        url: '/api/company/reports/designer/',
-        method: 'POST',
-    },
-},
-security: {
-    actions: { url: '/api/company/security/actions', method: 'post' },
-    actionsTree: { url: '/api/company/security/actions/tree', method: 'post' },
-    actionPolicy: { url: '/api/company/security/actions/policy', method: 'post' },
-    groupActions: { url: '/api/company/security/groups/actions', method: 'post' },
-    groupActionsUpdate: { url: '/api/company/security/groups/actions/update', method: 'post' },
-    groupEffectivePermissions: {
-        url: '/api/company/security/groups/effective-permissions',
-        method: 'post',
-    },
-    authorize: { url: '/api/company/security/authorize', method: 'post' },
-    approvalsApprove: { url: '/api/company/security/approvals/approve', method: 'post' },
-    approvalsGet: { url: '/api/company/security/approvals/get', method: 'post' },
-    approvalsReject: { url: '/api/company/security/approvals/reject', method: 'post' },
-    approvalsCancel: { url: '/api/company/security/approvals/cancel', method: 'post' },
-    approvalsList: { url: '/api/company/security/approvals/list', method: 'post' },
-    approvalsSummary: { url: '/api/company/security/approvals/summary', method: 'post' },
-},
     discountOverrides: {
         notifications: { url: '/api/company/security/discount-overrides/notifications', method: 'post' },
         notificationsSummary: {

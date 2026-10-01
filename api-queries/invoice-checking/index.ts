@@ -526,8 +526,8 @@ export const INVOICE_SOURCE_DOCUMENT_TYPES = [
     'PURCHASE_ORDER',
     'GOODS_RECEIVING',
     'SALES_ORDER',
-    'DELIVERY_NOTE',
-    'OTHER',
+    // 'DELIVERY_NOTE',
+    // 'OTHER',
 ] as const;
 export type InvoiceSourceDocumentType = (typeof INVOICE_SOURCE_DOCUMENT_TYPES)[number];
 

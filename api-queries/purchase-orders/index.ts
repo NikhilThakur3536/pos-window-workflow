@@ -279,10 +279,7 @@ export const purchaseOrderItemSchema = z.object({
     description: z.string().optional(),
     companyTaxRateId: z.string().optional(),
     uom: z.string().optional(),
-    orderedQuantity: z
-        .number()
-        .int('Quantity cannot have decimal values')
-        .min(1, 'Quantity must be at least 1'),
+    orderedQuantity: z.number().int('Quantity cannot have decimal values').min(1, 'Quantity must be at least 1'),
     agreedUnitCost: z.number().min(0, 'Unit cost must be at least 0'),
     discountPercentage: z.number().min(0).max(100).optional(),
     taxPercentage: z.number().min(0).max(100).optional(),
@@ -347,7 +344,9 @@ export type MultiSupplierCreateSchema = z.infer<typeof multiSupplierCreateSchema
 
 // --------------------------------------- List (with CSV export) ---------------------------------------
 
-export async function getPurchaseOrderList(props: PurchaseOrderListFilters): Promise<GetPurchaseOrderListResponse | void> {
+export async function getPurchaseOrderList(
+    props: PurchaseOrderListFilters,
+): Promise<GetPurchaseOrderListResponse | void> {
     if (props.isCsv) {
         axiosDownloadCSV({
             filters: props,
@@ -367,7 +366,7 @@ export async function getPurchaseOrderList(props: PurchaseOrderListFilters): Pro
 
 export const useGetPurchaseOrderList = (props: PurchaseOrderListFilters) => {
     return useQuery({
-        queryKey: [getApiKey(apiUrls.purchaseOrder), props],
+        queryKey: [getApiKey(apiUrls.purchaseOrder.list), props],
         queryFn: async () => await getPurchaseOrderList(props),
     });
 };
@@ -452,7 +451,7 @@ export interface SupplierConfirmPurchaseOrderInput {
     id: string;
     confirmationNotes?: string;
 }
-    export interface ConfirmCancelPurchaseOrderInput {
+export interface ConfirmCancelPurchaseOrderInput {
     id: string;
     cancelReason?: string;
 }

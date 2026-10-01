@@ -37,10 +37,12 @@ interface RecordRow {
     description?: string;
     itemCode?: string;
     expectedQuantity: number;
-    actualQuantity: number;
+    // Editable quantities accept '' while the box is empty; without it a typed 0 is
+    // indistinguishable from an empty box (`0 || ''`) and can never be entered.
+    actualQuantity: number | '';
     acceptedQuantity: number;
-    rejectedQuantity: number;
-    unresolvedQuantity: number;
+    rejectedQuantity: number | '';
+    unresolvedQuantity: number | '';
     discrepancyType?: string;
     reasonId?: string;
     reason?: string;
@@ -57,6 +59,10 @@ interface RecordCheckDialogProps {
     onClose: () => void;
     onRecorded?: (session: InvoiceCheckingSession) => void;
 }
+
+// Keeps '' while the field is being cleared, otherwise stores the number (including 0).
+const toQtyInput = (value: string): number | '' => (value === '' ? '' : Math.max(0, Number(value) || 0));
+const qtyValue = (value: number | '' | undefined) => Number(value) || 0;
 
 const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDialogProps) => {
     const checkMutation = useCheckInvoiceCheck();
@@ -155,16 +161,18 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
             prev.map((row, idx) => {
                 if (idx !== index) return row;
                 const next = { ...row, ...patch };
-                const actual = next.actualQuantity ?? 0;
-                const rejected = next.rejectedQuantity ?? 0;
-                const unresolved = next.unresolvedQuantity ?? 0;
-                next.acceptedQuantity = Math.max(0, actual - rejected - unresolved);
+                next.acceptedQuantity = Math.max(
+                    0,
+                    qtyValue(next.actualQuantity) - qtyValue(next.rejectedQuantity) - qtyValue(next.unresolvedQuantity),
+                );
                 return next;
             }),
         );
     };
 
-    const rowsWithDiscrepancy = rows.filter((r) => r.rejectedQuantity > 0 || r.unresolvedQuantity > 0);
+    const rowsWithDiscrepancy = rows.filter(
+        (r) => qtyValue(r.rejectedQuantity) > 0 || qtyValue(r.unresolvedQuantity) > 0,
+    );
 
     const buildPayload = (): CheckInvoiceCheckInput => ({
         id: session?.id || '',
@@ -175,10 +183,10 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
             ...(r.id ? { id: r.id } : {}),
             sequenceNo: r.sequenceNo,
             expectedQuantity: r.expectedQuantity,
-            actualQuantity: r.actualQuantity || 0,
+            actualQuantity: qtyValue(r.actualQuantity),
             acceptedQuantity: r.acceptedQuantity || 0,
-            rejectedQuantity: r.rejectedQuantity || 0,
-            unresolvedQuantity: r.unresolvedQuantity || 0,
+            rejectedQuantity: qtyValue(r.rejectedQuantity),
+            unresolvedQuantity: qtyValue(r.unresolvedQuantity),
             ...(r.discrepancyType ? { discrepancyType: r.discrepancyType } : {}),
             ...(r.reasonId ? { reasonId: r.reasonId } : {}),
             // The check payload documents a free-text reason, so send the typed text
@@ -337,11 +345,9 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
                                                     type="number"
                                                     min={0}
                                                     className="h-8 w-20 text-right"
-                                                    value={row.actualQuantity || ''}
+                                                    value={row.actualQuantity}
                                                     onChange={(e) =>
-                                                        updateRow(index, {
-                                                            actualQuantity: Number(e.target.value) || 0,
-                                                        })
+                                                        updateRow(index, { actualQuantity: toQtyInput(e.target.value) })
                                                     }
                                                 />
                                             </td>
@@ -351,10 +357,10 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
                                                     type="number"
                                                     min={0}
                                                     className="h-8 w-20 text-right"
-                                                    value={row.rejectedQuantity || ''}
+                                                    value={row.rejectedQuantity}
                                                     onChange={(e) =>
                                                         updateRow(index, {
-                                                            rejectedQuantity: Number(e.target.value) || 0,
+                                                            rejectedQuantity: toQtyInput(e.target.value),
                                                         })
                                                     }
                                                 />
@@ -364,10 +370,10 @@ const RecordCheckDialog = ({ session, open, onClose, onRecorded }: RecordCheckDi
                                                     type="number"
                                                     min={0}
                                                     className="h-8 w-20 text-right"
-                                                    value={row.unresolvedQuantity || ''}
+                                                    value={row.unresolvedQuantity}
                                                     onChange={(e) =>
                                                         updateRow(index, {
-                                                            unresolvedQuantity: Number(e.target.value) || 0,
+                                                            unresolvedQuantity: toQtyInput(e.target.value),
                                                         })
                                                     }
                                                 />

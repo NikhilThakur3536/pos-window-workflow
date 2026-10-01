@@ -321,7 +321,7 @@ const InvoiceChecking = () => {
                                 </Button>
                             )}
 
-                            {(status === 'CHECKING' || status === 'REVIEW') && (
+                            {status === 'CHECKING' || status === 'REVIEW' || status === 'APPROVED' ? (
                                 <Button
                                     variant="ghost"
                                     size="sm"
@@ -331,7 +331,7 @@ const InvoiceChecking = () => {
                                 >
                                     <SendHorizonal className="h-4 w-4" />
                                 </Button>
-                            )}
+                            ) : null}
 
                             {status === 'OPEN' || status === 'CHECKING' || status === 'REVIEW' ? (
                                 <Button
