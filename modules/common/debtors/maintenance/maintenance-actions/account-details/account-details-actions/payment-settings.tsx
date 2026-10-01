@@ -6,10 +6,21 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
-import { UpdatedCompanyCreditor } from '@/types/creditor.types';
+import { CompanyDebtor, CompanyDebtorBankingInfo } from '@/types/creditor.types';
 import { useUpdateDebtorFn } from '@/api-queries/debtor';
 import BankAccountTypeSelect from '@/components/custom-components/bank-account-type-select';
 import { toast } from 'sonner';
+
+// react-hook-form returns NaN for an emptied number input, and NaN survives
+// cleanDataPayload (it is not '' / null / undefined) but serialises to a JSON
+// null, which wiped the saved value.
+const toNumber = (value: number | string | undefined | null) => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+};
+
+// Bank Proof Of Payment is a checkbox on screen but a boolean column in the API.
+const toBool = (value: string | boolean | undefined | null) => (typeof value === 'boolean' ? value : value === 'true');
 
 interface PaymentSettingsFormData {
     bankName?: string;
@@ -19,71 +30,109 @@ interface PaymentSettingsFormData {
     bankEftNumber?: string;
     bankAccountType: string;
     currency: string;
-    bankProofOfPayment?: string;
+    bankProofOfPayment?: string | boolean;
     groupAccount?: string;
     terms?: string;
-    creditLimit: number;
-    insuredCreditLimit: number;
+    creditLimit: string | number;
+    insuredCreditLimit: string | number;
     interestRiskProfile?: string;
     enforceCreditLimitChecking: boolean;
     excludeFromInterest: boolean;
 }
 
-const PaymentSettings = ({ debtor, onClose }: { debtor: UpdatedCompanyCreditor | null; onClose: () => void }) => {
-    const { CompanyCreditorBankingInfo } = debtor || {};
+const PaymentSettings = ({ debtor, onClose }: { debtor: CompanyDebtor | null; onClose: () => void }) => {
+    const CompanyDebtorBankingInfo = debtor?.CompanyDebtorBankingInfo || undefined;
+
+    // Pre-filled from POST /api/company/debtor/get -> CompanyDebtorBankingInfo.
+    const buildDefaults = (): PaymentSettingsFormData => ({
+        bankName: CompanyDebtorBankingInfo?.bankName ?? '',
+        bankAccount: CompanyDebtorBankingInfo?.bankAccount ?? '',
+        bankSubAccount: CompanyDebtorBankingInfo?.bankSubAccount ?? '',
+        bankBranchCode: CompanyDebtorBankingInfo?.bankBranchCode ?? '',
+        bankEftNumber: CompanyDebtorBankingInfo?.bankEftNumber ?? '',
+        bankAccountType: CompanyDebtorBankingInfo?.bankAccountType ?? '',
+        currency: CompanyDebtorBankingInfo?.currencyId ?? '',
+        bankProofOfPayment: String(CompanyDebtorBankingInfo?.bankProofOfPayment ?? ''),
+        groupAccount: CompanyDebtorBankingInfo?.groupAccountDebtorId ?? '',
+        terms: CompanyDebtorBankingInfo?.terms ?? '',
+        creditLimit: String(CompanyDebtorBankingInfo?.creditLimit ?? 0),
+        insuredCreditLimit: String(CompanyDebtorBankingInfo?.InsuredCreditLimit ?? 0),
+        interestRiskProfile: CompanyDebtorBankingInfo?.interesetRiskProfile ?? '',
+        enforceCreditLimitChecking: !!CompanyDebtorBankingInfo?.enforceCreditLimitChecking,
+        excludeFromInterest: !!CompanyDebtorBankingInfo?.excludeFromInterest,
+    });
 
     const { register, handleSubmit, control, reset } = useForm<PaymentSettingsFormData>({
-        defaultValues: {
-            bankName: CompanyCreditorBankingInfo?.bankName || '',
-            bankAccount: CompanyCreditorBankingInfo?.bankAccount || '',
-            bankSubAccount: CompanyCreditorBankingInfo?.bankSubAccount || '',
-            bankBranchCode: CompanyCreditorBankingInfo?.bankBranchCode || '',
-            bankEftNumber: CompanyCreditorBankingInfo?.bankEftNumber || '',
-            bankAccountType: CompanyCreditorBankingInfo?.bankAccountType || '',
-            currency: CompanyCreditorBankingInfo?.currencyId || '',
-            bankProofOfPayment: CompanyCreditorBankingInfo?.bankProofOfPayment || '',
-            groupAccount: CompanyCreditorBankingInfo?.groupAccountId || '',
-            terms: CompanyCreditorBankingInfo?.terms || '',
-            creditLimit: CompanyCreditorBankingInfo?.creditLimit || 0,
-            insuredCreditLimit: 0,
-            interestRiskProfile: '',
-            enforceCreditLimitChecking: false,
-            excludeFromInterest: false,
-        },
+        defaultValues: buildDefaults(),
     });
+
+    // Re-open the tab for a different debtor and the form must show that debtor's values.
+    useEffect(() => {
+        reset(buildDefaults());
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [debtor?.id]);
 
     const { mutate: updateDebtorFn } = useUpdateDebtorFn();
 
     const onSubmit = (data: PaymentSettingsFormData) => {
-        const hasBankingDetails = Boolean(data.bankName && data.bankAccount);
-        if (debtor) {
-            updateDebtorFn(
-                {
-                    ...debtor,
-                    debtorId: debtor?.id,
-                    ...(hasBankingDetails ? { bankingInfo: { ...data } } : {}),
+        if (!debtor) return;
+
+        // Every field is sent back, changed or not. The banking block is merged onto the
+        // one the GET returned so fields this tab does not render (currency, group account,
+        // the credit flags) are not lost, and the API column names are used as-is -
+        // including the capitalised InsuredCreditLimit and the "interesetRiskProfile"
+        // spelling the backend actually stores.
+        const bankingInfo: Partial<CompanyDebtorBankingInfo> = {
+            ...(debtor.CompanyDebtorBankingInfo ?? {}),
+            id: debtor.CompanyDebtorBankingInfo?.id ?? '',
+            companyDebtorId: debtor.id,
+            bankName: data.bankName,
+            bankAccount: data.bankAccount,
+            bankSubAccount: data.bankSubAccount,
+            bankBranchCode: data.bankBranchCode,
+            bankEftNumber: data.bankEftNumber,
+            bankAccountType: data.bankAccountType,
+            bankProofOfPayment: toBool(data.bankProofOfPayment),
+            currencyId: data.currency,
+            groupAccountDebtorId: data.groupAccount,
+            terms: data.terms,
+            creditLimit: toNumber(data.creditLimit),
+            enforceCreditLimitChecking: data.enforceCreditLimitChecking,
+            excludeFromInterest: data.excludeFromInterest,
+            InsuredCreditLimit: toNumber(data.insuredCreditLimit),
+            interesetRiskProfile: data.interestRiskProfile,
+        };
+
+        const {
+            CompanyDebtorSetting: _setting,
+            CompanyDebtorBankingInfo: _banking,
+            companyDebtorGroup,
+            company,
+            BillingCompany,
+            taxProfile,
+            ...record
+        } = debtor;
+
+        updateDebtorFn(
+            {
+                debtorId: debtor.id,
+                ...record,
+                bankingInfo,
+            },
+            {
+                onSuccess: () => {
+                    toast.success('Debtor Info updated successfully');
+                    onClose();
                 },
-                {
-                    onSuccess: () => {
-                        toast.success('Debtor Info updated successfully');
-                        reset();
-                        onClose();
-                    },
-                    onError: (error: any) => {
-                        // @ts-ignore
-                        toast.error(error?.response.data.message || 'Internal Server Error!');
-                    },
+                onError: (error: any) => {
+                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
                 },
-            );
-        }
+            },
+        );
     };
 
     const handleShowHints = () => {
         console.log('Show Hints clicked for Payment Settings');
-    };
-
-    const handleAccept = () => {
-        handleSubmit(onSubmit)();
     };
 
     return (

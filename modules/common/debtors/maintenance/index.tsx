@@ -1,7 +1,7 @@
 import { TableHeaderToggle } from '@/components/table';
 import { DataTable } from '@/components/dynamic-table/data-table';
 import { Button } from '@/components/ui/button';
-import { CompanyCreditor } from '@/types';
+import { CompanyCreditor, CompanyDebtor } from '@/types';
 import { ColumnDef } from '@tanstack/react-table';
 import { Edit, Plus, Trash2, Phone, Smartphone, Mail, MapPin, User, Copy } from 'lucide-react';
 import { useState } from 'react';
@@ -74,10 +74,10 @@ const Maintenance = () => {
     const { data: debtor, isLoading } = useDebtor(selectedDebtor || '', !!selectedDebtor && isModalOpen);
     console.log("Detor",debtor)
 
-    const [selectedItem, setSelectedItem] = useState<CompanyCreditor | null>(null);
+    const [selectedItem, setSelectedItem] = useState<CompanyDebtor | null>(null);
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 
-    const columns: ColumnDef<CompanyCreditor>[] = [
+    const columns: ColumnDef<any>[] = [
         { accessorKey: 'accountNumber', header: (data) => <TableHeaderToggle {...data}>Account</TableHeaderToggle> },
         { accessorKey: 'name', header: (data) => <TableHeaderToggle {...data}>Name</TableHeaderToggle> },
         {
@@ -206,7 +206,7 @@ const Maintenance = () => {
                 </TableHeaderToggle>
             ),
             cell: ({ row }) => {
-                const billing = row.original.BillingCompany;
+                const billing = row.original.BillingCompany || row.original.billingCompany;
 
                 if (!billing) {
                     return (

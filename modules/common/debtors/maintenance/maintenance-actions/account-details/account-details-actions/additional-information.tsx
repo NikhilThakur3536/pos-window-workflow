@@ -1,21 +1,28 @@
 import { useForm, Controller } from 'react-hook-form';
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
-import { UpdatedCompanyCreditor } from '@/types/creditor.types';
 import { useUpdateDebtorFn } from '@/api-queries/debtor';
+import { CompanyDebtor, CompanyDebtorSetting } from '@/types/creditor.types';
 import { useGetActiveDebtorGroups, debtorGroupLabel } from '@/api-queries/debtor/company-debtor-group';
 import { toast } from 'sonner';
+
+// react-hook-form yields NaN for an emptied number input; NaN passes
+// cleanDataPayload but serialises to JSON null and wipes the saved value.
+const toNumber = (value: number | string | undefined | null) => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+};
 
 interface AdditionalInformationFormData {
     debtorGroup?: string;
     debtorSubGroup?: string;
     onHold: boolean;
-    onHoldDays?: number;
+    onHoldDays?: number | string;
     status?: string;
     expiryDate?: string;
     defaultPrintLayout?: string;
@@ -30,51 +37,61 @@ interface AdditionalInformationFormData {
     autoDeleteBackOrder: boolean;
     paymentMethod?: string;
     exportStatus?: string;
-    invoiceDisc: number;
-    settlementDisc: number;
+    invoiceDisc: number | string;
+    settlementDisc: number | string;
     applyAsLineDiscount: boolean;
     allowCashSale: boolean;
     sellPrice?: string;
-    ownPriceList?: number;
+    ownPriceList?: number | string;
     defaultSellPrice?: string;
-    normalRep?: number;
+    normalRep?: number | string;
 }
 
-const AdditionalInformation = ({ debtor, onClose }: { debtor: any | null; onClose: () => void }) => {
-    const { register, handleSubmit, control, reset } = useForm<AdditionalInformationFormData>({
-        defaultValues: {
-            debtorGroup:
-                debtor?.companyDebtorGroupId ||
-                debtor?.CompanyCreditorSetting?.companyDebtorGroupId ||
-                debtor?.CompanyCreditorSetting?.debtorGroupId ||
-                '',
-            debtorSubGroup: debtor?.CompanyCreditorSetting?.debtorSubGroupId || '',
-            onHold: debtor?.CompanyCreditorSetting?.onHold || false,
-            onHoldDays: debtor?.CompanyCreditorSetting?.dormantDays || 0,
-            status: debtor?.CompanyCreditorSetting?.status || '',
-            expiryDate: debtor?.CompanyCreditorSetting?.expiryDate || '',
-            defaultPrintLayout: debtor?.CompanyCreditorSetting?.defaultLayoutId || '',
-            defaultEmailLayout: debtor?.CompanyCreditorSetting?.defaultLayoutId || '',
-            notification: debtor?.CompanyCreditorSetting?.smsRecipient || '',
-            loyaltyAccount: '',
-            emailDocuments: debtor?.CompanyCreditorSetting?.emailDocuments || false,
-            autoEmailInvoices: false,
-            autoEmailCreditNotes: true,
-            smsMarketing: false,
-            requireInvOrderNo: debtor?.CompanyCreditorSetting?.requireGRVOrder || false,
-            autoDeleteBackOrder: debtor?.CompanyCreditorSetting?.autoDeleteBackOrder || false,
-            paymentMethod: debtor?.CompanyCreditorSetting?.paymentMethod || '',
-            exportStatus: '',
-            invoiceDisc: debtor?.CompanyCreditorSetting?.rebatePercentage || 0,
-            settlementDisc: debtor?.CompanyCreditorSetting?.settlementDiscountPercentage || 0,
-            applyAsLineDiscount: true,
-            allowCashSale: false,
-            sellPrice: 'Own pricelist',
-            ownPriceList: 0,
-            defaultSellPrice: 'Retail Price',
-            normalRep: 0,
-        },
+const AdditionalInformation = ({ debtor, onClose }: { debtor: CompanyDebtor | null; onClose: () => void }) => {
+    const setting: CompanyDebtorSetting | undefined = debtor?.CompanyDebtorSetting ?? undefined;
+
+    // Pre-filled from POST /api/company/debtor/get -> CompanyDebtorSetting. Note the API
+    // column names differ from the labels: defaultPrintLayoutId / defaultEmailLayoutId,
+    // autoEmailInvoice / autoEmailCreditNote, requireInvOrderNo, invoiceDiscount and
+    // settlementDiscount.
+    const buildDefaults = (): AdditionalInformationFormData => ({
+        debtorGroup: setting?.debtorGroupId ?? debtor?.companyDebtorGroupId ?? '',
+        debtorSubGroup: setting?.debtorSubGroupId ?? '',
+        onHold: setting?.onHold ?? false,
+        onHoldDays: setting?.dormantDays ?? 0,
+        status: setting?.status ?? '',
+        expiryDate: setting?.expiryDate ?? '',
+        defaultPrintLayout: setting?.defaultPrintLayoutId ?? '',
+        defaultEmailLayout: setting?.defaultEmailLayoutId ?? '',
+        notification: setting?.loyaltyAccount ?? '',
+        loyaltyAccount: setting?.loyaltyAccount ?? '',
+        emailDocuments: setting?.emailDocuments ?? false,
+        autoEmailInvoices: setting?.autoEmailInvoice ?? false,
+        autoEmailCreditNotes: setting?.autoEmailCreditNote ?? false,
+        smsMarketing: setting?.smsMarketing ?? false,
+        requireInvOrderNo: setting?.requireInvOrderNo ?? false,
+        autoDeleteBackOrder: setting?.autoDeleteBackOrder ?? false,
+        paymentMethod: setting?.paymentMethod ?? '',
+        exportStatus: setting?.exportStatus ?? '',
+        invoiceDisc: setting?.invoiceDiscount ?? 0,
+        settlementDisc: setting?.settlementDiscount ?? 0,
+        applyAsLineDiscount: setting?.applyAsLineDiscount ?? true,
+        allowCashSale: setting?.allowCashSale ?? false,
+        sellPrice: setting?.sellPrice ?? 'Own pricelist',
+        ownPriceList: setting?.ownPriceList ?? 0,
+        defaultSellPrice: setting?.defaultSellPrice ?? 'Retail Price',
+        normalRep: setting?.normalRep ?? 0,
     });
+
+    const { register, handleSubmit, control, reset } = useForm<AdditionalInformationFormData>({
+        defaultValues: buildDefaults(),
+    });
+
+    // Re-open for a different debtor and the form must show that debtor's saved values.
+    useEffect(() => {
+        reset(buildDefaults());
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [debtor?.id]);
 
     const { mutate: updateDebtorFn } = useUpdateDebtorFn();
 
@@ -84,38 +101,74 @@ const AdditionalInformation = ({ debtor, onClose }: { debtor: any | null; onClos
     const debtorGroups = useMemo(() => debtorGroupsQuery.data?.data?.rows || [], [debtorGroupsQuery.data]);
     // A debtor can sit in a group that is no longer ACTIVE; keep it selectable so the
     // saved value does not silently fall back to "No Group" on the next edit.
-    const currentGroupId = debtor?.companyDebtorGroupId || debtor?.CompanyCreditorSetting?.companyDebtorGroupId || '';
+    const currentGroupId = setting?.debtorGroupId || debtor?.companyDebtorGroupId || '';
 
     const onSubmit = (data: AdditionalInformationFormData) => {
-        if (debtor) {
-            const { debtorGroup, ...settingsData } = data;
-            const resolvedGroupId = !debtorGroup || debtorGroup === '__none__' ? null : debtorGroup;
-            updateDebtorFn(
-                {
-                    ...debtor,
-                    debtorId: debtor.id,
-                    // 3022 - debtor group field lives on the Company Debtor itself
-                    companyDebtorGroupId: resolvedGroupId,
-                    settings: {
-                        ...settingsData,
-                        // keep legacy creditor-setting mapping intact
-                        debtorGroupId: resolvedGroupId,
-                        companyDebtorGroupId: resolvedGroupId,
-                    },
+        if (!debtor) return;
+
+        const resolvedGroupId = !data.debtorGroup || data.debtorGroup === '__none__' ? null : data.debtorGroup;
+
+        // Everything is sent, changed or not: the setting block is merged onto the one
+        // the GET returned so account-sale settings and any field this tab does not
+        // render survive the update, and the API column names are used verbatim.
+        const settings: Partial<CompanyDebtorSetting> = {
+            ...(debtor.CompanyDebtorSetting ?? {}),
+            id: debtor.CompanyDebtorSetting?.id ?? '',
+            companyDebtorId: debtor.id,
+            debtorGroupId: resolvedGroupId,
+            debtorSubGroupId: data.debtorSubGroup,
+            onHold: data.onHold,
+            dormantDays: toNumber(data.onHoldDays),
+            status: data.status,
+            expiryDate: data.expiryDate,
+            defaultPrintLayoutId: data.defaultPrintLayout,
+            defaultEmailLayoutId: data.defaultEmailLayout,
+            loyaltyAccount: data.loyaltyAccount,
+            autoEmailInvoice: data.autoEmailInvoices,
+            autoEmailCreditNote: data.autoEmailCreditNotes,
+            smsMarketing: data.smsMarketing,
+            requireInvOrderNo: data.requireInvOrderNo,
+            emailDocuments: data.emailDocuments,
+            autoDeleteBackOrder: data.autoDeleteBackOrder,
+            paymentMethod: data.paymentMethod,
+            allowCashSale: data.allowCashSale,
+            applyAsLineDiscount: data.applyAsLineDiscount,
+            defaultSellPrice: data.defaultSellPrice,
+            exportStatus: data.exportStatus,
+            invoiceDiscount: toNumber(data.invoiceDisc),
+            settlementDiscount: toNumber(data.settlementDisc),
+            sellPrice: data.sellPrice,
+            ownPriceList: toNumber(data.ownPriceList),
+            normalRep: toNumber(data.normalRep),
+        };
+
+        const {
+            CompanyDebtorSetting: _setting,
+            CompanyDebtorBankingInfo: _banking,
+            companyDebtorGroup,
+            company,
+            BillingCompany,
+            taxProfile,
+            ...record
+        } = debtor;
+
+        updateDebtorFn(
+            {
+                debtorId: debtor.id,
+                ...record,
+                companyDebtorGroupId: resolvedGroupId,
+                settings,
+            },
+            {
+                onSuccess: () => {
+                    toast.success('Debtor Info updated successfully');
+                    onClose();
                 },
-                {
-                    onSuccess: () => {
-                        toast.success('Debtor Info updated successfully');
-                        reset();
-                        onClose();
-                    },
-                    onError: (error: any) => {
-                        // @ts-ignore
-                        toast.error(error?.response.data.message || 'Internal Server Error!');
-                    },
+                onError: (error: any) => {
+                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
                 },
-            );
-        }
+            },
+        );
     };
 
     const handleShowHints = () => {

@@ -6,11 +6,23 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Checkbox } from '@/components/ui/checkbox';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import { useEffect, useState } from 'react';
-import { COMPANY_DEBTOR_TYPES, CompanyDebtorType, TaxStatus, UpdatedCompanyCreditor } from '@/types/creditor.types';
+import {
+    COMPANY_DEBTOR_TYPES,
+    CompanyDebtor,
+    CompanyDebtorBankingInfo,
+    CompanyDebtorType,
+    TaxStatus,
+} from '@/types/creditor.types';
 import { useCreateDebtorFn, useUpdateDebtorFn } from '@/api-queries/debtor';
 import { toast } from 'sonner';
 import moment from 'moment-timezone';
-import { cleanDataPayload } from '@/utils/helpers';
+
+// An emptied number input gives NaN, which cleanDataPayload keeps and JSON turns
+// into null - that silently wiped the saved value.
+const toNumber = (value: number | string | undefined | null) => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+};
 import { getCompanies, Company } from '@/api-queries/company-details';
 import BankAccountTypeSelect from '@/components/custom-components/bank-account-type-select';
 
@@ -53,17 +65,17 @@ interface AccountInformationFormData {
     bankEftNumber?: string;
 }
 
-const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCreditor | null; onClose: () => void }) => {
+const AccountInformation = ({ debtor, onClose }: { debtor: CompanyDebtor | null; onClose: () => void }) => {
     // Get company data from localStorage
     const getCompanyData = () => {
         try {
             const authStore = localStorage.getItem('pos-auth-store');
             if (!authStore) return { id: '', name: '' };
-            
+
             const parsed = JSON.parse(authStore);
             return {
                 id: parsed?.state?.company?.id || '',
-                name: parsed?.state?.company?.companyName || ''
+                name: parsed?.state?.company?.companyName || '',
             };
         } catch (e) {
             console.error('Failed to read company data from pos-auth-store', e);
@@ -75,45 +87,56 @@ const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCredito
     const [companies, setCompanies] = useState<Company[]>([]);
     const [loadingCompanies, setLoadingCompanies] = useState(false);
 
-    const { register, handleSubmit, control, watch, reset, setValue } = useForm<AccountInformationFormData>({
-        defaultValues: {
-            accountNumber: debtor?.accountNumber || '',
-            name: debtor?.name || '',
-            // alternativeName: debtor?.alternativeName || '',
-            tradingAs: debtor?.tradingAs || '',
-            companyRegistrationNumber: debtor?.companyRegistrationNumber || '',
-            taxNumber: debtor?.taxNumber || '',
-            taxStatus: debtor?.taxStatus || TaxStatus.NON_VAT,
-            preferredTaxRate: debtor?.preferredTaxRate || '0',
-            title: debtor?.title || '',
-            initials: debtor?.initials || '',
-            idNumber: debtor?.idNumber || '',
-            contact: debtor?.contact || '',
-            birthday: debtor?.birthday || '',
-            cellphoneNumber: debtor?.cellphoneNumber || '',
-            emailAddress: debtor?.emailAddress || '',
-            faxNumber: debtor?.faxNumber || '',
-            telephoneNumberOne: debtor?.telephoneNumberOne || '',
-            telephoneNumberTwo: debtor?.telephoneNumberTwo || '',
-            country: debtor?.countryId || '',
-            area: debtor?.area || '',
-            postalAddress: debtor?.postalAddress || '',
-            postalCode: debtor?.postalCode || '',
-            deliveryAddress: debtor?.deliveryAddress || '',
-            deliveryAddressPostalCode: debtor?.deliveryAddressPostalCode || '',
-            deliveryRoute: debtor?.deliveryAddress || '',
-            companyDebtorType: debtor?.companyDebtorType || 'EXTERNAL',
-            useAlternateBillingCompany: (debtor as any)?.useAlternateBillingCompany ?? false,
-            billingCompanyId: (debtor as any)?.billingCompanyId || companyData.id,
-            terms: (debtor as any)?.paymentTerms || 'COD',
-            requireTenderOnAccountSale: (debtor as any)?.requireTenderOnAccountSale ?? true,
-            bankName: debtor?.CompanyCreditorBankingInfo?.bankName || '',
-            bankAccount: debtor?.CompanyCreditorBankingInfo?.bankAccount || '',
-            bankBranchCode: debtor?.CompanyCreditorBankingInfo?.bankBranchCode || '',
-            bankAccountType: debtor?.CompanyCreditorBankingInfo?.bankAccountType || '',
-            bankEftNumber: debtor?.CompanyCreditorBankingInfo?.bankEftNumber || '',
-        },
+    const banking = debtor?.CompanyDebtorBankingInfo;
+
+    // Pre-filled straight from POST /api/company/debtor/get, matching its field names.
+    const buildDefaults = (): AccountInformationFormData => ({
+        accountNumber: debtor?.accountNumber ?? '',
+        name: debtor?.name ?? '',
+        alternativeName: debtor?.name ?? '',
+        tradingAs: debtor?.tradingAs ?? '',
+        companyRegistrationNumber: debtor?.companyRegistrationNumber ?? '',
+        taxNumber: debtor?.taxNumber ?? '',
+        taxStatus: (debtor?.taxStatus as TaxStatus) ?? TaxStatus.NON_VAT,
+        preferredTaxRate: String(Number(debtor?.preferredTaxRate) || 0),
+        title: debtor?.title ?? '',
+        initials: debtor?.initials ?? '',
+        idNumber: debtor?.idNumber ?? '',
+        contact: debtor?.contact ?? '',
+        birthday: debtor?.birthday ?? '',
+        cellphoneNumber: debtor?.cellphoneNumber ?? '',
+        emailAddress: debtor?.emailAddress ?? '',
+        faxNumber: debtor?.faxNumber ?? '',
+        telephoneNumberOne: debtor?.telephoneNumberOne ?? '',
+        telephoneNumberTwo: debtor?.telephoneNumberTwo ?? '',
+        country: debtor?.country ?? '',
+        area: debtor?.area ?? '',
+        postalAddress: debtor?.postalAddress ?? '',
+        postalCode: debtor?.postalCode ?? '',
+        deliveryAddress: debtor?.deliveryAddress ?? '',
+        deliveryAddressPostalCode: debtor?.deliveryAddressPostalCode ?? '',
+        deliveryRoute: debtor?.deliveryRoutes ?? '',
+        companyDebtorType: (debtor?.companyDebtorType as CompanyDebtorType) ?? 'EXTERNAL',
+        useAlternateBillingCompany: debtor?.useAlternateBillingCompany ?? false,
+        billingCompanyId: debtor?.billingCompanyId ?? companyData.id,
+        terms: debtor?.terms ?? 'COD',
+        requireTenderOnAccountSale: debtor?.requireTenderOnAccountSale ?? true,
+        bankName: banking?.bankName ?? '',
+        bankAccount: banking?.bankAccount ?? '',
+        bankBranchCode: banking?.bankBranchCode ?? '',
+        bankAccountType: banking?.bankAccountType ?? '',
+        bankEftNumber: banking?.bankEftNumber ?? '',
     });
+
+    const { register, handleSubmit, control, watch, reset, setValue } = useForm<AccountInformationFormData>({
+        defaultValues: buildDefaults(),
+    });
+
+    // Re-open the tab for a different debtor and the form must show that debtor's values.
+    useEffect(() => {
+        reset(buildDefaults());
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [debtor?.id]);
 
     const { mutate: createDebtor } = useCreateDebtorFn();
     const { mutate: updateDebtor } = useUpdateDebtorFn();
@@ -124,10 +147,10 @@ const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCredito
     useEffect(() => {
         const fetchCompanies = async () => {
             if (!showAlternateBilling) return;
-            
+
             setLoadingCompanies(true);
             try {
-                const response = await getCompanies({}); 
+                const response = await getCompanies({});
                 setCompanies(response.data || []);
             } catch (error) {
                 console.error('Failed to fetch companies:', error);
@@ -140,37 +163,104 @@ const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCredito
         fetchCompanies();
     }, [showAlternateBilling]);
 
+    // Send the whole record back, not just the fields on screen. Anything the form does
+    // not render is taken from the record the GET returned, so an edit on this tab can
+    // never blank out a column that another tab owns.
+    const buildPayload = (data: AccountInformationFormData) => {
+        const record: Partial<CompanyDebtor> = debtor ?? {};
+        const bankingInfo: Partial<CompanyDebtorBankingInfo> = {
+            ...(banking ?? {}),
+            bankName: data.bankName,
+            bankAccount: data.bankAccount,
+            bankBranchCode: data.bankBranchCode,
+            bankAccountType: data.bankAccountType,
+            bankEftNumber: data.bankEftNumber,
+        };
+
+        return {
+            debtorId: record.id,
+            id: record.id,
+            timezone: record.timezone,
+            domainId: record.domainId,
+            companyId: record.companyId,
+            accountNumber: data.accountNumber,
+            name: data.name,
+            tradingAs: data.tradingAs,
+            companyRegistrationNumber: data.companyRegistrationNumber,
+            taxNumber: data.taxNumber,
+            taxStatus: data.taxStatus,
+            // plain rate, no % sign: the value is reused directly as a tax number on invoices
+            preferredTaxRate: toNumber(data.preferredTaxRate),
+            title: data.title,
+            branch: record.branch ?? null,
+            terms: data.terms,
+            paymentMode: record.paymentMode ?? data.terms,
+            creditTermDays: record.creditTermDays ?? 0,
+            creditLimit: record.creditLimit ?? null,
+            normalRep: record.normalRep ?? null,
+            initials: data.initials,
+            idNumber: data.idNumber,
+            contact: data.contact,
+            birthday: data.birthday,
+            cellphoneNumber: data.cellphoneNumber,
+            faxNumber: data.faxNumber,
+            emailAddress: data.emailAddress,
+            address1: record.address1 ?? null,
+            address2: record.address2 ?? null,
+            address3: record.address3 ?? null,
+            address4: record.address4 ?? null,
+            // the country label column is `country`; `countryId` is a separate column
+            country: data.country,
+            countryId: record.countryId ?? null,
+            telephoneNumberOne: data.telephoneNumberOne,
+            telephoneNumberTwo: data.telephoneNumberTwo,
+            area: data.area,
+            postalAddress: data.postalAddress,
+            postalCode: data.postalCode,
+            deliveryAddress1: record.deliveryAddress1 ?? null,
+            deliveryAddress2: record.deliveryAddress2 ?? null,
+            deliveryAddress3: record.deliveryAddress3 ?? null,
+            deliveryAddress4: record.deliveryAddress4 ?? null,
+            deliveryAddress: data.deliveryAddress,
+            deliveryAddressPostalCode: data.deliveryAddressPostalCode,
+            deliveryRoutes: data.deliveryRoute,
+            onHold: record.onHold ?? false,
+            status: record.status ?? null,
+            branchCode: record.branchCode ?? null,
+            branchEFT: record.branchEFT ?? null,
+            bankNumber: record.bankNumber ?? null,
+            bankSubNumber: record.bankSubNumber ?? null,
+            bankProof: record.bankProof ?? null,
+            currency: record.currency ?? null,
+            vatStatus: record.vatStatus ?? null,
+            bankers: record.bankers ?? null,
+            companyDebtorType: data.companyDebtorType,
+            useAlternateBillingCompany: data.useAlternateBillingCompany,
+            billingCompanyId: data.billingCompanyId ?? null,
+            requireTenderOnAccountSale: data.requireTenderOnAccountSale,
+            companyDebtorGroupId: record.companyDebtorGroupId ?? null,
+            bankingInfo,
+        };
+    };
+
     const onSubmit = (data: AccountInformationFormData) => {
-        const { bankName, bankAccount, bankBranchCode, bankAccountType, bankEftNumber, ...rest } = data;
-        const bankingInfo = cleanDataPayload({ bankName, bankAccount, bankBranchCode, bankAccountType, bankEftNumber });
-        const hasBankingDetails = Boolean(bankingInfo?.bankName && bankingInfo?.bankAccount);
-        const payload = cleanDataPayload(rest);
+        const payload = buildPayload(data);
+
         if (debtor) {
-            updateDebtor(
-                {
-                    ...debtor,
-                    debtorId: debtor?.id,
-                    ...payload,
-                    ...(hasBankingDetails ? { bankingInfo } : {}),
+            updateDebtor(payload, {
+                onSuccess: () => {
+                    toast.success('Debtor updated successfully');
+                    onClose();
                 },
-                {
-                    onSuccess: () => {
-                        toast.success('Debtor updated successfully');
-                        reset();
-                        onClose();
-                    },
-                    onError: (error: any) => {
-                        // @ts-ignore
-                        toast.error(error?.response.data.message || 'Internal Server Error!');
-                    },
+                onError: (error: any) => {
+                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
                 },
-            );
+            });
         } else {
             createDebtor(
                 {
                     ...payload,
-                    timezone: moment.tz.guess(),
-                    ...(hasBankingDetails ? { bankingInfo } : {}),
+                    timezone: payload.timezone || moment.tz.guess(),
                 },
                 {
                     onSuccess: () => {
@@ -179,15 +269,10 @@ const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCredito
                         onClose();
                     },
                     onError: (error: any) => {
-                        // @ts-ignore
-                        toast.error(error?.response.data.message || 'Internal Server Error!');
+                        toast.error(error?.response?.data?.message || 'Internal Server Error!');
                     },
                 },
             );
-        }
-
-        if (data.picture && data.picture.length > 0) {
-            console.log('Picture:', data.picture[0].name);
         }
     };
 
@@ -197,17 +282,6 @@ const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCredito
 
     const logoFile = watch('picture');
     const [logoPreview, setLogoPreview] = useState<string | null>(null);
-
-    // Set billing company data
-    useEffect(() => {
-        if (!debtor) {
-            setValue('billingCompanyId', companyData.id);
-            setValue('useAlternateBillingCompany', false);
-        } else {
-            // For editing existing debtor
-            setValue('billingCompanyId', (debtor as any)?.billingCompanyId || companyData.id);
-        }
-    }, [debtor, setValue, companyData.id]);
 
     useEffect(() => {
         if (logoFile && logoFile.length > 0) {
@@ -313,7 +387,9 @@ const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCredito
                                                     </SelectTrigger>
                                                     <SelectContent>
                                                         {loadingCompanies ? (
-                                                            <SelectItem value="any" disabled>Loading companies...</SelectItem>
+                                                            <SelectItem value="any" disabled>
+                                                                Loading companies...
+                                                            </SelectItem>
                                                         ) : (
                                                             companies.map((company) => (
                                                                 <SelectItem key={company.id} value={company.id}>
@@ -321,11 +397,12 @@ const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCredito
                                                                 </SelectItem>
                                                             ))
                                                         )}
-                                                        {companyData.id && !companies.some(c => c.id === companyData.id) && (
-                                                            <SelectItem value={companyData.id}>
-                                                                {companyData.name} (Current)
-                                                            </SelectItem>
-                                                        )}
+                                                        {companyData.id &&
+                                                            !companies.some((c) => c.id === companyData.id) && (
+                                                                <SelectItem value={companyData.id}>
+                                                                    {companyData.name} (Current)
+                                                                </SelectItem>
+                                                            )}
                                                     </SelectContent>
                                                 </Select>
                                             )}
@@ -370,23 +447,22 @@ const AccountInformation = ({ debtor, onClose }: { debtor: UpdatedCompanyCredito
                             </div>
                             <div className="grid grid-cols-3 items-center gap-2">
                                 <Label className="text-sm">Preferred Tax Rate</Label>
-                                <div className="col-span-2 flex items-center gap-2">
+                                <div className="col-span-2">
                                     <Controller
                                         name="preferredTaxRate"
                                         control={control}
                                         render={({ field }) => (
-                                            <Checkbox checked={!!field.value} onCheckedChange={field.onChange} />
+                                            <Select onValueChange={field.onChange} value={String(field.value ?? '0')}>
+                                                <SelectTrigger className="h-8 w-full">
+                                                    <SelectValue placeholder="Select tax rate" />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    <SelectItem value="0">0%</SelectItem>
+                                                    <SelectItem value="15">15%</SelectItem>
+                                                </SelectContent>
+                                            </Select>
                                         )}
                                     />
-                                    <Select>
-                                        <SelectTrigger className="h-8 w-full flex-1">
-                                            <SelectValue />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                            <SelectItem value="15%">15%</SelectItem>
-                                            <SelectItem value="0%">0%</SelectItem>
-                                        </SelectContent>
-                                    </Select>
                                 </div>
                             </div>
 

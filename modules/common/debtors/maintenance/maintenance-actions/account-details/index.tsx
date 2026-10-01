@@ -3,9 +3,9 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import AccountInformation from './account-details-actions/account-information';
 import PaymentSettings from './account-details-actions/payment-settings';
 import AdditionalInformation from './account-details-actions/additional-information';
-import { UpdatedCompanyCreditor } from '@/types';
+import { CompanyDebtor } from '@/types';
 
-const AccountDetails = ({ debtor, onClose }: { debtor: UpdatedCompanyCreditor | null; onClose: () => void }) => {
+const AccountDetails = ({ debtor, onClose }: { debtor: CompanyDebtor | null; onClose: () => void }) => {
     const accountDetailsMenu = [
         { value: 'information', label: 'Account Information' },
         ...(debtor
