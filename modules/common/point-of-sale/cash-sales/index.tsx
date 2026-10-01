@@ -56,7 +56,14 @@ import BarcodeScanner from '../../hoc/bar-code-scanner';
 import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
 import { AppliedPromotionDetails } from '@/api-queries/promotions';
 import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
-import { useGetStockDispositions, StockDisposition } from '@/api-queries/nst';
+import {
+    isSellableNST,
+    nstAllowsPromotionStacking,
+    nstVersion,
+    verifyNSTLinesForCheckout,
+    StockDisposition,
+} from '@/api-queries/nst';
+import NSTPickerDialog from '@/modules/common/nst/nst-picker-dialog';
 import { useCheckCashOfficePaymentRouting, CashOfficePaymentRoutingResult } from '@/api-queries/cash-office';
 import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approval-required';
 import ApprovalDialog from '@/components/approval/ApprovalDialog';
@@ -193,42 +200,72 @@ export default function POSScreen() {
         hasActiveTillAssignment,
     ]);
 
-    // Active stock-disposition (NST) batches. Only ACTIVE dispositions are sellable.
-    const activeDispositions: StockDisposition[] =
-        useGetStockDispositions({ status: 'ACTIVE', limit: 500 })?.data?.data?.rows || [];
+    // A normal sale never touches the NST API. The allocation is loaded only when the
+    // cashier picks the near-expiry option on a line, and re-checked before checkout.
+    const [nstPickerLine, setNstPickerLine] = useState<CashSaleCartItem | null>(null);
+    // Blocks promotions for the whole basket once a selected line's rule disallows stacking.
+    const nstBlocksPromotionsRef = useRef(false);
 
-    const dispositionByProduct = useMemo(() => {
-        const map: Record<string, StockDisposition> = {};
-        for (const d of activeDispositions) {
-            if (!d.companyStockDetailId) continue;
-            if (map[d.companyStockDetailId]) {
-                if ((d.remainingQuantity ?? 0) < (map[d.companyStockDetailId].remainingQuantity ?? 0)) {
-                    map[d.companyStockDetailId] = d;
-                }
-            } else {
-                map[d.companyStockDetailId] = d;
-            }
-        }
-        return map;
-    }, [activeDispositions]);
+    // Turns a chosen allocation into the exact fields the backend expects on that item.
+    const buildDispositionAttach = useCallback((d: StockDisposition, baseUnitPrice: number) => {
+        if (!isSellableNST(d)) return null;
+        // unitPrice must equal the backend's discountedUnitPrice, so prefer it verbatim.
+        const discountedPrice =
+            d.discountedUnitPrice ??
+            d.unitPrice ??
+            Math.round(baseUnitPrice * (1 - (d.discountPercentage ?? 0) / 100) * 100) / 100;
+        if (!nstAllowsPromotionStacking(d)) nstBlocksPromotionsRef.current = true;
+        return {
+            stockDispositionId: d.id,
+            stockDispositionVersion: nstVersion(d),
+            dispositionType: d.dispositionType,
+            originalUnitPrice: d.originalUnitPrice ?? baseUnitPrice,
+            dispositionDiscountAmount: Math.round((baseUnitPrice - discountedPrice) * 100) / 100,
+            // Display-only details for the NST badge; never sent with the sale.
+            dispositionBatchNumber: d.batchNumber,
+            dispositionExpiryDate: d.expiryDate,
+            dispositionRemainingQuantity: d.remainingQuantity,
+            dispositionReason: d.reason,
+            // A manual discount must never ride along on an NST line.
+            discount: 0,
+            unitPrice: discountedPrice,
+        };
+    }, []);
 
-    const buildDispositionAttach = useCallback(
-        (productId: string, baseUnitPrice: number) => {
-            const d = dispositionByProduct[productId];
-            if (!d) return null;
-            const discountPct = d.discountPercentage ?? 0;
-            const discountedPrice =
-                d.unitPrice != null ? d.unitPrice : Math.round(baseUnitPrice * (1 - discountPct / 100) * 100) / 100;
-            return {
-                stockDispositionId: d.id,
-                stockDispositionVersion: d.stockDispositionVersion ?? 1,
-                dispositionType: d.dispositionType,
-                originalUnitPrice: baseUnitPrice,
-                dispositionDiscountAmount: Math.round((baseUnitPrice - discountedPrice) * 100) / 100,
-                unitPrice: discountedPrice,
-            };
+    // Applies (or clears) the near-expiry allocation on one cart line. A normal line keeps
+    // no stockDispositionId at all, so the payload stays a plain product line.
+    const applyDispositionToLine = useCallback(
+        (line: CashSaleCartItem, d: StockDisposition | null) => {
+            setCartItems((prevItems) =>
+                prevItems.map((item) => {
+                    if (item.id !== line.id || item.selectedSerialNumber !== line.selectedSerialNumber) return item;
+                    if (!d) {
+                        const unitPrice =
+                            item.originalUnitPrice ?? item.selectedPricing?.priceInclusive ?? item.unitPrice;
+                        return {
+                            ...item,
+                            unitPrice,
+                            lineTotal: unitPrice * item.quantity,
+                            stockDispositionId: undefined,
+                            stockDispositionVersion: undefined,
+                            dispositionType: undefined,
+                            originalUnitPrice: undefined,
+                            dispositionDiscountAmount: undefined,
+                            dispositionBatchNumber: undefined,
+                            dispositionExpiryDate: undefined,
+                            dispositionRemainingQuantity: undefined,
+                            dispositionReason: undefined,
+                        };
+                    }
+                    const baseUnitPrice =
+                        item.originalUnitPrice ?? item.selectedPricing?.priceInclusive ?? item.unitPrice;
+                    const attach = buildDispositionAttach(d, baseUnitPrice);
+                    if (!attach) return item;
+                    return { ...item, ...attach, lineTotal: attach.unitPrice * item.quantity };
+                }),
+            );
         },
-        [dispositionByProduct],
+        [buildDispositionAttach],
     );
 
     const isElectronApp = process.env.NEXT_PUBLIC_IS_ELECTRON_APP === 'true';
@@ -485,9 +522,8 @@ export default function POSScreen() {
                     updatedItems[existingItemIndex] = {
                         ...existingItem,
                         quantity: newQuantity,
-                        discount: finalDiscount,
-                        lineTotal: baseAmount - finalDiscount,
-                        unitPrice: pricing.priceInclusive,
+                        discount: existingItem.stockDispositionId ? 0 : finalDiscount,
+                        lineTotal: baseAmount - (existingItem.stockDispositionId ? 0 : finalDiscount),
                         comment: '',
                         lineComment: '',
                         companyStockPricingId: pricing.id,
@@ -497,8 +533,7 @@ export default function POSScreen() {
                     return updatedItems;
                 }
 
-                const disp = buildDispositionAttach(product.id, pricing.priceInclusive);
-                const unitPrice = disp ? disp.unitPrice : pricing.priceInclusive;
+                const unitPrice = pricing.priceInclusive;
                 const baseAmount = unitPrice * quantityToAdd;
 
                 return [
@@ -513,20 +548,11 @@ export default function POSScreen() {
                         lineComment: '',
                         companyStockPricingId: pricing.id,
                         selectedPricing: pricing,
-                        ...(disp
-                            ? {
-                                  stockDispositionId: disp.stockDispositionId,
-                                  stockDispositionVersion: disp.stockDispositionVersion,
-                                  dispositionType: disp.dispositionType,
-                                  originalUnitPrice: disp.originalUnitPrice,
-                                  dispositionDiscountAmount: disp.dispositionDiscountAmount,
-                              }
-                            : {}),
                     },
                 ];
             });
         },
-        [buildDispositionAttach],
+        [],
     );
 
     const handleQuickAddFromScan = useCallback(
@@ -798,6 +824,8 @@ export default function POSScreen() {
                 if (finalDiscount === 0) {
                     finalDiscount = baseAmount * (manualDiscountPercent / 100);
                 }
+                // A selected near-expiry line never carries a manual or quantity discount.
+                if (existingItem.stockDispositionId) finalDiscount = 0;
 
                 const newLineTotal = baseAmount - finalDiscount;
 
@@ -816,11 +844,10 @@ export default function POSScreen() {
             }
 
             // New item
-            const disp = buildDispositionAttach(formProduct.id, formPrice.priceInclusive);
-            const unitPrice = disp ? disp.unitPrice : formPrice.priceInclusive;
+            const unitPrice = formPrice.priceInclusive;
             const baseAmount = unitPrice * quantityToAdd;
             const manualDiscountAmount = baseAmount * (manualDiscountPercent / 100);
-            const finalDiscount = disp ? 0 : discountAmount || manualDiscountAmount;
+            const finalDiscount = discountAmount || manualDiscountAmount;
 
             return [
                 ...prevItems,
@@ -834,15 +861,6 @@ export default function POSScreen() {
                     lineComment: formLineComment,
                     companyStockPricingId: formPrice?.id,
                     selectedPricing: formPrice,
-                    ...(disp
-                        ? {
-                              stockDispositionId: disp.stockDispositionId,
-                              stockDispositionVersion: disp.stockDispositionVersion,
-                              dispositionType: disp.dispositionType,
-                              originalUnitPrice: disp.originalUnitPrice,
-                              dispositionDiscountAmount: disp.dispositionDiscountAmount,
-                          }
-                        : {}),
                 },
             ];
         });
@@ -860,7 +878,6 @@ export default function POSScreen() {
         isOnline,
         supervisorDetails,
         currencySymbol,
-        buildDispositionAttach,
     ]);
 
     // const handleSelectSerialNumber = useCallback(
@@ -989,7 +1006,10 @@ export default function POSScreen() {
 
                             if (!isMatch) return item;
 
-                            const finalDiscount = discountAmount || item.discount + formDiscount;
+                            // A near-expiry line is already discounted; never stack another.
+                            const finalDiscount = item.stockDispositionId
+                                ? 0
+                                : discountAmount || item.discount + formDiscount;
 
                             const newLineTotal = (item?.unitPrice || 0) * newQuantity - finalDiscount;
 
@@ -1175,6 +1195,7 @@ export default function POSScreen() {
 
     const handleResetAllSaleState = useCallback(() => {
         setCartItems([]);
+        nstBlocksPromotionsRef.current = false;
         setFormProduct(null);
         setSelectedDebtor(null);
         setSelectedRep(null);
@@ -1195,6 +1216,8 @@ export default function POSScreen() {
         negativeStockOverrideRef.current = false;
         negativeStockReasonRef.current = null;
         securityRequestReferenceRef.current = null;
+        nstBlocksPromotionsRef.current = false;
+        setNstPickerLine(null);
     }, []);
 
     const getAppliedDiscountObj = (data: CashSalesDetails) => ({
@@ -1229,6 +1252,34 @@ export default function POSScreen() {
                 payments,
             } = paymentArgs;
             const selectedPromotion = appliedPromotion?.promotion;
+
+            // Refresh every selected allocation before checkout. The list data on screen
+            // can be stale, so the quantity and sellability are re-read from the API and
+            // the sale is blocked here if anything changed.
+            const nstLines = cartItems.filter((item) => !!item.stockDispositionId);
+            if (nstLines.length) {
+                setIsLoading(true);
+                try {
+                    const checks = await verifyNSTLinesForCheckout(
+                        nstLines.map((item) => ({
+                            stockDispositionId: item.stockDispositionId,
+                            companyDebtorId: selectedDebtor?.id,
+                            productId: item.id,
+                            quantity: item.quantity,
+                        })),
+                    );
+                    const failed = checks.find((c) => !c.ok);
+                    if (failed) {
+                        const line = nstLines.find((i) => i.stockDispositionId === failed.id);
+                        toast.error(
+                            `${line?.description || 'Item'}: ${failed.message || 'Near-expiry allocation is no longer valid.'}`,
+                        );
+                        return;
+                    }
+                } finally {
+                    setIsLoading(false);
+                }
+            }
 
             // Before creating the sale, re-check the pricing matrix (including any
             // payment-time / promotion / loyalty / voucher / coupon discount). When the
@@ -1803,13 +1854,60 @@ export default function POSScreen() {
                 className: 'w-[110px]',
                 render: (item: CashSaleCartItem) =>
                     item.stockDispositionId ? (
-                        <span className="inline-flex items-center rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-700">
-                            {(item.dispositionType || 'NST').replace(/_/g, ' ')}
-                            {item.dispositionDiscountAmount != null
-                                ? ` -${currencySymbol}${item.dispositionDiscountAmount.toFixed(2)}`
-                                : ''}
-                        </span>
+                        <TooltipProvider>
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <span className="inline-flex cursor-help items-center rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-700">
+                                        {(item.dispositionType || 'NST').replace(/_/g, ' ')}
+                                        {item.dispositionDiscountAmount != null
+                                            ? ` -${currencySymbol}${Number(item.dispositionDiscountAmount).toFixed(2)}`
+                                            : ''}
+                                    </span>
+                                </TooltipTrigger>
+                                <TooltipContent className="max-w-xs text-xs">
+                                    <div className="space-y-0.5">
+                                        {item.dispositionBatchNumber && <p>Batch: {item.dispositionBatchNumber}</p>}
+                                        {item.dispositionExpiryDate && (
+                                            <p>Expiry: {moment(item.dispositionExpiryDate).format('DD MMM, YY')}</p>
+                                        )}
+                                        {item.dispositionRemainingQuantity != null && (
+                                            <p>NST remaining: {item.dispositionRemainingQuantity}</p>
+                                        )}
+                                        {item.originalUnitPrice != null && (
+                                            <p>
+                                                Price: {currencySymbol}
+                                                {Number(item.originalUnitPrice).toFixed(2)} → {currencySymbol}
+                                                {Number(item.unitPrice).toFixed(2)}
+                                            </p>
+                                        )}
+                                        {item.dispositionReason && <p>Reason: {item.dispositionReason}</p>}
+                                    </div>
+                                </TooltipContent>
+                            </Tooltip>
+                        </TooltipProvider>
                     ) : null,
+            },
+            {
+                key: 'nst',
+                label: 'NST',
+                className: 'w-[90px] text-center',
+                render: (item: CashSaleCartItem) =>
+                    showPaymentScreen ? null : (
+                        <Button
+                            type="button"
+                            variant={item.stockDispositionId ? 'secondary' : 'outline'}
+                            size="sm"
+                            className="h-6 px-2 text-[10px]"
+                            title={
+                                item.stockDispositionId
+                                    ? 'Change or remove the near-expiry allocation'
+                                    : 'Sell this line at the near-expiry price'
+                            }
+                            onClick={() => setNstPickerLine(item)}
+                        >
+                            {item.stockDispositionId ? 'Change' : 'NST'}
+                        </Button>
+                    ),
             },
             {
                 key: 'quantity',
@@ -1899,7 +1997,7 @@ export default function POSScreen() {
                         <div
                             className={`${showPaymentScreen && appliedPromotion && item.promotionalPrice ? 'text-gray-500 line-through' : ''}`}
                         >
-                            {currencySymbol} {(item?.unitPrice || 0.0).toFixed(2)}
+                            {currencySymbol} {item?.unitPrice || 0.0}
                         </div>
                     </>
                 ),
@@ -2070,6 +2168,12 @@ export default function POSScreen() {
     // Promotions
 
     function handleApplyPromotion(appliedPromo: AppliedPromotionDetails) {
+        // A rule with allowPromotionStacking = false cannot be discounted twice; the
+        // backend rejects the basket, so the promotion is refused up front.
+        if (nstBlocksPromotionsRef.current) {
+            toast.error('A near-expiry item in this sale does not allow promotion stacking.');
+            return;
+        }
         setAppliedPromotion(appliedPromo);
 
         const selectedPromotion = appliedPromo?.promotion;
@@ -2161,6 +2265,20 @@ export default function POSScreen() {
 
     return (
         <PageLoader isLoading={isPending || isLoading}>
+            {/* Loaded only on demand: stockDisposition/list is never called for a normal sale. */}
+            <NSTPickerDialog
+                open={!!nstPickerLine}
+                productId={nstPickerLine?.id}
+                productName={nstPickerLine?.description}
+                itemCode={nstPickerLine?.itemCode}
+                quantity={nstPickerLine?.quantity}
+                selectedId={nstPickerLine?.stockDispositionId}
+                onClose={() => setNstPickerLine(null)}
+                onSelect={(disposition) => {
+                    if (nstPickerLine) applyDispositionToLine(nstPickerLine, disposition);
+                    setNstPickerLine(null);
+                }}
+            />
             <div className="flex w-full gap-4 p-2">
                 <div className={`flex ${screenHeight} w-1/2 flex-col rounded-lg bg-white p-4`}>
                     <h2 className="mb-4 flex items-center justify-between text-xl font-semibold">

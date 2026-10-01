@@ -1381,10 +1381,10 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                 const allocated = allocRows
                     .filter((r) => r.companyStockDetailId === line.companyStockDetailId)
                     .reduce((sum, r) => sum + (r.quantity || 0), 0);
-                if (allocated !== target)
-                    return toast.error(
-                        `Batch allocations for ${line.description || line.itemCode || 'an item'} must total ${target} (currently ${allocated})`,
-                    );
+                // if (allocated !== target)
+                //     return toast.error(
+                //         `Batch allocations for ${line.description || line.itemCode || 'an item'} must total ${target} (currently ${allocated})`,
+                //     );
             }
         }
         if (kind === 'dispatch' && !checkingSessionId) return toast.error('Generate and post the outgoing check first');

@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
+import { useGetActiveUoms } from '@/api-queries/masters/uom';
 import {
     Dialog,
     DialogContent,
@@ -303,12 +304,34 @@ const PackagingBarcodes = () => {
                     {resolveResult?.companyStockDetailId ? (
                         <div className="mt-3 rounded-md border border-green-200 bg-green-50 p-3 text-sm">
                             <div className="font-semibold text-green-700">Use this converted quantity in the transaction item:</div>
-                            <div className="mt-1 grid gap-1 text-xs sm:grid-cols-2 lg:grid-cols-4">
-                                <div>companyStockDetailId: <span className="font-mono">{resolveResult.companyStockDetailId}</span></div>
-                                <div>Package: <span className="font-semibold">{resolveResult.packageType || '—'}</span></div>
-                                <div>Base qty/scan: <span className="font-semibold">{resolveResult.baseQuantityPerScan ?? '—'}</span></div>
-                                <div>baseStockQuantity: <span className="font-semibold">{resolveResult.baseStockQuantity ?? '—'}</span></div>
+                            <div className="mt-2 grid gap-2 text-xs sm:grid-cols-2 lg:grid-cols-4">
+                                <div>
+                                    Item Code: <span className="font-semibold">{resolveResult.itemCode || '—'}</span>
+                                </div>
+                                <div className="sm:col-span-2 lg:col-span-3">
+                                    Description: <span className="font-semibold">{resolveResult.description || '—'}</span>
+                                </div>
+                                <div>
+                                    Barcode: <span className="font-mono font-semibold">{resolveResult.barcode || '—'}</span>
+                                </div>
+                                <div>
+                                    Package: <span className="font-semibold">{resolveResult.packageType || '—'}</span>
+                                </div>
+                                <div>
+                                    Scanned Qty: <span className="font-semibold">{resolveResult.scannedPackageQuantity ?? '—'}</span>
+                                </div>
+                                <div>
+                                    Base Qty / Scan: <span className="font-semibold">{resolveResult.baseQuantityPerScan ?? '—'}</span>
+                                </div>
+                                <div>
+                                    Total Base Qty: <span className="font-semibold">{resolveResult.baseStockQuantity ?? '—'}</span>
+                                </div>
                             </div>
+                            {resolveResult.foundViaReplacedBarcode ? (
+                                <div className="mt-2 text-xs text-amber-700">
+                                    This barcode was matched through a replaced (older) barcode.
+                                </div>
+                            ) : null}
                         </div>
                     ) : resolveResult ? (
                         <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm">
@@ -474,8 +497,22 @@ function BarcodeForm({ open, onClose, editingId, products, onCreate, onUpdate }:
     const getQuery = useGetStockBarcode(editingId);
     const editData = getQuery?.data?.data as StockBarcodeRecord | undefined;
 
+    const uomQuery = useGetActiveUoms(open);
+    const uoms = uomQuery.data?.data?.rows || [];
+
     const [form, setForm] = useState<BarcodeFormState>(emptyForm);
     const prefilledRef = useRef(false);
+
+    const uomOptions = useMemo(() => {
+        const options = [
+            { label: 'None', value: '' },
+            ...uoms.map((u) => ({ label: `${u.name} (${u.code})`, value: u.id })),
+        ];
+        if (form.companyUomId && !uoms.some((u) => u.id === form.companyUomId)) {
+            options.push({ label: `${form.companyUomId} (inactive)`, value: form.companyUomId });
+        }
+        return options;
+    }, [uoms, form.companyUomId]);
 
     useEffect(() => {
         if (!open) {
@@ -605,8 +642,14 @@ function BarcodeForm({ open, onClose, editingId, products, onCreate, onUpdate }:
                             />
                         </div>
                         <div>
-                            <Label>Uom Id (optional)</Label>
-                            <Input value={form.companyUomId} onChange={(e) => setForm({ ...form, companyUomId: e.target.value })} placeholder="Optional company UOM id" />
+                            <Label>UOM (optional)</Label>
+                            <SelectPopover
+                                title="UOM"
+                                onlyTitle="Select UOM"
+                                selectedValue={form.companyUomId}
+                                options={uomOptions}
+                                onSelect={(val) => setForm({ ...form, companyUomId: String(val || '') })}
+                            />
                         </div>
                     </div>
                     <div className="grid grid-cols-2 gap-4">
@@ -640,29 +683,91 @@ function BarcodeForm({ open, onClose, editingId, products, onCreate, onUpdate }:
     );
 }
 
+interface HistoryApiEntry {
+    id: string;
+    changeType: 'CREATED' | 'UPDATED' | string;
+    previousValues: Record<string, unknown> | null;
+    newValues: Record<string, unknown> | null;
+    reason: string | null;
+    changedBy: string | null;
+    createdAt: string;
+}
+
+const HISTORY_FIELD_LABELS: Record<string, string> = {
+    barcode: 'Barcode',
+    barcodeType: 'Barcode Type',
+    packageType: 'Package Type',
+    baseQuantityPerScan: 'Base Qty / Scan',
+    companyUomId: 'UOM',
+    isPrimary: 'Primary',
+    status: 'Status',
+    effectiveFrom: 'Effective From',
+    effectiveTo: 'Effective To',
+    companyStockDetailId: 'Product',
+};
+
+const HISTORY_DATE_FIELDS = new Set(['effectiveFrom', 'effectiveTo']);
+
+function formatHistoryValue(field: string, value: unknown): string {
+    if (value === null || value === undefined || value === '') return '—';
+    if (typeof value === 'boolean') return value ? 'Yes' : 'No';
+    if (HISTORY_DATE_FIELDS.has(field)) return moment(String(value)).format('DD MMM YYYY HH:mm');
+    return String(value);
+}
+
+interface HistoryRow {
+    field: string;
+    oldValue: string;
+    newValue: string;
+}
+
+function buildHistoryRows(entry: HistoryApiEntry): HistoryRow[] {
+    const prev = entry.previousValues || {};
+    const next = entry.newValues || {};
+    const keys = Array.from(new Set([...Object.keys(prev), ...Object.keys(next)]));
+    const isCreate = entry.changeType === 'CREATED';
+
+    return keys
+        .map((key) => ({
+            field: HISTORY_FIELD_LABELS[key] || key,
+            oldValue: formatHistoryValue(key, prev[key]),
+            newValue: formatHistoryValue(key, next[key]),
+            rawKey: key,
+        }))
+        .filter((r) => {
+            if (isCreate) return r.newValue !== '—' && r.rawKey !== 'companyStockDetailId';
+            // Compare formatted values so millisecond-only differences (e.g. 18:29:59.000 vs .999) are ignored
+            return r.oldValue !== r.newValue;
+        })
+        .map(({ field, oldValue, newValue }) => ({ field, oldValue, newValue }));
+}
+
 function HistoryDialog({ id, onClose }: { id: string | null; onClose: () => void }) {
     const query = useGetStockBarcodeHistory(id);
     const raw = query?.data?.data as unknown;
-    let entries: StockBarcodeHistoryEntry[] = [];
-    if (Array.isArray(raw)) entries = raw as StockBarcodeHistoryEntry[];
-    else if (raw && typeof raw === 'object' && 'rows' in (raw as Record<string, unknown>)) {
-        entries = (raw as { rows: StockBarcodeHistoryEntry[] }).rows || [];
-    } else if (raw && typeof raw === 'object') {
-        entries = Object.values(raw as Record<string, unknown>).filter((v) => typeof v === 'object') as StockBarcodeHistoryEntry[];
+
+    let entries: HistoryApiEntry[] = [];
+    if (Array.isArray(raw)) entries = raw as HistoryApiEntry[];
+    else if (raw && typeof raw === 'object' && Array.isArray((raw as { rows?: unknown }).rows)) {
+        entries = (raw as { rows: HistoryApiEntry[] }).rows;
     }
+
+    // Newest first
+    const sorted = [...entries].sort((a, b) => moment(b.createdAt).valueOf() - moment(a.createdAt).valueOf());
 
     return (
         <Dialog open={!!id} onOpenChange={(o) => !o && onClose()}>
-            <DialogContent className="max-h-[80vh] overflow-y-auto sm:max-w-2xl">
+            <DialogContent className="max-h-[80vh] overflow-y-auto sm:max-w-3xl">
                 <DialogHeader>
                     <DialogTitle>Barcode Change History</DialogTitle>
                     <DialogDescription>Every update to this packaging barcode is tracked here.</DialogDescription>
                 </DialogHeader>
                 <PageLoader isLoading={query.isLoading}>
-                    {entries.length ? (
+                    {sorted.length ? (
                         <table className="w-full text-left text-xs">
                             <thead className="sticky top-0 bg-gray-50 uppercase text-muted-foreground">
                                 <tr>
+                                    <th className="px-3 py-2">Change</th>
                                     <th className="px-3 py-2">Field</th>
                                     <th className="px-3 py-2">Old</th>
                                     <th className="px-3 py-2">New</th>
@@ -672,20 +777,56 @@ function HistoryDialog({ id, onClose }: { id: string | null; onClose: () => void
                                 </tr>
                             </thead>
                             <tbody>
-                                {entries.map((e, i) => (
-                                    <tr key={String(e.id || e.createdAt || i)} className="border-t align-top">
-                                        <td className="px-3 py-2 font-semibold">{String(e.field || '—')}</td>
-                                        <td className="max-w-[140px] truncate px-3 py-2">{e.oldValue != null ? String(e.oldValue) : '—'}</td>
-                                        <td className="max-w-[140px] truncate px-3 py-2">{e.newValue != null ? String(e.newValue) : '—'}</td>
-                                        <td className="max-w-[160px] truncate px-3 py-2">{e.reason || '—'}</td>
-                                        <td className="px-3 py-2">
-                                            {e.changedBy ? `${e.changedBy.name || e.changedBy.id || '—'}` : '—'}
-                                        </td>
-                                        <td className="px-3 py-2">
-                                            {e.createdAt ? moment(String(e.createdAt)).format('DD MMM YYYY HH:mm') : '—'}
-                                        </td>
-                                    </tr>
-                                ))}
+                                {sorted.map((entry) => {
+                                    const rows = buildHistoryRows(entry);
+                                    const span = Math.max(rows.length, 1);
+                                    const isCreate = entry.changeType === 'CREATED';
+
+                                    const metaCells = (
+                                        <>
+                                            <td rowSpan={span} className="px-3 py-2">
+                                                <Badge
+                                                    variant="outline"
+                                                    className={isCreate ? 'bg-green-50 text-green-700' : 'bg-blue-50 text-blue-700'}
+                                                >
+                                                    {isCreate ? 'Created' : entry.changeType === 'UPDATED' ? 'Updated' : entry.changeType}
+                                                </Badge>
+                                            </td>
+                                        </>
+                                    );
+
+                                    const trailingCells = (
+                                        <>
+                                            <td rowSpan={span} className="max-w-[160px] px-3 py-2">{entry.reason || '—'}</td>
+                                            <td rowSpan={span} className="px-3 py-2 font-mono" title={entry.changedBy || undefined}>
+                                                {entry.changedBy ? entry.changedBy.slice(0, 8) : '—'}
+                                            </td>
+                                            <td rowSpan={span} className="whitespace-nowrap px-3 py-2">
+                                                {entry.createdAt ? moment(entry.createdAt).format('DD MMM YYYY HH:mm') : '—'}
+                                            </td>
+                                        </>
+                                    );
+
+                                    if (!rows.length) {
+                                        return (
+                                            <tr key={entry.id} className="border-t align-top">
+                                                {metaCells}
+                                                <td colSpan={3} className="px-3 py-2 text-muted-foreground">No field changes</td>
+                                                {trailingCells}
+                                            </tr>
+                                        );
+                                    }
+
+                                    return rows.map((r, i) => (
+                                        <tr key={`${entry.id}-${r.field}`} className={`align-top ${i === 0 ? 'border-t' : ''}`}>
+                                            {i === 0 ? metaCells : null}
+                                            <td className="px-3 py-2 font-semibold">{r.field}</td>
+                                            <td className="max-w-[140px] truncate px-3 py-2">{r.oldValue}</td>
+                                            <td className="max-w-[140px] truncate px-3 py-2">{r.newValue}</td>
+                                            {i === 0 ? trailingCells : null}
+                                        </tr>
+                                    ));
+                                })}
                             </tbody>
                         </table>
                     ) : query.isLoading ? null : (
@@ -701,5 +842,6 @@ function HistoryDialog({ id, onClose }: { id: string | null; onClose: () => void
         </Dialog>
     );
 }
+
 
 export default PackagingBarcodes;

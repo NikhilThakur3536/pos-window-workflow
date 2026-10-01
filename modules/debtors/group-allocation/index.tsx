@@ -134,14 +134,33 @@ const GroupAllocationModule = () => {
     const eligibleQuery = useGetGroupEligibleInvoices(
         selectedReceipt ? { debtorReceiptId: selectedReceipt.id, limit: 200 } : null,
     );
+    const eligibleData = eligibleQuery.data?.data;
     const eligibleInvoices = useMemo(
-        () => toGroupEligibleInvoices(eligibleQuery.data?.data),
-        [eligibleQuery.data],
+        () => toGroupEligibleInvoices(eligibleData),
+        [eligibleData],
     );
+
+    const backendGroup = useMemo(() => {
+        if (!eligibleData || Array.isArray(eligibleData)) return null;
+        return (eligibleData as any).group || null;
+    }, [eligibleData]);
+
+    const activeDebtors = useMemo(() => {
+        if (!eligibleData || Array.isArray(eligibleData)) return [];
+        return (eligibleData as any).activeDebtors || [];
+    }, [eligibleData]);
 
     // Resolve the debtor group to allocate against
     const groupOptions = useMemo(() => {
         const groups = new Map<string, string>();
+        if (backendGroup?.id) {
+            groups.set(
+                backendGroup.id,
+                backendGroup.groupId
+                    ? `${backendGroup.groupId}${backendGroup.description ? ` - ${backendGroup.description}` : ''}`
+                    : backendGroup.description || backendGroup.id,
+            );
+        }
         eligibleInvoices.forEach((invoice) => {
             const groupId = invoice.companyDebtorGroupId || invoice.debtorGroupId;
             if (groupId) {
@@ -151,10 +170,28 @@ const GroupAllocationModule = () => {
             }
         });
         return Array.from(groups.entries()).map(([value, label]) => ({ value, label: label || value }));
-    }, [eligibleInvoices]);
+    }, [eligibleInvoices, backendGroup]);
 
-    const effectiveGroupId = selectedGroupId || groupOptions[0]?.value ||
-        selectedReceipt?.CompanyDebtor?.CompanyCreditorSetting?.debtorGroupId || '';
+    const effectiveGroupId =
+        selectedGroupId ||
+        backendGroup?.id ||
+        groupOptions[0]?.value ||
+        selectedReceipt?.CompanyDebtor?.companyDebtorGroupId ||
+        selectedReceipt?.CompanyDebtor?.CompanyCreditorSetting?.debtorGroupId ||
+        '';
+
+    // Authoritative receipt unallocated amount: backend /eligible endpoint can provide the current balance
+    const receiptUnallocated = useMemo(() => {
+        if (eligibleData && !Array.isArray(eligibleData)) {
+            if (typeof (eligibleData as any).unallocatedAmount === 'number') {
+                return Number((eligibleData as any).unallocatedAmount);
+            }
+            if (typeof (eligibleData as any).receipt?.unallocatedAmount === 'number') {
+                return Number((eligibleData as any).receipt.unallocatedAmount);
+            }
+        }
+        return Number(selectedReceipt?.unallocatedAmount || 0);
+    }, [eligibleData, selectedReceipt]);
 
     // Allocation totals
     const totalAllocated = useMemo(
@@ -165,7 +202,6 @@ const GroupAllocationModule = () => {
             }, 0),
         [eligibleInvoices, allocationMap],
     );
-    const receiptUnallocated = selectedReceipt?.unallocatedAmount || 0;
     const isOverAllocated = totalAllocated > receiptUnallocated;
 
     const setInvoiceAmount = (invoiceId: string, value: string) => {
@@ -205,8 +241,8 @@ const GroupAllocationModule = () => {
                 return id && Number(allocationMap[id] || 0) > 0;
             })
             .map((invoice) => ({
-                debtorInvoicingOrderId: invoice.debtorInvoicingOrderId || invoice.id as string,
-                allocatedAmount: Number(allocationMap[invoice.debtorInvoicingOrderId || (invoice.id as string)] || 0),
+                debtorInvoicingOrderId: (invoice.debtorInvoicingOrderId || invoice.id) as string,
+                allocatedAmount: Number(allocationMap[(invoice.debtorInvoicingOrderId || invoice.id) as string] || 0),
             }));
 
         return {
@@ -214,6 +250,8 @@ const GroupAllocationModule = () => {
             // Unique per submission so a retry cannot double-post the batch.
             clientDocumentId: generateUUIDForData(),
             allocations,
+            ...(effectiveGroupId ? { companyDebtorGroupId: effectiveGroupId } : {}),
+            allocationDate: allocationDate || moment().format('YYYY-MM-DD'),
             ...(approvalToken ? { approvalToken } : {}),
         };
     };
@@ -260,13 +298,17 @@ const GroupAllocationModule = () => {
 
     const handleReverseConfirm = () => {
         if (!reverseTarget) return;
-        const batchId =
-            reverseTarget.allocationBatchId || reverseTarget.id;
+        const batchId = reverseTarget.allocationBatchId || reverseTarget.id;
         if (!batchId) return;
+        const reason = reverseReason.trim();
+        if (!reason) {
+            toast.error('Reversal reason is required');
+            return;
+        }
         reverseMut.mutate(
             {
                 allocationBatchId: batchId,
-                reason: reverseReason.trim() || undefined,
+                reason,
             },
             {
                 onSuccess: (data) => {
@@ -275,6 +317,10 @@ const GroupAllocationModule = () => {
                         setReverseTarget(null);
                         setReverseReason('');
                         historyQuery.refetch();
+                        if (selectedReceipt) {
+                            eligibleQuery.refetch();
+                            receiptsQuery.refetch();
+                        }
                     } else {
                         toast.error(data?.message || 'Reverse failed');
                     }
@@ -288,10 +334,15 @@ const GroupAllocationModule = () => {
         if (!reverseTarget) return;
         const batchId = reverseTarget.allocationBatchId || reverseTarget.id;
         if (!batchId) return;
+        const reason = reverseReason.trim();
+        if (!reason) {
+            toast.error('Reversal reason is required');
+            return;
+        }
         reverseMut.mutate(
             {
                 allocationBatchId: batchId,
-                reason: reverseReason.trim() || undefined,
+                reason,
                 approvalToken,
             },
             {
@@ -301,6 +352,10 @@ const GroupAllocationModule = () => {
                         setReverseTarget(null);
                         setReverseReason('');
                         historyQuery.refetch();
+                        if (selectedReceipt) {
+                            eligibleQuery.refetch();
+                            receiptsQuery.refetch();
+                        }
                     } else {
                         toast.error(data?.message || 'Reverse failed');
                     }
@@ -326,12 +381,12 @@ const GroupAllocationModule = () => {
             header: (data) => <TableHeaderToggle {...data}>Invoice No</TableHeaderToggle>,
         },
         {
-            accessorKey: 'invoiceDate',
+            accessorKey: 'createdAt',
             header: (data) => <TableHeaderToggle {...data}>Invoice Date</TableHeaderToggle>,
             cell: ({ row }) => (
                 <div>
-                    {row.getValue('invoiceDate')
-                        ? moment(String(row.getValue('invoiceDate'))).format('DD/MM/YYYY')
+                    {row.getValue('createdAt')
+                        ? moment(String(row.getValue('createdAt'))).format('DD/MM/YYYY')
                         : 'N/A'}
                 </div>
             ),
@@ -341,9 +396,9 @@ const GroupAllocationModule = () => {
             header: (data) => <TableHeaderToggle {...data}>Debtor</TableHeaderToggle>,
             cell: ({ row }) => (
                 <div>
-                    {row.original.debtorName || 'N/A'}{' '}
-                    {row.original.accountNumber ? (
-                        <span className="text-muted-foreground">({row.original.accountNumber})</span>
+                    {row.original.debtor?.name || 'N/A'}{' '}
+                    {row.original?.debtor?.accountNumber ? (
+                        <span className="text-muted-foreground">({row.original.debtor?.accountNumber})</span>
                     ) : null}
                 </div>
             ),
@@ -351,11 +406,19 @@ const GroupAllocationModule = () => {
         {
             accessorKey: 'outstandingAmount',
             header: (data) => <TableHeaderToggle {...data}>Outstanding</TableHeaderToggle>,
-            cell: ({ row }) => (
-                <div className="font-semibold text-red-700">
-                    {currencySymbol} {Number(row.getValue('outstandingAmount') || 0).toFixed(2)}
-                </div>
-            ),
+            cell: ({ row }) => {
+                const outstanding = Number(
+                    row.original.outstandingAmount ??
+                        row.original.unallocatedAmount ??
+                        row.original.unpaidBalance ??
+                        0,
+                );
+                return (
+                    <div className="font-semibold text-red-700">
+                        {currencySymbol} {outstanding.toFixed(2)}
+                    </div>
+                );
+            },
         },
         {
             id: 'allocatedAmount',
@@ -363,7 +426,12 @@ const GroupAllocationModule = () => {
             cell: ({ row }) => {
                 const invoiceId = row.original.debtorInvoicingOrderId || row.original.id;
                 if (!invoiceId) return <div>-</div>;
-                const outstanding = Number(row.original.outstandingAmount || 0);
+                const outstanding = Number(
+                    row.original.outstandingAmount ??
+                        row.original.unallocatedAmount ??
+                        row.original.unpaidBalance ??
+                        0,
+                );
                 return (
                     <Input
                         type="number"
@@ -386,7 +454,7 @@ const GroupAllocationModule = () => {
             header: (data) => <TableHeaderToggle {...data}>Batch No</TableHeaderToggle>,
             cell: ({ row }) => (
                 <div className="font-medium">
-                    {row.original.allocationNumber ||
+                    {row.original.batchNumber ||
                         row.original.allocationBatchId ||
                         row.original.id ||
                         'N/A'}
@@ -529,9 +597,22 @@ const GroupAllocationModule = () => {
                     <>
                         <Separator />
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="text-sm font-semibold">
-                                Eligible Invoices (Debtor Group)
-                                {eligibleInvoices.length ? ` - ${eligibleInvoices.length} invoice(s)` : ''}
+                            <div>
+                                <div className="text-sm font-semibold">
+                                    Eligible Invoices (Debtor Group)
+                                    {eligibleInvoices.length ? ` - ${eligibleInvoices.length} invoice(s)` : ''}
+                                </div>
+                                {backendGroup?.groupId || backendGroup?.description ? (
+                                    <div className="text-xs text-muted-foreground">
+                                        Group: <span className="font-medium text-foreground">{backendGroup.groupId || backendGroup.id}</span>
+                                        {backendGroup.description ? ` (${backendGroup.description})` : ''}
+                                        {activeDebtors.length ? ` • ${activeDebtors.length} debtor(s) in group` : ''}
+                                    </div>
+                                ) : activeDebtors.length ? (
+                                    <div className="text-xs text-muted-foreground">
+                                        {activeDebtors.length} debtor(s) in group
+                                    </div>
+                                ) : null}
                             </div>
                             {groupOptions.length ? (
                                 <div className="flex items-center gap-2">
@@ -764,12 +845,15 @@ const GroupAllocationModule = () => {
                     </DialogHeader>
                     <div className="space-y-3">
                         <div>
-                            <Label className="text-xs">Reversal Reason</Label>
+                            <Label className="text-xs">
+                                Reversal Reason <span className="text-red-600">*</span>
+                            </Label>
                             <Textarea
                                 className="h-16 text-xs"
                                 value={reverseReason}
                                 onChange={(e) => setReverseReason(e.target.value)}
-                                placeholder="Payment was allocated to incorrect invoices"
+                                placeholder="Reason for reversing this allocation batch (required)"
+                                required
                             />
                         </div>
                     </div>
@@ -779,7 +863,7 @@ const GroupAllocationModule = () => {
                         </Button>
                         <Button
                             className="bg-red-600 hover:bg-red-700"
-                            disabled={reverseMut.isPending}
+                            disabled={reverseMut.isPending || !reverseReason.trim()}
                             onClick={handleReverseConfirm}
                         >
                             {reverseMut.isPending ? 'Reversing...' : 'Confirm Reverse'}
@@ -805,7 +889,7 @@ const GroupAllocationModule = () => {
                                 <div>
                                     <Label className="text-xs text-muted-foreground">Batch Id</Label>
                                     <div className="font-mono text-xs">
-                                        {allocationDetail?.allocationBatchId || allocationDetail?.id || 'N/A'}
+                                        {allocationDetail?.batchNumber|| allocationDetail?.id || 'N/A'}
                                     </div>
                                 </div>
                                 <div>

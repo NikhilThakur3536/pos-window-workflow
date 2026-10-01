@@ -570,6 +570,15 @@ export const getMenuData = (
                                                       },
                                                   ]
                                                 : []),
+                                            // ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.PACKAGING_BARCODES.code)
+                                            //     ? [
+                                            //           {
+                                            //               label: 'Packaging Barcodes',
+                                            //               href: '/inventory/packaging-barcodes',
+                                            //               icon: Layers,
+                                            //           },
+                                            //       ]
+                                            //     : []),
                                         ],
                                     },
                                 ]

@@ -56,7 +56,17 @@ export interface GroupEligibleResponse {
     message?: string;
     data?:
         | GroupEligibleInvoice[]
-        | { invoices?: GroupEligibleInvoice[]; rows?: GroupEligibleInvoice[]; count?: number }
+        | {
+              group?: { id?: string; groupId?: string; description?: string; [key: string]: unknown };
+              activeDebtors?: Array<{ id?: string; name?: string; accountNumber?: string; [key: string]: unknown }>;
+              unallocatedAmount?: number;
+              receipt?: { id?: string; unallocatedAmount?: number; [key: string]: unknown };
+              openInvoices?: GroupEligibleInvoice[];
+              invoices?: GroupEligibleInvoice[];
+              rows?: GroupEligibleInvoice[];
+              count?: number;
+              [key: string]: unknown;
+          }
         | null;
 }
 
@@ -78,14 +88,20 @@ export function useGetGroupEligibleInvoices(props: GroupEligibleRequest | null) 
     });
 }
 
-// Normalize the optional array / { invoices } / { rows } response shapes.
+// Normalize the optional array / { openInvoices } / { invoices } / { rows } response shapes.
 
 export function toGroupEligibleInvoices(data: GroupEligibleResponse['data']): GroupEligibleInvoice[] {
     if (!data) return [];
-    if (Array.isArray(data)) return data;
-    if (Array.isArray(data.invoices)) return data.invoices;
-    if (Array.isArray(data.rows)) return data.rows;
-    return [];
+    let list: GroupEligibleInvoice[] = [];
+    if (Array.isArray(data)) list = data;
+    else if (Array.isArray(data.openInvoices)) list = data.openInvoices;
+    else if (Array.isArray(data.invoices)) list = data.invoices;
+    else if (Array.isArray(data.rows)) list = data.rows;
+
+    return list.map((inv) => ({
+        ...inv,
+        outstandingAmount: Number(inv.outstandingAmount ?? inv.unallocatedAmount ?? inv.unpaidBalance ?? 0),
+    }));
 }
 
 // Allocate one receipt across group invoices.
@@ -251,7 +267,7 @@ export function toGroupAllocationBatches(data: GroupAllocationListResponse['data
 
 export interface ReverseGroupAllocationBatchInput {
     allocationBatchId: string;
-    reason?: string;
+    reason: string;
     approvalToken?: string;
 }
 

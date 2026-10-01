@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { createContext, useContext, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -17,8 +17,142 @@ import {
 } from '@/api-queries/company/stock-inventories';
 import { generateUniqueUUID } from '@/utils/helpers';
 
+type CountEntry = { countedQuantity: string; remarks: string };
+
+type PhysicalCountContextValue = {
+    counts: Record<string, CountEntry>;
+    savedIds: Record<string, boolean>;
+    isSavingId: string | null;
+    setCountValue: (id: string, key: 'countedQuantity' | 'remarks', value: string) => void;
+    handleSave: (row: StockInventoryDetails) => void;
+};
+
+/**
+ * WHY A CONTEXT?
+ * Previously the `columns` array was created inside the component and depended on the `counts` state.
+ * Every keystroke changed `counts`, which created brand-new cell functions, and React treats a new
+ * function as a new component type. That unmounted and remounted the <Input>, so it lost focus after
+ * each character.
+ *
+ * Now the columns are defined ONCE (outside the component) and the cells read the changing state
+ * from this context. State updates only re-render the cells; they never remount them, so the input
+ * keeps focus and you can type "123" in one go.
+ */
+const PhysicalCountContext = createContext<PhysicalCountContextValue | null>(null);
+
+const usePhysicalCountContext = () => {
+    const ctx = useContext(PhysicalCountContext);
+    if (!ctx) throw new Error('usePhysicalCountContext must be used inside PhysicalCountContext.Provider');
+    return ctx;
+};
+
+const CountedQuantityCell = ({ id }: { id: string }) => {
+    const { counts, setCountValue } = usePhysicalCountContext();
+    return (
+        <Input
+            type="number"
+            min={0}
+            placeholder="0"
+            value={counts[id]?.countedQuantity ?? ''}
+            onChange={(e) => setCountValue(id, 'countedQuantity', e.target.value)}
+            className="!w-28"
+        />
+    );
+};
+
+const RemarksCell = ({ id }: { id: string }) => {
+    const { counts, setCountValue } = usePhysicalCountContext();
+    return (
+        <Input
+            placeholder="Remarks (optional)"
+            value={counts[id]?.remarks ?? ''}
+            onChange={(e) => setCountValue(id, 'remarks', e.target.value)}
+            className="!min-w-[160px]"
+        />
+    );
+};
+
+const ActionCell = ({ row }: { row: StockInventoryDetails }) => {
+    const { savedIds, isSavingId, handleSave } = usePhysicalCountContext();
+    return (
+        <div className="flex items-center justify-center gap-2">
+            {savedIds[row.id] ? (
+                <span className="flex items-center gap-1 text-sm font-medium text-green-600">
+                    <CheckCircle2 className="h-4 w-4" /> Saved
+                </span>
+            ) : (
+                <Button
+                    size="sm"
+                    disabled={isSavingId === row.id}
+                    onClick={() => handleSave(row)}
+                    className="flex items-center gap-1.5"
+                >
+                    <Save className="h-4 w-4" />
+                    {isSavingId === row.id ? 'Saving...' : 'Save Count'}
+                </Button>
+            )}
+        </div>
+    );
+};
+
+// Stable column definitions: created once, never re-created on state change.
+const columns: ColumnDef<StockInventoryDetails>[] = [
+    {
+        accessorKey: 'CompanyStockDetail.description',
+        header: 'Stock Details',
+        cell: ({ row }) => {
+            const name = row?.original?.CompanyStockDetail?.description || 'N/A';
+            const itemCode = row?.original?.CompanyStockDetail?.itemCode || 'N/A';
+            return (
+                <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                        <Box className="!h-4 !w-4" />
+                        {name || 'N/A'}
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <QrCode className="!h-4 !w-4" /> {itemCode || 'N/A'}
+                    </div>
+                </div>
+            );
+        },
+    },
+    {
+        accessorKey: 'warehouse.warehouse',
+        header: 'Warehouse',
+        cell: ({ row }) => {
+            const wh = row?.original?.warehouse;
+            return <div>{wh?.warehouse || wh?.name || wh?.description || 'N/A'}</div>;
+        },
+    },
+    {
+        accessorKey: 'stockOnHand',
+        header: 'Stock On Hand',
+        cell: ({ row }) => <div className="font-medium">{row.original.stockOnHand}</div>,
+    },
+    {
+        accessorKey: 'availableStock',
+        header: 'Available',
+        cell: ({ row }) => <div>{row.original.availableStock}</div>,
+    },
+    {
+        id: 'countedQuantity',
+        header: () => <div className="min-w-[120px]">Counted Quantity</div>,
+        cell: ({ row }) => <CountedQuantityCell id={row.original.id} />,
+    },
+    {
+        id: 'remarks',
+        header: () => <div className="min-w-[160px]">Remarks</div>,
+        cell: ({ row }) => <RemarksCell id={row.original.id} />,
+    },
+    {
+        id: 'action',
+        header: () => <div className="text-center">Action</div>,
+        cell: ({ row }) => <ActionCell row={row.original} />,
+    },
+];
+
 const PhysicalStockCount = () => {
-    const [counts, setCounts] = useState<Record<string, { countedQuantity: string; remarks: string }>>({});
+    const [counts, setCounts] = useState<Record<string, CountEntry>>({});
     const [savedIds, setSavedIds] = useState<Record<string, boolean>>({});
     const [isSavingId, setIsSavingId] = useState<string | null>(null);
 
@@ -98,95 +232,6 @@ const PhysicalStockCount = () => {
         );
     };
 
-    const columns: ColumnDef<StockInventoryDetails>[] = [
-        {
-            accessorKey: 'CompanyStockDetail.description',
-            header: 'Stock Details',
-            cell: ({ row }) => {
-                const name = row?.original?.CompanyStockDetail?.description || 'N/A';
-                const itemCode = row?.original?.CompanyStockDetail?.itemCode || 'N/A';
-                return (
-                    <div className="space-y-1">
-                        <div className="flex items-center gap-2">
-                            <Box className="!h-4 !w-4" />
-                            {name || 'N/A'}
-                        </div>
-                        <div className="flex items-center gap-2">
-                            <QrCode className="!h-4 !w-4" /> {itemCode || 'N/A'}
-                        </div>
-                    </div>
-                );
-            },
-        },
-        {
-            accessorKey: 'warehouse.warehouse',
-            header: 'Warehouse',
-            cell: ({ row }) => {
-                const wh = row?.original?.warehouse;
-                return <div>{wh?.warehouse || wh?.name || wh?.description || 'N/A'}</div>;
-            },
-        },
-        {
-            accessorKey: 'stockOnHand',
-            header: 'Stock On Hand',
-            cell: ({ row }) => <div className="font-medium">{row.original.stockOnHand}</div>,
-        },
-        {
-            accessorKey: 'availableStock',
-            header: 'Available',
-            cell: ({ row }) => <div>{row.original.availableStock}</div>,
-        },
-        {
-            id: 'countedQuantity',
-            header: () => <div className="min-w-[120px]">Counted Quantity</div>,
-            cell: ({ row }) => (
-                <Input
-                    type="number"
-                    min={0}
-                    placeholder="0"
-                    value={counts[row.original.id]?.countedQuantity ?? ''}
-                    onChange={(e) => setCountValue(row.original.id, 'countedQuantity', e.target.value)}
-                    className="!w-28"
-                />
-            ),
-        },
-        {
-            id: 'remarks',
-            header: () => <div className="min-w-[160px]">Remarks</div>,
-            cell: ({ row }) => (
-                <Input
-                    placeholder="Remarks (optional)"
-                    value={counts[row.original.id]?.remarks ?? ''}
-                    onChange={(e) => setCountValue(row.original.id, 'remarks', e.target.value)}
-                    className="!min-w-[160px]"
-                />
-            ),
-        },
-        {
-            id: 'action',
-            header: () => <div className="text-center">Action</div>,
-            cell: ({ row }) => (
-                <div className="flex items-center justify-center gap-2">
-                    {savedIds[row.original.id] ? (
-                        <span className="flex items-center gap-1 text-sm font-medium text-green-600">
-                            <CheckCircle2 className="h-4 w-4" /> Saved
-                        </span>
-                    ) : (
-                        <Button
-                            size="sm"
-                            disabled={isSavingId === row.original.id}
-                            onClick={() => handleSave(row.original)}
-                            className="flex items-center gap-1.5"
-                        >
-                            <Save className="h-4 w-4" />
-                            {isSavingId === row.original.id ? 'Saving...' : 'Save Count'}
-                        </Button>
-                    )}
-                </div>
-            ),
-        },
-    ];
-
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Enter') handleApplyFilters();
     };
@@ -202,52 +247,54 @@ const PhysicalStockCount = () => {
     const handleRowClick = () => {};
 
     return (
-        <PageLoader isLoading={isLoading}>
-            <div className="space-y-4">
-                <div className="px-4 pt-4">
-                    <h1 className="text-2xl font-semibold">Physical Stock Count</h1>
-                    <p className="mt-1 text-sm text-slate-500">
-                        Enter the counted quantity for each stock item and submit the physical count.
-                    </p>
-                </div>
+        <PhysicalCountContext.Provider value={{ counts, savedIds, isSavingId, setCountValue, handleSave }}>
+            <PageLoader isLoading={isLoading}>
+                <div className="space-y-4">
+                    <div className="px-4 pt-4">
+                        <h1 className="text-2xl font-semibold">Physical Stock Count</h1>
+                        <p className="mt-1 text-sm text-slate-500">
+                            Enter the counted quantity for each stock item and submit the physical count.
+                        </p>
+                    </div>
 
-                <div className="px-4 pb-4">
-                    <DataTable
-                        query={query}
-                        data={stockInventories?.data?.rows || []}
-                        columns={columns}
-                        pagination={pagination}
-                        setPagination={setPagination}
-                        totalRowCount={totalRowCount}
-                        onRowClick={handleRowClick}
-                    >
-                        <div className="mb-3 flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-center">
-                            <div className="flex w-full items-center gap-2">
-                                <Input
-                                    placeholder="Search by stock description or item code..."
-                                    value={filters.search || ''}
-                                    onChange={(e) => setFilters({ ...filters, search: e.target.value })}
-                                    onKeyDown={handleKeyDown}
-                                    className="!max-w-sm"
-                                />
-                                <FilterActionButtons
-                                    onApplyFilters={handleApplyFilters}
-                                    onClearClick={handleClearSearch}
-                                    showClearButton={showClearButton}
-                                />
-                            </div>
+                    <div className="px-4 pb-4">
+                        <DataTable
+                            query={query}
+                            data={stockInventories?.data?.rows || []}
+                            columns={columns}
+                            pagination={pagination}
+                            setPagination={setPagination}
+                            totalRowCount={totalRowCount}
+                            onRowClick={handleRowClick}
+                        >
+                            <div className="mb-3 flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:items-center">
+                                <div className="flex w-full items-center gap-2">
+                                    <Input
+                                        placeholder="Search by stock description or item code..."
+                                        value={filters.search || ''}
+                                        onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+                                        onKeyDown={handleKeyDown}
+                                        className="!max-w-sm"
+                                    />
+                                    <FilterActionButtons
+                                        onApplyFilters={handleApplyFilters}
+                                        onClearClick={handleClearSearch}
+                                        showClearButton={showClearButton}
+                                    />
+                                </div>
 
-                            <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                                <div className="flex items-center gap-1">
-                                    <Label className="text-xs">Total Items:</Label>
-                                    <span className="font-medium">{totalRowCount}</span>
+                                <div className="flex items-center gap-4 text-sm text-muted-foreground">
+                                    <div className="flex items-center gap-1">
+                                        <Label className="text-xs">Total Items:</Label>
+                                        <span className="font-medium">{totalRowCount}</span>
+                                    </div>
                                 </div>
                             </div>
-                        </div>
-                    </DataTable>
+                        </DataTable>
+                    </div>
                 </div>
-            </div>
-        </PageLoader>
+            </PageLoader>
+        </PhysicalCountContext.Provider>
     );
 };
 

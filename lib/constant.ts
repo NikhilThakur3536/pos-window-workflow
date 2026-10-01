@@ -208,7 +208,7 @@ export const SYSTEM_MODULES = {
                 code: '30150',
                 PHYSICAL_STOCK_COUNT: { code: '30151' },
                 STOCK_COUNT_VARIANCE_LOG: { code: '30152' },
-                PACKAGING_BARCODES: { code: '30153' },
+                PACKAGING_BARCODES: { code: '30154' },
                 WAREHOUSE_LOCATIONS: { code: '30153' },
             },
             NST_MANAGEMENT: {
@@ -223,6 +223,7 @@ export const SYSTEM_MODULES = {
             },
             STOCK_VARIANTS: { code: '30190' },
             STOCK_RANGES: { code: '30191' },
+            PACKAGING_BARCODES: {code: '30154'}
         },
         PRICE_MAINTENANCE: {
             code: '30200',

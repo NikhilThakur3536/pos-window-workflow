@@ -36,6 +36,11 @@ export interface CartItemReponse {
     quantity: number;
     unitPrice: number;
     lineTotal: number;
+    // NST (near-expiry / damaged) allocation. The backend validates the allocation is
+    // active and approved, that the version is current, and that unitPrice matches the
+    // discounted price it computed. Normal discount fields are not used for these lines.
+    stockDispositionId?: string;
+    stockDispositionVersion?: number;
 }
 
 export interface AccountSaleCartItemBase {
@@ -45,7 +50,7 @@ export interface AccountSaleCartItemBase {
     lineTotal: number;
     unitPrice: number;
     isNewRow?: boolean;
-    availableStock?:number;
+    availableStock?: number;
     promotionalPrice?: number;
     freeQuantity?: number;
     isFree?: boolean;
@@ -66,6 +71,11 @@ export interface AccountSaleCartItemBase {
     dispositionType?: string;
     originalUnitPrice?: number;
     dispositionDiscountAmount?: number;
+    // Display-only NST details for the cart badge; not part of the submit payload.
+    dispositionBatchNumber?: string;
+    dispositionExpiryDate?: string;
+    dispositionRemainingQuantity?: number;
+    dispositionReason?: string;
     discountOverride?: boolean;
     isDiscountOverride?: boolean;
     priceOverride?: boolean;
@@ -84,7 +94,7 @@ export interface AccountSaleInvoiceType {
 
 export interface AccountSalesDetails extends AccountSaleCreateSchema {
     id: string;
-    pdfUrl?:string;
+    pdfUrl?: string;
     CompanyDebtor: CompanyCreditor;
     DebtorInvoicingOrderItems: AccountSaleInvoiceCartItem;
     representativeId?: string;
@@ -280,13 +290,7 @@ export const useCreateAccountSale = (isOnline: boolean) => {
     const userId = authData?.user?.id;
 
     return useMutation({
-        mutationFn: async ({
-            data,
-            headers,
-        }: {
-            data: AccountSaleCreateSchema;
-            headers?: Record<string, string>;
-        }) => {
+        mutationFn: async ({ data, headers }: { data: AccountSaleCreateSchema; headers?: Record<string, string> }) => {
             if (isOnline) {
                 return await createAccountSale(data, { headers });
             } else {
@@ -358,9 +362,7 @@ export interface GetDebtorListResponse {
     };
 }
 
-export async function getDebtorList(
-    props: DebtorListFilterProps,
-): Promise<GetDebtorListResponse> {
+export async function getDebtorList(props: DebtorListFilterProps): Promise<GetDebtorListResponse> {
     return (
         await axiosInstance({
             url: apiUrls.debtors.list.url,
@@ -370,9 +372,7 @@ export async function getDebtorList(
     ).data;
 }
 
-export const useSearchDebtors = (
-    props: DebtorListFilterProps,
-) => {
+export const useSearchDebtors = (props: DebtorListFilterProps) => {
     return useQuery({
         queryKey: ['search-debtors', props],
         queryFn: async () => await getDebtorList(props),
@@ -484,9 +484,7 @@ async function submitAccountSaleWithOverride(
         ...payload,
         ...(reason ? { reason } : {}),
         ...(securityRequestReference ? { securityRequestReference } : {}),
-        ...(approvalTokensObj && Object.keys(approvalTokensObj).length
-            ? { approvalTokens: approvalTokensObj }
-            : {}),
+        ...(approvalTokensObj && Object.keys(approvalTokensObj).length ? { approvalTokens: approvalTokensObj } : {}),
     };
 
     return (

@@ -15,6 +15,7 @@ import SelectPopover from '@/components/select-popover';
 import { useGetCategories } from '@/api-queries/categories';
 import { useGetSubCategories } from '@/api-queries/categories/sub-categories';
 import { useGetWarehouses } from '@/api-queries/warehouse';
+import { useCreditorList, type CreditorListPayload } from '@/api-queries/creditor';
 import {
     DispositionRule,
     DispositionRuleCreateSchema,
@@ -27,6 +28,7 @@ import {
     NST_ACTION_TYPES,
     NST_DISCOUNT_TYPES,
     NST_SCOPE_TYPES,
+    NSTScopeType,
     NSTRuleScope,
 } from '@/api-queries/nst';
 
@@ -35,6 +37,13 @@ interface NSTRuleFormProps {
     onClose: () => void;
     editData: DispositionRule | null;
 }
+
+// There is no brand master wired into this app yet, so a brand scope falls back to a
+// typed id instead of an empty select.
+const SCOPE_ID_PLACEHOLDER: Partial<Record<NSTScopeType, string>> = {
+    STOCK: 'Stock / batch id',
+    BRAND: 'Brand id',
+};
 
 const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
     const isEditing = !!editData;
@@ -46,15 +55,16 @@ const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
     const warehouseRes = useGetWarehouses({ limit: 100 })?.data?.data;
     const warehouses: { id: string; name: string }[] = Array.isArray(warehouseRes)
         ? (warehouseRes as { id: string; name: string }[])
-        : ((
-              warehouseRes as
-                  | { rows?: { id: string; name: string }[] }
-                  | undefined
-          )?.rows) || [];
+        : (warehouseRes as { rows?: { id: string; name: string }[] } | undefined)?.rows || [];
+
+    const creditors = useCreditorList({ limit: 200, offset: 0 } as CreditorListPayload)?.data?.data as
+        { id: string; name: string }[] | { rows?: { id: string; name: string }[] } | undefined;
+    const creditorRows: { id: string; name: string }[] = Array.isArray(creditors) ? creditors : (creditors?.rows ?? []);
 
     const categoryOptions = (categories || []).map((c) => ({ value: c.id, label: c.name }));
     const subCategoryOptions = (subCategories || []).map((s) => ({ value: s.id, label: s.name }));
     const warehouseOptions = (warehouses || []).map((w) => ({ value: w.id, label: w.name }));
+    const supplierOptions = creditorRows.map((c) => ({ value: c.id, label: c.name }));
 
     const form = useForm<DispositionRuleCreateSchema>({
         resolver: zodResolver(dispositionRuleCreateSchema) as Resolver<DispositionRuleCreateSchema>,
@@ -87,11 +97,15 @@ const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
 
     useEffect(() => {
         if (open) form.reset();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open]);
 
     function onSubmit(values: DispositionRuleCreateSchema) {
         const payload = cleanDataPayload(values);
+        // A brand new rule has to be live to match candidates, so creation is always ACTIVE.
+        const createPayload: DispositionRuleCreateSchema = {
+            ...(payload as DispositionRuleCreateSchema),
+            status: 'ACTIVE',
+        };
 
         if (isEditing && editData) {
             return updateRule.mutate(
@@ -114,7 +128,7 @@ const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
             );
         }
 
-        createRule.mutate(payload as DispositionRuleCreateSchema, {
+        createRule.mutate(createPayload, {
             onSuccess: (data) => {
                 if (data?.success) {
                     toast.success('NST rule created successfully');
@@ -176,7 +190,11 @@ const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
                                             Rule Code <MandatoryField parentFontSize />
                                         </Label>
                                         <FormControl>
-                                            <Input {...field} className="h-7 text-xs" placeholder="eg. NEAR_EXPIRY_30" />
+                                            <Input
+                                                {...field}
+                                                className="h-7 text-xs"
+                                                placeholder="eg. NEAR_EXPIRY_30"
+                                            />
                                         </FormControl>
                                         <FormMessage className="text-[10px]" />
                                     </FormItem>
@@ -192,7 +210,11 @@ const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
                                             Rule Name <MandatoryField parentFontSize />
                                         </Label>
                                         <FormControl>
-                                            <Input {...field} className="h-7 text-xs" placeholder="eg. Near-expiry 30%" />
+                                            <Input
+                                                {...field}
+                                                className="h-7 text-xs"
+                                                placeholder="eg. Near-expiry 30%"
+                                            />
                                         </FormControl>
                                         <FormMessage className="text-[10px]" />
                                     </FormItem>
@@ -489,7 +511,13 @@ const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
                         <div className="grid grid-cols-1 gap-3">
                             <div className="flex items-center justify-between">
                                 <Label className="text-xs font-semibold underline">Scopes</Label>
-                                <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={addScope}>
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-7 text-xs"
+                                    onClick={addScope}
+                                >
                                     + Add Scope
                                 </Button>
                             </div>
@@ -531,7 +559,7 @@ const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
                                                     onSelect={(v) => onScopeChange(index, 'scopeId', v || '')}
                                                     selectClass="h-7 text-xs"
                                                 />
-                                            ) : scope.scopeType === 'WAREHOUSE' ? (
+                                            ) : (scope.scopeType as string) === 'WAREHOUSE' ? (
                                                 <SelectPopover
                                                     title="warehouse"
                                                     selectedValue={scope.scopeId || null}
@@ -539,10 +567,18 @@ const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
                                                     onSelect={(v) => onScopeChange(index, 'scopeId', v || '')}
                                                     selectClass="h-7 text-xs"
                                                 />
+                                            ) : scope.scopeType === 'SUPPLIER' ? (
+                                                <SelectPopover
+                                                    title="supplier"
+                                                    selectedValue={scope.scopeId || null}
+                                                    options={supplierOptions}
+                                                    onSelect={(v) => onScopeChange(index, 'scopeId', v || '')}
+                                                    selectClass="h-7 text-xs"
+                                                />
                                             ) : (
                                                 <Input
                                                     className="h-7 text-xs"
-                                                    placeholder="Scope id"
+                                                    placeholder={SCOPE_ID_PLACEHOLDER[scope.scopeType] || 'Scope id'}
                                                     value={scope.scopeId || ''}
                                                     onChange={(e) => onScopeChange(index, 'scopeId', e.target.value)}
                                                 />

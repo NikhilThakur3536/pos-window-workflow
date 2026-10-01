@@ -95,8 +95,8 @@ export const useGetUoms = (props: UomFilterProps) => {
 
 export const useGetActiveUoms = (enabled = true) => {
     return useQuery({
-        queryKey: [getApiKey(apiUrls.uom), { status: 'ACTIVE', limit: 500 }],
-        queryFn: async () => await getUoms({ status: 'ACTIVE', limit: 500, offset: 0 }),
+        queryKey: [getApiKey(apiUrls.uom), { status: 'ACTIVE', limit: 100 }],
+        queryFn: async () => await getUoms({ status: 'ACTIVE', limit: 100, offset: 0 }),
         enabled,
         staleTime: 60_000,
     });

@@ -8,7 +8,6 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { toast } from 'sonner';
-import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import {
     useApproveStockDisposition,
     useCancelStockDisposition,
@@ -17,11 +16,14 @@ import {
     StockDisposition,
 } from '@/api-queries/nst';
 import ApprovalDialog from '@/components/approval/ApprovalDialog';
+import { isApprovalRequiredError, type ApprovalAction } from '@/hooks/use-approval-required';
 
 export type NSTActionType = 'APPROVE' | 'CANCEL' | 'WRITE_OFF' | 'RETURN';
 
 const actionSchema = z.object({
-    quantity: z.number().min(1, 'Quantity must be at least 1'),
+    // Optional on the wire: the backend defaults a missing quantity to the full
+    // remaining quantity, so only an explicit value needs validating.
+    quantity: z.number().min(1, 'Quantity must be at least 1').optional(),
     reason: z.string().optional(),
 });
 
@@ -37,6 +39,7 @@ interface NSTActionsDialogProps {
 const NSTActionsDialog = ({ open, onClose, disposition, action }: NSTActionsDialogProps) => {
     const [approvalOpen, setApprovalOpen] = useState(false);
     const [pendingApprovalId, setPendingApprovalId] = useState<string | null>(null);
+    const [approvals, setApprovals] = useState<ApprovalAction[] | undefined>(undefined);
 
     const approveMut = useApproveStockDisposition();
     const cancelMut = useCancelStockDisposition();
@@ -45,47 +48,71 @@ const NSTActionsDialog = ({ open, onClose, disposition, action }: NSTActionsDial
 
     const form = useForm<ActionValues>({
         resolver: zodResolver(actionSchema),
-        defaultValues: { quantity: disposition?.remainingQuantity ?? disposition?.allocatedQuantity ?? 1, reason: '' },
+        defaultValues: { quantity: undefined, reason: '' },
     });
 
     useEffect(() => {
         if (open) {
-            form.reset({
-                quantity: disposition?.remainingQuantity ?? disposition?.allocatedQuantity ?? 1,
-                reason: '',
-            });
+            form.reset({ quantity: undefined, reason: '' });
             setApprovalOpen(false);
             setPendingApprovalId(null);
+            setApprovals(undefined);
         }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, disposition]);
 
     const isApprove = action === 'APPROVE';
 
-    const runApprove = (approvalToken: string) => {
+    const buildApprovePayload = () => ({
+        id: disposition?.id || '',
+        ...(disposition?.companyDebtorId ? { companyDebtorId: disposition.companyDebtorId } : {}),
+        reason: form.getValues('reason'),
+    });
+
+    const handleApproveResult = (data: { success: boolean; message?: string }) => {
+        if (data?.success) {
+            toast.success('NST approved successfully');
+            setApprovalOpen(false);
+            onClose();
+        } else {
+            toast.error(data?.message || 'NST approval failed');
+        }
+    };
+
+    // Retry after the supervisor flow: resend the same body plus the token keyed by
+    // the action code the 428 reported.
+    const runApprove = (approvalToken: string, tokens?: Record<string, string>) => {
         if (!disposition) return;
         approveMut.mutate(
             {
-                id: disposition.id,
-                ...(disposition.companyDebtorId ? { companyDebtorId: disposition.companyDebtorId } : {}),
-                reason: form.getValues('reason'),
-                approvalToken,
+                ...buildApprovePayload(),
+                ...(tokens && Object.keys(tokens).length ? { approvalTokens: tokens } : { approvalToken }),
             },
-            {
-                onSuccess: (data) => {
-                    if (data?.success) {
-                        toast.success('NST approved successfully');
-                        onClose();
-                    } else {
-                        toast.error(data?.message || 'NST approval failed');
-                    }
-                },
-                onError: (error) => {
-                    // @ts-ignore
-                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
-                },
-            },
+            { onSuccess: handleApproveResult, onError: handleApproveError },
         );
+    };
+
+    const handleApproveError = (error: unknown) => {
+        const info = isApprovalRequiredError(error);
+        if (info) {
+            // The first attempt may already have been gated; remember the request so
+            // the retry targets the approval the backend actually asked for.
+            setPendingApprovalId(info.approvalRequestId || disposition?.approvalId || disposition?.id || null);
+            setApprovals(info.approvals);
+            setApprovalOpen(true);
+        } else {
+            // @ts-ignore
+            toast.error(error?.response?.data?.message || 'Internal Server Error!');
+        }
+    };
+
+    // Called when the user confirms. The backend decides whether approval is needed;
+    // only a 428 opens the supervisor dialog.
+    const startApprove = () => {
+        if (!disposition) return;
+        approveMut.mutate(buildApprovePayload(), {
+            onSuccess: handleApproveResult,
+            onError: handleApproveError,
+        });
     };
 
     const onSubmit = (values: ActionValues) => {
@@ -94,8 +121,10 @@ const NSTActionsDialog = ({ open, onClose, disposition, action }: NSTActionsDial
         const payload = {
             id: disposition.id,
             ...(disposition.companyDebtorId ? { companyDebtorId: disposition.companyDebtorId } : {}),
-            quantity: values.quantity,
-            reason: values.reason,
+            // Omitted entirely when the field was left blank so the backend applies
+            // the full remaining quantity.
+            ...(values.quantity ? { quantity: values.quantity } : {}),
+            ...(values.reason ? { reason: values.reason } : {}),
         };
 
         const config = {
@@ -138,7 +167,7 @@ const NSTActionsDialog = ({ open, onClose, disposition, action }: NSTActionsDial
                             <div className="space-y-3">
                                 <div>
                                     <Label className="gap-1 text-xs">
-                                        Quantity <MandatoryField parentFontSize />
+                                        Quantity <span className="text-muted-foreground">(blank = all remaining)</span>
                                     </Label>
                                     <Input
                                         type="number"
@@ -146,7 +175,7 @@ const NSTActionsDialog = ({ open, onClose, disposition, action }: NSTActionsDial
                                         {...form.register('quantity', { valueAsNumber: true })}
                                     />
                                     {form.formState.errors.quantity && (
-                                        <p className="text-[10px] text-destructive">
+                                        <p className="text-destructive text-[10px]">
                                             {form.formState.errors.quantity.message}
                                         </p>
                                     )}
@@ -170,14 +199,12 @@ const NSTActionsDialog = ({ open, onClose, disposition, action }: NSTActionsDial
                             <Button
                                 type={isApprove ? 'button' : 'submit'}
                                 className="bg-blue-600 hover:bg-blue-700"
+                                disabled={isApprove ? approveMut.isPending : false}
                                 onClick={() => {
-                                    if (isApprove) {
-                                        setPendingApprovalId(disposition?.approvalId || disposition?.id || null);
-                                        setApprovalOpen(true);
-                                    }
+                                    if (isApprove) startApprove();
                                 }}
                             >
-                                Confirm
+                                {isApprove && approveMut.isPending ? 'Approving…' : 'Confirm'}
                             </Button>
                         </DialogFooter>
                     </form>
@@ -188,6 +215,7 @@ const NSTActionsDialog = ({ open, onClose, disposition, action }: NSTActionsDial
                 open={approvalOpen}
                 onClose={() => setApprovalOpen(false)}
                 approvalRequestId={pendingApprovalId || undefined}
+                approvals={approvals}
                 actionLabel={actionLabel}
                 onApproved={runApprove}
             />

@@ -38,6 +38,7 @@ export interface CompanyCreditor {
     companyId: string;
     accountNumber: string;
     name: string;
+    companyDebtorGroupId?: string | null;
     tradingAs: string;
     companyRegistrationNumber: string | null;
     taxNumber: string | null;

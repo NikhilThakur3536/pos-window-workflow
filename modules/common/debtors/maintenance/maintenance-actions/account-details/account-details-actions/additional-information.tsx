@@ -133,7 +133,7 @@ const AdditionalInformation = ({ debtor, onClose }: { debtor: any | null; onClos
                         <CardContent className="grid gap-2 p-4">
                             <div className="grid grid-cols-3 items-center gap-2">
                                 <Label htmlFor="debtorGroup" className="text-sm">
-                                    Creditor Group
+                                    Debtor Group
                                 </Label>
                                 <Controller
                                     name="debtorGroup"
@@ -163,7 +163,7 @@ const AdditionalInformation = ({ debtor, onClose }: { debtor: any | null; onClos
                             </div>
                             <div className="grid grid-cols-3 items-center gap-2">
                                 <Label htmlFor="debtorSubGroup" className="text-sm">
-                                    Creditor Sub Group
+                                    Debtor Sub Group
                                 </Label>
                                 <Input id="debtorSubGroup" {...register('debtorSubGroup')} className="col-span-2 h-8" />
                             </div>

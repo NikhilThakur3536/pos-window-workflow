@@ -222,7 +222,7 @@
 
 //         const existingItemIndex = cartItems.findIndex(
 //             (item) => item.id === product.id && !item.selectedSerialNumber
-            
+
 //         );
 
 //         // if (existingItem) {
@@ -294,7 +294,7 @@
 //         setScannedBarcode('');
 
 //         if (!discountAmount && isOnline) {
-            
+
 //             autoApplyPromotions(
 //                 {
 //                     items: updatedCartItems.map((item) => ({
@@ -789,7 +789,7 @@
 //                                         <PlusIcon className="h-3 w-3" />
 //                                         <span className="sr-only">Increase quantity</span>
 //                                     </Button>
-                            
+
 //                         </div>
 //                     ),
 //             },
@@ -1576,11 +1576,12 @@ import { ListOnlyTable } from '@/components/list-only-table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Form, FormField } from '@/components/ui/form';
-import { ChevronDown, Loader2, MinusIcon, PlusIcon, Trash2Icon, X } from 'lucide-react';
+import { ChevronDown, CreditCard, Loader2, MinusIcon, PlusIcon, Trash2Icon, X } from 'lucide-react';
 import { ProductSelection } from '../../hoc/product-selection';
 import { PriceLevelDialog } from '../../hoc/price-level-dialog';
 import { toast } from 'sonner';
 import moment from 'moment-timezone';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import SupervisorLogin from '../../hoc/supervisor-login';
 import BarcodeScanner from '../../hoc/bar-code-scanner';
 import LoyaltyPointsRedemption from '../../hoc/loyalty-points-redemption';
@@ -1628,6 +1629,14 @@ import {
 import { UserDetails } from '@/api-queries/user';
 import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
 import { AppliedPromotionDetails, useAutoApplyPromotion, useValidatePromotion } from '@/api-queries/promotions';
+import {
+    isSellableNST,
+    nstAllowsPromotionStacking,
+    nstVersion,
+    verifyNSTLinesForCheckout,
+    type StockDisposition,
+} from '@/api-queries/nst';
+import NSTPickerDialog from '@/modules/common/nst/nst-picker-dialog';
 import { PromotionDialog } from '../../hoc/promotion-dialog';
 import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
 import { COLOR_CODES_FOR_INVOICE_FORMS } from '@/lib/constant';
@@ -1635,10 +1644,7 @@ import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approv
 import ApprovalDialog from '@/components/approval/ApprovalDialog';
 import OverrideReasonDialog from '@/components/approval/override-reason-dialog';
 import { useOverrideReason } from '@/hooks/use-override-reason';
-import {
-    useCheckCashOfficePaymentRouting,
-    CashOfficePaymentRoutingResult,
-} from '@/api-queries/cash-office';
+import { useCheckCashOfficePaymentRouting, CashOfficePaymentRoutingResult } from '@/api-queries/cash-office';
 import { useRouter } from 'next/router';
 
 // ADDED: mirrors the shape used by the (now removed) inline COD block in InvoiceDetailsForm
@@ -1665,8 +1671,7 @@ function LineDiscountInput({ value, onCommit }: { value: number; onCommit: (disc
         let cleaned = raw.replace(/[^0-9.]/g, '');
         const firstDot = cleaned.indexOf('.');
         if (firstDot !== -1) {
-            cleaned =
-                cleaned.slice(0, firstDot + 1) + cleaned.slice(firstDot + 1).replace(/\./g, '');
+            cleaned = cleaned.slice(0, firstDot + 1) + cleaned.slice(firstDot + 1).replace(/\./g, '');
             const [intPart, decPart] = cleaned.split('.');
             cleaned = `${intPart}.${decPart.slice(0, 2)}`;
         }
@@ -1763,6 +1768,7 @@ const AccountSales = () => {
             totalFreeQuantity: 0,
             timezone: moment.tz.guess(),
             items: [],
+            payments: [],
         };
 
         if (asType === 'INVOICE') {
@@ -1811,7 +1817,9 @@ const AccountSales = () => {
 
     const [cartItems, setCartItems] = useState<AccountSaleCartItem[]>([]);
 
-    const setCartItemsAndRef = (updater: AccountSaleCartItem[] | ((prev: AccountSaleCartItem[]) => AccountSaleCartItem[])) => {
+    const setCartItemsAndRef = (
+        updater: AccountSaleCartItem[] | ((prev: AccountSaleCartItem[]) => AccountSaleCartItem[]),
+    ) => {
         if (typeof updater === 'function') {
             setCartItems((prev) => {
                 const next = updater(prev);
@@ -1829,7 +1837,7 @@ const AccountSales = () => {
     const [appliedPromotionDiscount, setAppliedPromotionDiscount] = useState<number | 0>(0);
 
     const [isProductSelectionOpen, setIsProductSelectionOpen] = useState(false);
-    console.log("product selection dialog",isProductSelectionOpen)
+    console.log('product selection dialog', isProductSelectionOpen);
     const [isSerialNumberModalOpen, setIsSerialNumberModalOpen] = useState(false);
 
     const [selectedDebtor, setSelectedDebtor] = useState<CompanyCreditor | null>(null);
@@ -1862,7 +1870,17 @@ const AccountSales = () => {
     }, [companyDebtorId]);
 
     const isCodDebtor = useMemo(() => {
-        return `${(selectedDebtor as any)?.terms || ''}`.trim().toUpperCase() === 'COD';
+        const terms = `${(selectedDebtor as any)?.terms || ''}`.trim().toUpperCase();
+        const paymentMethod = `${(selectedDebtor as any)?.CompanyCreditorSetting?.paymentMethod || (selectedDebtor as any)?.paymentMethod || ''}`.trim().toUpperCase();
+        return (
+            terms === 'COD' ||
+            terms === 'C.O.D' ||
+            terms === 'C.O.D.' ||
+            terms === 'CASH ON DELIVERY' ||
+            terms.includes('COD') ||
+            paymentMethod === 'COD' ||
+            paymentMethod.includes('COD')
+        );
     }, [selectedDebtor]);
 
     const [editingPriceLevelItem, setEditingPriceLevelItem] = useState<string>('');
@@ -2017,6 +2035,12 @@ const AccountSales = () => {
             discount: item.discount,
             unitPrice: item.unitPrice,
             lineTotal: item.lineTotal,
+            ...(item.stockDispositionId
+                ? {
+                      stockDispositionId: item.stockDispositionId,
+                      stockDispositionVersion: item.stockDispositionVersion ?? 1,
+                  }
+                : {}),
         }));
 
         setValue('items', formattedCartItems);
@@ -2036,6 +2060,54 @@ const AccountSales = () => {
     const { mutate: autoApplyPromotions, isPending: isApplyPromotionPending } = useAutoApplyPromotion();
     const { mutate: validatePromotion, isPending: isValidatePromotionPending } = useValidatePromotion();
 
+    // A normal sale never touches the NST API. The allocation is loaded only when the
+    // cashier picks the near-expiry option on a line, and re-checked before submit.
+    // companyDebtorId is not sent to the lookup so the backend resolves the user's store scope.
+    const [nstPickerLine, setNstPickerLine] = useState<AccountSaleCartItem | null>(null);
+    // Blocks promotions for the whole basket once a selected line's rule disallows stacking.
+    const nstBlocksPromotionsRef = useRef(false);
+
+    // Applies (or clears) the near-expiry allocation on one cart line. A normal line keeps
+    // no stockDispositionId at all, so the payload stays a plain product line.
+    const applyDispositionToLine = useCallback((line: AccountSaleCartItem, d: StockDisposition | null) => {
+        setCartItemsAndRef((prevItems) =>
+            prevItems.map((item) => {
+                if (item.id !== line.id || item.selectedSerialNumber !== line.selectedSerialNumber) return item;
+                const baseUnitPrice = item.originalUnitPrice ?? item.selectedPricing?.priceInclusive ?? item.unitPrice;
+                if (!d || !isSellableNST(d)) {
+                    const unitPrice = baseUnitPrice;
+                    return {
+                        ...item,
+                        unitPrice,
+                        lineTotal: unitPrice * item.quantity,
+                        stockDispositionId: undefined,
+                        stockDispositionVersion: undefined,
+                        dispositionType: undefined,
+                        originalUnitPrice: undefined,
+                        dispositionDiscountAmount: undefined,
+                    };
+                }
+                if (!nstAllowsPromotionStacking(d)) nstBlocksPromotionsRef.current = true;
+                // unitPrice must equal the backend's discountedUnitPrice, so prefer it verbatim.
+                const unitPrice =
+                    d.discountedUnitPrice ??
+                    d.unitPrice ??
+                    Math.round(baseUnitPrice * (1 - (d.discountPercentage ?? 0) / 100) * 100) / 100;
+                return {
+                    ...item,
+                    unitPrice,
+                    lineTotal: unitPrice * item.quantity,
+                    discount: 0,
+                    stockDispositionId: d.id,
+                    stockDispositionVersion: nstVersion(d),
+                    dispositionType: d.dispositionType,
+                    originalUnitPrice: d.originalUnitPrice ?? baseUnitPrice,
+                    dispositionDiscountAmount: Math.round((baseUnitPrice - unitPrice) * 100) / 100,
+                };
+            }),
+        );
+    }, []);
+
     const handleSelectProduct = async (product: StockDetails, companyStockPrice: CartItemPricingType | null) => {
         if (!companyStockPrice) {
             toast.error('Invalid pricing! Please choose another product.');
@@ -2047,7 +2119,7 @@ const AccountSales = () => {
 
         const currentItems = cartItemsRef.current;
         const existingItemIndex = currentItems.findIndex(
-            (item) => item.id === product.id && !item.selectedSerialNumber
+            (item) => item.id === product.id && !item.selectedSerialNumber,
         );
 
         if (existingItemIndex !== -1) {
@@ -2079,12 +2151,14 @@ const AccountSales = () => {
             );
         }
 
+        // Normal price. The near-expiry price is only used once the cashier selects an
+        // allocation on the line, so no NST lookup happens for an ordinary product.
         const newCartItem: AccountSaleCartItem = {
             ...product,
             quantity: 1,
             discount: discountAmount || 0,
             unitPrice: inclusiveUnitPrice,
-            lineTotal,
+            lineTotal: inclusiveUnitPrice * 1 - (discountAmount || 0),
             companyStockPricingId: companyStockPrice?.id,
             companyStockPricingTypeId: companyStockPrice?.companyStockPricingTypeId,
             type: companyStockPrice?.type,
@@ -2104,7 +2178,9 @@ const AccountSales = () => {
 
         await Promise.resolve();
 
-        if (!discountAmount && isOnline) {
+        // A rule with allowPromotionStacking = false must not be discounted twice, so the
+        // basket is skipped entirely once any selected allocation blocks stacking.
+        if (!discountAmount && isOnline && !nstBlocksPromotionsRef.current) {
             autoApplyPromotions(
                 {
                     items: updatedCartItems.map((item) => ({
@@ -2168,7 +2244,7 @@ const AccountSales = () => {
             const item = cartItemsRef.current[existingItemIndex];
             handleCartQuantityChange(item.id, 1, item.selectedSerialNumber);
             setScannedBarcode('');
-            setIsProductSelectionOpen(false)
+            setIsProductSelectionOpen(false);
             return;
         }
 
@@ -2179,7 +2255,6 @@ const AccountSales = () => {
         setIsProductSelectionOpen(false);
         setScannedBarcode('');
     }
-    
 
     const handleSelectPriceLevel = (priceType: CartItemPricingType) => {
         if (editingPriceLevelItem) {
@@ -2234,7 +2309,9 @@ const AccountSales = () => {
         }
 
         const newQuantity = Math.max(1, item.quantity + delta);
-        let discountAmount = item.discount || 0;
+        // A near-expiry line already carries the discounted price, so no other discount
+        // may be stacked on it when the quantity changes.
+        let discountAmount = item.stockDispositionId ? 0 : item.discount || 0;
 
         const updatedCartItems = cartItemsRef.current.map((cartItem) => {
             if (cartItem.id === companyStockDetailId && cartItem.selectedSerialNumber === selectedSerialNumber) {
@@ -2509,12 +2586,12 @@ const AccountSales = () => {
     const handlePaymentTenderChange = (rowId: string, tenderTypeId: string) => {
         const tender = tenders?.find((t) => t.id === tenderTypeId);
 
-        const isAlreadyAdded = paymentSplits.some(
-            (row) => row.rowId !== rowId && row.tenderTypeId === tenderTypeId,
-        );
+        const isAlreadyAdded = paymentSplits.some((row) => row.rowId !== rowId && row.tenderTypeId === tenderTypeId);
 
         if (isAlreadyAdded) {
-            toast.error(`${tender?.description || 'This tender type'} has already been added. Each payment method can only be used once.`);
+            toast.error(
+                `${tender?.description || 'This tender type'} has already been added. Each payment method can only be used once.`,
+            );
             return;
         }
 
@@ -2648,7 +2725,7 @@ const AccountSales = () => {
                 label: 'Stock',
                 className: 'w-[60px] text-center',
                 render: (item: AccountSaleCartItem) => {
-                    const remainingStock =item.availableStock ||0;
+                    const remainingStock = item.availableStock || 0;
                     return item.isNewRow ? null : (
                         <div className={`font-semibold ${remainingStock <= 5 ? 'text-red-600' : 'text-green-700'}`}>
                             {remainingStock}
@@ -2684,6 +2761,67 @@ const AccountSales = () => {
                     ),
             },
             {
+                key: 'nst',
+                label: 'NST',
+                className: 'w-[110px]',
+                render: (item: AccountSaleCartItem) =>
+                    item.stockDispositionId ? (
+                        <TooltipProvider>
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <span className="inline-flex cursor-help items-center rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-700">
+                                        {(item.dispositionType || 'NST').replace(/_/g, ' ')}
+                                        {item.dispositionDiscountAmount != null
+                                            ? ` -${currencySymbol}${Number(item.dispositionDiscountAmount).toFixed(2)}`
+                                            : ''}
+                                    </span>
+                                </TooltipTrigger>
+                                <TooltipContent className="max-w-xs text-xs">
+                                    <div className="space-y-0.5">
+                                        {item.dispositionBatchNumber && <p>Batch: {item.dispositionBatchNumber}</p>}
+                                        {item.dispositionExpiryDate && (
+                                            <p>Expiry: {moment(item.dispositionExpiryDate).format('DD MMM, YY')}</p>
+                                        )}
+                                        {item.dispositionRemainingQuantity != null && (
+                                            <p>NST remaining: {item.dispositionRemainingQuantity}</p>
+                                        )}
+                                        {item.originalUnitPrice != null && (
+                                            <p>
+                                                Price: {currencySymbol}
+                                                {Number(item.originalUnitPrice).toFixed(2)} → {currencySymbol}
+                                                {Number(item.unitPrice).toFixed(2)}
+                                            </p>
+                                        )}
+                                        {item.dispositionReason && <p>Reason: {item.dispositionReason}</p>}
+                                    </div>
+                                </TooltipContent>
+                            </Tooltip>
+                        </TooltipProvider>
+                    ) : null,
+            },
+            {
+                key: 'nst',
+                label: 'NST',
+                className: 'w-[90px] text-center',
+                render: (item: AccountSaleCartItem) =>
+                    item.isNewRow ? null : (
+                        <Button
+                            type="button"
+                            variant={item.stockDispositionId ? 'secondary' : 'outline'}
+                            size="sm"
+                            className="h-6 px-2 text-[10px]"
+                            title={
+                                item.stockDispositionId
+                                    ? 'Change or remove the near-expiry allocation'
+                                    : 'Sell this line at the near-expiry price'
+                            }
+                            onClick={() => setNstPickerLine(item)}
+                        >
+                            {item.stockDispositionId ? 'Change' : 'NST'}
+                        </Button>
+                    ),
+            },
+            {
                 key: 'quantity',
                 label: 'Qty',
                 className: 'w-[100px] text-center',
@@ -2716,7 +2854,10 @@ const AccountSales = () => {
                                 className="h-6 w-6 bg-transparent"
                                 onClick={(e) => {
                                     e.preventDefault();
-                                    if ((item.availableStock ?? item.stockOnHand) === item.quantity && !supervisorDetails) {
+                                    if (
+                                        (item.availableStock ?? item.stockOnHand) === item.quantity &&
+                                        !supervisorDetails
+                                    ) {
                                         setIsInventoryZero(true);
                                         toast.error('Max limit reached');
                                     } else {
@@ -2811,7 +2952,7 @@ const AccountSales = () => {
                             {currencySymbol} {taxAmount.toFixed(2)}
                         </div>
                     ) : (
-                        <div className="w-full text-right text-xs text-muted-foreground">
+                        <div className="text-muted-foreground w-full text-right text-xs">
                             {currencySymbol}{' '}
                             {calculateTaxDetails(
                                 (item.unitPrice || 0) * item.quantity,
@@ -2933,9 +3074,11 @@ const AccountSales = () => {
         setLoyaltyPointRes(null);
         setAppliedPromotion(null);
         setAppliedPromotionDiscount(0);
-        setPaymentSplits([]); 
+        setPaymentSplits([]);
         setIsCodPaymentDialogOpen(false);
         overrideReasonRef.current = null;
+        nstBlocksPromotionsRef.current = false;
+        setNstPickerLine(null);
         clearReason();
         hasDiscountOverrideRef.current = false;
         setHasDiscountOverride(false);
@@ -3017,16 +3160,14 @@ const AccountSales = () => {
                         ? `${overrideReasonRef.current}; Additional stock required`
                         : 'Additional stock required'
                     : null,
-                hasDiscountOverrideRef.current
-                    ? overrideReasonRef.current || 'Discount override requested'
-                    : null,
+                hasDiscountOverrideRef.current ? overrideReasonRef.current || 'Discount override requested' : null,
             ].filter(Boolean);
             const payloadWithOverride = overrideReasons.length
                 ? {
-                    ...createPayload,
-                    reason: overrideReasons.join('; '),
-                    securityRequestReference: generateSecurityReference(),
-                }
+                      ...createPayload,
+                      reason: overrideReasons.join('; '),
+                      securityRequestReference: generateSecurityReference(),
+                  }
                 : createPayload;
 
             const onSuccessHandler = async (data: any) => {
@@ -3310,6 +3451,36 @@ const AccountSales = () => {
     };
 
     const handleAccept = async () => {
+        // Refresh every selected allocation before checkout. Screen data can be stale, so
+        // sellability and remaining quantity are re-read and the submit is blocked if
+        // anything changed. The backend revalidates atomically either way.
+        if (!pendingApprovalRef.current) {
+            const nstLines = cartItems.filter((item) => !!item.stockDispositionId);
+            if (nstLines.length) {
+                setIsLoading(true);
+                try {
+                    const checks = await verifyNSTLinesForCheckout(
+                        nstLines.map((item) => ({
+                            stockDispositionId: item.stockDispositionId,
+                            companyDebtorId: selectedDebtor?.id,
+                            productId: item.id,
+                            quantity: item.quantity,
+                        })),
+                    );
+                    const failed = checks.find((c) => !c.ok);
+                    if (failed) {
+                        const line = nstLines.find((i) => i.stockDispositionId === failed.id);
+                        toast.error(
+                            `${line?.description || 'Item'}: ${failed.message || 'Near-expiry allocation is no longer valid.'}`,
+                        );
+                        return;
+                    }
+                } finally {
+                    setIsLoading(false);
+                }
+            }
+        }
+
         await checkDiscountOverride();
 
         // When the pricing matrix flags a discount / price override (or the quantity
@@ -3442,13 +3613,7 @@ const AccountSales = () => {
     }, [appliedPromotion]);
 
     return (
-        <PageLoader
-            isLoading={
-                isAccountSalePending ||
-                isQuotationPending ||
-                isSaleOrderPending
-            }
-        >
+        <PageLoader isLoading={isAccountSalePending || isQuotationPending || isSaleOrderPending}>
             <div
                 className={`flex flex-col ${
                     asType === 'SALES_ORDER'
@@ -3462,10 +3627,12 @@ const AccountSales = () => {
                     {asType?.toLowerCase()?.replaceAll('_', ' ')}
                 </h1>
                 <Form {...form}>
-                        <form onSubmit={(e) => {
-                                e.preventDefault();
-                            }}
-                            className="flex flex-col">
+                    <form
+                        onSubmit={(e) => {
+                            e.preventDefault();
+                        }}
+                        className="flex flex-col"
+                    >
                         <InvoiceDetailsForm
                             control={control}
                             setValue={setValue}
@@ -3594,21 +3761,19 @@ const AccountSales = () => {
                     </form>
                 </Form>
 
-                
                 {/* {(isProductSelectionOpen || scannedBarcode) && ( */}
-                    <ProductSelection
-                        isOpen={isProductSelectionOpen}
-                        onClose={onProductSelectionClose}
-                        onSelectProduct={handleSelectProduct}
-                        companyDebtorId={companyDebtorId}
-                        key={companyDebtorId}
-                        isOnline={isOnline}
-                        isEmptyStockValidation={true}
-                        autoSelectWithPrice={true}
-                        scannedBarcode={scannedBarcode}
-                        setScannedBarcode={setScannedBarcode}
-                    />
-                
+                <ProductSelection
+                    isOpen={isProductSelectionOpen}
+                    onClose={onProductSelectionClose}
+                    onSelectProduct={handleSelectProduct}
+                    companyDebtorId={companyDebtorId}
+                    key={companyDebtorId}
+                    isOnline={isOnline}
+                    isEmptyStockValidation={true}
+                    autoSelectWithPrice={true}
+                    scannedBarcode={scannedBarcode}
+                    setScannedBarcode={setScannedBarcode}
+                />
 
                 {printData && <AccountSalesInvoiceDialog printData={printData} onClose={() => setPrintData(null)} />}
 
@@ -3619,17 +3784,13 @@ const AccountSales = () => {
                                 <DialogTitle>Print Invoice</DialogTitle>
                             </DialogHeader>
 
-                            <div className="py-2 text-sm text-gray-700">
-                                Do you want to print the invoice?
-                            </div>
+                            <div className="py-2 text-sm text-gray-700">Do you want to print the invoice?</div>
 
                             <DialogFooter className="flex justify-end gap-2">
                                 <Button variant="outline" onClick={() => handlePrintPromptAnswer(false)}>
                                     No
                                 </Button>
-                                <Button onClick={() => handlePrintPromptAnswer(true)}>
-                                    Yes, Print
-                                </Button>
+                                <Button onClick={() => handlePrintPromptAnswer(true)}>Yes, Print</Button>
                             </DialogFooter>
                         </DialogContent>
                     </Dialog>
@@ -3669,7 +3830,9 @@ const AccountSales = () => {
                                             <div key={row.rowId}>
                                                 <div className="flex items-center gap-1">
                                                     <Select
-                                                        onValueChange={(val) => handlePaymentTenderChange(row.rowId, val)}
+                                                        onValueChange={(val) =>
+                                                            handlePaymentTenderChange(row.rowId, val)
+                                                        }
                                                         value={row.tenderTypeId}
                                                     >
                                                         <SelectTrigger className="border-input h-7 flex-1 rounded-md border bg-white px-2 py-1 text-xs">
@@ -3681,7 +3844,9 @@ const AccountSales = () => {
                                                                 .filter(
                                                                     (t) =>
                                                                         t.id === row.tenderTypeId ||
-                                                                        !paymentSplits.some((r) => r.tenderTypeId === t.id),
+                                                                        !paymentSplits.some(
+                                                                            (r) => r.tenderTypeId === t.id,
+                                                                        ),
                                                                 )
                                                                 .map((tender: TenderDetails) => (
                                                                     <SelectItem key={tender.id} value={tender.id}>
@@ -3696,14 +3861,18 @@ const AccountSales = () => {
                                                         step="0.01"
                                                         placeholder="Amount"
                                                         value={row.amount}
-                                                        onChange={(e) => handlePaymentAmountChange(row.rowId, e.target.value)}
+                                                        onChange={(e) =>
+                                                            handlePaymentAmountChange(row.rowId, e.target.value)
+                                                        }
                                                         className="border-input h-7 w-20 rounded-md border bg-white px-2 py-1 text-right text-xs"
                                                     />
 
                                                     <Input
                                                         placeholder="Remarks"
                                                         value={row.remarks}
-                                                        onChange={(e) => handlePaymentRemarksChange(row.rowId, e.target.value)}
+                                                        onChange={(e) =>
+                                                            handlePaymentRemarksChange(row.rowId, e.target.value)
+                                                        }
                                                         className="border-input h-7 w-20 rounded-md border bg-white px-2 py-1 text-xs"
                                                     />
 
@@ -3775,12 +3944,16 @@ const AccountSales = () => {
                                 <DialogTitle>Payment must be collected at Cash Office</DialogTitle>
                             </DialogHeader>
                             <div className="space-y-4 py-4">
-                                <p className="text-sm text-muted-foreground">
+                                <p className="text-muted-foreground text-sm">
                                     This invoice of{' '}
-                                    <span className="font-semibold">{currencySymbol} {cashOfficeRouting.invoiceAmount.toFixed(2)}</span>{' '}
+                                    <span className="font-semibold">
+                                        {currencySymbol} {cashOfficeRouting.invoiceAmount.toFixed(2)}
+                                    </span>{' '}
                                     exceeds the Cash Office payment threshold of{' '}
-                                    <span className="font-semibold">{currencySymbol} {cashOfficeRouting.thresholdAmount.toFixed(2)}</span>.
-                                    Payment cannot be collected at this terminal.
+                                    <span className="font-semibold">
+                                        {currencySymbol} {cashOfficeRouting.thresholdAmount.toFixed(2)}
+                                    </span>
+                                    . Payment cannot be collected at this terminal.
                                 </p>
 
                                 <div className="mt-4 flex justify-end gap-2">
@@ -3794,8 +3967,12 @@ const AccountSales = () => {
                                                 pathname: '/operations/cash-office/payment-collection',
                                                 query: {
                                                     invoiceAmount: cashOfficeRouting.invoiceAmount.toFixed(2),
-                                                    ...(selectedDebtor?.id ? { companyDebtorId: selectedDebtor.id } : {}),
-                                                    ...(selectedDebtor?.name ? { debtorName: selectedDebtor.name } : {}),
+                                                    ...(selectedDebtor?.id
+                                                        ? { companyDebtorId: selectedDebtor.id }
+                                                        : {}),
+                                                    ...(selectedDebtor?.name
+                                                        ? { debtorName: selectedDebtor.name }
+                                                        : {}),
                                                 },
                                             });
                                         }}
@@ -3869,6 +4046,21 @@ const AccountSales = () => {
                     description="This account sale exceeds the allowed discount / price / quantity limits and requires an override reason."
                     onConfirm={(reason) => closeOverrideReason(reason)}
                     onCancel={() => closeOverrideReason(null)}
+                />
+
+                {/* Loaded only on demand: stockDisposition/list is never called for a normal sale. */}
+                <NSTPickerDialog
+                    open={!!nstPickerLine}
+                    productId={nstPickerLine?.id}
+                    productName={nstPickerLine?.description}
+                    itemCode={nstPickerLine?.itemCode}
+                    quantity={nstPickerLine?.quantity}
+                    selectedId={nstPickerLine?.stockDispositionId}
+                    onClose={() => setNstPickerLine(null)}
+                    onSelect={(disposition) => {
+                        if (nstPickerLine) applyDispositionToLine(nstPickerLine, disposition);
+                        setNstPickerLine(null);
+                    }}
                 />
             </div>
         </PageLoader>

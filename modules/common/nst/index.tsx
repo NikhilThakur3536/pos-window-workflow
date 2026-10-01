@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Box, Plus, QrCode, ShieldCheck, XCircle, PackageX, Truck, FileText, UserCheck } from 'lucide-react';
+import { Box, Plus, QrCode, ShieldCheck, XCircle, PackageX, Truck, FileText, UserCheck, Printer } from 'lucide-react';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -16,10 +16,13 @@ import useUsersPermissions from '@/components/permission-guards/useUsersPermissi
 import {
     StockDisposition,
     useGetStockDispositions,
+    NST_APPROVAL_STATUSES,
     NST_DISPOSITION_TYPES,
+    NSTListFilters,
     NSTStatus,
 } from '@/api-queries/nst';
 import NSTForm from './nst-form';
+import NSTLabelDialog from './nst-label-dialog';
 import NSTActionsDialog, { NSTActionType } from './nst-actions';
 import { useDebtorList } from '@/api-queries/debtor';
 
@@ -34,22 +37,34 @@ const statusColor: Record<string, string> = {
     SOLD: 'bg-teal-100 text-teal-700',
 };
 
+/**
+ * The API returns decimals as strings (e.g. "5.000", "100.0000").
+ * Convert safely to a number so arithmetic and toLocaleString work.
+ */
+const toNum = (value: unknown): number => {
+    if (value === null || value === undefined || value === '') return 0;
+    const n = Number(value);
+    return Number.isFinite(n) ? n : 0;
+};
+
+const fullName = (u?: { firstName?: string | null; surname?: string | null } | null): string =>
+    [u?.firstName, u?.surname].filter(Boolean).join(' ').trim();
+
 const NSTIndex = () => {
     const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
     const currencySymbol = useMemo(() => 'R', []);
 
     const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
-    const [filters, setFilters] = useState<{ search: string; status: string; dispositionType: string }>({
-        search: '',
-        status: '',
-        dispositionType: '',
-    });
+    const [filters, setFilters] = useState<NSTListFilters>({ search: '', status: '', dispositionType: '' });
+    // A blank store means company/DC stock; a store user must not name another store.
+    const [storeFilter, setStoreFilter] = useState<string>('');
     const [appliedFilters, setAppliedFilters] = useState(filters);
 
     const [open, setOpen] = useState(false);
     const [selectedDisposition, setSelectedDisposition] = useState<StockDisposition | null>(null);
     const [actionType, setActionType] = useState<NSTActionType>('APPROVE');
+    const [labelDisposition, setLabelDisposition] = useState<StockDisposition | null>(null);
 
     const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data?.rows;
 
@@ -59,6 +74,16 @@ const NSTIndex = () => {
         ...(appliedFilters?.search ? { search: appliedFilters.search } : {}),
         ...(appliedFilters?.status ? { status: appliedFilters.status } : {}),
         ...(appliedFilters?.dispositionType ? { dispositionType: appliedFilters.dispositionType as any } : {}),
+        ...(appliedFilters?.approvalStatus ? { approvalStatus: appliedFilters.approvalStatus } : {}),
+        ...(storeFilter ? { companyDebtorId: storeFilter } : {}),
+        ...(appliedFilters?.warehouseId ? { warehouseId: appliedFilters.warehouseId } : {}),
+        ...(appliedFilters?.companyStockInventoryId
+            ? { companyStockInventoryId: appliedFilters.companyStockInventoryId }
+            : {}),
+        ...(appliedFilters?.expiryFrom ? { expiryAfter: appliedFilters.expiryFrom } : {}),
+        ...(appliedFilters?.expiryTo ? { expiryBefore: appliedFilters.expiryTo } : {}),
+        ...(appliedFilters?.dateFrom ? { dateFrom: appliedFilters.dateFrom } : {}),
+        ...(appliedFilters?.dateTo ? { dateTo: appliedFilters.dateTo } : {}),
     });
 
     const { data, isLoading } = query;
@@ -75,17 +100,22 @@ const NSTIndex = () => {
             accessorKey: 'stock',
             header: (data) => <TableHeaderToggle {...data}>NST Item</TableHeaderToggle>,
             cell: ({ row }) => {
-                const name = row?.original?.CompanyStockDetail?.description || 'N/A';
-                const itemCode = row?.original?.CompanyStockDetail?.itemCode || 'N/A';
+                // API key is `stockDetail` (previously `CompanyStockDetail`)
+                const name = row?.original?.stockDetail?.description || 'N/A';
+                const itemCode = row?.original?.stockDetail?.itemCode || 'N/A';
+                const dispositionNumber = row?.original?.dispositionNumber;
                 return (
                     <div className="space-y-1">
                         <div className="flex items-center gap-2">
                             <Box className="!h-4 !w-4" />
                             {name}
                         </div>
-                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                        <div className="text-muted-foreground flex items-center gap-2 text-xs">
                             <QrCode className="!h-3 !w-3" /> {itemCode}
                         </div>
+                        {dispositionNumber ? (
+                            <div className="text-muted-foreground text-xs">{dispositionNumber}</div>
+                        ) : null}
                     </div>
                 );
             },
@@ -94,44 +124,80 @@ const NSTIndex = () => {
             accessorKey: 'dispositionType',
             header: 'Type',
             cell: ({ row }) => (
-                <Badge variant="outline" className="text-xs">
-                    {row.original.dispositionType.replace(/_/g, ' ')}
-                </Badge>
+                <div className="space-y-1">
+                    <Badge variant="outline" className="text-xs">
+                        {(row.original.dispositionType || '').replace(/_/g, ' ')}
+                    </Badge>
+                    {row.original.sourceType ? (
+                        <div className="text-muted-foreground text-xs">
+                            {row.original.sourceType.replace(/_/g, ' ')}
+                        </div>
+                    ) : null}
+                </div>
             ),
         },
         {
             accessorKey: 'quantity',
             header: 'Quantities',
-            cell: ({ row }) => (
-                <div className="space-y-1">
-                    <div>Allocated: {row.original.allocatedQuantity ?? 0}</div>
-                    <div>Remaining: {row.original.remainingQuantity ?? 0}</div>
-                    <div>Sold: {row.original.soldQuantity ?? 0}</div>
-                </div>
-            ),
+            cell: ({ row }) => {
+                const d = row.original;
+                const writtenOff = toNum(d.writtenOffQuantity);
+                const returned = toNum(d.returnedQuantity);
+                return (
+                    <div className="space-y-1">
+                        <div>Allocated: {toNum(d.allocatedQuantity)}</div>
+                        <div>Remaining: {toNum(d.remainingQuantity)}</div>
+                        <div>Sold: {toNum(d.soldQuantity)}</div>
+                        {writtenOff > 0 ? <div>Written off: {writtenOff}</div> : null}
+                        {returned > 0 ? <div>Returned: {returned}</div> : null}
+                    </div>
+                );
+            },
         },
         {
             accessorKey: 'values',
             header: 'Values',
             cell: ({ row }) => {
                 const d = row.original;
-                const discount = d.discountPercentage ?? 0;
+                const originalPrice = toNum(d.originalUnitPrice);
+                const discountedPrice = toNum(d.discountedUnitPrice);
+                const unitCost = toNum(d.originalUnitCost);
+                const discountValue = toNum(d.discountValue);
+                const isPercentage = d.discountType === 'PERCENTAGE';
+
+                // Prefer the price the API gave us; fall back to cost-based estimate when price is not set (0).
+                const hasPrice = originalPrice > 0;
+                const baseAmount = hasPrice ? originalPrice : unitCost;
                 const finalPrice =
-                    d.unitPrice != null ? d.unitPrice : d.originalValue != null ? (d.originalValue / (d.allocatedQuantity || 1)) * (1 - discount / 100) : undefined;
-                const originalPrice = d.unitPrice != null && discount > 0 ? d.unitPrice / (1 - discount / 100) : d.originalValue && d.allocatedQuantity ? d.originalValue / d.allocatedQuantity : undefined;
+                    discountedPrice > 0
+                        ? discountedPrice
+                        : discountValue > 0
+                          ? isPercentage
+                              ? baseAmount * (1 - discountValue / 100)
+                              : Math.max(baseAmount - discountValue, 0)
+                          : baseAmount;
+
+                const fmt = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2 });
+
                 return (
                     <div className="space-y-1">
                         <div>
-                            Original: {currencySymbol} {(originalPrice ?? (d.originalValue ?? 0)).toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                            {hasPrice ? 'Original' : 'Cost'}: {currencySymbol} {fmt(baseAmount)}
                         </div>
-                        {discount > 0 ? (
+                        {discountValue > 0 ? (
                             <div>
-                                Discount: <span className="font-medium text-green-600">{discount}%</span>
+                                Discount:{' '}
+                                <span className="font-medium text-green-600">
+                                    {isPercentage ? `${discountValue}%` : `${currencySymbol} ${fmt(discountValue)}`}
+                                </span>
                             </div>
                         ) : null}
-                        {finalPrice != null ? (
-                            <div>
-                                Final Price: {currencySymbol} {finalPrice.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+                        <div>
+                            Final Price: {currencySymbol} {fmt(finalPrice)}
+                        </div>
+                        {hasPrice && unitCost > 0 ? (
+                            <div className="text-muted-foreground text-xs">
+                                Cost: {currencySymbol} {fmt(unitCost)}
                             </div>
                         ) : null}
                     </div>
@@ -144,18 +210,23 @@ const NSTIndex = () => {
             cell: ({ row }) => {
                 const d = row.original;
                 const photos = d.photoUrls || [];
-                const ruleName = d.Rule?.name || d.stockDispositionRuleName || 'N/A';
+                // API key is `rule` (previously `Rule`)
+                const ruleName = d.rule?.name || d.stockDispositionRuleName || 'N/A';
                 return (
-                    <div className="max-w-[220px] space-y-1">
+                    <div className="w-[220px] max-w-[220px] min-w-0 space-y-1">
                         {ruleName !== 'N/A' ? (
-                            <div className="flex items-center gap-1 text-xs">
-                                <ShieldCheck className="h-3 w-3 text-blue-500" />
-                                <span className="truncate">{ruleName}</span>
+                            <div className="flex min-w-0 items-start gap-1 text-xs">
+                                <ShieldCheck className="mt-0.5 h-3 w-3 shrink-0 text-blue-500" />
+                                <span className="min-w-0 [overflow-wrap:anywhere] whitespace-normal">{ruleName}</span>
                             </div>
                         ) : null}
-                        {d.reason ? <div className="break-words text-xs text-muted-foreground">Reason: {d.reason}</div> : null}
+                        {d.reason ? (
+                            <div className="text-muted-foreground text-xs [overflow-wrap:anywhere] whitespace-normal">
+                                Reason: {d.reason}
+                            </div>
+                        ) : null}
                         {d.batchNumber || d.expiryDate ? (
-                            <div className="text-xs text-muted-foreground">
+                            <div className="text-muted-foreground text-xs [overflow-wrap:anywhere] whitespace-normal">
                                 {d.batchNumber ? `Batch: ${d.batchNumber}` : ''}
                                 {d.batchNumber && d.expiryDate ? ' · ' : ''}
                                 {d.expiryDate ? `Expiry: ${moment(d.expiryDate).format('DD MMM, YY')}` : ''}
@@ -193,21 +264,30 @@ const NSTIndex = () => {
             header: 'Approval',
             cell: ({ row }) => {
                 const d = row.original;
-                if (d.status === 'PENDING_APPROVAL') return <Badge className="bg-amber-100 text-xs text-amber-700">Approval required</Badge>;
-                if (d.approvedBy || d.approvedAt) {
+                if (d.status === 'PENDING_APPROVAL')
+                    return <Badge className="bg-amber-100 text-xs text-amber-700">Approval required</Badge>;
+
+                // `approvedBy` is now a user id; the readable name lives in `approvedByUser`
+                const approverName = fullName(d.approvedByUser);
+                if (approverName || d.approvedBy || d.approvedAt) {
                     return (
                         <div className="space-y-1">
                             <div className="flex items-center gap-1 text-xs">
                                 <UserCheck className="h-3 w-3 text-green-600" />
-                                {d.approvedBy || 'Approved'}
+                                {approverName || 'Approved'}
                             </div>
+                            {d.approvalStatus ? (
+                                <div className="text-muted-foreground text-xs">{d.approvalStatus}</div>
+                            ) : null}
                             {d.approvedAt ? (
-                                <div className="text-xs text-muted-foreground">{moment(d.approvedAt).format('DD MMM, YY HH:mm')}</div>
+                                <div className="text-muted-foreground text-xs">
+                                    {moment(d.approvedAt).format('DD MMM, YY HH:mm')}
+                                </div>
                             ) : null}
                         </div>
                     );
                 }
-                return <div className="text-xs text-muted-foreground">—</div>;
+                return <div className="text-muted-foreground text-xs">—</div>;
             },
         },
         {
@@ -221,9 +301,17 @@ const NSTIndex = () => {
         {
             accessorKey: 'createdAt',
             header: 'Created',
-            cell: ({ row }) => (
-                <div>{row.original.createdAt ? moment(row.original.createdAt).format('DD MMM, YY') : 'N/A'}</div>
-            ),
+            cell: ({ row }) => {
+                const creator = fullName(row.original.createdByUser);
+                return (
+                    <div className="space-y-1">
+                        <div>
+                            {row.original.createdAt ? moment(row.original.createdAt).format('DD MMM, YY') : 'N/A'}
+                        </div>
+                        {creator ? <div className="text-muted-foreground text-xs">{creator}</div> : null}
+                    </div>
+                );
+            },
         },
         {
             id: 'actions',
@@ -231,25 +319,69 @@ const NSTIndex = () => {
             cell: ({ row }) => (
                 <div className="flex items-center justify-center gap-1">
                     {row.original.status === 'PENDING_APPROVAL' ? (
-                        <Button variant="ghost" size="sm" className="h-8 w-8 p-0" title="Approve" onClick={() => runAction(row.original, 'APPROVE')}>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 w-8 p-0"
+                            title="Approve"
+                            onClick={() => runAction(row.original, 'APPROVE')}
+                        >
                             <ShieldCheck className="h-4 w-4 text-green-600" />
                         </Button>
                     ) : null}
                     {row.original.status === 'ACTIVE' ? (
                         <>
-                            <Button variant="ghost" size="sm" className="h-8 w-8 p-0" title="Cancel" onClick={() => runAction(row.original, 'CANCEL')}>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0"
+                                title="Cancel"
+                                onClick={() => runAction(row.original, 'CANCEL')}
+                            >
                                 <XCircle className="h-4 w-4 text-red-600" />
                             </Button>
-                            <Button variant="ghost" size="sm" className="h-8 w-8 p-0" title="Write-off" onClick={() => runAction(row.original, 'WRITE_OFF')}>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0"
+                                title="Write-off"
+                                onClick={() => runAction(row.original, 'WRITE_OFF')}
+                            >
                                 <PackageX className="h-4 w-4 text-purple-600" />
                             </Button>
-                            <Button variant="ghost" size="sm" className="h-8 w-8 p-0" title="Return to supplier" onClick={() => runAction(row.original, 'RETURN')}>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0"
+                                title="Return to supplier"
+                                onClick={() => runAction(row.original, 'RETURN')}
+                            >
                                 <Truck className="h-4 w-4 text-yellow-600" />
                             </Button>
                         </>
                     ) : null}
-                    {['APPROVED', 'ACTIVE'].includes(row.original.status) && (row.original.labelUrl || row.original.pdfUrl) ? (
-                        <Button variant="ghost" size="sm" className="h-8 w-8 p-0" title="View label" onClick={() => window.open((row.original.labelUrl || row.original.pdfUrl) as string, '_blank')}>
+                    {['APPROVED', 'ACTIVE', 'SOLD', 'SOLD_OUT'].includes(row.original.status) ? (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 w-8 p-0"
+                            title="Print NST label"
+                            onClick={() => setLabelDisposition(row.original)}
+                        >
+                            <Printer className="h-4 w-4 text-blue-600" />
+                        </Button>
+                    ) : null}
+                    {['APPROVED', 'ACTIVE'].includes(row.original.status) &&
+                    (row.original.labelUrl || row.original.pdfUrl) ? (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 w-8 p-0"
+                            title="View label"
+                            onClick={() =>
+                                window.open((row.original.labelUrl || row.original.pdfUrl) as string, '_blank')
+                            }
+                        >
                             <FileText className="h-4 w-4 text-blue-600" />
                         </Button>
                     ) : null}
@@ -266,7 +398,7 @@ const NSTIndex = () => {
 
     const applyFilters = () => setAppliedFilters(filters);
     const clearFilters = () => {
-        const cleared = { search: '', status: '', dispositionType: '' };
+        const cleared: NSTListFilters = { search: '', status: '', dispositionType: '' };
         setFilters(cleared);
         setAppliedFilters(cleared);
     };
@@ -286,6 +418,15 @@ const NSTIndex = () => {
                 >
                     <div className="flex items-center justify-between">
                         <div className="flex w-full items-center gap-2">
+                            <SelectPopover
+                                title="store"
+                                selectedValue={storeFilter || null}
+                                options={(debtors || []).map((d) => ({
+                                    value: d?.id as string,
+                                    label: `${d?.name} (${d?.accountNumber})`,
+                                }))}
+                                onSelect={(v) => setStoreFilter(v || '')}
+                            />
                             <Input
                                 placeholder="Search NST by product..."
                                 value={filters.search}
@@ -296,7 +437,15 @@ const NSTIndex = () => {
                             <SelectPopover
                                 title="status"
                                 selectedValue={filters.status || null}
-                                options={['ACTIVE', 'PENDING_APPROVAL', 'APPROVED', 'CANCELLED', 'WRITTEN_OFF', 'RETURNED', 'SOLD'].map((s) => ({ value: s, label: s.replace(/_/g, ' ') }))}
+                                options={[
+                                    'ACTIVE',
+                                    'PENDING_APPROVAL',
+                                    'APPROVED',
+                                    'CANCELLED',
+                                    'WRITTEN_OFF',
+                                    'RETURNED',
+                                    'SOLD',
+                                ].map((s) => ({ value: s, label: s.replace(/_/g, ' ') }))}
                                 onSelect={(v) => setFilters({ ...filters, status: v || '' })}
                             />
                             <SelectPopover
@@ -305,17 +454,48 @@ const NSTIndex = () => {
                                 options={NST_DISPOSITION_TYPES.map((t) => ({ value: t, label: t.replace(/_/g, ' ') }))}
                                 onSelect={(v) => setFilters({ ...filters, dispositionType: v || '' })}
                             />
+                            <SelectPopover
+                                title="approval status"
+                                selectedValue={filters.approvalStatus || null}
+                                options={NST_APPROVAL_STATUSES.map((s) => ({ value: s, label: s }))}
+                                onSelect={(v) => setFilters({ ...filters, approvalStatus: v || '' })}
+                            />
+                            <Input
+                                type="date"
+                                value={filters.expiryFrom || ''}
+                                onChange={(e) => setFilters({ ...filters, expiryFrom: e.target.value })}
+                                className="!max-w-[150px]"
+                            />
+                            <Input
+                                type="date"
+                                value={filters.expiryTo || ''}
+                                onChange={(e) => setFilters({ ...filters, expiryTo: e.target.value })}
+                                className="!max-w-[150px]"
+                            />
                             <FilterActionButtons
                                 onApplyFilters={applyFilters}
                                 onClearClick={clearFilters}
-                                showClearButton={!!appliedFilters.search || !!appliedFilters.status || !!appliedFilters.dispositionType}
+                                showClearButton={
+                                    !!appliedFilters.search ||
+                                    !!appliedFilters.status ||
+                                    !!appliedFilters.dispositionType ||
+                                    !!appliedFilters.approvalStatus ||
+                                    !!appliedFilters.expiryFrom ||
+                                    !!appliedFilters.expiryTo
+                                }
                             />
                         </div>
 
                         <div className="flex items-center gap-2">
                             <Button
                                 onClick={() => {
-                                    if (hasPermission(userGroupPermissions, SYSTEM_MODULES.STOCK.MAINTENANCE.NST_MANAGEMENT.WORKSPACE.code, [SYSTEM_PERMISSIONS.CREATE])) {
+                                    if (
+                                        hasPermission(
+                                            userGroupPermissions,
+                                            SYSTEM_MODULES.STOCK.MAINTENANCE.NST_MANAGEMENT.WORKSPACE.code,
+                                            [SYSTEM_PERMISSIONS.CREATE],
+                                        )
+                                    ) {
                                         onAddData();
                                     } else {
                                         setIsPermissionDeniedOpen(true);
@@ -324,7 +504,7 @@ const NSTIndex = () => {
                                 className="flex items-center gap-2"
                             >
                                 <Plus className="h-4 w-4" />
-                                New NST
+                                New
                             </Button>
                         </div>
                     </div>
@@ -332,6 +512,8 @@ const NSTIndex = () => {
             </div>
 
             {open && <NSTForm open={open} onClose={onClose} />}
+
+            <NSTLabelDialog disposition={labelDisposition} onClose={() => setLabelDisposition(null)} />
 
             <NSTActionsDialog
                 open={!!selectedDisposition}

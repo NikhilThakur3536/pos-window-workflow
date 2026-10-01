@@ -26,7 +26,10 @@ axiosInstance.interceptors.request.use((config) => {
 
     if (token) config.headers.Authorization = `Bearer ${token}`;
     if (companyId) config.headers['Company-Id'] = companyId;
-    if (!config.headers['Terminal-Id'] && terminalId) config.headers['Terminal-Id'] = terminalId;
+    // Terminal-Id identifies a till for POS / till requests only. NST endpoints resolve
+    // their own store scope from Company-Id, so the header is left off them.
+    const isTillScoped = !config.url?.includes('/api/company/stockDisposition');
+    if (isTillScoped && !config.headers['Terminal-Id'] && terminalId) config.headers['Terminal-Id'] = terminalId;
     return config;
 });
  
@@ -67,7 +70,10 @@ axiosFormDataInstance.interceptors.request.use((config) => {
  
     if (token) config.headers.Authorization = `Bearer ${token}`;
     if (companyId) config.headers['Company-Id'] = companyId;
-    if (!config.headers['Terminal-Id'] && terminalId) config.headers['Terminal-Id'] = terminalId;
+    // Terminal-Id identifies a till for POS / till requests only. NST endpoints resolve
+    // their own store scope from Company-Id, so the header is left off them.
+    const isTillScoped = !config.url?.includes('/api/company/stockDisposition');
+    if (isTillScoped && !config.headers['Terminal-Id'] && terminalId) config.headers['Terminal-Id'] = terminalId;
  
     return config;
 });
@@ -2196,6 +2202,7 @@ export const apiUrls = {
         list: { url: '/api/company/stockDisposition/list', method: 'post' },
         label: { url: '/api/company/stockDisposition/label', method: 'post' },
         approve: { url: '/api/company/stockDisposition/approve', method: 'post' },
+        photoUpload: { url: '/api/company/stockDisposition/photo/upload', method: 'post' },
         cancel: { url: '/api/company/stockDisposition/cancel', method: 'post' },
         writeOff: { url: '/api/company/stockDisposition/writeOff', method: 'post' },
         returnToSupplier: { url: '/api/company/stockDisposition/returnToSupplier', method: 'post' },
@@ -2833,14 +2840,7 @@ security: {
         generate: { url: '/api/company/supplierDeal/alert/generate', method: 'post' },
         acknowledge: { url: '/api/company/supplierDeal/alert/acknowledge', method: 'post' },
     },
-    // UOM is a REST resource (unlike most masters here, which use POST + /all):
-    //   GET    /api/company/uom?limit&offset
-    //   POST   /api/company/uom
-    //   GET    /api/company/uom/{id}
-    //   PUT    /api/company/uom/{id}
-    //   DELETE /api/company/uom/{id}
-    //   GET    /api/company/uom/conversion?limit&offset
-    //   POST   /api/company/uom/conversion
+
     uom: {
         list: { url: '/api/company/uom', method: 'get' },
         create: { url: '/api/company/uom', method: 'post' },

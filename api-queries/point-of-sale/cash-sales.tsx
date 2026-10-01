@@ -76,6 +76,11 @@ export interface CashSaleCartItemBase {
     dispositionType?: string;
     originalUnitPrice?: number;
     dispositionDiscountAmount?: number;
+    // Display-only details for the NST badge; never submitted with the sale.
+    dispositionBatchNumber?: string;
+    dispositionExpiryDate?: string;
+    dispositionRemainingQuantity?: number;
+    dispositionReason?: string;
 
     // Pricing matrix override flags (mirrors account sale cart items)
     isDiscountOverride?: boolean;

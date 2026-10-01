@@ -10,7 +10,7 @@ import { DataTable } from '@/components/dynamic-table/data-table';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
 import { useDebtorList } from '@/api-queries/debtor';
-import { NSTReportLine, useGetNSTReport, NST_DISPOSITION_TYPES } from '@/api-queries/nst';
+import { NSTReportLine, useGetNSTReport, NST_DISPOSITION_TYPES, NST_STATUS } from '@/api-queries/nst';
 import { Box, QrCode } from 'lucide-react';
 
 const NSTReport = () => {
@@ -22,7 +22,8 @@ const NSTReport = () => {
         dateFrom: string;
         dateTo: string;
         dispositionType: string;
-    }>({ companyDebtorId: '', dateFrom: '', dateTo: '', dispositionType: '' });
+        status: string;
+    }>({ companyDebtorId: '', dateFrom: '', dateTo: '', dispositionType: '', status: '' });
     const [appliedFilters, setAppliedFilters] = useState(filters);
 
     const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data?.rows;
@@ -32,6 +33,7 @@ const NSTReport = () => {
         ...(appliedFilters.dateFrom ? { dateFrom: appliedFilters.dateFrom } : {}),
         ...(appliedFilters.dateTo ? { dateTo: appliedFilters.dateTo } : {}),
         ...(appliedFilters.dispositionType ? { dispositionType: appliedFilters.dispositionType as any } : {}),
+        ...(appliedFilters.status ? { status: appliedFilters.status } : {}),
     });
 
     const { data, isLoading } = query;
@@ -49,7 +51,7 @@ const NSTReport = () => {
                         <Box className="!h-4 !w-4" />
                         {row.original.description || 'N/A'}
                     </div>
-                    <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                    <div className="text-muted-foreground flex items-center gap-2 text-xs">
                         <QrCode className="!h-3 !w-3" /> {row.original.itemCode || 'N/A'}
                     </div>
                 </div>
@@ -73,17 +75,29 @@ const NSTReport = () => {
         {
             accessorKey: 'originalValue',
             header: 'Original Value',
-            cell: ({ row }) => <div>{currencySymbol} {(row.original.originalValue ?? 0).toFixed(2)}</div>,
+            cell: ({ row }) => (
+                <div>
+                    {currencySymbol} {(row.original.originalValue ?? 0).toFixed(2)}
+                </div>
+            ),
         },
         {
             accessorKey: 'realisedValue',
             header: 'Realised Value',
-            cell: ({ row }) => <div>{currencySymbol} {(row.original.realisedValue ?? 0).toFixed(2)}</div>,
+            cell: ({ row }) => (
+                <div>
+                    {currencySymbol} {(row.original.realisedValue ?? 0).toFixed(2)}
+                </div>
+            ),
         },
         {
             accessorKey: 'discountLoss',
             header: 'Discount Loss',
-            cell: ({ row }) => <div>{currencySymbol} {(row.original.discountLoss ?? 0).toFixed(2)}</div>,
+            cell: ({ row }) => (
+                <div>
+                    {currencySymbol} {(row.original.discountLoss ?? 0).toFixed(2)}
+                </div>
+            ),
         },
         {
             accessorKey: 'returns',
@@ -138,7 +152,13 @@ const NSTReport = () => {
 
     const applyFilters = () => setAppliedFilters(filters);
     const clearFilters = () => {
-        const cleared = { companyDebtorId: '', dateFrom: '', dateTo: '', dispositionType: '' };
+        const cleared = {
+            companyDebtorId: '',
+            dateFrom: '',
+            dateTo: '',
+            dispositionType: '',
+            status: '',
+        };
         setFilters(cleared);
         setAppliedFilters(cleared);
     };
@@ -189,7 +209,16 @@ const NSTReport = () => {
                             onSelect={(v) => setFilters({ ...filters, dispositionType: v || '' })}
                         />
                     </div>
-                    <div className="col-span-4">
+                    <div className="col-span-2 space-y-1">
+                        <Label className="text-xs">Status</Label>
+                        <SelectPopover
+                            title="status"
+                            selectedValue={filters.status || null}
+                            options={NST_STATUS.map((s) => ({ value: s, label: s.replace(/_/g, ' ') }))}
+                            onSelect={(v) => setFilters({ ...filters, status: v || '' })}
+                        />
+                    </div>
+                    <div className="col-span-2">
                         <FilterActionButtons
                             onApplyFilters={applyFilters}
                             onClearClick={clearFilters}
@@ -197,7 +226,8 @@ const NSTReport = () => {
                                 !!appliedFilters.companyDebtorId ||
                                 !!appliedFilters.dateFrom ||
                                 !!appliedFilters.dateTo ||
-                                !!appliedFilters.dispositionType
+                                !!appliedFilters.dispositionType ||
+                                !!appliedFilters.status
                             }
                         />
                     </div>
@@ -207,7 +237,9 @@ const NSTReport = () => {
                     {summaryCards.map((card) => (
                         <Card key={card.label} className="border-blue-200">
                             <CardHeader className="pb-2">
-                                <CardTitle className="text-xs font-medium text-muted-foreground">{card.label}</CardTitle>
+                                <CardTitle className="text-muted-foreground text-xs font-medium">
+                                    {card.label}
+                                </CardTitle>
                             </CardHeader>
                             <CardContent>
                                 <div className="text-xl font-bold text-blue-700">{card.value}</div>

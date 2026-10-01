@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
-import { apiUrls, axiosInstance } from '..';
+import { apiUrls, axiosFormDataInstance, axiosInstance } from '..';
 import { getApiKey } from '@/utils/helpers';
 import { CompanyCreditor } from '@/types';
 import { StockDetails } from '../company/stock-details';
@@ -16,20 +16,38 @@ export type NSTDispositionType = (typeof NST_DISPOSITION_TYPES)[number];
 export const NST_TRIGGER_MODES = ['AUTOMATIC', 'MANUAL', 'BOTH'] as const;
 export type NSTTriggerMode = (typeof NST_TRIGGER_MODES)[number];
 
-export const NST_ACTION_TYPES = ['DISCOUNT_SALE', 'WRITE_OFF', 'RETURN_TO_SUPPLIER'] as const;
+export const NST_ACTION_TYPES = ['DISCOUNT_SALE', 'QUARANTINE', 'RETURN_TO_SUPPLIER', 'WRITE_OFF'] as const;
 export type NSTActionType = (typeof NST_ACTION_TYPES)[number];
 
-export const NST_DISCOUNT_TYPES = ['PERCENTAGE', 'FIXED'] as const;
+export const NST_DISCOUNT_TYPES = ['PERCENTAGE', 'FIXED_AMOUNT', 'FIXED_PRICE'] as const;
 export type NSTDiscountType = (typeof NST_DISCOUNT_TYPES)[number];
 
-export const NST_SCOPE_TYPES = ['ALL', 'CATEGORY', 'SUBCATEGORY', 'WAREHOUSE'] as const;
+export const NST_SCOPE_TYPES = ['ALL', 'STOCK', 'CATEGORY', 'SUBCATEGORY', 'BRAND', 'SUPPLIER'] as const;
 export type NSTScopeType = (typeof NST_SCOPE_TYPES)[number];
 
 export const NST_SOURCE_TYPES = ['MANUAL', 'AUTOMATIC'] as const;
 export type NSTSourceType = (typeof NST_SOURCE_TYPES)[number];
 
-export const NST_STATUS = ['ACTIVE', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'CANCELLED', 'WRITTEN_OFF', 'RETURNED', 'SOLD'] as const;
+export const NST_RULE_STATUSES = ['ACTIVE', 'INACTIVE'] as const;
+export type NSTRuleStatus = (typeof NST_RULE_STATUSES)[number];
+
+export const NST_STATUS = [
+    'ACTIVE',
+    'PENDING_APPROVAL',
+    'APPROVED',
+    'REJECTED',
+    'CANCELLED',
+    'WRITTEN_OFF',
+    'RETURNED',
+    'SOLD',
+    'SOLD_OUT',
+    'DRAFT',
+] as const;
 export type NSTStatus = (typeof NST_STATUS)[number];
+
+// The pre-sale lookup treats only ACTIVE + APPROVED allocations as sellable.
+export const NST_SELLABLE_STATUS = 'ACTIVE';
+export const NST_SELLABLE_APPROVAL_STATUS = 'APPROVED';
 
 // ------------------------- Rules -------------------------
 
@@ -90,6 +108,8 @@ export const dispositionRuleCreateSchema = z.object({
     requireApproval: z.boolean().optional(),
     minimumApproverLevel: z.number().min(1, 'Approver level must be at least 1').optional(),
     priority: z.number().min(0).optional(),
+    // A newly created rule is live; the backend defaults it to ACTIVE otherwise.
+    status: z.enum(NST_RULE_STATUSES).optional(),
     scopes: z.array(scopeSchema).default([]),
 });
 
@@ -106,7 +126,9 @@ export interface GetDispositionRuleListProps {
     dispositionType?: NSTDispositionType;
 }
 
-export async function getDispositionRules(props?: GetDispositionRuleListProps): Promise<GetDispositionRuleListResponse> {
+export async function getDispositionRules(
+    props?: GetDispositionRuleListProps,
+): Promise<GetDispositionRuleListResponse> {
     return (
         await axiosInstance({
             url: apiUrls.stockDisposition.rules.list.url,
@@ -127,7 +149,9 @@ export interface GetDispositionRuleByIdProps {
     id: string;
 }
 
-export async function getDispositionRuleById(props: GetDispositionRuleByIdProps): Promise<{ success: boolean; data: DispositionRule }> {
+export async function getDispositionRuleById(
+    props: GetDispositionRuleByIdProps,
+): Promise<{ success: boolean; data: DispositionRule }> {
     return (
         await axiosInstance({
             url: apiUrls.stockDisposition.rules.get.url,
@@ -207,23 +231,79 @@ export const useDeleteDispositionRule = () => {
 
 // ------------------------- Candidates -------------------------
 
+export interface DispositionCandidateInventory {
+    batchNumber?: string;
+    availableQuantity?: number;
+    warehouseId?: string;
+    locationId?: string;
+}
+
+export interface DispositionCandidateRule {
+    id?: string;
+    name?: string;
+    code?: string;
+    actionType?: NSTActionType | string;
+    allowSale?: boolean;
+    discountPercentage?: number;
+    discountedUnitPrice?: number;
+}
+
+// The candidates endpoint is the batch source for the automatic near-expiry flow.
+// Each row already carries the exact inventory batch and the rule that matched it.
 export interface DispositionCandidate {
     companyStockDetailId: string;
     companyStockInventoryId: string;
+    expiryDate?: string;
+    remainingDays?: number;
+    inventory?: DispositionCandidateInventory;
+    rule?: DispositionCandidateRule;
+    stockDetail?: StockDetails;
+    // Legacy flat shape, still returned by older builds.
     CompanyStockDetail?: StockDetails;
     description?: string;
     itemCode?: string;
     barcode?: string;
-    expiryDate?: string;
     batchNumber?: string;
     availableStock?: number;
     unitCost?: number;
-    suggestedUnitPrice?: number;
+    suggestedUnitPrice?: string | number;
     discountPercentage?: number;
     marginPercentage?: number;
     ruleId?: string;
     ruleName?: string;
+    // When the batch already has an allocation the backend may echo it on the row; the
+    // screen also cross-checks the active allocation list so the action is never blind.
+    existingAllocation?: {
+        id?: string;
+        dispositionNumber?: string;
+        status?: string;
+        approvalStatus?: string;
+        allocatedQuantity?: number;
+        remainingQuantity?: number;
+    };
 }
+
+// Read helpers so the UI and the POS lookup agree on one definition of a candidate.
+export const candidateStockDetail = (c?: DispositionCandidate) => c?.stockDetail || c?.CompanyStockDetail;
+export const candidateBatchNumber = (c?: DispositionCandidate) => c?.inventory?.batchNumber || c?.batchNumber || '';
+// `inventory.availableQuantity` is the exact remaining physical stock that can still be
+// allocated for another NST. The flat field is only read when the nested one is absent.
+export const candidateAvailable = (c?: DispositionCandidate) =>
+    c?.inventory?.availableQuantity ?? c?.availableStock ?? 0;
+export const candidateRuleId = (c?: DispositionCandidate) => c?.rule?.id || c?.ruleId;
+export const candidateRuleName = (c?: DispositionCandidate) => c?.rule?.name || c?.ruleName || '';
+export const candidateDiscountedPrice = (c?: DispositionCandidate) =>
+    c?.rule?.discountedUnitPrice ?? c?.suggestedUnitPrice;
+export const candidateDiscountPct = (c?: DispositionCandidate) =>
+    c?.rule?.discountPercentage ?? c?.discountPercentage ?? 0;
+export const candidateHasStock = (c?: DispositionCandidate) => candidateAvailable(c) > 0;
+// An allocation counts as "already allocated" while it is ACTIVE. Approval is reported
+// alongside it but does not gate the decision on the recommendations screen.
+export const nstIsActive = (d?: { status?: string } | null) => !d?.status || d.status === NST_SELLABLE_STATUS;
+export const nstIsApproved = (d?: { approvalStatus?: string } | null) =>
+    d?.approvalStatus === NST_SELLABLE_APPROVAL_STATUS;
+export const candidateExistingAllocation = (c?: DispositionCandidate) => c?.existingAllocation;
+export const candidateInventoryId = (c?: DispositionCandidate) => c?.companyStockInventoryId || '';
 
 export interface GetDispositionCandidatesProps {
     companyDebtorId?: string;
@@ -231,7 +311,9 @@ export interface GetDispositionCandidatesProps {
     dispositionType?: NSTDispositionType;
 }
 
-export async function getDispositionCandidates(props?: GetDispositionCandidatesProps): Promise<{ success: boolean; data: DispositionCandidate[] }> {
+export async function getDispositionCandidates(
+    props?: GetDispositionCandidatesProps,
+): Promise<{ success: boolean; data: DispositionCandidate[] }> {
     return (
         await axiosInstance({
             url: apiUrls.stockDisposition.candidates.list.url,
@@ -240,6 +322,16 @@ export async function getDispositionCandidates(props?: GetDispositionCandidatesP
         })
     ).data;
 }
+
+// One list call for the recommendations screen, used only to know which batches already
+// have an active allocation so the action is not a blind "Allocate".
+export const useGetActiveNSTAllocations = (companyDebtorId?: string) =>
+    useGetStockDispositions({
+        status: NST_SELLABLE_STATUS,
+        ...(companyDebtorId ? { companyDebtorId } : {}),
+        limit: 200,
+        offset: 0,
+    });
 
 export const useGetDispositionCandidates = (props?: GetDispositionCandidatesProps) => {
     return useQuery({
@@ -301,6 +393,10 @@ export interface StockDisposition {
     writtenOffQuantity?: number;
     discountPercentage?: number;
     unitPrice?: number;
+    // The backend-calculated price a sale/credit note must submit, and the pre-discount
+    // price it is compared against. The backend echoes these on the allocation itself.
+    originalUnitPrice?: number;
+    discountedUnitPrice?: number;
     originalValue?: number;
     realisedValue?: number;
     reason?: string;
@@ -309,9 +405,28 @@ export interface StockDisposition {
     labelUrl?: string;
     batchNumber?: string;
     expiryDate?: string;
+    // DRAFT / PENDING mean the allocation still needs /approve before it can be sold.
+    approvalStatus?: 'DRAFT' | 'PENDING' | 'APPROVED' | 'REJECTED' | string;
+    approvalRequired?: boolean;
     stockDispositionRuleName?: string;
+    // The list endpoint nests the matched rule as `rule`; the allocation detail endpoint
+    // returns it as `Rule`. Read both so callers never have to care which.
+    rule?: DispositionRule;
+    // Product / document details echoed on the list rows.
+    stockDetail?: StockDetails;
+    dispositionNumber?: string;
+    originalUnitCost?: number;
+    discountType?: NSTDiscountType;
+    discountValue?: number;
+    // `approvedBy` / `createdBy` hold user ids; the readable names come from these.
+    approvedByUser?: { firstName?: string; surname?: string; name?: string };
+    createdByUser?: { firstName?: string; surname?: string; name?: string };
     status: NSTStatus;
+    // The allocation carries the version as `version`; `stockDispositionVersion` is the
+    // name used by the sale payloads, so accept either.
+    version?: number;
     stockDispositionVersion?: number;
+    warehouseId?: string;
     approvalId?: string;
     approvedAt?: string;
     approvedBy?: string;
@@ -331,12 +446,40 @@ export interface GetStockDispositionListResponse {
 }
 
 export interface GetStockDispositionProps {
+    // Blank / omitted means company-DC stock. Store users must not send another store id:
+    // the backend resolves the logged-in store itself.
     companyDebtorId?: string;
+    companyStockDetailId?: string;
+    companyStockInventoryId?: string;
+    warehouseId?: string;
     dispositionType?: NSTDispositionType;
     status?: string;
+    approvalStatus?: string;
+    expiryBefore?: string;
+    expiryAfter?: string;
+    dateFrom?: string;
+    dateTo?: string;
     search?: string;
     limit?: number;
     offset?: number;
+}
+
+export const NST_APPROVAL_STATUSES = ['DRAFT', 'PENDING', 'APPROVED', 'REJECTED'] as const;
+export type NSTApprovalStatus = (typeof NST_APPROVAL_STATUSES)[number];
+
+// UI-level filter state for the NST workspace; expiryFrom/To are the expiry window and
+// dateFrom/To filter on the allocation's own created date.
+export interface NSTListFilters {
+    search: string;
+    status: string;
+    dispositionType: string;
+    approvalStatus?: string;
+    companyStockInventoryId?: string;
+    warehouseId?: string;
+    expiryFrom?: string;
+    expiryTo?: string;
+    dateFrom?: string;
+    dateTo?: string;
 }
 
 export async function getStockDispositions(props: GetStockDispositionProps): Promise<GetStockDispositionListResponse> {
@@ -361,7 +504,9 @@ export interface GetStockDispositionByIdProps {
     companyDebtorId?: string;
 }
 
-export async function getStockDispositionById(props: GetStockDispositionByIdProps): Promise<{ success: boolean; data: StockDisposition }> {
+export async function getStockDispositionById(
+    props: GetStockDispositionByIdProps,
+): Promise<{ success: boolean; data: StockDisposition }> {
     return (
         await axiosInstance({
             url: apiUrls.stockDisposition.get.url,
@@ -380,6 +525,7 @@ export const useGetStockDispositionById = (props: GetStockDispositionByIdProps |
 };
 
 export const stockDispositionCreateSchema = z.object({
+    // Omitted means company/DC stock. Only send it when an admin is allocating for a store.
     companyDebtorId: z.string().optional(),
     companyStockDetailId: z.string().min(1, 'Product is required'),
     companyStockInventoryId: z.string().min(1, 'Product inventory is required'),
@@ -387,8 +533,12 @@ export const stockDispositionCreateSchema = z.object({
     dispositionType: z.enum(NST_DISPOSITION_TYPES),
     sourceType: z.enum(NST_SOURCE_TYPES),
     allocatedQuantity: z.number().min(1, 'Quantity must be at least 1'),
+    // Near-expiry and expired allocations are batch-bound, so the batch travels with them.
+    batchNumber: z.string().optional(),
+    expiryDate: z.string().optional(),
     reason: z.string().optional(),
     photoUrls: z.array(z.string()).optional(),
+    // Recommended: makes the create safe to retry without double-reserving stock.
     clientDocumentId: z.string().optional(),
 });
 
@@ -403,7 +553,9 @@ export interface CreateStockDispositionResponse {
     };
 }
 
-export async function createStockDisposition(data: StockDispositionCreateSchema): Promise<CreateStockDispositionResponse> {
+export async function createStockDisposition(
+    data: StockDispositionCreateSchema,
+): Promise<CreateStockDispositionResponse> {
     return (
         await axiosInstance({
             url: apiUrls.stockDisposition.create.url,
@@ -430,7 +582,18 @@ export interface GetStockDispositionLabelProps {
     companyDebtorId?: string;
 }
 
-export async function getStockDispositionLabel(props: GetStockDispositionLabelProps): Promise<{ success: boolean; data: any }> {
+export interface StockDispositionLabel {
+    barcodeValue?: string;
+    batchNumber?: string;
+    expiryDate?: string;
+    originalUnitPrice?: number;
+    discountedUnitPrice?: number;
+    remainingQuantity?: number;
+}
+
+export async function getStockDispositionLabel(
+    props: GetStockDispositionLabelProps,
+): Promise<{ success: boolean; data?: StockDispositionLabel }> {
     return (
         await axiosInstance({
             url: apiUrls.stockDisposition.label.url,
@@ -460,18 +623,32 @@ export const stockDispositionApproveSchema = z.object({
 
 export type StockDispositionApproveSchema = z.infer<typeof stockDispositionApproveSchema>;
 
+// The 428 tells us which action the granted token belongs to; the token is keyed by it.
+export const NST_APPROVE_ACTION_CODE = 'STOCK_DISPOSITION_APPROVE';
+
+export type NSTApprovalTokens = Record<string, string>;
+
 export interface ApproveStockDispositionInput extends StockDispositionApproveSchema {
-    approvalToken: string;
+    approvalToken?: string;
+    approvalTokens?: NSTApprovalTokens;
+    // Retained so an approval retry resends the exact same body.
+    clientDocumentId?: string;
 }
 
-export async function approveStockDisposition(data: ApproveStockDispositionInput): Promise<{ success: boolean; message?: string; data?: StockDisposition }> {
-    const { approvalToken, ...payload } = data;
+export async function approveStockDisposition(
+    data: ApproveStockDispositionInput,
+): Promise<{ success: boolean; message?: string; data?: StockDisposition }> {
+    const { approvalToken, approvalTokens, ...payload } = data;
+    const tokens = approvalTokens && Object.keys(approvalTokens).length ? approvalTokens : undefined;
+    // Fall back to the single-token header shape when the caller only has one token.
+    const singleToken = approvalToken || tokens?.[NST_APPROVE_ACTION_CODE];
+    const body = tokens ? { ...payload, approvalTokens: tokens } : payload;
     return (
         await axiosInstance({
             url: apiUrls.stockDisposition.approve.url,
             method: apiUrls.stockDisposition.approve.method,
-            data: payload,
-            headers: { 'X-Approval-Token': approvalToken },
+            data: body,
+            ...(singleToken ? { headers: { 'X-Approval-Token': singleToken } } : {}),
         })
     ).data;
 }
@@ -486,18 +663,89 @@ export const useApproveStockDisposition = () => {
     });
 };
 
+// ------------------------- Evidence photos -------------------------
+// Maximum 10 files per request, 10 MB each. Files go to the dedicated endpoint once the
+// allocation exists; create only carries the optional photoUrls.
+
+export const NST_PHOTO_MAX_FILES = 10;
+export const NST_PHOTO_MAX_BYTES = 10 * 1024 * 1024;
+export const NST_PHOTO_ACCEPTED = ['image/jpeg', 'image/png', 'image/webp', 'image/heic'] as const;
+export const NST_PHOTO_ACCEPT_ATTR = 'image/jpeg,image/png,image/webp,image/heic';
+
+export interface UploadNSTPhotoInput {
+    id: string;
+    photos: File[];
+}
+
+export interface UploadNSTPhotoResponse {
+    success: boolean;
+    message?: string;
+    // The endpoint echoes the saved allocation, so read the urls off the disposition.
+    data?: {
+        disposition?: { id?: string; photoUrls?: string[] };
+        photoUrls?: string[];
+        url?: string;
+        key?: string;
+    } | null;
+}
+
+export const nstPhotoUrlsFromResponse = (res?: UploadNSTPhotoResponse | null): string[] => {
+    const d = res?.data;
+    if (!d) return [];
+    if (d.disposition?.photoUrls) return d.disposition.photoUrls;
+    if (d.photoUrls) return d.photoUrls;
+    return d.url ? [d.url] : [];
+};
+
+export const validateNSTPhotos = (files: File[]): string | null => {
+    if (files.length > NST_PHOTO_MAX_FILES) return `You can attach up to ${NST_PHOTO_MAX_FILES} photos.`;
+    for (const file of files) {
+        if (!NST_PHOTO_ACCEPTED.includes(file.type as (typeof NST_PHOTO_ACCEPTED)[number]))
+            return `${file.name} is not a supported image format.`;
+        if (file.size > NST_PHOTO_MAX_BYTES) return `${file.name} is larger than 10 MB.`;
+    }
+    return null;
+};
+
+export async function uploadNSTPhotos(data: UploadNSTPhotoInput): Promise<UploadNSTPhotoResponse> {
+    const formData = new FormData();
+    formData.append('id', data.id);
+    (data.photos || []).forEach((file) => formData.append('photos', file));
+    return (
+        await axiosFormDataInstance({
+            url: apiUrls.stockDisposition.photoUpload.url,
+            method: apiUrls.stockDisposition.photoUpload.method,
+            data: formData,
+        })
+    ).data;
+}
+
+export const useUploadNSTPhotos = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: uploadNSTPhotos,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.stockDisposition)] });
+        },
+    });
+};
+
 // ------------------------- Cancel / Write-off / Return -------------------------
 
+// quantity is optional: the backend defaults it to the whole remaining quantity, and
+// rejects anything above it.
 const dispositionActionSchema = z.object({
     id: z.string().min(1, 'Disposition id is required'),
     companyDebtorId: z.string().optional(),
-    quantity: z.number().min(1, 'Quantity must be at least 1'),
+    quantity: z.number().min(1, 'Quantity must be at least 1').optional(),
     reason: z.string().optional(),
 });
 
 export type DispositionActionSchema = z.infer<typeof dispositionActionSchema>;
 
-export async function cancelStockDisposition(data: DispositionActionSchema): Promise<{ success: boolean; message?: string }> {
+export async function cancelStockDisposition(
+    data: DispositionActionSchema,
+): Promise<{ success: boolean; message?: string }> {
     return (
         await axiosInstance({
             url: apiUrls.stockDisposition.cancel.url,
@@ -517,7 +765,9 @@ export const useCancelStockDisposition = () => {
     });
 };
 
-export async function writeOffStockDisposition(data: DispositionActionSchema): Promise<{ success: boolean; message?: string }> {
+export async function writeOffStockDisposition(
+    data: DispositionActionSchema,
+): Promise<{ success: boolean; message?: string }> {
     return (
         await axiosInstance({
             url: apiUrls.stockDisposition.writeOff.url,
@@ -537,7 +787,9 @@ export const useWriteOffStockDisposition = () => {
     });
 };
 
-export async function returnStockDispositionToSupplier(data: DispositionActionSchema): Promise<{ success: boolean; message?: string }> {
+export async function returnStockDispositionToSupplier(
+    data: DispositionActionSchema,
+): Promise<{ success: boolean; message?: string }> {
     return (
         await axiosInstance({
             url: apiUrls.stockDisposition.returnToSupplier.url,
@@ -596,6 +848,7 @@ export interface GetNSTReportProps {
     dateTo?: string;
     categoryId?: string;
     dispositionType?: NSTDispositionType;
+    status?: string;
 }
 
 export async function getNSTReport(props?: GetNSTReportProps): Promise<{ success: boolean; data: NSTReportSummary }> {
@@ -619,4 +872,129 @@ export const useGetNSTReport = (props?: GetNSTReportProps) => {
 
 export const invalidateNST = (queryClient: ReturnType<typeof useQueryClient>) => {
     queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.stockDisposition)] });
+};
+
+// ------------------------- Pre-sale NST lookup -------------------------
+// There is no separate "NST price resolve" endpoint. stockDisposition/list filtered to
+// ACTIVE + APPROVED is the lookup, and a row is only sellable when its rule allows sale.
+
+export const nstVersion = (d?: StockDisposition | null) => d?.stockDispositionVersion ?? d?.version ?? 1;
+
+export const nstRule = (d?: StockDisposition | null): DispositionRule | undefined => d?.Rule || d?.rule;
+
+// The backend rejects the sale unless every condition below holds, so the POS mirrors it
+// instead of trusting the row. A row without its rule is NOT sellable: the spec only sells
+// ACTIVE + APPROVED rows whose rule is DISCOUNT_SALE with allowSale.
+export const isSellableNST = (d?: StockDisposition | null): d is StockDisposition => {
+    if (!d) return false;
+    if (d.status !== NST_SELLABLE_STATUS) return false;
+    if (d.approvalStatus !== NST_SELLABLE_APPROVAL_STATUS) return false;
+    if ((d.remainingQuantity ?? 0) <= 0) return false;
+    const rule = nstRule(d);
+    if (!rule) return false;
+    if (rule.actionType !== 'DISCOUNT_SALE') return false;
+    if (rule.allowSale !== true) return false;
+    return true;
+};
+
+// Promotions must not be offered on an NST line when the rule disallows stacking.
+export const nstAllowsPromotionStacking = (d?: StockDisposition | null): boolean => {
+    return nstRule(d)?.allowPromotionStacking !== false;
+};
+
+// Picks the batch with the most stock left so a POS line always has the deepest pool.
+export const pickSellableNST = (rows?: StockDisposition[] | null): StockDisposition | undefined => {
+    let best: StockDisposition | undefined;
+    for (const d of rows || []) {
+        if (!isSellableNST(d)) continue;
+        if (!best || (d.remainingQuantity ?? 0) > (best.remainingQuantity ?? 0)) best = d;
+    }
+    return best;
+};
+
+// ------------------------- Pre-sale lookup payload -------------------------
+// The NST check is mandatory once a product resolves, so it is a per-product request
+// rather than one big page load. companyDebtorId is omitted on purpose: a store user must
+// not name another store, and the backend resolves company/DC stock itself.
+
+export interface NSTProductLookupProps {
+    companyStockDetailId: string;
+    companyDebtorId?: string;
+}
+
+// Called only when the cashier explicitly opens the NST choice for a product. A normal
+// POS line never calls the NST API, so stockDisposition/list is not hit on every sale.
+// Terminal-Id is not required for this endpoint; it is only needed for POS / till calls.
+export async function getNSTOptionsForProduct(props: NSTProductLookupProps): Promise<StockDisposition[]> {
+    const res = await getStockDispositions({
+        companyStockDetailId: props.companyStockDetailId,
+        ...(props.companyDebtorId ? { companyDebtorId: props.companyDebtorId } : {}),
+        status: NST_SELLABLE_STATUS,
+        approvalStatus: NST_SELLABLE_APPROVAL_STATUS,
+        limit: 50,
+        offset: 0,
+    });
+    // Several batches can be sellable for one product, so the cashier picks; the list is
+    // filtered to rows the backend would actually accept.
+    return (res?.data?.rows || []).filter((d) => isSellableNST(d));
+}
+
+// Re-reads one allocation before checkout. The screen data can be stale, so the line is
+// only submitted when the fresh row still allows the sale and has enough stock left.
+export async function refreshNSTForCheckout(
+    id: string,
+    companyDebtorId?: string,
+): Promise<StockDisposition | undefined> {
+    const res = await getStockDispositionById({ id, ...(companyDebtorId ? { companyDebtorId } : {}) });
+    return res?.data;
+}
+
+export interface NSTCheckoutCheck {
+    ok: boolean;
+    id: string;
+    productId?: string;
+    message?: string;
+}
+
+// Verifies every NST line in a basket against fresh data. Nothing is sent to the backend
+// if any line is no longer sellable or no longer has enough remaining quantity.
+export const verifyNSTLinesForCheckout = async (
+    lines: { stockDispositionId?: string; companyDebtorId?: string; productId?: string; quantity: number }[],
+): Promise<NSTCheckoutCheck[]> => {
+    const checks: NSTCheckoutCheck[] = [];
+    for (const line of lines) {
+        if (!line.stockDispositionId) continue;
+        let fresh: StockDisposition | undefined;
+        try {
+            fresh = await refreshNSTForCheckout(line.stockDispositionId, line.companyDebtorId);
+        } catch {
+            checks.push({
+                ok: false,
+                id: line.stockDispositionId,
+                productId: line.productId,
+                message: 'Could not verify the near-expiry allocation. Please select it again.',
+            });
+            continue;
+        }
+        if (!fresh || !isSellableNST(fresh)) {
+            checks.push({
+                ok: false,
+                id: line.stockDispositionId,
+                productId: line.productId,
+                message: 'The selected near-expiry allocation is no longer available for sale. Please choose another.',
+            });
+            continue;
+        }
+        if ((fresh.remainingQuantity ?? 0) < line.quantity) {
+            checks.push({
+                ok: false,
+                id: line.stockDispositionId,
+                productId: line.productId,
+                message: `Only ${fresh.remainingQuantity} left in the selected near-expiry batch, but ${line.quantity} are in the basket.`,
+            });
+            continue;
+        }
+        checks.push({ ok: true, id: line.stockDispositionId, productId: line.productId });
+    }
+    return checks;
 };
