@@ -44,9 +44,9 @@ const StoreCategories = () => {
 
     // Parent category options exclude the category being edited so a category
     // cannot become its own parent.
-    const parentOptions = rows
+    const parentOptions = (listQuery?.data?.data?.rows || [])
         .filter((category: StoreCategory) => category.id !== editing?.id)
-        .map((category: StoreCategory) => ({ label: `${category.code} - ${category.name}`, value: category.id }));
+        .map((category: StoreCategory) => ({ label: `${category.code} — ${category.name}`, value: category.id }));
 
     const saveMutation = useSaveStoreCategory();
 
@@ -106,24 +106,13 @@ const StoreCategories = () => {
         );
     };
 
-    // The list endpoint does not include the parent category's name, so resolve
-    // it from the loaded rows when the parent happens to be on the same page.
-    const parentNameById = rows.reduce<Record<string, string>>((acc, category) => {
-        if (category.id && category.name) acc[category.id] = category.name;
-        return acc;
-    }, {});
-
     const columns: ColumnDef<StoreCategory>[] = [
         { accessorKey: 'code', header: 'Code' },
         { accessorKey: 'name', header: 'Name' },
         {
-            id: 'parentCategory',
+            accessorKey: 'parentCategoryName',
             header: 'Parent Category',
-            cell: ({ row }) => {
-                const parentId = row.original.parentCategoryId;
-                if (!parentId) return <div>—</div>;
-                return <div>{row.original.parentCategoryName || parentNameById[parentId] || '—'}</div>;
-            },
+            cell: ({ row }) => <div>{row.original.parentCategoryName || '—'}</div>,
         },
         {
             accessorKey: 'description',
@@ -153,11 +142,6 @@ const StoreCategories = () => {
     return (
         <PageLoader isLoading={listQuery.isLoading}>
             <div className="space-y-4">
-                <div className="flex justify-end">
-                    <Button onClick={openCreate}>
-                        <Plus className="mr-1 h-4 w-4" /> Add Category
-                    </Button>
-                </div>
 
                 <DataTable
                     query={listQuery}
@@ -167,18 +151,18 @@ const StoreCategories = () => {
                     pagination={pagination}
                     setPagination={setPagination}
                 >
-                    <div className="flex flex-wrap items-center gap-2">
+                    {/* <div className="flex flex-wrap items-center gap-2">
                         <Input
                             className="h-9 w-60"
                             placeholder="Search categories"
-                            value={appliedFilters.search}
+                            value={filters.search}
                             onChange={(event) => handleFilters({ ...filters, search: event.target.value })}
                         />
                         <SelectPopover
                             title="Status"
                             onlyTitle="All statuses"
-                            selectedValue={appliedFilters.status}
-                            options={STATUS_OPTIONS}
+                            selectedValue={filters.status}
+                            options={[{ label: 'All statuses', value: '' }, ...STATUS_OPTIONS]}
                             onSelect={(value) => handleFilters({ ...filters, status: String(value || '') })}
                         />
                         <FilterActionButtons
@@ -186,8 +170,34 @@ const StoreCategories = () => {
                             onClearClick={() => clearFilters()}
                             showClearButton={showClearButton}
                         />
-                    </div>
+                    </div> */}
                     <div className="text-lg font-bold">Store Categories</div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <Input
+                            className="h-9 w-60"
+                            placeholder="Search categories"
+                            value={filters.search}
+                            onChange={(event) => handleFilters({ ...filters, search: event.target.value })}
+                        />
+                        <SelectPopover
+                            title="Status"
+                            onlyTitle="All statuses"
+                            selectedValue={filters.status}
+                            options={[{ label: 'All statuses', value: '' }, ...STATUS_OPTIONS]}
+                            onSelect={(value) => handleFilters({ ...filters, status: String(value || '') })}
+                        />
+                        <FilterActionButtons
+                            onApplyFilters={() => handleFilters(filters)}
+                            onClearClick={() => clearFilters()}
+                            showClearButton={showClearButton}
+                        />
+                        <div className="flex justify-end">
+                            <Button onClick={openCreate}>
+                                <Plus className="mr-1 h-4 w-4" /> Add Category
+                            </Button>
+                        </div>
+                    </div>
+                    
                 </DataTable>
             </div>
 
@@ -207,19 +217,11 @@ const StoreCategories = () => {
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                         <div>
                             <Label>Code</Label>
-                            <Input
-                                value={code}
-                                onChange={(event) => setCode(event.target.value)}
-                                placeholder="e.g. VIP"
-                            />
+                            <Input value={code} onChange={(event) => setCode(event.target.value)} placeholder="e.g. VIP" />
                         </div>
                         <div>
                             <Label>Name</Label>
-                            <Input
-                                value={name}
-                                onChange={(event) => setName(event.target.value)}
-                                placeholder="Category name"
-                            />
+                            <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Category name" />
                         </div>
                         <div>
                             <Label>Parent Category</Label>
