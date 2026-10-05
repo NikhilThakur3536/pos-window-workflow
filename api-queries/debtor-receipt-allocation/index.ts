@@ -221,6 +221,7 @@ export const useGetGroupAllocationBatch = (allocationBatchId: string | null) => 
 export interface GroupAllocationListFilter {
     companyDebtorGroupId?: string;
     debtorReceiptId?: string;
+    status?: string;
     fromDate?: string;
     toDate?: string;
     limit?: number;

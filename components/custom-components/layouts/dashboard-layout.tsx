@@ -3,6 +3,9 @@ import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
+    DropdownMenuSub,
+    DropdownMenuSubContent,
+    DropdownMenuSubTrigger,
     DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Menubar, MenubarMenu, MenubarTrigger } from '@/components/ui/menubar';
@@ -61,9 +64,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 if (action.href === path) return setActiveTabId(tabId);
 
                 if (action.subMenuItems) {
-                    const matchedSubItem = action?.subMenuItems?.find((subItem) => subItem.href === path);
+                    // Sub menus can nest (Stock > Maintenance > Store Classification > ...), so
+                    // check every level for a match rather than only the first.
+                    const containsPath = (items: typeof action.subMenuItems): boolean =>
+                                        items.some(
+                                            (subItem) =>
+                                                subItem.href === path || containsPath(subItem.subMenuItems || []),
+                                        );
 
-                    if (matchedSubItem) return setActiveTabId(tabId);
+                    if (containsPath(action.subMenuItems)) return setActiveTabId(tabId);
                 }
             }
         }
@@ -186,7 +195,12 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                     const isActive =
                                         (action.href && router.pathname === action.href) ||
                                         (action.subMenuItems &&
-                                            action.subMenuItems.some((subItem) => router.pathname === subItem.href));
+                                            action.subMenuItems.some((subItem) =>
+                                                subItem.href === router.pathname ||
+                                                subItem.subMenuItems?.some(
+                                                    (nested) => nested.href === router.pathname,
+                                                ),
+                                            ));
 
                                     const content = (
                                         <>
@@ -244,6 +258,53 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                                     {action.subMenuItems.map((subItem) => {
                                                         const SubIcon = subItem.icon;
                                                         const isSubItemActive = router.pathname === subItem.href;
+
+                                                        // Menus can nest more than one level deep (e.g.
+                                                        // Stock > Maintenance > Store Classification > Store
+                                                        // Categories), so a sub item with its own children is
+                                                        // rendered as a sub-dropdown rather than a plain link.
+                                                        if (subItem.subMenuItems?.length) {
+                                                            return (
+                                                                <DropdownMenuSub key={subItem.label}>
+                                                                    <DropdownMenuSubTrigger className="flex cursor-pointer items-center gap-2">
+                                                                        {SubIcon && <SubIcon className="h-4 w-4" />}
+                                                                        {subItem.label}
+                                                                    </DropdownMenuSubTrigger>
+                                                                    <DropdownMenuSubContent className="min-w-[150px]">
+                                                                        {subItem.subMenuItems.map((nestedItem) => {
+                                                                            const NestedIcon = nestedItem.icon;
+                                                                            const isNestedActive =
+                                                                                router.pathname === nestedItem.href;
+                                                                            return (
+                                                                                <DropdownMenuItem
+                                                                                    key={nestedItem.label}
+                                                                                    asChild
+                                                                                >
+                                                                                    <Link
+                                                                                        href={nestedItem.href || '#'}
+                                                                                        className={cn(
+                                                                                            'flex cursor-pointer items-center gap-2',
+                                                                                            isNestedActive
+                                                                                                ? 'bg-blue-100 text-blue-800'
+                                                                                                : '',
+                                                                                        )}
+                                                                                        onClick={() =>
+                                                                                            setIsSubmenuOpen(false)
+                                                                                        }
+                                                                                    >
+                                                                                        {NestedIcon && (
+                                                                                            <NestedIcon className="h-4 w-4" />
+                                                                                        )}
+                                                                                        {nestedItem.label}
+                                                                                    </Link>
+                                                                                </DropdownMenuItem>
+                                                                            );
+                                                                        })}
+                                                                    </DropdownMenuSubContent>
+                                                                </DropdownMenuSub>
+                                                            );
+                                                        }
+
                                                         return (
                                                             <DropdownMenuItem key={subItem.label} asChild>
                                                                 <Link

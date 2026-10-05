@@ -1728,6 +1728,8 @@ const AccountSales = () => {
 
     const terminalId = useAuthUser((state) => (state as any)?.terminalId);
 
+    const authUser = useAuthUser((state) => state.user);
+
     const { mutate: createAccountSale, isPending: isAccountSalePending } = useCreateAccountSale(isOnline);
     const { mutate: createSaleOrder, isPending: isSaleOrderPending } = useCreateSaleOrder(isOnline);
     const { mutate: createQuotation, isPending: isQuotationPending } = useCreateQuotation(isOnline);
@@ -1971,10 +1973,15 @@ const AccountSales = () => {
         }
 
         try {
-            const response = await pricingMatrixMutation.mutateAsync({
-                transactionType: 'ACCOUNT_SALE',
-                companyDebtorId: debtorId,
-                discountAmount: items.reduce((sum, item) => sum + (item.discount || 0), 0),
+const response = await pricingMatrixMutation.mutateAsync({
+                    transactionType: 'ACCOUNT_SALE',
+                    companyDebtorId: debtorId,
+                    ...(authUser?.warehouseId ? { companyWarehouseId: authUser.warehouseId } : {}),
+                    ...(authUser?.id ? { userId: authUser.id } : {}),
+                    ...(authUser?.companyUserGroups?.[0]?.groupId
+                        ? { groupId: authUser.companyUserGroups[0].groupId }
+                        : {}),
+                    discountAmount: items.reduce((sum, item) => sum + (item.discount || 0), 0),
                 items: items.map((item) => ({
                     companyStockDetailId: item.id,
                     ...(item.companyStockPricingId ? { companyStockPricingId: item.companyStockPricingId } : {}),

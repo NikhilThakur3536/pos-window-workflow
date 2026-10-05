@@ -13,12 +13,11 @@ import {
     useGetCashOfficeConfigurations,
     useGetCashOfficeSessionCurrent,
     useGetCashOfficePaymentMethods,
-    useCreateCashOfficeTransaction,
-    useSubmitCashOfficeTransaction,
-    usePostCashOfficeTransaction,
+    useCreateCashOfficeReceipt,
     generateCashOfficeDocumentId,
     type CashOfficeConfiguration,
     type CashOfficePaymentMethod,
+    type CreateCashOfficeReceiptInput,
 } from '@/api-queries/cash-office';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { useDebtorList } from '@/api-queries/debtor';
@@ -33,6 +32,8 @@ const PaymentCollection = () => {
         companyDebtorId?: string;
         debtorName?: string;
         reference?: string;
+        debtorInvoicingOrderId?: string;
+        invoiceId?: string;
     };
 
     const userType = useAuthUser((state) => state.user?.userType);
@@ -85,19 +86,24 @@ const PaymentCollection = () => {
     const [reference, setReference] = useState(query.reference || '');
     const [debtorId, setDebtorId] = useState(query.companyDebtorId || '');
     const [debtorName, setDebtorName] = useState(query.debtorName || '');
+    // debtorInvoicingOrderId must be the real invoice UUID. The display reference
+    // (e.g. "ref-001") is never a valid fallback for this field.
+    const [debtorInvoicingOrderId, setDebtorInvoicingOrderId] = useState(
+        query.debtorInvoicingOrderId || query.invoiceId || '',
+    );
     const [clientDocumentId, setClientDocumentId] = useState(() => generateCashOfficeDocumentId('CO-RCP'));
 
     const selectedMethod = paymentMethods.find((m) => m.id === paymentMethodId);
     const tenderType = selectedMethod?.type || '';
 
-    const createMut = useCreateCashOfficeTransaction();
-    const submitMut = useSubmitCashOfficeTransaction();
-    const postMut = usePostCashOfficeTransaction();
+    const createReceiptMut = useCreateCashOfficeReceipt();
 
     const { approval, openApproval, closeApproval, setApproval } = useApprovalRequired();
-    const pendingPostRef = useRef<{ cashOfficeTransactionId: string } | null>(null);
+    // Holds the exact receipt payload that hit the 428 so it can be replayed
+    // unchanged with the supervisor's approval token.
+    const pendingReceiptRef = useRef<CreateCashOfficeReceiptInput | null>(null);
 
-    const isSubmitting = createMut.isPending || submitMut.isPending || postMut.isPending;
+    const isSubmitting = createReceiptMut.isPending;
 
     const reset = () => {
         setPaymentMethodId('');
@@ -105,8 +111,9 @@ const PaymentCollection = () => {
         setDebtorId('');
         setDebtorName('');
         if (!query.invoiceAmount) setAmount('');
+        setDebtorInvoicingOrderId('');
         setClientDocumentId(generateCashOfficeDocumentId('CO-RCP'));
-        toast.success('Payment recorded and posted');
+        toast.success('Receipt created and allocated');
     };
 
     const goToCashOfficeDashboard = () => {
@@ -138,59 +145,50 @@ const PaymentCollection = () => {
             toast.error('Enter a valid amount to collect');
             return;
         }
-        if (!tenderType) {
-            toast.error('Payment method has no tender type');
+        const invoiceUuid = debtorInvoicingOrderId.trim();
+        if (!invoiceUuid) {
+            toast.error('Invoice UUID (debtorInvoicingOrderId) is required');
+            return;
+        }
+        const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        if (!UUID_RE.test(invoiceUuid)) {
+            toast.error('Invoice UUID must be a valid UUID, not the display reference (e.g. ref-001)');
+            return;
+        }
+        if (!debtorId.trim()) {
+            toast.error('Select a debtor (companyDebtorId)');
             return;
         }
 
-        const isCash = tenderType === TENDER_TYPES.CASH;
-        const isCheque = tenderType === TENDER_TYPES.CHEQUE;
+        const payload: CreateCashOfficeReceiptInput = {
+            cashOfficeSessionId: openSessionId,
+            debtorInvoicingOrderId: invoiceUuid,
+            companyDebtorId: debtorId.trim(),
+            amount: value,
+            payments: [
+                {
+                    tenderTypeId: paymentMethodId,
+                    tenderType: tenderType,
+                    amount: value,
+                    referenceNumber: reference.trim() || invoiceUuid,
+                },
+            ],
+            reason: reference.trim() ? `Invoice payment ${reference.trim()}` : 'Invoice payment',
+            clientDocumentId,
+        };
 
-        let createdId = '';
         try {
-            const created = await createMut.mutateAsync({
-                cashOfficeSessionId: openSessionId,
-                transactionType: 'RECEIPT',
-                cashAmount: isCash ? value : 0,
-                chequeAmount: isCheque ? value : 0,
-                amount: value,
-                tenderType,
-                tenderTypeId: paymentMethodId,
-                sourceDocumentType: 'INVOICE',
-                sourceDocumentId: reference.trim() || undefined,
-                recipientId: debtorId.trim() || undefined,
-                recipientName: debtorName.trim() || undefined,
-                reason: reference.trim() ? `Invoice payment reference ${reference.trim()}` : undefined,
-                clientDocumentId,
-            });
+            const created = await createReceiptMut.mutateAsync(payload);
             if (created?.success === false) {
-                toast.error(created?.message || 'Failed to record payment');
+                toast.error(created?.message || 'Failed to create receipt');
                 return;
             }
-            createdId = created?.data?.id || '';
-            if (!createdId) {
-                toast.error('No transaction id returned by the server');
-                return;
-            }
-
-            const submitted = await submitMut.mutateAsync({ cashOfficeTransactionId: createdId });
-            if (submitted?.success === false) {
-                toast.error(submitted?.message || 'Failed to submit receipt');
-                return;
-            }
-
-            await postMut.mutateAsync({ cashOfficeTransactionId: createdId });
             reset();
         } catch (error: unknown) {
             const info = isApprovalRequiredError(error);
             if (info) {
-                if (createdId) {
-                    pendingPostRef.current = { cashOfficeTransactionId: createdId };
-                    setApproval({ ...info, actionLabel: 'Post Cash Office Receipt' });
-                } else {
-                    // @ts-ignore
-                    toast.error(error?.response?.data?.message || 'Payment could not be recorded');
-                }
+                pendingReceiptRef.current = payload;
+                setApproval({ ...info, actionLabel: 'Create Cash Office Receipt' });
             } else {
                 // @ts-ignore
                 toast.error(error?.response?.data?.message || error?.message || 'Internal Server Error!');
@@ -199,24 +197,24 @@ const PaymentCollection = () => {
     };
 
     const handleApproved = async (token: string) => {
-        const pending = pendingPostRef.current;
+        const pending = pendingReceiptRef.current;
         closeApproval();
-        pendingPostRef.current = null;
-        if (!pending) return;
+        pendingReceiptRef.current = null;
+        if (!pending) {
+            toast.error('The original request was lost. Please submit the collection again.');
+            return;
+        }
         try {
-            await postMut.mutateAsync({
-                cashOfficeTransactionId: pending.cashOfficeTransactionId,
-                approvalToken: token,
-            });
+            // Replay the original payload unchanged, adding only the approval token.
+            const created = await createReceiptMut.mutateAsync({ ...pending, approvalToken: token });
+            if (created?.success === false) {
+                toast.error(created?.message || 'Failed to create receipt');
+                return;
+            }
             reset();
         } catch (error: unknown) {
-            const info = isApprovalRequiredError(error);
-            if (info) {
-                setApproval({ ...info, actionLabel: 'Post Cash Office Receipt' });
-            } else {
-                // @ts-ignore
-                toast.error(error?.response?.data?.message || 'Posting failed');
-            }
+            // @ts-ignore
+            toast.error(error?.response?.data?.message || error?.message || 'Internal Server Error!');
         }
     };
 
@@ -230,10 +228,12 @@ const PaymentCollection = () => {
         <PageLoader isLoading={configsQuery.isLoading}>
             <div className="space-y-4 p-3">
                 <div className="text-lg font-bold">Cash Office Payment Collection</div>
-                <p className="text-sm text-muted-foreground">
-                    Collect invoice payments that were routed to the Cash Office. Cash and Cheque amounts are added to the
-                    safe; EFT / Card payments do not change the physical safe balance.
-                </p>
+                    <p className="text-sm text-muted-foreground">
+                        Collect invoice payments that were routed to the Cash Office using the receipt creation endpoint
+                        ({' '}
+                        <span className="font-mono text-xs">/api/company/cashOffice/receipt/create</span>). Send the real
+                        invoice UUID in <span className="font-mono text-xs">debtorInvoicingOrderId</span>.
+                    </p>
 
                 <div className="grid max-w-3xl gap-4 rounded-md border bg-white p-4 sm:grid-cols-2">
                     <div>
@@ -295,6 +295,14 @@ const PaymentCollection = () => {
                             Collect Payment
                         </Button>
                     </div>
+                    <div>
+                        <Label>Invoice UUID (debtorInvoicingOrderId)</Label>
+                        <Input
+                            value={debtorInvoicingOrderId}
+                            onChange={(e) => setDebtorInvoicingOrderId(e.target.value)}
+                            placeholder="e.g. 123e4567-e89b-12d3-a456-426614174000"
+                        />
+                    </div>
                 </div>
 
                 <div className="max-w-3xl space-y-2">
@@ -333,8 +341,8 @@ const PaymentCollection = () => {
                         </div>
                     )}
                     <div className="flex items-center gap-2 rounded-md border bg-white px-3 py-2 text-sm text-muted-foreground">
-                        <Landmark className="h-4 w-4" /> Recorded as a Cash Office RECEIPT against the open session and posted to
-                        the safe ledger.
+                            <Landmark className="h-4 w-4" /> Creates and allocates a debtor receipt against the invoice, reduces
+                            outstanding, posts to the safe ledger in one transaction.
                     </div>
                 </div>
             </div>
@@ -345,6 +353,8 @@ const PaymentCollection = () => {
                 approvalRequestId={approval?.approvalRequestId}
                 allowedMethods={approval?.allowedMethods}
                 actionLabel={approval?.actionLabel}
+                approverGroupName={approval?.approverGroupName}
+                scopeLabel={approval?.scopeLabel}
                 onApproved={(token) => handleApproved(token)}
             />
         </PageLoader>

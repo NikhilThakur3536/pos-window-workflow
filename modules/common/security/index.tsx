@@ -5,6 +5,7 @@ import GroupActions from './group-actions';
 import ActionPolicy from './action-policy';
 import ApprovalsList from './approvals-list';
 import ApprovalsSummary from './approvals-summary';
+import ApprovalGroupMapping from './approval-group-mapping';
 
 interface SecurityProps {
     initialGroupId?: string;
@@ -19,6 +20,7 @@ const Security = ({ initialGroupId }: SecurityProps) => {
                     <TabsTrigger value="action-policy">Action Policy</TabsTrigger>
                     <TabsTrigger value="approvals">Approvals</TabsTrigger>
                     <TabsTrigger value="summary">Approval Summary</TabsTrigger>
+                    <TabsTrigger value="approval-mapping">Approval Group Mapping</TabsTrigger>
                 </TabsList>
                 <TabsContent value="group-actions">
                     <GroupActions initialGroupId={initialGroupId} />
@@ -31,6 +33,9 @@ const Security = ({ initialGroupId }: SecurityProps) => {
                 </TabsContent>
                 <TabsContent value="summary">
                     <ApprovalsSummary />
+                </TabsContent>
+                <TabsContent value="approval-mapping">
+                    <ApprovalGroupMapping />
                 </TabsContent>
             </Tabs>
         </div>

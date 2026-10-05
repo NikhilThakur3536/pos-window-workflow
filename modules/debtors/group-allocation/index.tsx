@@ -36,6 +36,7 @@ import {
     GroupAllocationBatch,
 } from '@/api-queries/debtor-receipt-allocation';
 import { useGetDebtorReceipts, DebtorReceiptDetails } from '@/api-queries/debtor/receipts';
+import { useGetActiveDebtorGroups } from '@/api-queries/debtor/company-debtor-group';
 import type { ColumnDef } from '@tanstack/react-table';
 import { TableHeaderToggle } from '@/components/table';
 import {
@@ -117,10 +118,18 @@ const GroupAllocationModule = () => {
     // History filters
     const [historyFrom, setHistoryFrom] = useState('');
     const [historyTo, setHistoryTo] = useState('');
+    const [historyStatus, setHistoryStatus] = useState('');
+    const [historyDebtorReceiptId, setHistoryDebtorReceiptId] = useState<string | null>(null);
+    const [historyCompanyDebtorGroupId, setHistoryCompanyDebtorGroupId] = useState<string | null>(null);
 
     const { approval, openApproval, closeApproval, setApproval } = useApprovalRequired();
     const allocateMut = useAllocateReceiptToGroup();
     const reverseMut = useReverseGroupAllocationBatch();
+    const debtorGroupsQuery = useGetActiveDebtorGroups();
+    const debtorGroupOptions = (debtorGroupsQuery.data?.data?.rows || []).map((g: any) => ({
+        value: g.id,
+        label: g.groupId ? `${g.groupId}${g.description ? ' - ' + g.description : ''}` : g.description || g.id,
+    }));
 
     // Candidate receipts with unallocated balance
     const receiptsQuery = useGetDebtorReceipts({
@@ -129,16 +138,25 @@ const GroupAllocationModule = () => {
         search: receiptSearch || undefined,
     });
     const receiptOptions = (receiptsQuery.data?.data?.rows || []).filter((r) => (r.unallocatedAmount || 0) > 0);
+    const allReceiptsQuery = useGetDebtorReceipts({ limit: 200 });
+    const receiptFilterOptions = (allReceiptsQuery.data?.data?.rows || []).map((r: any) => {
+        const receiptNumber =
+            r.receiptNumber ||
+            r.referenceNumber ||
+            r.number ||
+            r.receipt?.referenceNumber ||
+            r.receipt?.receiptNumber ||
+            r.reference;
+        const label = receiptNumber ? `${receiptNumber}` : r.id;
+        return { value: r.id, label };
+    });
 
     // Eligible invoices in the receipt's debtor group
     const eligibleQuery = useGetGroupEligibleInvoices(
         selectedReceipt ? { debtorReceiptId: selectedReceipt.id, limit: 200 } : null,
     );
     const eligibleData = eligibleQuery.data?.data;
-    const eligibleInvoices = useMemo(
-        () => toGroupEligibleInvoices(eligibleData),
-        [eligibleData],
-    );
+    const eligibleInvoices = useMemo(() => toGroupEligibleInvoices(eligibleData), [eligibleData]);
 
     const backendGroup = useMemo(() => {
         if (!eligibleData || Array.isArray(eligibleData)) return null;
@@ -179,7 +197,7 @@ const GroupAllocationModule = () => {
         selectedReceipt?.CompanyDebtor?.companyDebtorGroupId ||
         selectedReceipt?.CompanyDebtor?.CompanyCreditorSetting?.debtorGroupId ||
         '';
-        const effectiveGroupName = eligibleData?.groupName;
+    const effectiveGroupName = eligibleData?.groupName;
 
     // Authoritative receipt unallocated amount: backend /eligible endpoint can provide the current balance
     const receiptUnallocated = useMemo(() => {
@@ -225,6 +243,7 @@ const GroupAllocationModule = () => {
 
     // History
     const historyQuery = useGetGroupAllocationHistory({
+        status: historyStatus || undefined,
         fromDate: historyFrom || undefined,
         toDate: historyTo || undefined,
         limit: 50,
@@ -386,9 +405,7 @@ const GroupAllocationModule = () => {
             header: (data) => <TableHeaderToggle {...data}>Invoice Date</TableHeaderToggle>,
             cell: ({ row }) => (
                 <div>
-                    {row.getValue('createdAt')
-                        ? moment(String(row.getValue('createdAt'))).format('DD/MM/YYYY')
-                        : 'N/A'}
+                    {row.getValue('createdAt') ? moment(String(row.getValue('createdAt'))).format('DD/MM/YYYY') : 'N/A'}
                 </div>
             ),
         },
@@ -409,10 +426,7 @@ const GroupAllocationModule = () => {
             header: (data) => <TableHeaderToggle {...data}>Outstanding</TableHeaderToggle>,
             cell: ({ row }) => {
                 const outstanding = Number(
-                    row.original.outstandingAmount ??
-                        row.original.unallocatedAmount ??
-                        row.original.unpaidBalance ??
-                        0,
+                    row.original.outstandingAmount ?? row.original.unallocatedAmount ?? row.original.unpaidBalance ?? 0,
                 );
                 return (
                     <div className="font-semibold text-red-700">
@@ -428,10 +442,7 @@ const GroupAllocationModule = () => {
                 const invoiceId = row.original.debtorInvoicingOrderId || row.original.id;
                 if (!invoiceId) return <div>-</div>;
                 const outstanding = Number(
-                    row.original.outstandingAmount ??
-                        row.original.unallocatedAmount ??
-                        row.original.unpaidBalance ??
-                        0,
+                    row.original.outstandingAmount ?? row.original.unallocatedAmount ?? row.original.unpaidBalance ?? 0,
                 );
                 return (
                     <Input
@@ -455,10 +466,7 @@ const GroupAllocationModule = () => {
             header: (data) => <TableHeaderToggle {...data}>Batch No</TableHeaderToggle>,
             cell: ({ row }) => (
                 <div className="font-medium">
-                    {row.original.batchNumber ||
-                        row.original.allocationBatchId ||
-                        row.original.id ||
-                        'N/A'}
+                    {row.original.batchNumber || row.original.allocationBatchId || row.original.id || 'N/A'}
                 </div>
             ),
         },
@@ -547,7 +555,7 @@ const GroupAllocationModule = () => {
         <PageLoader isLoading={isLoading}>
             <div className="space-y-4 p-3">
                 <div className="text-lg font-bold">Group Debtor Payment Allocation</div>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-muted-foreground text-xs">
                     Allocate a single receipt across invoices belonging to debtors in the same debtor group.
                 </p>
 
@@ -574,7 +582,7 @@ const GroupAllocationModule = () => {
                     </div>
 
                     {selectedReceipt ? (
-                        <div className="flex items-center gap-4 rounded-md border bg-muted/30 px-3 py-2">
+                        <div className="bg-muted/30 flex items-center gap-4 rounded-md border px-3 py-2">
                             <div className="flex items-center gap-2 text-sm">
                                 <Wallet className="h-4 w-4 text-blue-600" />
                                 <span className="text-muted-foreground">Receipt unallocated:</span>
@@ -585,7 +593,9 @@ const GroupAllocationModule = () => {
                             <div className="flex items-center gap-2 text-sm">
                                 <Landmark className="h-4 w-4 text-blue-600" />
                                 <span className="text-muted-foreground">Total to allocate:</span>
-                                <span className={`font-semibold ${isOverAllocated ? 'text-red-600' : 'text-green-700'}`}>
+                                <span
+                                    className={`font-semibold ${isOverAllocated ? 'text-red-600' : 'text-green-700'}`}
+                                >
                                     {currencySymbol} {totalAllocated.toFixed(2)}
                                 </span>
                             </div>
@@ -604,13 +614,16 @@ const GroupAllocationModule = () => {
                                     {eligibleInvoices.length ? ` - ${eligibleInvoices.length} invoice(s)` : ''}
                                 </div>
                                 {backendGroup?.groupId || backendGroup?.description ? (
-                                    <div className="text-xs text-muted-foreground">
-                                        Group: <span className="font-medium text-foreground">{backendGroup.groupId || backendGroup.id}</span>
+                                    <div className="text-muted-foreground text-xs">
+                                        Group:{' '}
+                                        <span className="text-foreground font-medium">
+                                            {backendGroup.groupId || backendGroup.id}
+                                        </span>
                                         {backendGroup.description ? ` (${backendGroup.description})` : ''}
                                         {activeDebtors.length ? ` • ${activeDebtors.length} debtor(s) in group` : ''}
                                     </div>
                                 ) : activeDebtors.length ? (
-                                    <div className="text-xs text-muted-foreground">
+                                    <div className="text-muted-foreground text-xs">
                                         {activeDebtors.length} debtor(s) in group
                                     </div>
                                 ) : null}
@@ -628,11 +641,12 @@ const GroupAllocationModule = () => {
                                 </div>
                             ) : (
                                 <div className="flex items-center gap-2 text-xs">
-                                    <UsersRound className="h-4 w-4 text-muted-foreground" />
+                                    <UsersRound className="text-muted-foreground h-4 w-4" />
                                     <span className="text-muted-foreground">
                                         Group mapping from receipt debtor:{' '}
-                                        <span className="font-medium text-foreground">
-                                            {effectiveGroupName || 'Not assigned - assign companyDebtorGroupId to debtors'}
+                                        <span className="text-foreground font-medium">
+                                            {effectiveGroupName ||
+                                                'Not assigned - assign companyDebtorGroupId to debtors'}
                                         </span>
                                     </span>
                                 </div>
@@ -664,14 +678,14 @@ const GroupAllocationModule = () => {
                                         }
                                         onClick={() => setAllocateOpen(true)}
                                     >
-                                        <ArrowRightLeft className="h-4 w-4" /> Allocate{' '}
-                                        {currencySymbol} {totalAllocated.toFixed(2)}
+                                        <ArrowRightLeft className="h-4 w-4" /> Allocate {currencySymbol}{' '}
+                                        {totalAllocated.toFixed(2)}
                                     </Button>
                                 </div>
                             </>
                         ) : (
                             <Card>
-                                <CardContent className="p-6 text-center text-sm text-muted-foreground">
+                                <CardContent className="text-muted-foreground p-6 text-center text-sm">
                                     {eligibleQuery.isLoading
                                         ? 'Fetching eligible invoices...'
                                         : 'No invoices are eligible for allocation against this receipt. Ensure the relevant debtors have companyDebtorGroupId assigned.'}
@@ -683,13 +697,64 @@ const GroupAllocationModule = () => {
 
                 {/* Step 3 - history */}
                 <Separator />
-                <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="text-sm font-semibold">Allocation Batch History</div>
-                    <div className="flex items-center gap-2">
-                        <div className="text-xs">From</div>
-                        <DatePickerField value={historyFrom} onChange={setHistoryFrom} placeholder="From date" />
-                        <div className="text-xs">To</div>
-                        <DatePickerField value={historyTo} onChange={setHistoryTo} placeholder="To date" />
+                    <div className="flex flex-wrap items-end gap-3">
+                        <div className="flex flex-col gap-1">
+                            <div className="text-muted-foreground text-xs font-medium">Debtor Receipt</div>
+                            <SelectPopover
+                                id="history-receipt"
+                                trigger={
+                                    <Button size="sm" variant="outline" className="h-8 min-w-[200px] truncate">
+                                        {receiptFilterOptions.find((o: any) => o.value === historyDebtorReceiptId)
+                                            ?.label ||
+                                            (historyDebtorReceiptId
+                                                ? String(historyDebtorReceiptId).slice(0, 8) + '...'
+                                                : 'All receipts')}
+                                    </Button>
+                                }
+                                options={receiptFilterOptions}
+                                onSelect={(v: any) => setHistoryDebtorReceiptId(v?.value || null)}
+                                onClear={() => setHistoryDebtorReceiptId(null)}
+                                placeholder="All receipts"
+                            />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                            <div className="text-muted-foreground text-xs font-medium">Debtor Group</div>
+                            <SelectPopover
+                                id="history-group"
+                                trigger={
+                                    <Button size="sm" variant="outline" className="h-8 min-w-[200px] truncate">
+                                        {debtorGroupOptions.find((o: any) => o.value === historyCompanyDebtorGroupId)
+                                            ?.label || 'All groups'}
+                                    </Button>
+                                }
+                                options={debtorGroupOptions}
+                                onSelect={(v: any) => setHistoryCompanyDebtorGroupId(v?.value || null)}
+                                onClear={() => setHistoryCompanyDebtorGroupId(null)}
+                                placeholder="All groups"
+                            />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                            <div className="text-muted-foreground text-xs font-medium">Status</div>
+                            <select
+                                value={historyStatus}
+                                onChange={(e) => setHistoryStatus(e.target.value)}
+                                className="border-input bg-background h-8 rounded-md border px-2 text-xs"
+                            >
+                                <option value="">All</option>
+                                <option value="ACTIVE">Active</option>
+                                <option value="REVERSED">Reversed</option>
+                            </select>
+                        </div>
+                        <div className="flex flex-col gap-1">
+                            <div className="text-muted-foreground text-xs font-medium">From</div>
+                            <DatePickerField value={historyFrom} onChange={setHistoryFrom} placeholder="From date" />
+                        </div>
+                        <div className="flex flex-col gap-1">
+                            <div className="text-muted-foreground text-xs font-medium">To</div>
+                            <DatePickerField value={historyTo} onChange={setHistoryTo} placeholder="To date" />
+                        </div>
                     </div>
                 </div>
                 <DataTable
@@ -707,10 +772,12 @@ const GroupAllocationModule = () => {
                         <DialogTitle>Confirm Group Allocation</DialogTitle>
                         <DialogDescription>
                             {selectedReceipt?.referenceNumber || 'Selected receipt'} will be allocated across{' '}
-                            {eligibleInvoices.filter((invoice) => {
-                                const id = invoice.debtorInvoicingOrderId || invoice.id;
-                                return id && Number(allocationMap[id] || 0) > 0;
-                            }).length}{' '}
+                            {
+                                eligibleInvoices.filter((invoice) => {
+                                    const id = invoice.debtorInvoicingOrderId || invoice.id;
+                                    return id && Number(allocationMap[id] || 0) > 0;
+                                }).length
+                            }{' '}
                             invoice(s) in the selected debtor group.
                         </DialogDescription>
                     </DialogHeader>
@@ -755,7 +822,9 @@ const GroupAllocationModule = () => {
                                         <span className="font-medium">
                                             {currencySymbol}{' '}
                                             {Number(
-                                                allocationMap[invoice.debtorInvoicingOrderId || (invoice.id as string)] || 0,
+                                                allocationMap[
+                                                    invoice.debtorInvoicingOrderId || (invoice.id as string)
+                                                ] || 0,
                                             ).toFixed(2)}
                                         </span>
                                     </div>
@@ -817,7 +886,7 @@ const GroupAllocationModule = () => {
                             <Button
                                 className="bg-blue-600 hover:bg-blue-700"
                                 onClick={() => {
-                                    const id = lastBatch.allocationBatchId || lastBatch.id as string;
+                                    const id = lastBatch.allocationBatchId || (lastBatch.id as string);
                                     setDetailId(id);
                                     setLastBatch(null);
                                 }}
@@ -879,34 +948,36 @@ const GroupAllocationModule = () => {
                     <DialogHeader>
                         <DialogTitle>
                             Allocation Batch Details{' '}
-                            {allocationDetail?.allocationNumber
-                                ? `- ${allocationDetail.allocationNumber}`
-                                : ''}
+                            {allocationDetail?.allocationNumber ? `- ${allocationDetail.allocationNumber}` : ''}
                         </DialogTitle>
                     </DialogHeader>
                     <DialogDescription>
                         <div className="space-y-3">
                             <div className="grid grid-cols-2 gap-2 text-sm">
                                 <div>
-                                    <Label className="text-xs text-muted-foreground">Batch Id</Label>
+                                    <Label className="text-muted-foreground text-xs">Batch Id</Label>
                                     <div className="font-mono text-xs">
-                                        {allocationDetail?.batchNumber|| allocationDetail?.id || 'N/A'}
+                                        {allocationDetail?.batchNumber || allocationDetail?.id || 'N/A'}
                                     </div>
                                 </div>
                                 <div>
-                                    <Label className="text-xs text-muted-foreground">Receipt</Label>
+                                    <Label className="text-muted-foreground text-xs">Receipt</Label>
                                     <div>{allocationDetail?.receipt?.referenceNumber || 'N/A'}</div>
                                 </div>
                                 <div>
-                                    <Label className="text-xs text-muted-foreground">Allocation Type</Label>
+                                    <Label className="text-muted-foreground text-xs">Allocation Type</Label>
                                     <div>{allocationDetail?.allocationType || 'GROUP'}</div>
                                 </div>
                                 <div>
-                                    <Label className="text-xs text-muted-foreground">Status</Label>
-                                    <div>{allocationDetail?.reversedAt ? 'REVERSED' : allocationDetail?.status || 'ACTIVE'}</div>
+                                    <Label className="text-muted-foreground text-xs">Status</Label>
+                                    <div>
+                                        {allocationDetail?.reversedAt
+                                            ? 'REVERSED'
+                                            : allocationDetail?.status || 'ACTIVE'}
+                                    </div>
                                 </div>
                                 <div>
-                                    <Label className="text-xs text-muted-foreground">Date</Label>
+                                    <Label className="text-muted-foreground text-xs">Date</Label>
                                     <div>
                                         {allocationDetail?.allocationDate
                                             ? moment(allocationDetail.allocationDate).format('DD/MM/YYYY')
@@ -914,7 +985,7 @@ const GroupAllocationModule = () => {
                                     </div>
                                 </div>
                                 <div>
-                                    <Label className="text-xs text-muted-foreground">Total Allocated</Label>
+                                    <Label className="text-muted-foreground text-xs">Total Allocated</Label>
                                     <div className="font-semibold">
                                         {currencySymbol} {Number(allocationDetail?.totalAllocated || 0).toFixed(2)}
                                     </div>
@@ -926,7 +997,7 @@ const GroupAllocationModule = () => {
                                     <Label className="text-xs text-red-600">Reversal Reason</Label>
                                     <div>{allocationDetail.reversalReason}</div>
                                     {allocationDetail.reversedAt ? (
-                                        <div className="mt-1 text-muted-foreground">
+                                        <div className="text-muted-foreground mt-1">
                                             Reversed {moment(allocationDetail.reversedAt).format('DD/MM/YYYY HH:mm')}
                                             {allocationDetail.reversedBy ? ` by ${allocationDetail.reversedBy}` : ''}
                                         </div>
@@ -942,7 +1013,11 @@ const GroupAllocationModule = () => {
                                             key={idx}
                                             className="flex justify-between border-b py-1 text-xs last:border-0"
                                         >
-                                            <span>{item.invoiceNumber || item.debtorInvoicingOrderId || `Invoice ${idx + 1}`}</span>
+                                            <span>
+                                                {item.invoiceNumber ||
+                                                    item.debtorInvoicingOrderId ||
+                                                    `Invoice ${idx + 1}`}
+                                            </span>
                                             <span className="font-medium">
                                                 {currencySymbol} {Number(item.allocatedAmount || 0).toFixed(2)}
                                             </span>
@@ -962,8 +1037,7 @@ const GroupAllocationModule = () => {
                                 onClick={() => {
                                     setReverseTarget({
                                         ...allocationDetail,
-                                        allocationBatchId:
-                                            allocationDetail.allocationBatchId || allocationDetail.id,
+                                        allocationBatchId: allocationDetail.allocationBatchId || allocationDetail.id,
                                     });
                                     setDetailId(null);
                                 }}

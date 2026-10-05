@@ -86,7 +86,13 @@ const PricingPolicies = ({ module = SYSTEM_MODULE }: PricingPoliciesProps) => {
         {
             accessorKey: 'maxDiscountAmount',
             header: 'Max Disc. Amount',
-            cell: ({ row }) => <div className="text-right">{Number(row.original.maxDiscountAmount ?? 0).toFixed(2)}</div>,
+            cell: ({ row }) => (
+                <div className="text-right">
+                    {row.original.maxDiscountAmount == null
+                        ? 'Unlimited'
+                        : Number(row.original.maxDiscountAmount).toFixed(2)}
+                </div>
+            ),
         },
         {
             accessorKey: 'allowPriceOverride',

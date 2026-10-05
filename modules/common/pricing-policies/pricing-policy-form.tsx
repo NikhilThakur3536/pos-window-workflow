@@ -14,6 +14,9 @@ import { useState } from 'react';
 import { useGetUserGroups } from '@/api-queries/user-groups';
 import { useGetUsers } from '@/api-queries/user';
 import { useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
+import { useDebtorList } from '@/api-queries/debtor';
+import { useGetWarehouses } from '@/api-queries/warehouse';
+import { useGetCategories } from '@/api-queries/categories';
 import {
     pricingPolicySchema,
     PricingPolicySchema,
@@ -32,19 +35,22 @@ const SCOPE_OPTIONS: { value: string; label: string }[] = [
     { value: 'GROUP', label: 'User Group' },
     { value: 'USER', label: 'User' },
     { value: 'SKU', label: 'Specific Product / SKU' },
+    { value: 'CATEGORY', label: 'Product Category' },
 ];
 
 const PricingPolicyForm = ({ open, editData, onClose }: PricingPolicyFormProps) => {
     const savePolicy = useSavePricingPolicy();
     const isEditing = !!editData;
 
-    const initialScope: 'COMPANY' | 'GROUP' | 'USER' | 'SKU' = editData?.companyStockDetailId
+    const initialScope: 'COMPANY' | 'GROUP' | 'USER' | 'SKU' | 'CATEGORY' = editData?.companyStockDetailId
         ? 'SKU'
-        : editData?.groupId
-          ? 'GROUP'
-          : editData?.userId
-            ? 'USER'
-            : 'COMPANY';
+        : editData?.companyStockCategoryId
+          ? 'CATEGORY'
+          : editData?.groupId
+            ? 'GROUP'
+            : editData?.userId
+              ? 'USER'
+              : 'COMPANY';
 
     const form = useForm<PricingPolicySchema>({
         resolver: zodResolver(pricingPolicySchema),
@@ -52,14 +58,17 @@ const PricingPolicyForm = ({ open, editData, onClose }: PricingPolicyFormProps) 
             name: editData?.name || '',
             transactionType: editData?.transactionType || 'POS',
             scope: initialScope,
+            companyDebtorId: editData?.companyDebtorId || '',
+            companyWarehouseId: editData?.companyWarehouseId || '',
             companyStockDetailId: editData?.companyStockDetailId || '',
+            companyStockCategoryId: editData?.companyStockCategoryId || '',
             groupId: editData?.groupId || '',
             userId: editData?.userId || '',
-            maxDiscountPercent: editData?.maxDiscountPercent || 0,
-            maxDiscountAmount: editData?.maxDiscountAmount || 0,
+            maxDiscountPercent: editData?.maxDiscountPercent ?? 0,
+            maxDiscountAmount: editData?.maxDiscountAmount ?? null,
             allowPriceOverride: editData?.allowPriceOverride || false,
             requireApprovalAboveLimit: editData?.requireApprovalAboveLimit || false,
-            priority: editData?.priority || 10,
+            priority: editData?.priority ?? 10,
             status: editData?.status || 'ACTIVE',
         },
     });
@@ -70,6 +79,9 @@ const PricingPolicyForm = ({ open, editData, onClose }: PricingPolicyFormProps) 
     // Scope option data
     const groups = useGetUserGroups({ limit: 100, offset: 0 })?.data?.data || [];
     const users = useGetUsers({ limit: 100, offset: 0 })?.data?.data || [];
+    const debtors = useDebtorList({ limit: 100, offset: 0 })?.data?.data?.rows || [];
+    const warehouses = useGetWarehouses({ limit: 100, offset: 0 })?.data?.data || [];
+    const categories = useGetCategories({ limit: 100, offset: 0 })?.data?.data?.rows || [];
 
     const [productSearch, setProductSearch] = useState('');
     const productsQuery = useCompanyStockDetailsList({
@@ -81,7 +93,8 @@ const PricingPolicyForm = ({ open, editData, onClose }: PricingPolicyFormProps) 
     const products = productsQuery?.data?.data?.rows || [];
 
     const onSubmit = (values: PricingPolicySchema) => {
-        const isCompanyScope = values.scope !== 'GROUP' && values.scope !== 'USER' && values.scope !== 'SKU';
+        const isCompanyScope =
+            values.scope !== 'GROUP' && values.scope !== 'USER' && values.scope !== 'SKU' && values.scope !== 'CATEGORY';
 
         savePolicy.mutate(
             {
@@ -93,12 +106,16 @@ const PricingPolicyForm = ({ open, editData, onClose }: PricingPolicyFormProps) 
                 requireApprovalAboveLimit: values.requireApprovalAboveLimit,
                 priority: values.priority,
                 status: values.status,
-                ...(values.companyStockCategoryId ? { companyStockCategoryId: values.companyStockCategoryId } : {}),
+                // Location scopes: apply to a single store / warehouse when set, otherwise company-wide.
+                companyDebtorId: values.companyDebtorId || null,
+                companyWarehouseId: values.companyWarehouseId || null,
                 ...(isEditing && editData ? { id: editData.id } : {}),
                 ...(isCompanyScope
-                    ? { companyStockDetailId: null, groupId: null, userId: null }
+                    ? { companyStockDetailId: null, companyStockCategoryId: null, groupId: null, userId: null }
                     : {
                           companyStockDetailId: values.scope === 'SKU' ? values.companyStockDetailId || null : null,
+                          companyStockCategoryId:
+                              values.scope === 'CATEGORY' ? values.companyStockCategoryId || null : null,
                           groupId: values.scope === 'GROUP' ? values.groupId || null : null,
                           userId: values.scope === 'USER' ? values.userId || null : null,
                       }),
@@ -165,6 +182,7 @@ const PricingPolicyForm = ({ open, editData, onClose }: PricingPolicyFormProps) 
                                             </SelectTrigger>
                                         </FormControl>
                                         <SelectContent>
+                                            <SelectItem value="ALL">All Transaction Types</SelectItem>
                                             <SelectItem value="POS">POS / Cash Sale</SelectItem>
                                             <SelectItem value="ACCOUNT_SALE">Account Sale</SelectItem>
                                         </SelectContent>
@@ -173,6 +191,45 @@ const PricingPolicyForm = ({ open, editData, onClose }: PricingPolicyFormProps) 
                                 </FormItem>
                             )}
                         />
+
+                        {/* Location scopes: store / debtor and warehouse */}
+                        <p className="text-sm font-semibold text-muted-foreground">Location Scope (optional)</p>
+                        <div className="grid grid-cols-2 gap-4">
+                            <FormField
+                                control={control}
+                                name="companyDebtorId"
+                                render={({ field }) => (
+                                    <FormItem className="space-y-2">
+                                        <Label className="text-sm font-medium">Store / Debtor</Label>
+                                        <SelectPopover
+                                            title="Store / Debtor"
+                                            onlyTitle="Applies to all stores"
+                                            options={debtors.map((d) => ({ label: d.name, value: d.id }))}
+                                            selectedValue={field.value}
+                                            onSelect={field.onChange}
+                                        />
+                                        <FormMessage className="!text-xs" />
+                                    </FormItem>
+                                )}
+                            />
+                            <FormField
+                                control={control}
+                                name="companyWarehouseId"
+                                render={({ field }) => (
+                                    <FormItem className="space-y-2">
+                                        <Label className="text-sm font-medium">Warehouse</Label>
+                                        <SelectPopover
+                                            title="Warehouse"
+                                            onlyTitle="Applies to all warehouses"
+                                            options={warehouses.map((w) => ({ label: w.name, value: w.id }))}
+                                            selectedValue={field.value}
+                                            onSelect={field.onChange}
+                                        />
+                                        <FormMessage className="!text-xs" />
+                                    </FormItem>
+                                )}
+                            />
+                        </div>
 
                         {/* Rule scope */}
                         <FormField
@@ -187,6 +244,7 @@ const PricingPolicyForm = ({ open, editData, onClose }: PricingPolicyFormProps) 
                                             field.onChange(value);
                                             if (value === 'COMPANY') {
                                                 setValue('companyStockDetailId', '');
+                                                setValue('companyStockCategoryId', '');
                                                 setValue('groupId', '');
                                                 setValue('userId', '');
                                             }
@@ -257,6 +315,28 @@ const PricingPolicyForm = ({ open, editData, onClose }: PricingPolicyFormProps) 
                             />
                         )}
 
+                        {scope === 'CATEGORY' && (
+                            <FormField
+                                control={control}
+                                name="companyStockCategoryId"
+                                render={({ field }) => (
+                                    <FormItem className="space-y-2">
+                                        <Label className="text-sm font-medium">
+                                            Product Category <MandatoryField />
+                                        </Label>
+                                        <SelectPopover
+                                            title="Product Category"
+                                            onlyTitle="Select product category"
+                                            options={categories.map((c) => ({ label: c.name, value: c.id }))}
+                                            selectedValue={field.value}
+                                            onSelect={field.onChange}
+                                        />
+                                        <FormMessage className="!text-xs" />
+                                    </FormItem>
+                                )}
+                            />
+                        )}
+
                         {scope === 'SKU' && (
                             <FormField
                                 control={control}
@@ -297,6 +377,8 @@ const PricingPolicyForm = ({ open, editData, onClose }: PricingPolicyFormProps) 
                                             <Input
                                                 type="number"
                                                 step="0.01"
+                                                min={0}
+                                                max={100}
                                                 {...field}
                                                 value={field.value ?? ''}
                                                 onChange={(e) => field.onChange(e.target.valueAsNumber || 0)}
@@ -311,18 +393,23 @@ const PricingPolicyForm = ({ open, editData, onClose }: PricingPolicyFormProps) 
                                 name="maxDiscountAmount"
                                 render={({ field }) => (
                                     <FormItem className="space-y-2">
-                                        <Label className="text-sm font-medium">
-                                            Max Discount Amount <MandatoryField />
-                                        </Label>
+                                        <Label className="text-sm font-medium">Max Discount Amount</Label>
                                         <FormControl>
                                             <Input
                                                 type="number"
                                                 step="0.01"
+                                                min={0}
+                                                placeholder="Blank = unlimited"
                                                 {...field}
                                                 value={field.value ?? ''}
-                                                onChange={(e) => field.onChange(e.target.valueAsNumber || 0)}
+                                                onChange={(e) =>
+                                                    field.onChange(
+                                                        e.target.value === '' ? null : e.target.valueAsNumber || null,
+                                                    )
+                                                }
                                             />
                                         </FormControl>
+                                        <p className="text-xs text-muted-foreground">Leave blank for unlimited.</p>
                                         <FormMessage className="!text-xs" />
                                     </FormItem>
                                 )}

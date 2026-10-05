@@ -69,7 +69,15 @@ export interface CashOfficeHandover {
     variance?: number;
     varianceReason?: string | null;
     denominations?: CashOfficeDenomination[];
-    status?: 'REQUESTED' | 'CLAIMED' | 'COUNTED' | 'PENDING_APPROVAL' | 'RECEIVED' | 'ACKNOWLEDGED' | 'REJECTED' | 'REVERSED';
+    status?:
+        | 'REQUESTED'
+        | 'CLAIMED'
+        | 'COUNTED'
+        | 'PENDING_APPROVAL'
+        | 'RECEIVED'
+        | 'ACKNOWLEDGED'
+        | 'REJECTED'
+        | 'REVERSED';
     receiptNumber?: string | null;
     requestedAt?: string;
     claimedAt?: string | null;
@@ -505,9 +513,11 @@ export const useGetCashOfficeSessions = (props: CashOfficeSessionFilterProps) =>
     });
 };
 
-export async function closeCashOfficeSession(
-    data: { cashOfficeReconciliationId: string; reason?: string; approvalToken?: string },
-): Promise<MutateCashOfficeResponse<CashOfficeSession>> {
+export async function closeCashOfficeSession(data: {
+    cashOfficeReconciliationId: string;
+    reason?: string;
+    approvalToken?: string;
+}): Promise<MutateCashOfficeResponse<CashOfficeSession>> {
     const { approvalToken, ...payload } = data;
     return (
         await axiosInstance({
@@ -530,9 +540,11 @@ export const useCloseCashOfficeSession = () => {
     });
 };
 
-export async function reopenCashOfficeSession(
-    data: { cashOfficeSessionId: string; reason?: string; approvalToken?: string },
-): Promise<MutateCashOfficeResponse<CashOfficeSession>> {
+export async function reopenCashOfficeSession(data: {
+    cashOfficeSessionId: string;
+    reason?: string;
+    approvalToken?: string;
+}): Promise<MutateCashOfficeResponse<CashOfficeSession>> {
     const { approvalToken, ...payload } = data;
     return (
         await axiosInstance({
@@ -666,9 +678,10 @@ export const useCountCashOfficeHandover = () => {
     });
 };
 
-export async function receiveCashOfficeHandover(
-    data: { cashOfficeHandoverId: string; approvalToken?: string },
-): Promise<MutateCashOfficeResponse<CashOfficeHandover>> {
+export async function receiveCashOfficeHandover(data: {
+    cashOfficeHandoverId: string;
+    approvalToken?: string;
+}): Promise<MutateCashOfficeResponse<CashOfficeHandover>> {
     const { approvalToken, ...payload } = data;
     return (
         await axiosInstance({
@@ -692,9 +705,10 @@ export const useReceiveCashOfficeHandover = () => {
     });
 };
 
-export async function approveCashOfficeHandoverVariance(
-    data: { cashOfficeHandoverId: string; approvalToken?: string },
-): Promise<MutateCashOfficeResponse<CashOfficeHandover>> {
+export async function approveCashOfficeHandoverVariance(data: {
+    cashOfficeHandoverId: string;
+    approvalToken?: string;
+}): Promise<MutateCashOfficeResponse<CashOfficeHandover>> {
     const { approvalToken, ...payload } = data;
     return (
         await axiosInstance({
@@ -712,6 +726,57 @@ export const useApproveCashOfficeHandoverVariance = () => {
         mutationFn: approveCashOfficeHandoverVariance,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice), 'handover'] });
+        },
+    });
+};
+
+export interface CashOfficeReceiptPayment {
+    tenderTypeId: string;
+    tenderType?: string;
+    amount: number;
+    referenceNumber?: string;
+    [key: string]: unknown;
+}
+
+export interface CreateCashOfficeReceiptInput {
+    cashOfficeSessionId: string;
+    debtorInvoicingOrderId: string;
+    companyDebtorId: string;
+    amount: number;
+    payments: CashOfficeReceiptPayment[];
+    reason?: string;
+    clientDocumentId?: string;
+    /** Supervisor token issued by a 428 APPROVAL_REQUIRED response. */
+    approvalToken?: string;
+    [key: string]: unknown;
+}
+
+export interface CreateCashOfficeReceiptResponse {
+    success: boolean;
+    message?: string;
+    data?: unknown;
+}
+
+export async function createCashOfficeReceipt(
+    input: CreateCashOfficeReceiptInput,
+): Promise<CreateCashOfficeReceiptResponse> {
+    const { approvalToken, ...payload } = input;
+    return (
+        await axiosInstance({
+            url: apiUrls.cashOffice.receiptCreate.url,
+            method: apiUrls.cashOffice.receiptCreate.method,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
+        })
+    ).data;
+}
+
+export const useCreateCashOfficeReceipt = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (input: CreateCashOfficeReceiptInput) => createCashOfficeReceipt(input),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.cashOffice)] });
         },
     });
 };
@@ -781,9 +846,11 @@ export const useRejectCashOfficeHandover = () => {
     });
 };
 
-export async function reverseCashOfficeHandover(
-    data: { cashOfficeHandoverId: string; reason?: string; approvalToken?: string },
-): Promise<MutateCashOfficeResponse<CashOfficeHandover>> {
+export async function reverseCashOfficeHandover(data: {
+    cashOfficeHandoverId: string;
+    reason?: string;
+    approvalToken?: string;
+}): Promise<MutateCashOfficeResponse<CashOfficeHandover>> {
     const { approvalToken, ...payload } = data;
     return (
         await axiosInstance({
@@ -899,9 +966,10 @@ export const useSubmitCashOfficeTransaction = () => {
     });
 };
 
-export async function postCashOfficeTransaction(
-    data: { cashOfficeTransactionId: string; approvalToken?: string },
-): Promise<MutateCashOfficeResponse<CashOfficeTransaction>> {
+export async function postCashOfficeTransaction(data: {
+    cashOfficeTransactionId: string;
+    approvalToken?: string;
+}): Promise<MutateCashOfficeResponse<CashOfficeTransaction>> {
     const { approvalToken, ...payload } = data;
     return (
         await axiosInstance({
@@ -952,9 +1020,12 @@ export const useGetCashOfficeTransactions = (props: CashOfficeTransactionFilterP
     });
 };
 
-export async function reverseCashOfficeTransaction(
-    data: { cashOfficeTransactionId: string; reason?: string; clientDocumentId: string; approvalToken?: string },
-): Promise<MutateCashOfficeResponse<CashOfficeTransaction>> {
+export async function reverseCashOfficeTransaction(data: {
+    cashOfficeTransactionId: string;
+    reason?: string;
+    clientDocumentId: string;
+    approvalToken?: string;
+}): Promise<MutateCashOfficeResponse<CashOfficeTransaction>> {
     const { approvalToken, ...payload } = data;
     return (
         await axiosInstance({
@@ -1012,9 +1083,10 @@ export const useCreateCashOfficeTransfer = () => {
     });
 };
 
-export async function dispatchCashOfficeTransfer(
-    data: { cashOfficeTransactionId: string; approvalToken?: string },
-): Promise<MutateCashOfficeResponse<CashOfficeTransaction>> {
+export async function dispatchCashOfficeTransfer(data: {
+    cashOfficeTransactionId: string;
+    approvalToken?: string;
+}): Promise<MutateCashOfficeResponse<CashOfficeTransaction>> {
     const { approvalToken, ...payload } = data;
     return (
         await axiosInstance({
@@ -1037,15 +1109,13 @@ export const useDispatchCashOfficeTransfer = () => {
     });
 };
 
-export async function receiveCashOfficeTransfer(
-    data: {
-        cashOfficeTransactionId: string;
-        receivedAmount?: number;
-        varianceReason?: string | null;
-        clientDocumentId: string;
-        approvalToken?: string;
-    },
-): Promise<MutateCashOfficeResponse<CashOfficeTransaction>> {
+export async function receiveCashOfficeTransfer(data: {
+    cashOfficeTransactionId: string;
+    receivedAmount?: number;
+    varianceReason?: string | null;
+    clientDocumentId: string;
+    approvalToken?: string;
+}): Promise<MutateCashOfficeResponse<CashOfficeTransaction>> {
     const { approvalToken, ...payload } = data;
     return (
         await axiosInstance({
@@ -1107,9 +1177,10 @@ export const useCreateCashOfficeBank = () => {
     });
 };
 
-export async function postCashOfficeBank(
-    data: { cashOfficeTransactionId: string; approvalToken?: string },
-): Promise<MutateCashOfficeResponse<CashOfficeTransaction>> {
+export async function postCashOfficeBank(data: {
+    cashOfficeTransactionId: string;
+    approvalToken?: string;
+}): Promise<MutateCashOfficeResponse<CashOfficeTransaction>> {
     const { approvalToken, ...payload } = data;
     return (
         await axiosInstance({
@@ -1132,9 +1203,10 @@ export const usePostCashOfficeBank = () => {
     });
 };
 
-export async function confirmCashOfficeWithdrawal(
-    data: { cashOfficeTransactionId: string; approvalToken?: string },
-): Promise<MutateCashOfficeResponse<CashOfficeTransaction>> {
+export async function confirmCashOfficeWithdrawal(data: {
+    cashOfficeTransactionId: string;
+    approvalToken?: string;
+}): Promise<MutateCashOfficeResponse<CashOfficeTransaction>> {
     const { approvalToken, ...payload } = data;
     return (
         await axiosInstance({
@@ -1234,9 +1306,11 @@ export const useSubmitCashOfficeReconciliation = () => {
     });
 };
 
-export async function approveCashOfficeReconciliation(
-    data: { cashOfficeReconciliationId: string; reason?: string; approvalToken?: string },
-): Promise<MutateCashOfficeResponse<CashOfficeReconciliation>> {
+export async function approveCashOfficeReconciliation(data: {
+    cashOfficeReconciliationId: string;
+    reason?: string;
+    approvalToken?: string;
+}): Promise<MutateCashOfficeResponse<CashOfficeReconciliation>> {
     const { approvalToken, ...payload } = data;
     return (
         await axiosInstance({
@@ -1326,13 +1400,7 @@ export const useSearchCashOffice = (props: {
 // --------------------------------------- REPORTS (3208) ---------------------------------------
 
 export type CashOfficeReportType =
-    | 'DAILY_STATEMENT'
-    | 'HANDOVERS'
-    | 'PAYMENTS'
-    | 'TRANSFERS'
-    | 'BANKING'
-    | 'VARIANCES'
-    | 'AUDIT';
+    'DAILY_STATEMENT' | 'HANDOVERS' | 'PAYMENTS' | 'TRANSFERS' | 'BANKING' | 'VARIANCES' | 'AUDIT';
 
 export const CASH_OFFICE_REPORT_TYPES: { value: CashOfficeReportType; label: string }[] = [
     { value: 'DAILY_STATEMENT', label: 'Daily Statement' },
@@ -1368,7 +1436,11 @@ export async function getCashOfficeReport(
     ).data;
 }
 
-export const useGetCashOfficeReport = (reportType: CashOfficeReportType, props: Record<string, unknown>, enabled: boolean = true) => {
+export const useGetCashOfficeReport = (
+    reportType: CashOfficeReportType,
+    props: Record<string, unknown>,
+    enabled: boolean = true,
+) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.cashOffice), 'report', reportType, props],
         queryFn: async () => await getCashOfficeReport(reportType, props),

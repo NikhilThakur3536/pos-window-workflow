@@ -67,7 +67,7 @@ console.log(
     queryParams
 );
 
-    const data = query?.data?.data || [];
+    const data = query?.data?.data?.rows || [];
     const totalRowCount = query?.data?.count || 0;
 
     const { data: warehouseResponse, isLoading } =

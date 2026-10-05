@@ -784,3 +784,99 @@ export const useAcknowledgeDiscountOverrideNotification = () => {
         },
     });
 };
+export interface ApprovalRouting {
+    id?: string;
+    actionId?: string;
+    actionCode?: string;
+    actionName?: string;
+    scopeType?: 'COMPANY' | 'STORE' | 'WAREHOUSE';
+    companyId?: string;
+    companyDebtorId?: string | null;
+    storeDebtorId?: string | null;
+    warehouseId?: string | null;
+    groupId?: string;
+    groupName?: string;
+    approverGroupName?: string;
+    status?: 'ACTIVE' | 'INACTIVE';
+    createdAt?: string;
+    updatedAt?: string;
+    [key: string]: unknown;
+}
+
+export interface CreateApprovalRoutingInput {
+    actionId: string;
+    scopeType: 'COMPANY' | 'STORE' | 'WAREHOUSE';
+    companyDebtorId?: string | null;
+    warehouseId?: string | null;
+    groupId: string;
+    status?: 'ACTIVE' | 'INACTIVE';
+}
+
+export interface CreateApprovalRoutingResponse {
+    success: boolean;
+    message: string;
+    data?: ApprovalRouting | any;
+}
+
+export async function createApprovalRouting(
+    data: CreateApprovalRoutingInput,
+): Promise<CreateApprovalRoutingResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.security.approvalRoutingCreate.url,
+            method: apiUrls.security.approvalRoutingCreate.method,
+            data,
+        })
+    ).data;
+}
+
+export const useCreateApprovalRouting = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: createApprovalRouting,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.security), 'approval-routing'] });
+        },
+    });
+};
+
+export interface ApprovalRoutingListInput {
+    actionId?: string;
+    scopeType?: 'COMPANY' | 'STORE' | 'WAREHOUSE';
+    companyDebtorId?: string;
+    warehouseId?: string;
+    groupId?: string;
+    status?: 'ACTIVE' | 'INACTIVE' | string;
+    limit?: number;
+    offset?: number;
+    search?: string;
+    [key: string]: unknown;
+}
+
+export interface ApprovalRoutingListResponse {
+    success: boolean;
+    message: string;
+    data?: {
+        count: number;
+        rows: ApprovalRouting[];
+    };
+}
+
+export async function getApprovalRoutingList(
+    data: ApprovalRoutingListInput,
+): Promise<ApprovalRoutingListResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.security.approvalRoutingList.url,
+            method: apiUrls.security.approvalRoutingList.method,
+            data,
+        })
+    ).data;
+}
+
+export const useGetApprovalRoutingList = (props: ApprovalRoutingListInput) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.security), 'approval-routing-list', props],
+        queryFn: async () => await getApprovalRoutingList(props),
+    });
+};

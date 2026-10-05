@@ -467,38 +467,63 @@ export default function POSScreen() {
     //     [],
     // );
 
-    const handleSelectProductForForm = useCallback(
-        (product: StockDetails | null, companyStockPrice: CartItemPricingType | null) => {
-            if (!product || !companyStockPrice) return;
-            const { priceInclusive, priceExclusive } = companyStockPrice;
-            const taxRate = ((priceInclusive - priceExclusive) / priceExclusive) * 100;
+    // const handleSelectProductForForm = useCallback(
+    //     (product: StockDetails | null, companyStockPrice: CartItemPricingType | null) => {
+    //         if (!product || !companyStockPrice) return;
+    //         const { priceInclusive, priceExclusive } = companyStockPrice;
+    //         const taxRate = ((priceInclusive - priceExclusive) / priceExclusive) * 100;
 
-            setFormProduct(product);
-            setFormQuantity((prev) => {
-                // If same product is selected again, keep current quantity
-                if (formProduct?.id === product.id) {
-                    return prev || 1;
-                }
-                return 1;
-            });
-            setFormPrice(companyStockPrice);
-            setFormTaxRate(taxRate || 0);
-            setFormDiscount((prevDisc) => {
-                if (formProduct?.id === product.id) return prevDisc || 0;
-                return 0;
-            });
-            setFormComment((prevComment) => {
-                if (formProduct?.id === product.id) return prevComment;
-                return '';
-            });
-            setFormLineComment((prevLineComment) => {
-                if (formProduct?.id === product.id) return prevLineComment;
-                return '';
-            });
-            setScannedBarcode('');
-        },
-        [formProduct?.id],
-    );
+    //         setFormProduct(product);
+    //         setFormQuantity((prev) => {
+    //             // If same product is selected again, keep current quantity
+    //             if (formProduct?.id === product.id) {
+    //                 return prev || 1;
+    //             }
+    //             return 1;
+    //         });
+    //         setFormPrice(companyStockPrice);
+    //         setFormTaxRate(taxRate || 0);
+    //         setFormDiscount((prevDisc) => {
+    //             if (formProduct?.id === product.id) return prevDisc || 0;
+    //             return 0;
+    //         });
+    //         setFormComment((prevComment) => {
+    //             if (formProduct?.id === product.id) return prevComment;
+    //             return '';
+    //         });
+    //         setFormLineComment((prevLineComment) => {
+    //             if (formProduct?.id === product.id) return prevLineComment;
+    //             return '';
+    //         });
+    //         setScannedBarcode('');
+    //     },
+    //     [formProduct?.id],
+    // );
+    const formProductIdRef = useRef<string | null>(null);
+useEffect(() => {
+    formProductIdRef.current = formProduct?.id ?? null;
+}, [formProduct?.id]);
+
+const handleSelectProductForForm = useCallback(
+    (product: StockDetails | null, companyStockPrice: CartItemPricingType | null) => {
+        if (!product || !companyStockPrice) return;
+        console.log('selected:', product, companyStockPrice); // fires once per selection
+
+        const sameProduct = formProductIdRef.current === product.id;
+        const { priceInclusive, priceExclusive } = companyStockPrice;
+        const taxRate = ((priceInclusive - priceExclusive) / priceExclusive) * 100;
+
+        setFormProduct(product);
+        setFormQuantity((prev) => (sameProduct ? prev || 1 : 1));
+        setFormPrice(companyStockPrice);
+        setFormTaxRate(taxRate || 0);
+        setFormDiscount((prev) => (sameProduct ? prev || 0 : 0));
+        setFormComment((prev) => (sameProduct ? prev : ''));
+        setFormLineComment((prev) => (sameProduct ? prev : ''));
+        setScannedBarcode('');
+    },
+    [],
+);
 
     const addQuickItemToCart = useCallback(
         (product: StockDetails, pricing: CartItemPricingType, quantity: number = 1, discount: number = 0) => {
@@ -1075,6 +1100,11 @@ export default function POSScreen() {
                 const response = await pricingMatrixMutation.mutateAsync({
                     transactionType: 'POS',
                     ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
+                    ...(authUser?.warehouseId ? { companyWarehouseId: authUser.warehouseId } : {}),
+                    ...(authUser?.id ? { userId: authUser.id } : {}),
+                    ...(authUser?.companyUserGroups?.[0]?.groupId
+                        ? { groupId: authUser.companyUserGroups[0].groupId }
+                        : {}),
                     discountAmount: cartItems.reduce((sum, item) => sum + (item.discount || 0), 0) + docDiscount,
                     items: cartItems.map((item) => ({
                         companyStockDetailId: item.id,
@@ -1849,7 +1879,7 @@ export default function POSScreen() {
                 ),
             },
             {
-                key: 'nst',
+                key: 'nstbadge',
                 label: 'NST',
                 className: 'w-[110px]',
                 render: (item: CashSaleCartItem) =>
@@ -2889,6 +2919,8 @@ export default function POSScreen() {
                 approvals={approval?.approvals}
                 allowedMethods={approval?.allowedMethods}
                 actionLabel={approval?.actionLabel}
+                approverGroupName={approval?.approverGroupName}
+                scopeLabel={approval?.scopeLabel}
                 onApproved={handleCashSaleApproved}
             />
 

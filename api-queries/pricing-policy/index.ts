@@ -26,7 +26,7 @@ export interface PricingPolicyDetails {
     groupId?: string | null;
     userId?: string | null;
     maxDiscountPercent: number;
-    maxDiscountAmount: number;
+    maxDiscountAmount: number | null;
     targetGpPercent?: number | null;
     minGpPercent?: number | null;
     maxGpPercent?: number | null;
@@ -95,16 +95,27 @@ export const useGetPricingPolicyById = (id: string | null) => {
 };
 
 // Save / Create / Update
+export const PRICING_POLICY_TRANSACTION_TYPES = ['ALL', 'POS', 'ACCOUNT_SALE'] as const;
+
+export type PricingPolicyTransactionType = (typeof PRICING_POLICY_TRANSACTION_TYPES)[number];
+
 export const pricingPolicySchema = z.object({
     name: z.string().min(1, 'Name is required'),
-    transactionType: z.string().min(1, 'Transaction type is required'),
-    scope: z.enum(['COMPANY', 'GROUP', 'USER', 'SKU']).optional(),
+    transactionType: z
+        .string()
+        .min(1, 'Transaction type is required')
+        .refine((val) => (PRICING_POLICY_TRANSACTION_TYPES as readonly string[]).includes(val), {
+            message: 'Transaction type must be ALL, POS or ACCOUNT_SALE',
+        }),
+    scope: z.enum(['COMPANY', 'GROUP', 'USER', 'SKU', 'CATEGORY']).optional(),
+    companyDebtorId: z.string().optional(),
+    companyWarehouseId: z.string().optional(),
     companyStockDetailId: z.string().optional(),
     companyStockCategoryId: z.string().optional(),
     groupId: z.string().optional(),
     userId: z.string().optional(),
-    maxDiscountPercent: z.number().min(0, 'Max discount percent must be at least 0'),
-    maxDiscountAmount: z.number().min(0, 'Max discount amount must be at least 0'),
+    maxDiscountPercent: z.number().min(0).max(100, 'Max discount percent must be between 0 and 100'),
+    maxDiscountAmount: z.number().min(0).nullable(),
     allowPriceOverride: z.boolean(),
     requireApprovalAboveLimit: z.boolean(),
     priority: z.number().min(0, 'Priority must be at least 0'),
@@ -113,11 +124,16 @@ export const pricingPolicySchema = z.object({
 
 export type PricingPolicySchema = z.infer<typeof pricingPolicySchema>;
 
-export type PricingPolicySavePayload = Omit<PricingPolicySchema, 'companyStockDetailId' | 'groupId' | 'userId'> & {
+export type PricingPolicySavePayload = Omit<
+    PricingPolicySchema,
+    'companyStockDetailId' | 'companyStockCategoryId' | 'groupId' | 'userId' | 'companyDebtorId' | 'companyWarehouseId'
+> & {
     pricingMatrixId?: string;
     id?: string;
+    companyDebtorId?: string | null;
+    companyWarehouseId?: string | null;
     companyStockDetailId?: string | null;
-    companyStockCategoryId?: string;
+    companyStockCategoryId?: string | null;
     groupId?: string | null;
     userId?: string | null;
 };
@@ -183,6 +199,7 @@ export interface PricingMatrixResolveItem {
 }
 
 export interface PricingMatrixResolvePayload {
+    /** 'ALL' | 'POS' | 'ACCOUNT_SALE' */
     transactionType: string;
     companyDebtorId?: string;
     companyWarehouseId?: string | null;

@@ -91,6 +91,7 @@ export const SYSTEM_MODULES = {
         REPLENISHMENT_RECOMMENDATIONS: { code: '50518' },
         AISLE_PICKLIST: { code: '50518' },
         PICKED_ORDERS: { code: '50522' },
+        STORE_INVENTORY_SALES_CONFIGURATION: { code: '50575' },
     },
     POINT_OF_SALE: {
         code: '80000',
@@ -221,9 +222,15 @@ export const SYSTEM_MODULES = {
                 code: '30170',
                 SUPPLIER_COST_COMPARISON: { code: '30171' },
             },
+            STORE_CLASSIFICATION: {
+                code: '30175',
+                STORE_CATEGORIES: { code: '30176' },
+                STORE_CATEGORY_ASSIGNMENTS: { code: '30177' },
+            },
+            SKU_TAGS_MANAGEMENT: { code: '30182' },
             STOCK_VARIANTS: { code: '30190' },
             STOCK_RANGES: { code: '30191' },
-            PACKAGING_BARCODES: {code: '30154'}
+            PACKAGING_BARCODES: { code: '30154' },
         },
         PRICE_MAINTENANCE: {
             code: '30200',
@@ -306,4 +313,11 @@ export const COLOR_CODES_FOR_INVOICE_FORMS = {
     DEBIT_NOTE: 'bg-pink-50',
     CREDIT_NOTE: 'bg-red-50',
     DEBTOR_RECEIPTS: 'bg-gray-50',
+} as const;
+
+// Stock Maintenance Permissions
+export const STOCK_MAINTENANCE_PERMISSIONS = {
+  STORE_CATEGORY_MANAGE: 'STORE_CATEGORY_MANAGE',
+  STORE_CATEGORY_ASSIGN: 'STORE_CATEGORY_ASSIGN',
+  STOCK_ITEM_TAG_MANAGE: 'STOCK_ITEM_TAG_MANAGE',
 } as const;

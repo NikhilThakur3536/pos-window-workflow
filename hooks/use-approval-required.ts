@@ -21,6 +21,9 @@ export interface ApprovalRequiredInfo {
     // resend the granted token as approvalTokens[<actionCode>].
     actionCode?: string;
     approvals: ApprovalAction[];
+    approverGroupName?: string;
+    scopeLabel?: string;
+    scopeType?: string;
 }
 
 export interface ApprovalRequiredPayload {
@@ -29,6 +32,9 @@ export interface ApprovalRequiredPayload {
     approvals?: ApprovalAction[];
     approvalRequestIds?: Record<string, string>;
     actionCode?: string;
+    approverGroupName?: string;
+    scopeLabel?: string;
+    scopeType?: string;
     [key: string]: unknown;
 }
 
@@ -78,6 +84,9 @@ export const isApprovalRequiredError = (error: unknown): ApprovalRequiredInfo | 
                 ? payload.allowedMethods
                 : (['PASSWORD', 'FINGERPRINT'] as AuthMethod[]),
         approvals,
+        approverGroupName: payload?.approverGroupName as string | undefined,
+        scopeLabel: payload?.scopeLabel as string | undefined,
+        scopeType: payload?.scopeType as string | undefined,
     };
 };
 

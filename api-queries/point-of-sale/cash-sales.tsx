@@ -276,12 +276,7 @@ export const cashSalesCreateSchema = cashSalesBaseSchema
         // action code applies, and the granted token is resent under that same key.
         //   POS_DISCOUNT_OVERRIDE    pricing matrix flagged a discount / price override
         //   POS_NEGATIVE_STOCK_OVERRIDE  the sale would drive stock negative
-        approvalTokens: z
-            .object({
-                POS_DISCOUNT_OVERRIDE: z.string().optional(),
-                POS_NEGATIVE_STOCK_OVERRIDE: z.string().optional(),
-            })
-            .optional(),
+        approvalTokens: z.record(z.string(), z.string()).optional(),
     })
     .refine((data) => validTimezones.includes(data.timezone), {
         path: ['timezone'],

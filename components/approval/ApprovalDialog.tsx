@@ -55,6 +55,8 @@ export interface ApprovalDialogProps {
     approvals?: ApprovalAction[];
     allowedMethods?: AuthMethod[];
     actionLabel?: string;
+    approverGroupName?: string;
+    scopeLabel?: string;
     onApproved?: (approvalToken: string, tokens?: Record<string, string>) => void;
 }
 
@@ -65,6 +67,8 @@ const ApprovalDialog = ({
     approvals,
     allowedMethods = ['PASSWORD', 'FINGERPRINT'],
     actionLabel,
+    approverGroupName,
+    scopeLabel,
     onApproved,
 }: ApprovalDialogProps) => {
     const [method, setMethod] = useState<AuthMethod>('PASSWORD');
@@ -202,6 +206,12 @@ const ApprovalDialog = ({
                     <DialogTitle>Supervisor Approval Required</DialogTitle>
                     <DialogDescription>
                         {actionLabel ? `${actionLabel} requires supervisor approval.` : 'This action requires supervisor approval.'}
+                        {(approverGroupName || scopeLabel) && (
+                            <div className="mt-1 text-xs text-muted-foreground">
+                                {approverGroupName && <div>Approver Group: {approverGroupName}</div>}
+                                {scopeLabel && <div>Scope: {scopeLabel}</div>}
+                            </div>
+                        )}
                     </DialogDescription>
                 </DialogHeader>
 

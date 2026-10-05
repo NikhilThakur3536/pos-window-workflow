@@ -53,6 +53,7 @@ import {
     Grid,
     Layers,
     Tags,
+    Tag,
     User,
     Star,
     Award,
@@ -305,7 +306,9 @@ export const getMenuData = (
                           isMenuPermission(SYSTEM_MODULES.PROCESSING.DELIVERY_SCHEDULE.code) ||
                           isMenuPermission(SYSTEM_MODULES.PROCESSING.DISPATCH_AND_RECEIPT.code) ||
                           isMenuPermission(SYSTEM_MODULES.PROCESSING.STOCK_BATCH_ALLOCATION.code) ||
-                          isMenuPermission(SYSTEM_MODULES.PROCESSING.AISLE_PICKLIST.code)
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.AISLE_PICKLIST.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.PICKED_ORDERS.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.STORE_INVENTORY_SALES_CONFIGURATION.code)
                               ? [
                                     {
                                         label: 'Company Debtor Orders',
@@ -373,6 +376,17 @@ export const getMenuData = (
                                                           label: 'Picked Orders',
                                                           href: '/processing/company-debtor-orders/picked-orders',
                                                           icon: Receipt,
+                                                      },
+                                                  ]
+                                                : []),
+...(isMenuPermission(
+                                                SYSTEM_MODULES.PROCESSING.STORE_INVENTORY_SALES_CONFIGURATION.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Store Inventory & Sales Configuration',
+                                                          href: '/processing/company-debtor-orders/store-inventory-sales-configuration',
+                                                          icon: SlidersHorizontal,
                                                       },
                                                   ]
                                                 : []),
@@ -546,7 +560,11 @@ export const getMenuData = (
                                 ]
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_VARIANTS.code) ||
-                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_RANGES.code)
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_RANGES.code) ||
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.code) ||
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.STORE_CATEGORIES.code) ||
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.STORE_CATEGORY_ASSIGNMENTS.code) ||
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.SKU_TAGS_MANAGEMENT.code)
                               ? [
                                     {
                                         label: 'Maintenance',
@@ -567,6 +585,45 @@ export const getMenuData = (
                                                           label: 'Stock Ranges',
                                                           href: '/utilities/set-up/masters/stock-ranges',
                                                           icon: Layers,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.code) ||
+                                            isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.STORE_CATEGORIES.code) ||
+                                            isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.STORE_CATEGORY_ASSIGNMENTS.code)
+                                                ? [
+                                                      {
+                                                          label: 'Store Classification',
+                                                          icon: BuildingIcon,
+                                                          subMenuItems: [
+                                                              ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.STORE_CATEGORIES.code)
+                                                                  ? [
+                                                                        {
+                                                                            label: 'Store Categories',
+                                                                            href: '/stocks/maintenance/store-categories',
+                                                                            icon: Tags,
+                                                                        },
+                                                                    ]
+                                                                  : []),
+                                                              ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.STORE_CATEGORY_ASSIGNMENTS.code)
+                                                                  ? [
+                                                                        {
+                                                                            label: 'Store Category Assignments',
+                                                                            href: '/stocks/maintenance/store-category-assignments',
+                                                                            icon: UsersRound,
+                                                                        },
+                                                                    ]
+                                                                  : []),
+                                                          ],
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.SKU_TAGS_MANAGEMENT.code)
+                                                ? [
+                                                      {
+                                                          label: 'SKU Tags Management',
+                                                          href: '/stocks/maintenance/sku-tags-management',
+                                                          icon: Tag,
                                                       },
                                                   ]
                                                 : []),
@@ -1271,7 +1328,9 @@ export const getMenuData = (
                           isMenuPermission(SYSTEM_MODULES.PROCESSING.DELIVERY_SCHEDULE.code) ||
                           isMenuPermission(SYSTEM_MODULES.PROCESSING.DISPATCH_AND_RECEIPT.code) ||
                           isMenuPermission(SYSTEM_MODULES.PROCESSING.STOCK_BATCH_ALLOCATION.code) ||
-                          isMenuPermission(SYSTEM_MODULES.PROCESSING.AISLE_PICKLIST.code)
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.AISLE_PICKLIST.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.PICKED_ORDERS.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.STORE_INVENTORY_SALES_CONFIGURATION.code)
                               ? [
                                     {
                                         label: 'Company Debtor Orders',
@@ -1339,6 +1398,17 @@ export const getMenuData = (
                                                           label: 'Picked Orders',
                                                           href: '/processing/company-debtor-orders/picked-orders',
                                                           icon: Receipt,
+                                                      },
+                                                  ]
+                                                : []),
+...(isMenuPermission(
+                                                SYSTEM_MODULES.PROCESSING.STORE_INVENTORY_SALES_CONFIGURATION.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Store Inventory & Sales Configuration',
+                                                          href: '/processing/company-debtor-orders/store-inventory-sales-configuration',
+                                                          icon: SlidersHorizontal,
                                                       },
                                                   ]
                                                 : []),
@@ -1650,7 +1720,11 @@ export const getMenuData = (
                                 ]
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_VARIANTS.code) ||
-                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_RANGES.code)
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_RANGES.code) ||
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.code) ||
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.STORE_CATEGORIES.code) ||
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.STORE_CATEGORY_ASSIGNMENTS.code) ||
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.SKU_TAGS_MANAGEMENT.code)
                               ? [
                                     {
                                         label: 'Maintenance',
@@ -1671,6 +1745,45 @@ export const getMenuData = (
                                                           label: 'Stock Ranges',
                                                           href: '/utilities/set-up/masters/stock-ranges',
                                                           icon: Layers,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.code) ||
+                                            isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.STORE_CATEGORIES.code) ||
+                                            isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.STORE_CATEGORY_ASSIGNMENTS.code)
+                                                ? [
+                                                      {
+                                                          label: 'Store Classification',
+                                                          icon: BuildingIcon,
+                                                          subMenuItems: [
+                                                              ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.STORE_CATEGORIES.code)
+                                                                  ? [
+                                                                        {
+                                                                            label: 'Store Categories',
+                                                                            href: '/stocks/maintenance/store-categories',
+                                                                            icon: Tags,
+                                                                        },
+                                                                    ]
+                                                                  : []),
+                                                              ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.STORE_CATEGORY_ASSIGNMENTS.code)
+                                                                  ? [
+                                                                        {
+                                                                            label: 'Store Category Assignments',
+                                                                            href: '/stocks/maintenance/store-category-assignments',
+                                                                            icon: UsersRound,
+                                                                        },
+                                                                    ]
+                                                                  : []),
+                                                          ],
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.SKU_TAGS_MANAGEMENT.code)
+                                                ? [
+                                                      {
+                                                          label: 'SKU Tags Management',
+                                                          href: '/stocks/maintenance/sku-tags-management',
+                                                          icon: Tag,
                                                       },
                                                   ]
                                                 : []),
