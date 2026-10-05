@@ -51,13 +51,14 @@ const StoreCategoryAssignments = () => {
         useTableFilters<typeof initialFilters>(initialFilters);
 
 
+    // No store selected means "all stores", so companyDebtorId is omitted rather
+    // than sent as an empty string.
     const assignmentsQuery = useGetStoreCategoryAssignments({
-        companyDebtorId: appliedFilters.companyDebtorId || undefined,
+        ...(appliedFilters.companyDebtorId ? { companyDebtorId: appliedFilters.companyDebtorId } : {}),
         activeOnly: true,
     });
     const rows: StoreCategoryAssignment[] = assignmentsQuery?.data?.data?.rows || [];
     const totalRowCount = assignmentsQuery?.data?.data?.count || 0;
-    console.log("row", rows)
 
 
     const assignMutation = useAssignStoreCategory();
@@ -218,7 +219,9 @@ const StoreCategoryAssignments = () => {
                     setPagination={setPagination}
                 >
                     <div className="text-sm text-muted-foreground">
-                        Showing assignments for the selected store.
+                        {appliedFilters.companyDebtorId
+                            ? `Showing assignments for ${storeOptions.find((s) => s.value === appliedFilters.companyDebtorId)?.label || 'the selected store'}.`
+                            : 'Showing assignments for all stores.'}
                     </div>
                 </DataTable>
             </div>

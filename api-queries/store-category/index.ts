@@ -159,6 +159,7 @@ export interface AssignStoreCategoryInput {
 }
 
 export interface StoreCategoryAssignmentListProps {
+    // Omit to load assignments across every store.
     companyDebtorId?: string;
     activeOnly?: boolean;
 }
@@ -210,6 +211,5 @@ export const useGetStoreCategoryAssignments = (props: StoreCategoryAssignmentLis
     return useQuery({
         queryKey: [getApiKey(apiUrls.storeCategory), 'assignments', props],
         queryFn: async () => await getStoreCategoryAssignments(props),
-        enabled: !!props.companyDebtorId,
     });
 };
