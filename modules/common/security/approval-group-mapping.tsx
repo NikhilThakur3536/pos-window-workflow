@@ -60,7 +60,7 @@ const ApprovalGroupMapping = () => {
     }));
 
     const warehousesQuery = useGetWarehouses({ limit: 200, offset: 0 });
-    const warehouseOptions = (warehousesQuery?.data?.data || []).map((warehouse) => ({
+    const warehouseOptions = (warehousesQuery?.data?.data?.rows || []).map((warehouse) => ({
         label: warehouse.name,
         value: warehouse.id,
     }));
