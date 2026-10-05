@@ -499,10 +499,9 @@ export default function POSScreen() {
     //     },
     //     [formProduct?.id],
     // );
-    const formProductIdRef = useRef<string | null>(null);
-useEffect(() => {
-    formProductIdRef.current = formProduct?.id ?? null;
-}, [formProduct?.id]);
+
+const formProductIdRef = useRef<string | null>(null);
+useEffect(() => { formProductIdRef.current = formProduct?.id ?? null; }, [formProduct]);
 
 const handleSelectProductForForm = useCallback(
     (product: StockDetails | null, companyStockPrice: CartItemPricingType | null) => {
@@ -1100,11 +1099,6 @@ const handleSelectProductForForm = useCallback(
                 const response = await pricingMatrixMutation.mutateAsync({
                     transactionType: 'POS',
                     ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
-                    ...(authUser?.warehouseId ? { companyWarehouseId: authUser.warehouseId } : {}),
-                    ...(authUser?.id ? { userId: authUser.id } : {}),
-                    ...(authUser?.companyUserGroups?.[0]?.groupId
-                        ? { groupId: authUser.companyUserGroups[0].groupId }
-                        : {}),
                     discountAmount: cartItems.reduce((sum, item) => sum + (item.discount || 0), 0) + docDiscount,
                     items: cartItems.map((item) => ({
                         companyStockDetailId: item.id,
@@ -2919,8 +2913,6 @@ const handleSelectProductForForm = useCallback(
                 approvals={approval?.approvals}
                 allowedMethods={approval?.allowedMethods}
                 actionLabel={approval?.actionLabel}
-                approverGroupName={approval?.approverGroupName}
-                scopeLabel={approval?.scopeLabel}
                 onApproved={handleCashSaleApproved}
             />
 
