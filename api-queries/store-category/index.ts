@@ -117,17 +117,36 @@ export const useGetStoreCategory = (id: string | null) => {
     });
 };
 
+export interface StoreCategoryAssignmentUser {
+    id: string;
+    firstName?: string | null;
+    surname?: string | null;
+    email?: string | null;
+    staffNumber?: number | null;
+}
+
+export interface StoreCategoryAssignmentDebtor {
+    id: string;
+    accountNumber?: string | null;
+    name?: string | null;
+}
+
 export interface StoreCategoryAssignment {
     id: string;
     storeCategoryId: string;
     companyDebtorId: string;
-    storeCategoryName?: string;
-    storeCategoryCode?: string;
-    companyDebtorName?: string;
+    // The list endpoint returns the related records as nested objects rather
+    // than flattened name columns.
+    storeCategory?: StoreCategory | null;
+    companyDebtor?: StoreCategoryAssignmentDebtor | null;
+    assignedByUser?: StoreCategoryAssignmentUser | null;
+    assignedBy?: string | null;
     effectiveFrom?: string | null;
     effectiveTo?: string | null;
     isPrimary?: boolean;
     status?: string;
+    createdAt?: string;
+    updatedAt?: string;
     [key: string]: unknown;
 }
 

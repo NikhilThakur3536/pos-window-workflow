@@ -24,7 +24,8 @@ import {
     LifeBuoy,
     Megaphone,
     MessageCircle,
-    MonitorDot,
+MonitorDot,
+    Command,
     QrCode,
     Receipt,
     Settings,
@@ -981,6 +982,15 @@ export const getMenuData = (
                                         label: 'Labels',
                                         href: '/utilities/labels',
                                         icon: Barcode,
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.PROGRAM_SHORTCUTS.code)
+                              ? [
+                                    {
+                                        label: 'Program Shortcuts',
+                                        href: '/utilities/program-shortcuts',
+                                        icon: Command,
                                     },
                                 ]
                               : []),
@@ -2110,6 +2120,15 @@ export const getMenuData = (
                                         href: '/utilities/labels',
                                         icon: Barcode,
                                     },
+                                    ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.PROGRAM_SHORTCUTS.code)
+                                        ? [
+                                              {
+                                                  label: 'Program Shortcuts',
+                                                  href: '/utilities/program-shortcuts',
+                                                  icon: Command,
+                                              },
+                                          ]
+                                        : []),
                                     {
                                         label: 'Settings',
                                         href: '/utilities/settings',

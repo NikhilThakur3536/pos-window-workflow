@@ -2,16 +2,16 @@
 
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { DataTable } from '@/components/dynamic-table/data-table';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import SelectPopover from '@/components/select-popover';
 import { useGetStoreCategoryList, useSaveStoreCategory, type StoreCategory } from '@/api-queries/store-category';
-import { Pencil, Plus, Save, X } from 'lucide-react';
+import { Pencil, Plus, Save } from 'lucide-react';
 import { type ColumnDef } from '@tanstack/react-table';
 import { toast } from 'sonner';
 
@@ -44,9 +44,9 @@ const StoreCategories = () => {
 
     // Parent category options exclude the category being edited so a category
     // cannot become its own parent.
-    const parentOptions = (listQuery?.data?.data?.rows || [])
+    const parentOptions = rows
         .filter((category: StoreCategory) => category.id !== editing?.id)
-        .map((category: StoreCategory) => ({ label: `${category.code} — ${category.name}`, value: category.id }));
+        .map((category: StoreCategory) => ({ label: `${category.code} - ${category.name}`, value: category.id }));
 
     const saveMutation = useSaveStoreCategory();
 
@@ -106,13 +106,24 @@ const StoreCategories = () => {
         );
     };
 
+    // The list endpoint does not include the parent category's name, so resolve
+    // it from the loaded rows when the parent happens to be on the same page.
+    const parentNameById = rows.reduce<Record<string, string>>((acc, category) => {
+        if (category.id && category.name) acc[category.id] = category.name;
+        return acc;
+    }, {});
+
     const columns: ColumnDef<StoreCategory>[] = [
         { accessorKey: 'code', header: 'Code' },
         { accessorKey: 'name', header: 'Name' },
         {
-            accessorKey: 'parentCategoryName',
+            id: 'parentCategory',
             header: 'Parent Category',
-            cell: ({ row }) => <div>{row.original.parentCategoryName || '—'}</div>,
+            cell: ({ row }) => {
+                const parentId = row.original.parentCategoryId;
+                if (!parentId) return <div>—</div>;
+                return <div>{row.original.parentCategoryName || parentNameById[parentId] || '—'}</div>;
+            },
         },
         {
             accessorKey: 'description',
@@ -143,70 +154,10 @@ const StoreCategories = () => {
         <PageLoader isLoading={listQuery.isLoading}>
             <div className="space-y-4">
                 <div className="flex justify-end">
-                    {formOpen ? (
-                        <Button
-                            variant="outline"
-                            onClick={() => {
-                                resetForm();
-                                setFormOpen(false);
-                            }}
-                        >
-                            <X className="mr-1 h-4 w-4" /> Cancel
-                        </Button>
-                    ) : (
-                        <Button onClick={openCreate}>
-                            <Plus className="mr-1 h-4 w-4" /> Add Category
-                        </Button>
-                    )}
+                    <Button onClick={openCreate}>
+                        <Plus className="mr-1 h-4 w-4" /> Add Category
+                    </Button>
                 </div>
-
-                {formOpen && (
-                    <Card>
-                        <CardContent className="grid grid-cols-1 gap-4 p-4 md:grid-cols-3">
-                            <div>
-                                <Label>Code</Label>
-                                <Input value={code} onChange={(event) => setCode(event.target.value)} />
-                            </div>
-                            <div>
-                                <Label>Name</Label>
-                                <Input value={name} onChange={(event) => setName(event.target.value)} />
-                            </div>
-                            <div>
-                                <Label>Parent Category</Label>
-                                <SelectPopover
-                                    title="Parent Category"
-                                    onlyTitle="No parent"
-                                    selectedValue={parentCategoryId}
-                                    options={parentOptions}
-                                    onSelect={(value) => setParentCategoryId(String(value || ''))}
-                                />
-                            </div>
-                            <div>
-                                <Label>Status</Label>
-                                <SelectPopover
-                                    title="Status"
-                                    onlyTitle="Select status"
-                                    selectedValue={status}
-                                    options={STATUS_OPTIONS}
-                                    onSelect={(value) => setStatus((value as 'ACTIVE' | 'INACTIVE') || 'ACTIVE')}
-                                />
-                            </div>
-                            <div className="md:col-span-2">
-                                <Label>Description</Label>
-                                <Input value={description} onChange={(event) => setDescription(event.target.value)} />
-                            </div>
-                            <div className="flex items-end">
-                                <Button
-                                    className="w-full bg-blue-600 hover:bg-blue-700"
-                                    disabled={saveMutation.isPending}
-                                    onClick={handleSave}
-                                >
-                                    <Save className="mr-1 h-4 w-4" /> Save
-                                </Button>
-                            </div>
-                        </CardContent>
-                    </Card>
-                )}
 
                 <DataTable
                     query={listQuery}
@@ -220,14 +171,14 @@ const StoreCategories = () => {
                         <Input
                             className="h-9 w-60"
                             placeholder="Search categories"
-                            value={filters.search}
+                            value={appliedFilters.search}
                             onChange={(event) => handleFilters({ ...filters, search: event.target.value })}
                         />
                         <SelectPopover
                             title="Status"
                             onlyTitle="All statuses"
-                            selectedValue={filters.status}
-                            options={[{ label: 'All statuses', value: '' }, ...STATUS_OPTIONS]}
+                            selectedValue={appliedFilters.status}
+                            options={STATUS_OPTIONS}
                             onSelect={(value) => handleFilters({ ...filters, status: String(value || '') })}
                         />
                         <FilterActionButtons
@@ -239,6 +190,90 @@ const StoreCategories = () => {
                     <div className="text-lg font-bold">Store Categories</div>
                 </DataTable>
             </div>
+
+            <Dialog
+                open={formOpen}
+                onOpenChange={(open) => {
+                    if (!open) {
+                        resetForm();
+                    }
+                }}
+            >
+                <DialogContent className="sm:max-w-[560px]">
+                    <DialogHeader>
+                        <DialogTitle>{editing ? 'Edit Store Category' : 'Add Store Category'}</DialogTitle>
+                    </DialogHeader>
+
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                        <div>
+                            <Label>Code</Label>
+                            <Input
+                                value={code}
+                                onChange={(event) => setCode(event.target.value)}
+                                placeholder="e.g. VIP"
+                            />
+                        </div>
+                        <div>
+                            <Label>Name</Label>
+                            <Input
+                                value={name}
+                                onChange={(event) => setName(event.target.value)}
+                                placeholder="Category name"
+                            />
+                        </div>
+                        <div>
+                            <Label>Parent Category</Label>
+                            <SelectPopover
+                                title="Parent Category"
+                                onlyTitle="No parent"
+                                selectedValue={parentCategoryId}
+                                options={parentOptions}
+                                onSelect={(value) => setParentCategoryId(String(value || ''))}
+                            />
+                        </div>
+                        <div>
+                            <Label>Status</Label>
+                            <SelectPopover
+                                title="Status"
+                                onlyTitle="Select status"
+                                selectedValue={status}
+                                options={STATUS_OPTIONS}
+                                onSelect={(value) => setStatus((value as 'ACTIVE' | 'INACTIVE') || 'ACTIVE')}
+                            />
+                        </div>
+                        <div className="md:col-span-2">
+                            <Label>Description</Label>
+                            <Input
+                                value={description}
+                                onChange={(event) => setDescription(event.target.value)}
+                                placeholder="Optional description"
+                            />
+                        </div>
+                    </div>
+
+                    <div className="flex justify-end gap-3">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={() => {
+                                resetForm();
+                                setFormOpen(false);
+                            }}
+                        >
+                            Cancel
+                        </Button>
+                        <Button
+                            type="button"
+                            className="bg-blue-600 hover:bg-blue-700"
+                            disabled={saveMutation.isPending}
+                            onClick={handleSave}
+                        >
+                            <Save className="mr-1 h-4 w-4" />
+                            {saveMutation.isPending ? 'Saving...' : 'Save Category'}
+                        </Button>
+                    </div>
+                </DialogContent>
+            </Dialog>
         </PageLoader>
     );
 };

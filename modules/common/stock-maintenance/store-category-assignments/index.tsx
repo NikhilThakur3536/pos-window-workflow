@@ -2,9 +2,10 @@
 
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Checkbox } from '@/components/ui/checkbox';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import SelectPopover from '@/components/select-popover';
 import { DataTable } from '@/components/dynamic-table/data-table';
@@ -16,11 +17,12 @@ import {
     type StoreCategoryAssignment,
 } from '@/api-queries/store-category';
 import { useDebtorList } from '@/api-queries/debtor';
-import { Save } from 'lucide-react';
+import { Plus, Save } from 'lucide-react';
 import { type ColumnDef } from '@tanstack/react-table';
 import { toast } from 'sonner';
 
 const StoreCategoryAssignments = () => {
+    const [assignOpen, setAssignOpen] = useState(false);
     const [companyDebtorId, setCompanyDebtorId] = useState('');
     const [storeCategoryId, setStoreCategoryId] = useState('');
     const [effectiveFrom, setEffectiveFrom] = useState(new Date().toISOString().slice(0, 10));
@@ -54,6 +56,18 @@ const StoreCategoryAssignments = () => {
 
     const assignMutation = useAssignStoreCategory();
 
+    const resetAssignForm = () => {
+        setStoreCategoryId('');
+        setEffectiveFrom(new Date().toISOString().slice(0, 10));
+        setEffectiveTo('');
+        setIsPrimary(true);
+    };
+
+    const openAssign = () => {
+        resetAssignForm();
+        setAssignOpen(true);
+    };
+
     const handleAssign = () => {
         if (!companyDebtorId) {
             toast.error('Select a store');
@@ -75,7 +89,8 @@ const StoreCategoryAssignments = () => {
                 onSuccess: (response) => {
                     if (response.success) {
                         toast.success('Category assigned to store');
-                        setStoreCategoryId('');
+                        resetAssignForm();
+                        setAssignOpen(false);
                     } else {
                         toast.error(response.message || 'Assignment failed');
                     }
@@ -88,39 +103,125 @@ const StoreCategoryAssignments = () => {
         );
     };
 
+    const formatDate = (value?: string | null) => {
+        if (!value) return '—';
+        const parsed = new Date(value);
+        if (Number.isNaN(parsed.getTime())) return value;
+        return parsed.toLocaleDateString();
+    };
+
     const columns: ColumnDef<StoreCategoryAssignment>[] = [
         {
-            accessorKey: 'storeCategoryName',
+            id: 'storeCategory',
             header: 'Category',
-            cell: ({ row }) => <div>{row.original.storeCategoryName || row.original.storeCategoryCode || '—'}</div>,
+            cell: ({ row }) => {
+                const category = row.original.storeCategory;
+                if (!category) return <div>—</div>;
+                return (
+                    <div>
+                        <div className="font-medium">{category.name || '—'}</div>
+                        {category.code ? <div className="text-xs text-muted-foreground">{category.code}</div> : null}
+                    </div>
+                );
+            },
         },
         {
-            accessorKey: 'companyDebtorName',
+            id: 'companyDebtor',
             header: 'Store',
-            cell: ({ row }) => <div>{row.original.companyDebtorName || '—'}</div>,
+            cell: ({ row }) => {
+                const debtor = row.original.companyDebtor;
+                if (!debtor) return <div>—</div>;
+                return (
+                    <div>
+                        <div>{debtor.name || '—'}</div>
+                        {debtor.accountNumber ? (
+                            <div className="text-xs text-muted-foreground">{debtor.accountNumber}</div>
+                        ) : null}
+                    </div>
+                );
+            },
         },
         {
-            accessorKey: 'isPrimary',
+            id: 'isPrimary',
             header: 'Primary',
             cell: ({ row }) => <div>{row.original.isPrimary ? 'Yes' : 'No'}</div>,
         },
         {
-            accessorKey: 'effectiveFrom',
+            id: 'effectiveFrom',
             header: 'Effective From',
-            cell: ({ row }) => <div>{row.original.effectiveFrom || '—'}</div>,
+            cell: ({ row }) => <div>{formatDate(row.original.effectiveFrom)}</div>,
         },
         {
-            accessorKey: 'effectiveTo',
+            id: 'effectiveTo',
             header: 'Effective To',
-            cell: ({ row }) => <div>{row.original.effectiveTo || '—'}</div>,
+            cell: ({ row }) => <div>{formatDate(row.original.effectiveTo)}</div>,
+        },
+        {
+            id: 'assignedBy',
+            header: 'Assigned By',
+            cell: ({ row }) => {
+                const user = row.original.assignedByUser;
+                if (!user) return <div>—</div>;
+                const name = [user.firstName, user.surname].filter(Boolean).join(' ').trim();
+                return (
+                    <div>
+                        <div>{name || '—'}</div>
+                        {user.staffNumber ? (
+                            <div className="text-xs text-muted-foreground">{user.staffNumber}</div>
+                        ) : null}
+                    </div>
+                );
+            },
         },
     ];
 
     return (
         <PageLoader isLoading={categoriesQuery.isLoading || storesQuery.isLoading}>
             <div className="space-y-4">
-                <Card>
-                    <CardContent className="grid grid-cols-1 gap-4 p-4 md:grid-cols-3">
+                {/* Heading, filter and action all share one row; the button sits at the far right. */}
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-lg font-bold">Store Category Assignments</div>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <SelectPopover
+                            title="Store"
+                            onlyTitle="All stores"
+                            selectedValue={appliedFilters.companyDebtorId}
+                            options={storeOptions}
+                            onSelect={(value) => handleFilters({ ...filters, companyDebtorId: String(value || '') })}
+                            wrapperClass="min-w-[240px]"
+                        />
+                        <Button onClick={openAssign}>
+                            <Plus className="mr-1 h-4 w-4" /> Assign Category
+                        </Button>
+                    </div>
+                </div>
+
+                <DataTable
+                    query={assignmentsQuery}
+                    data={rows}
+                    columns={columns}
+                    totalRowCount={totalRowCount}
+                    pagination={pagination}
+                    setPagination={setPagination}
+                >
+                    <div className="text-sm text-muted-foreground">
+                        Showing assignments for the selected store.
+                    </div>
+                </DataTable>
+            </div>
+
+            <Dialog
+                open={assignOpen}
+                onOpenChange={(open) => {
+                    if (!open) resetAssignForm();
+                }}
+            >
+                <DialogContent className="sm:max-w-[520px]">
+                    <DialogHeader>
+                        <DialogTitle>Assign Category to Store</DialogTitle>
+                    </DialogHeader>
+
+                    <div className="grid grid-cols-1 gap-4">
                         <div>
                             <Label>Store</Label>
                             <SelectPopover
@@ -141,68 +242,52 @@ const StoreCategoryAssignments = () => {
                                 onSelect={(value) => setStoreCategoryId(String(value || ''))}
                             />
                         </div>
-                        <div>
-                            <Label>Effective From</Label>
-                            <Input
-                                type="date"
-                                value={effectiveFrom}
-                                onChange={(event) => setEffectiveFrom(event.target.value)}
-                            />
-                        </div>
-                        <div>
-                            <Label>Effective To</Label>
-                            <Input
-                                type="date"
-                                value={effectiveTo}
-                                onChange={(event) => setEffectiveTo(event.target.value)}
-                            />
+                        <div className="grid grid-cols-2 gap-4">
+                            <div>
+                                <Label>Effective From</Label>
+                                <Input
+                                    type="date"
+                                    value={effectiveFrom}
+                                    onChange={(event) => setEffectiveFrom(event.target.value)}
+                                />
+                            </div>
+                            <div>
+                                <Label>Effective To</Label>
+                                <Input
+                                    type="date"
+                                    value={effectiveTo}
+                                    onChange={(event) => setEffectiveTo(event.target.value)}
+                                />
+                            </div>
                         </div>
                         <div className="flex items-center gap-2">
-                            <input
+                            <Checkbox
                                 id="isPrimary"
-                                type="checkbox"
-                                className="h-4 w-4"
                                 checked={isPrimary}
-                                onChange={(event) => setIsPrimary(event.target.checked)}
+                                onCheckedChange={(checked) => setIsPrimary(checked === true)}
                             />
                             <Label htmlFor="isPrimary" className="cursor-pointer">
                                 Primary category
                             </Label>
                         </div>
-                        <div className="flex items-end">
-                            <Button
-                                className="w-full bg-blue-600 hover:bg-blue-700"
-                                disabled={assignMutation.isPending}
-                                onClick={handleAssign}
-                            >
-                                <Save className="mr-1 h-4 w-4" /> Assign
-                            </Button>
-                        </div>
-                    </CardContent>
-                </Card>
-
-                <DataTable
-                    query={assignmentsQuery}
-                    data={rows}
-                    columns={columns}
-                    totalRowCount={totalRowCount}
-                    pagination={pagination}
-                    setPagination={setPagination}
-                >
-                    <div className="flex flex-wrap items-center gap-2">
-                        <div className="min-w-[240px]">
-                            <SelectPopover
-                                title="Store"
-                                onlyTitle="All stores"
-                                selectedValue={filters.companyDebtorId}
-                                options={storeOptions}
-                                onSelect={(value) => handleFilters({ ...filters, companyDebtorId: String(value || '') })}
-                            />
-                        </div>
                     </div>
-                    <div className="text-lg font-bold">Store Category Assignments</div>
-                </DataTable>
-            </div>
+
+                    <div className="flex justify-end gap-3">
+                        <Button type="button" variant="outline" onClick={() => { resetAssignForm(); setAssignOpen(false); }}>
+                            Cancel
+                        </Button>
+                        <Button
+                            type="button"
+                            className="bg-blue-600 hover:bg-blue-700"
+                            disabled={assignMutation.isPending}
+                            onClick={handleAssign}
+                        >
+                            <Save className="mr-1 h-4 w-4" />
+                            {assignMutation.isPending ? 'Assigning...' : 'Assign'}
+                        </Button>
+                    </div>
+                </DialogContent>
+            </Dialog>
         </PageLoader>
     );
 };

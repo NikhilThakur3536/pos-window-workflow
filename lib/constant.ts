@@ -198,6 +198,7 @@ export const SYSTEM_MODULES = {
         LABELS: {
             code: '11030',
         },
+        PROGRAM_SHORTCUTS: { code: '30180' },
     },
     STOCK: {
         code: '30000',
