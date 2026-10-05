@@ -71,7 +71,9 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import ApprovalDialog from '@/components/approval/ApprovalDialog';
-import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approval-required';
+import OverrideReasonDialog from '@/components/approval/override-reason-dialog';
+import { useOverrideReason } from '@/hooks/use-override-reason';
+import { useApprovalRequired, isApprovalRequiredError, isOverSupplyError } from '@/hooks/use-approval-required';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { generateUniqueInvoiceId } from '@/utils/helpers';
 
@@ -1060,6 +1062,9 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
 
     const { approval, openApproval, closeApproval, setApproval } = useApprovalRequired();
     const postApprovalCtl = useApprovalRequired();
+    // Over-supply (428) is resolved by typing an override reason in a dialog, the
+    // same way the POS cash-sales screen asks for one, rather than a supervisor list.
+    const { overrideReasonOpen, askReason, closeOverrideReason } = useOverrideReason();
 
     const [responsibleUserDebtorId, setResponsibleUserDebtorId] = useState('');
     const { data: usersRes } = useGetUsers({
@@ -1232,7 +1237,7 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
             .finally(() => setIsPreviewingAllocation(false));
     }, [kind, saleOrderId, allocStrategy, allocMode]);
 
-    const execute = (approvalToken?: string) => {
+    const execute = (approvalToken?: string, allocateOverrideReason?: string) => {
         const base = { saleOrderId, companyDebtorId, lifecycleVersion: version, clientEventId };
         if (kind === 'schedule') {
             return scheduleMut.mutateAsync({
@@ -1264,7 +1269,7 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                 return allocateMut.mutateAsync({
                     ...base,
                     overrideBatchAllocation: true,
-                    overrideReason: overrideReason || undefined,
+                    overrideReason: allocateOverrideReason || overrideReason || undefined,
                     items,
                     approvalToken,
                 });
@@ -1272,7 +1277,14 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
             const items = allocLines
                 .filter((line) => autoQty(line) > 0)
                 .map((line) => ({ id: line.id, quantity: autoQty(line), strategy: allocStrategy }));
-            return allocateMut.mutateAsync({ ...base, items, approvalToken });
+            return allocateMut.mutateAsync({
+                ...base,
+                items,
+                approvalToken,
+                ...(allocateOverrideReason || overrideReason
+                    ? { overrideReason: allocateOverrideReason || overrideReason }
+                    : {}),
+            });
         }
         if (kind === 'pick') {
             const items = pickLines.filter((l) => l.quantity > 0).map((l) => ({ id: l.id, quantity: l.quantity }));
@@ -1334,15 +1346,31 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
         }
     };
 
-    const run = () => {
+    const run = (allocateOverrideReason?: string) => {
         setIsPending(true);
-        execute()
+        execute(undefined, allocateOverrideReason)
             .then((data) => {
                 setIsPending(false);
                 handleSuccess(data);
             })
             .catch((error) => {
                 setIsPending(false);
+
+                // Over-supply is resolved by typing an override reason in a dialog,
+                // the way the POS cash-sales screen asks for its own override. The
+                // failed payload is kept so the retry resends it unchanged apart from
+                // the reason.
+                if (isOverSupplyError(error)) {
+                    askReason().then((reason) => {
+                        if (!reason) {
+                            toast.error('Over-supply needs an override reason. The action was not performed.');
+                            return;
+                        }
+                        run(reason);
+                    });
+                    return;
+                }
+
                 const info = isApprovalRequiredError(error);
                 if (info) {
                     setApproval({ ...info, actionLabel });
@@ -1374,7 +1402,19 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
         if (kind === 'allocate' && allocMode === 'auto' && !allocLines.some((line) => autoQty(line) > 0))
             return toast.error('Enter an allocation quantity for at least one item');
         if (kind === 'allocate' && allocMode === 'manual') {
-            if (!overrideReason.trim()) return toast.error('A reason is required for a manual batch override');
+            if (!overrideReason.trim()) {
+                // The reason is collected in a dialog rather than an inline field,
+                // matching how the POS cash-sales screen asks for an override.
+                askReason().then((reason) => {
+                    if (!reason) {
+                        toast.error('A reason is required for a manual batch override');
+                        return;
+                    }
+                    setOverrideReason(reason);
+                    run(reason);
+                });
+                return;
+            }
             for (const line of allocLines) {
                 const target = autoQty(line);
                 if (target <= 0) continue;
@@ -1748,17 +1788,15 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
 
                                     {allocMode === 'manual' ? (
                                         <div>
-                                            <Label className="text-sm font-medium">Override Reason</Label>
-                                            <Input
-                                                className="mt-1"
-                                                value={overrideReason}
-                                                onChange={(e) => setOverrideReason(e.target.value)}
-                                                placeholder="e.g. Selected another batch due to damaged packaging"
-                                            />
-                                            <p className="text-muted-foreground mt-1 text-xs">
-                                                A supervisor approval token may be requested (428). Quantities are
-                                                cumulative totals.
+                                            <p className="text-muted-foreground text-xs">
+                                                A reason is requested in a dialog when you submit, since the batch
+                                                allocation must be justified. Quantities are cumulative totals.
                                             </p>
+                                            {overrideReason.trim() ? (
+                                                <p className="mt-1 text-xs text-muted-foreground">
+                                                    Reason: <span className="font-medium">{overrideReason}</span>
+                                                </p>
+                                            ) : null}
                                         </div>
                                     ) : null}
                                 </>
@@ -1993,6 +2031,15 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                 allowedMethods={approval?.allowedMethods}
                 actionLabel={approval?.actionLabel}
                 onApproved={handleApproved}
+            />
+
+            <OverrideReasonDialog
+                open={overrideReasonOpen}
+                title="Over-Supply Override Required"
+                description="The requested quantity exceeds the remaining stock. Provide a reason for the supervisor to approve, or cancel to leave the action unperformed."
+                confirmLabel="Approve & Continue"
+                onConfirm={(reason) => closeOverrideReason(reason)}
+                onCancel={() => closeOverrideReason(null)}
             />
 
             <RecordCheckDialog

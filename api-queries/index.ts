@@ -2490,6 +2490,19 @@ export const apiUrls = {
             url: '/api/company/stockMovement/all',
             method: 'POST',
         },
+        create: {
+            url: '/api/company/stockMovement/create',
+            method: 'POST',
+        },
+    },
+
+    // Over-supply approvals raised when a requested quantity exceeds remaining stock
+    // (store order allocation or stock transfer). The backend creates a pending
+    // approval request and returns HTTP 428 OVER_SUPPLY_APPROVAL_REQUIRED.
+    overSupplyApproval: {
+        pending: { url: '/api/company/overSupplyApproval/pending', method: 'post' },
+        get: { url: '/api/company/overSupplyApproval/get', method: 'post' },
+        decide: { url: '/api/company/overSupplyApproval/decide', method: 'post' },
     },
 
     labelTemplate: {

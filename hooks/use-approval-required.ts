@@ -41,12 +41,19 @@ export interface ApprovalRequiredPayload {
 export const isApprovalRequiredError = (error: unknown): ApprovalRequiredInfo | null => {
     // @ts-ignore
     const response = error?.response as
-        { status?: number; data?: { code?: string; data?: ApprovalRequiredPayload } } | undefined;
+        | { status?: number; data?: { code?: string; data?: ApprovalRequiredPayload } }
+        | undefined;
 
     if (response?.status !== 428) return null;
-    if (response?.data?.code !== 'APPROVAL_REQUIRED') return null;
 
-    const payload = response?.data?.data;
+    // Both the generic security approval and the over-supply approval answer 428.
+    // OVER_SUPPLY_APPROVAL_REQUIRED carries a flat payload (approvalRequestId is a
+    // sibling of `code`, not nested under `data`), so both shapes are read.
+    const code = response?.data?.code;
+    if (code !== 'APPROVAL_REQUIRED' && code !== 'OVER_SUPPLY_APPROVAL_REQUIRED') return null;
+
+    const flat = response?.data as unknown as ApprovalRequiredPayload & { code?: string };
+    const payload = response?.data?.data ?? flat;
 
     let approvals: ApprovalAction[] = [];
     if (Array.isArray(payload?.approvals) && payload.approvals.length) {
@@ -88,6 +95,17 @@ export const isApprovalRequiredError = (error: unknown): ApprovalRequiredInfo | 
         scopeLabel: payload?.scopeLabel as string | undefined,
         scopeType: payload?.scopeType as string | undefined,
     };
+};
+
+// The over-supply 428 is answered with a flat payload:
+//   { success, message, code: 'OVER_SUPPLY_APPROVAL_REQUIRED', approvalRequestId }
+// It is not resolved by a supervisor token like APPROVAL_REQUIRED is — the caller
+// either resends with a valid overrideReason, or a supervisor decides the request
+// through overSupplyApproval/decide first. Kept separate so screens can choose.
+export const isOverSupplyError = (error: unknown): boolean => {
+    // @ts-ignore
+    const response = error?.response as { status?: number; data?: { code?: string } } | undefined;
+    return response?.status === 428 && response?.data?.code === 'OVER_SUPPLY_APPROVAL_REQUIRED';
 };
 
 export const useApprovalRequired = () => {
