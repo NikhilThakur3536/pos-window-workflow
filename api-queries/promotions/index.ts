@@ -415,3 +415,86 @@ export const useAutoApplyPromotion = () =>
     useMutation({
         mutationFn: autoApplyPromotion,
     });
+
+// Promotion Change Status
+//
+// Separate from update: flips ACTIVE/INACTIVE (and other transitions) without
+// resending the full promotion body.
+
+export const PROMOTION_STATUSES = ['ACTIVE', 'INACTIVE', 'EXPIRED', 'PENDING'] as const;
+export type PromotionStatus = (typeof PROMOTION_STATUSES)[number];
+
+export const changePromotionStatusSchema = z.object({
+    id: z.string().min(1, 'Promotion id is required'),
+    status: z.enum(PROMOTION_STATUSES),
+});
+
+export type ChangePromotionStatusInput = z.infer<typeof changePromotionStatusSchema>;
+
+export async function changePromotionStatus(data: ChangePromotionStatusInput): Promise<MutatePromotionResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.promotions.changeStatus.url,
+            method: apiUrls.promotions.changeStatus.method,
+            data,
+        })
+    ).data;
+}
+
+export const useChangePromotionStatus = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: changePromotionStatus,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.promotions)] });
+        },
+    });
+};
+
+// Promotion Evaluate
+//
+// Read-only preview of which promotions would apply to a candidate basket. Mirrors
+// what POS / Account Sale apply automatically, so an operator can check a promotion
+// setup without raising a sale.
+
+export const PROMOTION_EVALUATE_TRANSACTION_TYPES = ['POS', 'ACCOUNT_SALE'] as const;
+
+export const evaluatePromotionItemSchema = z.object({
+    companyStockDetailId: z.string().min(1, 'Product is required'),
+    quantity: z.number().min(0, 'Quantity must be 0 or greater'),
+});
+
+export const evaluatePromotionSchema = z.object({
+    transactionType: z.enum(PROMOTION_EVALUATE_TRANSACTION_TYPES),
+    companyDebtorId: z.string().optional(),
+    companyWarehouseId: z.string().optional().nullable(),
+    customerId: z.string().optional().nullable(),
+    items: z.array(evaluatePromotionItemSchema).min(1, 'At least one product is required'),
+});
+
+export type EvaluatePromotionInput = z.infer<typeof evaluatePromotionSchema>;
+
+export type EvaluatePromotionResponse = {
+    success: boolean;
+    message: string;
+    data: {
+        count?: number;
+        rows?: PromotionDetails[];
+        [key: string]: unknown;
+    };
+};
+
+export async function evaluatePromotion(data: EvaluatePromotionInput): Promise<EvaluatePromotionResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.promotions.evaluate.url,
+            method: apiUrls.promotions.evaluate.method,
+            data,
+        })
+    ).data;
+}
+
+export const useEvaluatePromotion = () =>
+    useMutation({
+        mutationFn: evaluatePromotion,
+    });

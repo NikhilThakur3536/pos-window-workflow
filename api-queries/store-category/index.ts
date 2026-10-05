@@ -159,7 +159,7 @@ export interface AssignStoreCategoryInput {
 }
 
 export interface StoreCategoryAssignmentListProps {
-    companyDebtorId: string;
+    companyDebtorId?: string;
     activeOnly?: boolean;
 }
 

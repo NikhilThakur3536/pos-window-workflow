@@ -32,9 +32,15 @@ export interface QuantityWiseDiscount {
 
 export interface QuantityWiseDiscountDetails {
     id: string;
+    companyStockDetailId?: string;
+    // Present for goods discounts, null for debtor-scoped retail discounts.
+    companyCreditorId?: string | null;
+    companyDebtorId?: string | null;
+    companyWarehouseId?: string | null;
     CompanyStockDetail: StockDetails;
-    CompanyCreditor: CompanyCreditor;
-    CompanyDebtor: CompanyCreditor;
+    CompanyCreditor?: CompanyCreditor | null;
+    CompanyDebtor?: CompanyCreditor | null;
+    CompanyWarehouse?: { id?: string; name?: string | null } | null;
     discounts: QuantityWiseDiscount[];
     companyId: string;
     domainId: string;
@@ -181,7 +187,10 @@ export const useCreateQuantityWiseDiscount = () => {
 
 export const quantityWiseDiscountUpdateSchema = (isGoodsDiscount: boolean) =>
     quantityWiseDiscountBaseSchema(isGoodsDiscount)
-        .extend({ timezone: z.string() })
+        .extend({
+            timezone: z.string(),
+            id: z.string().min(1, 'Discount id is required'),
+        })
         .superRefine((data, ctx) => {
             if (!validTimezones.includes(data.timezone)) {
                 ctx.addIssue({
@@ -270,6 +279,8 @@ export type ApplicableDiscountFilterProps = {
     companyCreditorId?: string;
     companyDebtorId?: string;
     companyStockDetailId: string;
+    // The same endpoint serves company, warehouse and retail-store scopes.
+    companyWarehouseId?: string | null;
     isApplicableForCashSale?: boolean;
     quantity: number;
 };

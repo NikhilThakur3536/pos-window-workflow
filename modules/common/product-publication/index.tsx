@@ -31,6 +31,7 @@ import {
     PUBLICATION_SCOPE_TYPES,
     PUBLICATION_APPROVAL_STATUSES,
     type ProductPublicationRecord,
+    type PublicationUserRef,
     type PublicationApprovalStatus,
     type CreateProductPublicationInput,
     type UpdateProductPublicationInput,
@@ -94,7 +95,7 @@ const ProductPublication = () => {
     };
 
     const handleDelete = (record: ProductPublicationRecord) => {
-        if (!window.confirm(`Delete publication for ${record.companyStockDetail?.description || record.companyStockDetailId}?`)) return;
+        if (!window.confirm(`Delete publication for ${record.product?.description || record.companyStockDetailId}?`)) return;
         runMutation(deleteMutation, { id: record.id }, 'Publication deleted');
     };
 
@@ -104,8 +105,8 @@ const ProductPublication = () => {
             header: 'Product',
             cell: ({ row }) => {
                 const r = row.original;
-                const code = r.companyStockDetail?.itemCode || r.companyStockDetailId;
-                const desc = r.companyStockDetail?.description || r.companyStockDetail?.alternativeDescription || '';
+                const code = r.product?.itemCode || r.companyStockDetailId;
+                const desc = r.product?.description || '';
                 return (
                     <div>
                         <div className="font-medium text-sm">{desc || code || '—'}</div>
@@ -122,8 +123,11 @@ const ProductPublication = () => {
                 return (
                     <div>
                         <Badge variant="outline" className="text-xs">{r.scopeType || '—'}</Badge>
-                        {r.scopeType === 'STORE' && r.scopedStore?.name ? (
-                            <div className="mt-1 text-xs text-muted-foreground">{r.scopedStore.name}</div>
+                        {r.scopeType === 'STORE' && r.store?.name ? (
+                            <div className="mt-1 text-xs text-muted-foreground">
+                                {r.store.name}
+                                {r.store.accountNumber ? ` (${r.store.accountNumber})` : ''}
+                            </div>
                         ) : null}
                     </div>
                 );
@@ -171,7 +175,7 @@ const ProductPublication = () => {
             cell: ({ row }) => {
                 const u = row.original.requestedByUser;
                 const name = u ? `${u.firstName ?? ''} ${u.surname ?? ''}`.trim() : null;
-                return <div className="text-sm">{name || row.original.requestedByUserId || '—'}</div>;
+                return <div className="text-sm">{name || row.original.requestedBy || '—'}</div>;
             },
         },
         {
@@ -324,7 +328,7 @@ const ProductPublication = () => {
                             {decideDecision === 'APPROVE' ? 'Approve' : 'Reject'} Publication
                         </DialogTitle>
                         <DialogDescription className="text-xs">
-                            {decideTarget?.companyStockDetail?.description || decideTarget?.companyStockDetailId}
+                            {decideTarget?.product?.description || decideTarget?.companyStockDetailId}
                         </DialogDescription>
                     </DialogHeader>
                     <div>
@@ -550,7 +554,7 @@ const EditPublicationDialog = ({ target, reason, onReasonChange, onClose, onSave
                 <DialogHeader>
                     <DialogTitle>Edit Publication</DialogTitle>
                     <DialogDescription className="text-xs">
-                        {target.companyStockDetail?.description || target.companyStockDetailId}
+                        {target.product?.description || target.companyStockDetailId}
                     </DialogDescription>
                 </DialogHeader>
                 <div>
@@ -593,12 +597,17 @@ const DetailPublicationDialog = ({ session, onClose }: DetailPublicationDialogPr
         </div>
     );
 
-    const requested = session.requestedByUser
-        ? `${session.requestedByUser.firstName ?? ''} ${session.requestedByUser.surname ?? ''}`.trim()
-        : session.requestedByUserId;
-    const decided = session.decidedByUser
-        ? `${session.decidedByUser.firstName ?? ''} ${session.decidedByUser.surname ?? ''}`.trim()
-        : session.decidedByUserId;
+    const person = (user?: PublicationUserRef | null, fallback?: string | null) => {
+        if (user) {
+            const name = `${user.firstName ?? ''} ${user.surname ?? ''}`.trim();
+            if (name) return name;
+        }
+        return fallback || null;
+    };
+    const requested = person(session.requestedByUser, session.requestedBy);
+    const approved = person(session.approvedByUser, session.approvedBy);
+    const rejected = person(session.rejectedByUser, session.rejectedBy);
+    const formatDate = (value?: string | null) => (value ? new Date(value).toLocaleString() : null);
 
     return (
         <Dialog open={!!session} onOpenChange={onClose}>
@@ -611,24 +620,28 @@ const DetailPublicationDialog = ({ session, onClose }: DetailPublicationDialogPr
                                 {STATUS_BADGE[session.approvalStatus]?.label || session.approvalStatus}
                             </Badge>
                         )}
-                        {session.companyStockDetail?.itemCode || null}
+                        {session.product?.itemCode || null}
                     </DialogDescription>
                 </DialogHeader>
                 <div>
-                    {detailRow('Product', session.companyStockDetail?.description || session.companyStockDetailId)}
-                    {detailRow('Item Code', session.companyStockDetail?.itemCode)}
-                    {detailRow('Barcode', session.companyStockDetail?.barcode)}
+                    {detailRow('Product', session.product?.description || session.companyStockDetailId)}
+                    {detailRow('Item Code', session.product?.itemCode)}
+                    {detailRow('General Code', session.product?.generalCode)}
                     {detailRow('Scope', session.scopeType)}
-                    {detailRow('Store', session.scopedStore?.name || session.scopeId)}
-                    {detailRow('Saleable', session.requestedIsSaleable ? 'Yes' : 'No')}
-                    {detailRow('Orderable', session.requestedIsOrderable ? 'Yes' : 'No')}
+                    {detailRow('Store', session.store?.name || session.store?.accountNumber || session.scopeId)}
+                    {detailRow('Requested Saleable', session.requestedIsSaleable ? 'Yes' : 'No')}
+                    {detailRow('Requested Orderable', session.requestedIsOrderable ? 'Yes' : 'No')}
+                    {detailRow('Current Saleable', session.isSaleable === undefined ? null : session.isSaleable ? 'Yes' : 'No')}
+                    {detailRow('Current Orderable', session.isOrderable === undefined ? null : session.isOrderable ? 'Yes' : 'No')}
                     {detailRow('Reason', session.reason)}
-                    {detailRow('Response Note', session.responseNote)}
+                    {detailRow('Minimum Approver Level', session.minimumApproverLevel ? String(session.minimumApproverLevel) : null)}
                     {detailRow('Requested By', requested)}
-                    {detailRow('Requested At', session.createdAt ? new Date(session.createdAt).toLocaleString() : null)}
-                    {detailRow('Submitted At', session.submittedAt ? new Date(session.submittedAt).toLocaleString() : null)}
-                    {detailRow('Decided By', decided)}
-                    {detailRow('Decided At', session.decidedAt ? new Date(session.decidedAt).toLocaleString() : null)}
+                    {detailRow('Requested At', formatDate(session.requestedAt))}
+                    {detailRow('Approved By', approved)}
+                    {detailRow('Approved At', formatDate(session.approvedAt))}
+                    {detailRow('Rejected By', rejected)}
+                    {detailRow('Rejected At', formatDate(session.rejectedAt))}
+                    {detailRow('Rejection Reason', session.rejectionReason)}
                 </div>
                 <DialogFooter>
                     <Button variant="outline" onClick={onClose}>Close</Button>

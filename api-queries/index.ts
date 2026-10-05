@@ -1713,6 +1713,22 @@ export const apiUrls = {
                 method: 'post',
             },
         },
+        // GRV price matching. The create/update response also carries the
+        // price-match result inline, so this is only needed to re-read it.
+        priceMatch: {
+            get: {
+                url: '/api/company/creditorGoodsReceivingOrder/priceMatch/get',
+                method: 'post',
+            },
+            approve: {
+                url: '/api/company/creditorGoodsReceivingOrder/priceMatch/approve',
+                method: 'post',
+            },
+            dispute: {
+                url: '/api/company/creditorGoodsReceivingOrder/priceMatch/dispute',
+                method: 'post',
+            },
+        },
     },
     purchaseOrder: {
         list: {
@@ -1986,7 +2002,7 @@ export const apiUrls = {
             method: 'post',
         },
         update: {
-            url: `/api/company/companyStockQtyDiscounts/create`,
+            url: `/api/company/companyStockQtyDiscounts/update`,
             method: 'post',
         },
         delete: {
@@ -2039,6 +2055,85 @@ export const apiUrls = {
         },
         summary: {
             url: '/api/company/supplierDeal/summary',
+            method: 'post',
+        },
+    },
+
+    // Supplier allowances and incentives (rebates, advertising, settlement, swell).
+    // GRV-earned amounts are posted automatically; movements are only for manual
+    // adjustments such as supplier claims.
+    supplierAllowance: {
+        list: {
+            url: '/api/company/supplierAllowance/all',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/supplierAllowance/get',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/supplierAllowance/create',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/supplierAllowance/update',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/supplierAllowance/delete',
+            method: 'post',
+        },
+        calculate: {
+            url: '/api/company/supplierAllowance/calculate',
+            method: 'post',
+        },
+        summary: {
+            url: '/api/company/supplierAllowance/summary',
+            method: 'post',
+        },
+        movementPost: {
+            url: '/api/company/supplierAllowance/movement/post',
+            method: 'post',
+        },
+        movementReverse: {
+            url: '/api/company/supplierAllowance/movement/reverse',
+            method: 'post',
+        },
+    },
+
+    // Supplier purchase commitments. GRV RECEIVED consumption is automatic,
+    // including direct GRVs raised without a purchase order.
+    supplierCommitment: {
+        list: {
+            url: '/api/company/supplierCommitment/all',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/supplierCommitment/get',
+            method: 'post',
+        },
+        create: {
+            url: '/api/company/supplierCommitment/create',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/supplierCommitment/update',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/supplierCommitment/delete',
+            method: 'post',
+        },
+        consume: {
+            url: '/api/company/supplierCommitment/consume',
+            method: 'post',
+        },
+        summary: {
+            url: '/api/company/supplierCommitment/summary',
+            method: 'post',
+        },
+        movementReverse: {
+            url: '/api/company/supplierCommitment/movement/reverse',
             method: 'post',
         },
     },
@@ -2629,6 +2724,15 @@ export const apiUrls = {
         },
         autoApply: {
             url: '/api/company/promotions/eligible/all',
+            method: 'post',
+        },
+        // Preview which promotions would apply to a candidate basket, without saving.
+        evaluate: {
+            url: '/api/company/promotions/evaluate',
+            method: 'post',
+        },
+        changeStatus: {
+            url: '/api/company/promotions/changeStatus',
             method: 'post',
         },
     },

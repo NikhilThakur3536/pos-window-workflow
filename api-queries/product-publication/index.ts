@@ -20,40 +20,56 @@ export type PublicationApprovalStatus = (typeof PUBLICATION_APPROVAL_STATUSES)[n
 export const PUBLICATION_DECISIONS = ['APPROVE', 'REJECT'] as const;
 export type PublicationDecision = (typeof PUBLICATION_DECISIONS)[number];
 
-export interface PublicationStockRef {
+export interface PublicationProductRef {
     id?: string;
     itemCode?: string;
     description?: string;
-    alternativeDescription?: string | null;
-    barcode?: string | null;
-    unitCode?: string | null;
+    generalCode?: string | null;
 }
 
 export interface PublicationStoreRef {
     id?: string;
-    name?: string;
-    companyDebtorId?: string;
+    accountNumber?: string | null;
+    name?: string | null;
+}
+
+export interface PublicationUserRef {
+    id?: string;
+    firstName?: string | null;
+    surname?: string | null;
+    email?: string | null;
+    staffNumber?: number | null;
 }
 
 export interface ProductPublicationRecord {
     id: string;
+    domainId?: string;
+    companyId?: string;
     companyStockDetailId?: string;
-    companyStockDetail?: PublicationStockRef | null;
     scopeType?: PublicationScopeType;
     scopeId?: string;
-    scopedStore?: PublicationStoreRef | null;
+    // What the request asked for, and what the product is currently set to.
     requestedIsSaleable?: boolean;
     requestedIsOrderable?: boolean;
-    reason?: string | null;
-    responseNote?: string | null;
+    isSaleable?: boolean;
+    isOrderable?: boolean;
     approvalStatus?: PublicationApprovalStatus;
-    requestedByUserId?: string;
-    requestedByUser?: { id?: string; firstName?: string; surname?: string } | null;
-    decidedByUserId?: string;
-    decidedByUser?: { id?: string; firstName?: string; surname?: string } | null;
-    submittedAt?: string;
-    resolvedAt?: string;
-    decidedAt?: string;
+    // Approval depth required before the request can be decided.
+    minimumApproverLevel?: number;
+    reason?: string | null;
+    requestedBy?: string | null;
+    requestedAt?: string | null;
+    approvedBy?: string | null;
+    approvedAt?: string | null;
+    rejectedBy?: string | null;
+    rejectedAt?: string | null;
+    rejectionReason?: string | null;
+    status?: 'ACTIVE' | 'INACTIVE';
+    product?: PublicationProductRef | null;
+    store?: PublicationStoreRef | null;
+    requestedByUser?: PublicationUserRef | null;
+    approvedByUser?: PublicationUserRef | null;
+    rejectedByUser?: PublicationUserRef | null;
     createdAt?: string;
     updatedAt?: string;
 }

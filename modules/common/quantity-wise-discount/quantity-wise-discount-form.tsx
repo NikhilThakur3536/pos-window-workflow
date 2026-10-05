@@ -61,10 +61,10 @@ const QuantityWiseDiscountForm = ({
                 : quantityWiseDiscountCreateSchema(isGoodsDiscount),
         ),
         defaultValues: {
-            companyCreditorId: editData?.CompanyCreditor?.id || '',
-            companyDebtorId: editData?.CompanyDebtor?.id || '',
-            companyWarehouseId: '',
-            companyStockDetailId: editData?.CompanyStockDetail.id || '',
+            companyCreditorId: editData?.companyCreditorId || editData?.CompanyCreditor?.id || '',
+            companyDebtorId: editData?.companyDebtorId || editData?.CompanyDebtor?.id || '',
+            companyWarehouseId: editData?.companyWarehouseId || '',
+            companyStockDetailId: editData?.companyStockDetailId || editData?.CompanyStockDetail?.id || '',
             isApplicableForCashSale: false,
             discounts: editData?.discounts || [],
             timezone: moment.tz.guess(),
@@ -82,7 +82,10 @@ const QuantityWiseDiscountForm = ({
         const payload = cleanDataPayload(values);
 
         if (editData) {
-            return updateItemData.mutate(payload as QuantityWiseDiscountUpdateSchema, {
+            // The update endpoint keys off the record id, which is not part of the form.
+            return updateItemData.mutate(
+                { ...(payload as QuantityWiseDiscountUpdateSchema), id: editData.id },
+                {
                 onSuccess: (data) => {
                     if (data.success) {
                         toast.success('Goods Discount updated successfully');

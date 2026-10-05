@@ -1,5 +1,6 @@
 'use client';
 
+
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -21,6 +22,7 @@ import { Plus, Save } from 'lucide-react';
 import { type ColumnDef } from '@tanstack/react-table';
 import { toast } from 'sonner';
 
+
 const StoreCategoryAssignments = () => {
     const [assignOpen, setAssignOpen] = useState(false);
     const [companyDebtorId, setCompanyDebtorId] = useState('');
@@ -29,11 +31,13 @@ const StoreCategoryAssignments = () => {
     const [effectiveTo, setEffectiveTo] = useState('');
     const [isPrimary, setIsPrimary] = useState(true);
 
+
     const categoriesQuery = useGetStoreCategoryList({ status: 'ACTIVE', limit: 200 });
     const categoryOptions = (categoriesQuery?.data?.data?.rows || []).map((category) => ({
         label: `${category.code} — ${category.name}`,
         value: category.id,
     }));
+
 
     const storesQuery = useDebtorList({ limit: 200, offset: 0, companyDebtorType: 'COMPANY_OWNED' });
     const storeOptions = (storesQuery?.data?.data?.rows || []).map((store) => ({
@@ -41,20 +45,23 @@ const StoreCategoryAssignments = () => {
         value: store.id,
     }));
 
+
     const initialFilters = { companyDebtorId: '' };
     const { filters, handleFilters, appliedFilters, pagination, setPagination } =
         useTableFilters<typeof initialFilters>(initialFilters);
 
-    const activeStoreId = appliedFilters.companyDebtorId || companyDebtorId;
 
     const assignmentsQuery = useGetStoreCategoryAssignments({
-        companyDebtorId: activeStoreId,
+        companyDebtorId: appliedFilters.companyDebtorId || undefined,
         activeOnly: true,
     });
     const rows: StoreCategoryAssignment[] = assignmentsQuery?.data?.data?.rows || [];
     const totalRowCount = assignmentsQuery?.data?.data?.count || 0;
+    console.log("row", rows)
+
 
     const assignMutation = useAssignStoreCategory();
+
 
     const resetAssignForm = () => {
         setStoreCategoryId('');
@@ -63,10 +70,12 @@ const StoreCategoryAssignments = () => {
         setIsPrimary(true);
     };
 
+
     const openAssign = () => {
         resetAssignForm();
         setAssignOpen(true);
     };
+
 
     const handleAssign = () => {
         if (!companyDebtorId) {
@@ -103,12 +112,14 @@ const StoreCategoryAssignments = () => {
         );
     };
 
+
     const formatDate = (value?: string | null) => {
         if (!value) return '—';
         const parsed = new Date(value);
         if (Number.isNaN(parsed.getTime())) return value;
         return parsed.toLocaleDateString();
     };
+
 
     const columns: ColumnDef<StoreCategoryAssignment>[] = [
         {
@@ -175,6 +186,7 @@ const StoreCategoryAssignments = () => {
         },
     ];
 
+
     return (
         <PageLoader isLoading={categoriesQuery.isLoading || storesQuery.isLoading}>
             <div className="space-y-4">
@@ -196,6 +208,7 @@ const StoreCategoryAssignments = () => {
                     </div>
                 </div>
 
+
                 <DataTable
                     query={assignmentsQuery}
                     data={rows}
@@ -210,6 +223,7 @@ const StoreCategoryAssignments = () => {
                 </DataTable>
             </div>
 
+
             <Dialog
                 open={assignOpen}
                 onOpenChange={(open) => {
@@ -220,6 +234,7 @@ const StoreCategoryAssignments = () => {
                     <DialogHeader>
                         <DialogTitle>Assign Category to Store</DialogTitle>
                     </DialogHeader>
+
 
                     <div className="grid grid-cols-1 gap-4">
                         <div>
@@ -272,6 +287,7 @@ const StoreCategoryAssignments = () => {
                         </div>
                     </div>
 
+
                     <div className="flex justify-end gap-3">
                         <Button type="button" variant="outline" onClick={() => { resetAssignForm(); setAssignOpen(false); }}>
                             Cancel
@@ -291,5 +307,6 @@ const StoreCategoryAssignments = () => {
         </PageLoader>
     );
 };
+
 
 export default StoreCategoryAssignments;
