@@ -23,6 +23,11 @@ export interface CategoryDetails {
     code: string;
     description: string;
     targetGpPercent: number;
+    minGpPercent?: number | null;
+    maxGpPercent?: number | null;
+    gpTolerancePercent?: number | null;
+    blockingGpVariancePercent?: number | null;
+    enforceGpPolicy?: boolean | null;
     timezone: string;
     createdAt: string;
     updatedAt: string;
@@ -84,7 +89,13 @@ export const categoryBaseSchema = z.object({
     name: z.string().min(1, 'Name is required'),
     code: z.string().min(1, 'Category Code is required'),
     description: z.string().optional(),
-    targetGpPercent: z.number().optional(),
+    targetGpPercent: z.number().nullable().optional(),
+    // Cost consistency limits resolved for this category when no SKU rule overrides them.
+    minGpPercent: z.number().nullable().optional(),
+    maxGpPercent: z.number().nullable().optional(),
+    gpTolerancePercent: z.number().nullable().optional(),
+    blockingGpVariancePercent: z.number().nullable().optional(),
+    enforceGpPolicy: z.boolean().nullable().optional(),
 });
 
 export const categoryCreateSchema = categoryBaseSchema

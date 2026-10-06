@@ -19,6 +19,7 @@ import {
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 import { Textarea } from '@/components/ui/textarea';
+import { Checkbox } from '@/components/ui/checkbox';
 import { useAuthUser } from '@/stores/auth-user.store';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { cleanDataPayload } from '@/utils/helpers';
@@ -42,7 +43,12 @@ const CategoryForm = ({ open, editData, onClose }: CategoryFormProps) => {
         defaultValues: {
             name: editData?.name || '',
             code: editData?.code || '',
-            targetGpPercent: editData?.targetGpPercent || 0,
+            targetGpPercent: editData?.targetGpPercent ?? null,
+            minGpPercent: editData?.minGpPercent ?? null,
+            maxGpPercent: editData?.maxGpPercent ?? null,
+            gpTolerancePercent: editData?.gpTolerancePercent ?? null,
+            blockingGpVariancePercent: editData?.blockingGpVariancePercent ?? null,
+            enforceGpPolicy: editData?.enforceGpPolicy ?? null,
             description: editData?.description || '',
             ...(editData ? { id: editData.id } : { timezone: moment.tz.guess(), companyId, domainId }),
         },
@@ -168,6 +174,70 @@ const CategoryForm = ({ open, editData, onClose }: CategoryFormProps) => {
                                             </FormItem>
                                         )}
                                     />
+                                </div>
+                            </div>
+
+                            <div className="flex items-start gap-4">
+                                <Label className="min-w-[120px] text-sm font-medium">GP Limits</Label>
+                                <div className="grid flex-1 grid-cols-2 gap-4">
+                                    {(
+                                        [
+                                            ['minGpPercent', 'Min GP%', 'eg : 15%'],
+                                            ['maxGpPercent', 'Max GP%', 'eg : 45%'],
+                                            ['gpTolerancePercent', 'Tolerance%', 'eg : 2%'],
+                                            ['blockingGpVariancePercent', 'Blocking Variance%', 'eg : 5%'],
+                                        ] as const
+                                    ).map(([name, label, placeholder]) => (
+                                        <div key={name}>
+                                            <Label htmlFor={name} className="mb-1 block text-xs">
+                                                {label}
+                                            </Label>
+                                            <FormField
+                                                control={control}
+                                                name={name}
+                                                render={({ field }) => (
+                                                    <FormItem>
+                                                        <FormControl>
+                                                            <Input
+                                                                type="number"
+                                                                placeholder={placeholder}
+                                                                {...field}
+                                                                value={field.value ?? ''}
+                                                                onChange={(e) =>
+                                                                    field.onChange(
+                                                                        Number.isNaN(e.target.valueAsNumber)
+                                                                            ? null
+                                                                            : e.target.valueAsNumber,
+                                                                    )
+                                                                }
+                                                            />
+                                                        </FormControl>
+                                                        <FormMessage className="!-mt-1 !text-xs" />
+                                                    </FormItem>
+                                                )}
+                                            />
+                                        </div>
+                                    ))}
+                                    <div className="col-span-2">
+                                        <FormField
+                                            control={control}
+                                            name="enforceGpPolicy"
+                                            render={({ field }) => (
+                                                <FormItem className="flex items-center gap-2">
+                                                    <FormControl>
+                                                        <Checkbox
+                                                            checked={!!field.value}
+                                                            onCheckedChange={(checked) => field.onChange(checked)}
+                                                        />
+                                                    </FormControl>
+                                                    <Label htmlFor="enforceGpPolicy" className="text-sm">
+                                                        Enforce GP policy for this category
+                                                    </Label>
+                                                    <FormMessage className="!text-xs" />
+                                                </FormItem>
+                                            )}
+                                        />
+                                    </div>
                                 </div>
                             </div>
 

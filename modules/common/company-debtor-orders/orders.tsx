@@ -19,6 +19,7 @@ import {
     useGetCheckingTemplate,
     useGetAllocationPreview,
     useGetInventoryPostingStatus,
+    type CheckingTemplateData,
     ORDER_LIFECYCLE_STATUSES,
     COMPANY_DEBTOR_ORDER_SOURCES,
     BATCH_ALLOCATION_STRATEGIES,
@@ -110,21 +111,6 @@ const ACTION_TITLES: Record<string, string> = {
     delivery: 'Confirm Delivery',
     cancel: 'Cancel Order',
 };
-
-interface CheckingTemplateData {
-    sourceDocumentType?: string;
-    sourceDocumentId?: string;
-    sourceDocumentNumber?: string;
-    direction?: string;
-    companyDebtorId?: string;
-    warehouseId?: string;
-    clientDocumentId?: string;
-    items?: Array<{
-        companyStockDetailId: string;
-        expectedQuantity: number;
-        expectedUnitPrice?: number | string;
-    }>;
-}
 
 const Orders = () => {
     const currentUser = useAuthUser((state) => state.user);
@@ -1458,23 +1444,53 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                     throw new Error(resData?.message || 'Could not generate template');
                 }
                 const payload = resData?.data as CheckingTemplateData | undefined;
-                // A session opened earlier is reloaded rather than opened again, so
-                // repeated clicks keep working on the same check. The template above was
-                // still refreshed, but its payload is not needed to reopen the session.
-                if (openCheckSessionId) {
-                    const existing = await getInvoiceCheckById(openCheckSessionId);
+
+                // The backend reports an already-open check for this order/direction.
+                // Its id is authoritative: never open a second session, just load it.
+                let existingSessionId = '';
+                if (payload?.hasExistingInvoiceCheck) {
+                    existingSessionId = payload.existingInvoiceCheck?.id || '';
+                    if (!existingSessionId) {
+                        throw new Error('Backend reported an existing invoice check, but returned no session id');
+                    }
+                } else if (openCheckSessionId) {
+                    // Fallback for a check opened earlier in this dialog when the
+                    // template response carries no existing-check information.
+                    existingSessionId = openCheckSessionId;
+                }
+
+                if (existingSessionId) {
+                    const existing = await getInvoiceCheckById(existingSessionId);
                     if (!existing?.success || !existing?.data) {
                         throw new Error(existing?.message || 'Could not load the checking session');
                     }
+                    setOpenCheckSessionId(existingSessionId);
                     setCheckingSession(existing.data);
-                    toast.success('Loaded the existing checking session');
+                    toast.success(
+                        payload?.hasExistingInvoiceCheck
+                            ? 'Continuing the existing checking session'
+                            : 'Loaded the existing checking session',
+                    );
                     return;
                 }
+
                 if (!payload || !Array.isArray(payload.items) || !payload.items.length) {
                     throw new Error('Template generated, but it contains no items to check');
                 }
                 if (!payload.clientDocumentId) {
                     throw new Error('Checking template did not return a clientDocumentId');
+                }
+                // The open call requires a stock detail per line; drop any template row
+                // that arrived without one rather than sending an invalid payload.
+                const openItems = payload.items
+                    .filter((it) => !!it.companyStockDetailId)
+                    .map((it) => ({
+                        companyStockDetailId: it.companyStockDetailId as string,
+                        expectedQuantity: Number(it.expectedQuantity) || 0,
+                        ...(it.expectedUnitPrice != null ? { expectedUnitPrice: Number(it.expectedUnitPrice) } : {}),
+                    }));
+                if (!openItems.length) {
+                    throw new Error('Template contains no lines with a stock detail id');
                 }
 
                 const opened = await openInvoiceCheck({
@@ -1485,11 +1501,7 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                     direction: (payload.direction || direction) as InvoiceCheckDirection,
                     ...(payload.companyDebtorId ? { companyDebtorId: payload.companyDebtorId } : {}),
                     ...(payload.warehouseId ? { warehouseId: payload.warehouseId } : {}),
-                    items: payload.items.map((it) => ({
-                        companyStockDetailId: it.companyStockDetailId,
-                        expectedQuantity: Number(it.expectedQuantity) || 0,
-                        ...(it.expectedUnitPrice != null ? { expectedUnitPrice: Number(it.expectedUnitPrice) } : {}),
-                    })),
+                    items: openItems,
                 });
                 if (!opened?.success || !opened?.data) {
                     throw new Error(opened?.message || 'Could not open the checking session');

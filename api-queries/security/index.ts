@@ -835,7 +835,43 @@ export const useCreateApprovalRouting = () => {
     return useMutation({
         mutationFn: createApprovalRouting,
         onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.security), 'approval-routing'] });
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.security), 'approval-routing-list'] });
+        },
+    });
+};
+
+// The update endpoint only accepts the approval group and the routing status.
+// Action and scope are immutable on an existing mapping.
+export interface UpdateApprovalRoutingInput {
+    id: string;
+    groupId: string;
+    status: 'ACTIVE' | 'INACTIVE';
+}
+
+export interface UpdateApprovalRoutingResponse {
+    success: boolean;
+    message: string;
+    data?: ApprovalRouting;
+}
+
+export async function updateApprovalRouting(
+    data: UpdateApprovalRoutingInput,
+): Promise<UpdateApprovalRoutingResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.security.approvalRoutingUpdate.url,
+            method: apiUrls.security.approvalRoutingUpdate.method,
+            data,
+        })
+    ).data;
+}
+
+export const useUpdateApprovalRouting = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: updateApprovalRouting,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.security), 'approval-routing-list'] });
         },
     });
 };

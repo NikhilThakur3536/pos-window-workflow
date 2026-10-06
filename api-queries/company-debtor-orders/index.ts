@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { apiUrls, axiosInstance } from '@/api-queries';
 import { getApiKey } from '@/utils/helpers';
+import type { InvoiceCheckStatus } from '@/api-queries/invoice-checking';
 
 // --------------------------------------- COMPANY DEBTOR ORDERS ---------------------------------------
 //
@@ -686,6 +687,13 @@ export interface CheckingTemplateData {
     companyDebtorId?: string;
     direction?: CheckDirection;
     clientDocumentId?: string;
+    // Set when the order already has an invoice check. The caller must load this
+    // id instead of opening a new session, so a retry continues the same check.
+    hasExistingInvoiceCheck?: boolean;
+    existingInvoiceCheck?: {
+        id: string;
+        status: InvoiceCheckStatus | string;
+    } | null;
     items?: Array<{
         companyStockDetailId?: string;
         expectedQuantity?: number;

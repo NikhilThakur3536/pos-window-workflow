@@ -32,6 +32,7 @@ export interface PricingPolicyDetails {
     maxGpPercent?: number | null;
     gpTolerancePercent?: number | null;
     blockingGpVariancePercent?: number | null;
+    enforceGpPolicy?: boolean | null;
     isCompanyGpDefault?: boolean;
     allowPriceOverride: boolean;
     requireApprovalAboveLimit: boolean;
@@ -120,6 +121,14 @@ export const pricingPolicySchema = z.object({
     requireApprovalAboveLimit: z.boolean(),
     priority: z.number().min(0, 'Priority must be at least 0'),
     status: z.enum(['ACTIVE', 'INACTIVE']),
+    // Cost consistency limits applied to prices governed by this policy.
+    targetGpPercent: z.number().nullable().optional(),
+    minGpPercent: z.number().nullable().optional(),
+    maxGpPercent: z.number().nullable().optional(),
+    gpTolerancePercent: z.number().nullable().optional(),
+    blockingGpVariancePercent: z.number().nullable().optional(),
+    enforceGpPolicy: z.boolean().nullable().optional(),
+    isCompanyGpDefault: z.boolean().nullable().optional(),
 });
 
 export type PricingPolicySchema = z.infer<typeof pricingPolicySchema>;

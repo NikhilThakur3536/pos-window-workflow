@@ -105,6 +105,13 @@ export interface CompanyStockPricingSettings {
     sellPriceVariantGroupId: string;
     unitCost: number;
     futureCost: number;
+    // SKU-level cost consistency limits; they override the category rule when set.
+    minGpPercent?: number | null;
+    maxGpPercent?: number | null;
+    gpTolerancePercent?: number | null;
+    blockingGpVariancePercent?: number | null;
+    enforceGpPolicy?: boolean | null;
+    overrideCategoryGpPolicy?: boolean | null;
 }
 
 export interface CompanyStockPricingDetails {

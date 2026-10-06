@@ -237,6 +237,12 @@ export interface SupplierDealSummary {
     expiredDeals?: number;
     expiringSoon?: number;
     expiringWithinDays?: number;
+    // Expiring counts for the 30, 14, 7 and 1 day windows.
+    expiring30Days?: number;
+    expiring14Days?: number;
+    expiring7Days?: number;
+    expiring1Day?: number;
+    [key: string]: unknown;
 }
 
 export interface GetSupplierDealSummaryResponse {

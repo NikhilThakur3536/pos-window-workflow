@@ -70,6 +70,13 @@ const PricingPolicyForm = ({ open, editData, onClose }: PricingPolicyFormProps) 
             requireApprovalAboveLimit: editData?.requireApprovalAboveLimit || false,
             priority: editData?.priority ?? 10,
             status: editData?.status || 'ACTIVE',
+            targetGpPercent: editData?.targetGpPercent ?? null,
+            minGpPercent: editData?.minGpPercent ?? null,
+            maxGpPercent: editData?.maxGpPercent ?? null,
+            gpTolerancePercent: editData?.gpTolerancePercent ?? null,
+            blockingGpVariancePercent: editData?.blockingGpVariancePercent ?? null,
+            enforceGpPolicy: editData?.enforceGpPolicy ?? null,
+            isCompanyGpDefault: editData?.isCompanyGpDefault ?? null,
         },
     });
 
@@ -106,6 +113,13 @@ const PricingPolicyForm = ({ open, editData, onClose }: PricingPolicyFormProps) 
                 requireApprovalAboveLimit: values.requireApprovalAboveLimit,
                 priority: values.priority,
                 status: values.status,
+                targetGpPercent: values.targetGpPercent ?? null,
+                minGpPercent: values.minGpPercent ?? null,
+                maxGpPercent: values.maxGpPercent ?? null,
+                gpTolerancePercent: values.gpTolerancePercent ?? null,
+                blockingGpVariancePercent: values.blockingGpVariancePercent ?? null,
+                enforceGpPolicy: values.enforceGpPolicy ?? null,
+                isCompanyGpDefault: values.isCompanyGpDefault ?? null,
                 // Location scopes: apply to a single store / warehouse when set, otherwise company-wide.
                 companyDebtorId: values.companyDebtorId || null,
                 companyWarehouseId: values.companyWarehouseId || null,
@@ -463,6 +477,77 @@ const PricingPolicyForm = ({ open, editData, onClose }: PricingPolicyFormProps) 
                                     </FormItem>
                                 )}
                             />
+                        </div>
+
+                        <div className="rounded-md border p-4">
+                            <p className="mb-3 text-sm font-medium">Cost Consistency Limits</p>
+                            <div className="grid grid-cols-2 gap-4 md:grid-cols-3">
+                                {(
+                                    [
+                                        ['targetGpPercent', 'Target GP%'],
+                                        ['minGpPercent', 'Min GP%'],
+                                        ['maxGpPercent', 'Max GP%'],
+                                        ['gpTolerancePercent', 'Tolerance%'],
+                                        ['blockingGpVariancePercent', 'Blocking Variance%'],
+                                    ] as const
+                                ).map(([name, label]) => (
+                                    <FormField
+                                        key={name}
+                                        control={control}
+                                        name={name}
+                                        render={({ field }) => (
+                                            <FormItem className="space-y-2">
+                                                <Label className="text-sm">{label}</Label>
+                                                <FormControl>
+                                                    <Input
+                                                        type="number"
+                                                        {...field}
+                                                        value={field.value ?? ''}
+                                                        onChange={(e) =>
+                                                            field.onChange(
+                                                                Number.isNaN(e.target.valueAsNumber)
+                                                                    ? null
+                                                                    : e.target.valueAsNumber,
+                                                            )
+                                                        }
+                                                    />
+                                                </FormControl>
+                                                <FormMessage className="!text-xs" />
+                                            </FormItem>
+                                        )}
+                                    />
+                                ))}
+                                <FormField
+                                    control={control}
+                                    name="enforceGpPolicy"
+                                    render={({ field }) => (
+                                        <FormItem className="flex items-center gap-2 space-y-0 self-end pb-2">
+                                            <FormControl>
+                                                <Checkbox
+                                                    checked={!!field.value}
+                                                    onCheckedChange={(checked) => field.onChange(checked)}
+                                                />
+                                            </FormControl>
+                                            <Label className="text-sm">Enforce GP policy</Label>
+                                        </FormItem>
+                                    )}
+                                />
+                                <FormField
+                                    control={control}
+                                    name="isCompanyGpDefault"
+                                    render={({ field }) => (
+                                        <FormItem className="flex items-center gap-2 space-y-0 self-end pb-2">
+                                            <FormControl>
+                                                <Checkbox
+                                                    checked={!!field.value}
+                                                    onCheckedChange={(checked) => field.onChange(checked)}
+                                                />
+                                            </FormControl>
+                                            <Label className="text-sm">Company GP default</Label>
+                                        </FormItem>
+                                    )}
+                                />
+                            </div>
                         </div>
 
                         <FormField

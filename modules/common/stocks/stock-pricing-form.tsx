@@ -13,7 +13,8 @@ import { Input } from '@/components/ui/input';
 import PricingTypeCombobox from '../company/pricing/pricing-type-combobox';
 import { createStockPricingSchema, CreateStockPricingSchema } from '@/schema/company/stock-details';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Save } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Save, Loader2 } from 'lucide-react';
 import { Fragment, HTMLInputTypeAttribute, ReactNode, useEffect, useRef, useState } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';
 import { toast } from 'sonner';
@@ -40,6 +41,13 @@ import {
     AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { isApprovalRequiredError } from '@/hooks/use-approval-required';
+import {
+    OUTCOME_BADGE_CLASS,
+    OUTCOME_LABELS,
+    PricingPolicyValidationResult,
+    RULE_SOURCE_LABELS,
+    useValidatePricingPolicy,
+} from '@/api-queries/pricing-policy/cost-consistency';
 
 const EMPTY_ROW = {
     companyStockPricingTypeId: '',
@@ -101,6 +109,14 @@ function StockPricingWrapper({
     const [policyApproval, setPolicyApproval] = useState<{ approvalReference?: string; message?: string } | null>(null);
     const pendingPayloadRef = useRef<any>(null);
 
+    // Cost consistency: the backend is asked to validate as soon as the user enters or
+    // changes a selling price, so the outcome is known before the save is attempted.
+    const validateMutation = useValidatePricingPolicy();
+    const [policyCheck, setPolicyCheck] = useState<PricingPolicyValidationResult | null>(null);
+    const lastPriceRowRef = useRef(0);
+    // Responses can arrive out of order; only the latest request may set the result.
+    const validateSeqRef = useRef(0);
+
     const costLevelsList = useCompanyStockPricingLevelList({})?.data?.data?.rows;
     const pricingTypesList = useCompanyStockPricingTypeList({})?.data?.data?.rows?.filter((data) =>
         authUserType === 'COMPANY-DEBTOR-USER' ? data.code === 'P1' : true,
@@ -161,6 +177,12 @@ function StockPricingWrapper({
                       sellPriceVariantGroupId: initialData?.settings?.sellPriceVariantGroupId ?? '',
                       unitCost: initialData?.settings?.unitCost ?? 0,
                       futureCost: initialData?.settings?.futureCost ?? 0,
+                      minGpPercent: initialData?.settings?.minGpPercent ?? null,
+                      maxGpPercent: initialData?.settings?.maxGpPercent ?? null,
+                      gpTolerancePercent: initialData?.settings?.gpTolerancePercent ?? null,
+                      blockingGpVariancePercent: initialData?.settings?.blockingGpVariancePercent ?? null,
+                      enforceGpPolicy: initialData?.settings?.enforceGpPolicy ?? null,
+                      overrideCategoryGpPolicy: initialData?.settings?.overrideCategoryGpPolicy ?? null,
                   },
               }
             : undefined,
@@ -172,6 +194,39 @@ function StockPricingWrapper({
         control: form.control,
         name: 'pricingTypes',
     });
+
+    const pricingTypeValues = form.watch('pricingTypes');
+    const priceSignature = (pricingTypeValues || [])
+        .map((row) => `${row?.companyStockPricingTypeId || ''}:${Number(row?.priceExclusive) || 0}`)
+        .join('|');
+
+    useEffect(() => {
+        const seq = ++validateSeqRef.current;
+        if (!stockId) return;
+        const row = pricingTypeValues?.[lastPriceRowRef.current];
+        const price = Number(row?.priceExclusive) || 0;
+        if (price <= 0) {
+            setPolicyCheck(null);
+            return;
+        }
+        const timer = setTimeout(() => {
+            validateMutation.mutate(
+                { companyStockDetailId: stockId, priceExclusive: price },
+                {
+                    onSuccess: (res) => {
+                        if (seq !== validateSeqRef.current) return;
+                        if (res?.success && res.data) setPolicyCheck(res.data);
+                    },
+                    // A failed check must not block typing; the save path still reports it.
+                    onError: () => {
+                        if (seq !== validateSeqRef.current) return;
+                        setPolicyCheck(null);
+                    },
+                },
+            );
+        }, 400);
+        return () => clearTimeout(timer);
+    }, [priceSignature, stockId]);
 
     function onSubmit(data: CreateStockPricingSchema) {
         const payload: any = {
@@ -190,6 +245,7 @@ function StockPricingWrapper({
             onSuccess: (res: any) => {
                 if (res?.success) {
                     toast.success(`Stock pricing ${stockId ? 'updated' : 'created'} successfully`);
+                    setPolicyCheck(null);
                     form.reset();
                     onClose();
                     return;
@@ -325,10 +381,14 @@ function StockPricingWrapper({
                                                                                 : '0.00'
                                                                         }
                                                                         disabled={col.disabled}
-                                                                        onChange={(e) => {
-                                                                            const value =
-                                                                                parseFloat(e.target.value) || 0;
-                                                                            field.onChange(value);
+                                                                    onChange={(e) => {
+                                                                        const value =
+                                                                            parseFloat(e.target.value) || 0;
+                                                                        field.onChange(value);
+                                                                        // Any price-bearing edit re-runs the cost
+                                                                        // consistency check for this row.
+                                                                        lastPriceRowRef.current = idx;
+
 
                                                                             const latestCost =
                                                                                 initialData?.costTypes?.latestCost || 0;
@@ -530,6 +590,64 @@ function StockPricingWrapper({
                             </tbody>
                         </table>
                     </div>
+                    {policyCheck && (
+                        <div className="mt-3 rounded-md border p-3">
+                            <div className="mb-2 flex items-center gap-2">
+                                <span className="text-xs font-semibold uppercase tracking-wide">
+                                    Cost Consistency
+                                </span>
+                                <Badge variant="outline" className={OUTCOME_BADGE_CLASS[policyCheck.outcome]}>
+                                    {OUTCOME_LABELS[policyCheck.outcome]}
+                                </Badge>
+                                {policyCheck.ruleSource && (
+                                    <Badge variant="outline" className="bg-sky-100 text-sky-800">
+                                        {RULE_SOURCE_LABELS[policyCheck.ruleSource]}
+                                    </Badge>
+                                )}
+                                {validateMutation.isPending && (
+                                    <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />
+                                )}
+                            </div>
+                            <div className="grid grid-cols-2 gap-3 text-xs md:grid-cols-4">
+                                <div>
+                                    <p className="text-muted-foreground">Cost Basis</p>
+                                    <p className="font-mono font-semibold">
+                                        {policyCheck.costBasis != null
+                                            ? `${currencySymbol} ${Number(policyCheck.costBasis).toFixed(2)}`
+                                            : '—'}
+                                    </p>
+                                    <p className="text-muted-foreground">{policyCheck.costBasisType || '—'}</p>
+                                </div>
+                                <div>
+                                    <p className="text-muted-foreground">Gross Profit</p>
+                                    <p className="font-mono font-semibold">
+                                        {policyCheck.calculatedGpPercent != null
+                                            ? `${Number(policyCheck.calculatedGpPercent).toFixed(2)}%`
+                                            : '—'}
+                                    </p>
+                                </div>
+                                <div>
+                                    <p className="text-muted-foreground">Markup</p>
+                                    <p className="font-mono font-semibold">
+                                        {policyCheck.calculatedMarkupPercent != null
+                                            ? `${Number(policyCheck.calculatedMarkupPercent).toFixed(2)}%`
+                                            : '—'}
+                                    </p>
+                                </div>
+                                <div>
+                                    <p className="text-muted-foreground">Variance From Target</p>
+                                    <p className="font-mono font-semibold">
+                                        {policyCheck.varianceFromTargetPercent != null
+                                            ? `${Number(policyCheck.varianceFromTargetPercent).toFixed(2)}%`
+                                            : '—'}
+                                    </p>
+                                </div>
+                            </div>
+                            {policyCheck.warning && (
+                                <p className="mt-2 text-xs text-amber-700">{policyCheck.warning}</p>
+                            )}
+                        </div>
+                    )}
                     {authUserType === 'COMPANY-DEBTOR-USER' ? null : (
                         <div className="mt-8 flex flex-col gap-6 md:flex-row">
                             <div className="bg-muted flex-1 rounded border p-4">
@@ -692,6 +810,68 @@ function StockPricingWrapper({
                                             </div>
                                         )}
                                     />
+
+                                    {(
+                                        [
+                                            ['minGpPercent', 'Min GP%'],
+                                            ['maxGpPercent', 'Max GP%'],
+                                            ['gpTolerancePercent', 'GP Tolerance%'],
+                                            ['blockingGpVariancePercent', 'Blocking Variance%'],
+                                        ] as const
+                                    ).map(([name, label]) => (
+                                        <FormField
+                                            key={name}
+                                            control={form.control}
+                                            name={`settings.${name}` as const}
+                                            render={({ field }) => (
+                                                <div className="flex items-center gap-2">
+                                                    <span className="w-32">{label}</span>
+                                                    <Input
+                                                        type="number"
+                                                        className="h-7 w-20 text-xs"
+                                                        {...field}
+                                                        value={(field.value as number | null) ?? ''}
+                                                        onChange={(e) =>
+                                                            field.onChange(
+                                                                Number.isNaN(e.target.valueAsNumber)
+                                                                    ? null
+                                                                    : e.target.valueAsNumber,
+                                                            )
+                                                        }
+                                                    />
+                                                </div>
+                                            )}
+                                        />
+                                    ))}
+
+                                    <div className="flex flex-wrap items-center gap-4">
+                                        <FormField
+                                            control={form.control}
+                                            name="settings.enforceGpPolicy"
+                                            render={({ field }) => (
+                                                <label className="flex items-center gap-2 text-xs">
+                                                    <Checkbox
+                                                        checked={!!field.value}
+                                                        onCheckedChange={(checked) => field.onChange(checked)}
+                                                    />
+                                                    Enforce GP policy
+                                                </label>
+                                            )}
+                                        />
+                                        <FormField
+                                            control={form.control}
+                                            name="settings.overrideCategoryGpPolicy"
+                                            render={({ field }) => (
+                                                <label className="flex items-center gap-2 text-xs">
+                                                    <Checkbox
+                                                        checked={!!field.value}
+                                                        onCheckedChange={(checked) => field.onChange(checked)}
+                                                    />
+                                                    Override category GP policy
+                                                </label>
+                                            )}
+                                        />
+                                    </div>
                                 </div>
                             </div>
                         </div>

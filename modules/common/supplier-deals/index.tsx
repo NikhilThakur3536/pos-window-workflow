@@ -10,6 +10,7 @@ import {
     SupplierDealDetails,
     useRemoveSupplierDeal,
     getSupplierDeals,
+    useGetSupplierDealSummary,
 } from '@/api-queries/goods-receiving/supplier-deals';
 import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
 import { toast } from 'sonner';
@@ -19,9 +20,12 @@ import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { Card, CardContent } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import SelectPopover from '@/components/select-popover';
 import { useAuthUser } from '@/stores/auth-user.store';
+import { useDebtorList } from '@/api-queries/debtor';
+import { useGetWarehouses, WarehouseDetails } from '@/api-queries/warehouse';
 import moment from 'moment';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import ImportModule from '@/components/import-sheets/import-module';
@@ -39,6 +43,8 @@ const SupplierDeals = () => {
         expiringWithinDays: '',
         expiredOnly: false,
         activeOnly: false,
+        companyDebtorId: '',
+        companyWarehouseId: '',
     };
 
     const {
@@ -63,11 +69,44 @@ const SupplierDeals = () => {
             : {}),
         ...(appliedFilters?.expiredOnly ? { expired: true } : {}),
         ...(appliedFilters?.activeOnly ? { activeOnly: true } : {}),
-        ...(activeUser?.companyDebtorId ? { companyDebtorId: activeUser.companyDebtorId } : {}),
-        ...(activeUser?.warehouseId ? { companyWarehouseId: activeUser.warehouseId } : {}),
+        // Explicit scope filters win; otherwise a store user still sees only their own deals.
+        ...(appliedFilters?.companyDebtorId
+            ? { companyDebtorId: appliedFilters.companyDebtorId }
+            : activeUser?.companyDebtorId
+              ? { companyDebtorId: activeUser.companyDebtorId }
+              : {}),
+        ...(appliedFilters?.companyWarehouseId
+            ? { companyWarehouseId: appliedFilters.companyWarehouseId }
+            : activeUser?.warehouseId
+              ? { companyWarehouseId: activeUser.warehouseId }
+              : {}),
     });
     const { data: supplierDeals, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
+
+    const debtors = useDebtorList({ limit: 100, offset: 0 })?.data?.data?.rows || [];
+    const rawWarehouses: unknown = useGetWarehouses({ limit: 100, offset: 0 })?.data?.data;
+    const warehouseList: WarehouseDetails[] = Array.isArray(rawWarehouses)
+        ? rawWarehouses
+        : (rawWarehouses as { rows?: WarehouseDetails[] } | undefined)?.rows || [];
+    const debtorOptions = debtors.map((data) => ({ label: data.name, value: data.id }));
+    const warehouseOptions = warehouseList.map((data) => ({ label: data.name, value: data.id }));
+
+    // Dashboard summary: total / active / expired plus the 30, 14, 7 and 1 day
+    // expiry windows, scoped to the active debtor / warehouse like the list.
+    const summaryQuery = useGetSupplierDealSummary({
+        ...(appliedFilters?.companyDebtorId
+            ? { companyDebtorId: appliedFilters.companyDebtorId }
+            : activeUser?.companyDebtorId
+              ? { companyDebtorId: activeUser.companyDebtorId }
+              : {}),
+        ...(appliedFilters?.companyWarehouseId
+            ? { companyWarehouseId: appliedFilters.companyWarehouseId }
+            : activeUser?.warehouseId
+              ? { companyWarehouseId: activeUser.warehouseId }
+              : {}),
+    });
+    const summary = summaryQuery?.data?.data;
 
     const columns: ColumnDef<SupplierDealDetails>[] = [
         {
@@ -281,12 +320,45 @@ const SupplierDeals = () => {
                 : {}),
             ...(appliedFilters?.expiredOnly ? { expired: true } : {}),
             ...(appliedFilters?.activeOnly ? { activeOnly: true } : {}),
+            ...(appliedFilters?.companyDebtorId
+                ? { companyDebtorId: appliedFilters.companyDebtorId }
+                : activeUser?.companyDebtorId
+                  ? { companyDebtorId: activeUser.companyDebtorId }
+                  : {}),
+            ...(appliedFilters?.companyWarehouseId
+                ? { companyWarehouseId: appliedFilters.companyWarehouseId }
+                : activeUser?.warehouseId
+                  ? { companyWarehouseId: activeUser.warehouseId }
+                  : {}),
         });
     }
 
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-2 p-3">
+                <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-7">
+                    {(
+                        [
+                            ['Total Deals', summary?.totalDeals, 'text-foreground'],
+                            ['Active', summary?.activeDeals, 'text-emerald-700'],
+                            ['Expired', summary?.expiredDeals, 'text-red-700'],
+                            ['Expiring 30d', summary?.expiring30Days, 'text-amber-700'],
+                            ['Expiring 14d', summary?.expiring14Days, 'text-amber-700'],
+                            ['Expiring 7d', summary?.expiring7Days, 'text-orange-700'],
+                            ['Expiring 1d', summary?.expiring1Day, 'text-red-700'],
+                        ] as const
+                    ).map(([label, value, tone]) => (
+                        <Card key={label}>
+                            <CardContent className="space-y-1 p-3">
+                                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</p>
+                                <p className={`font-mono text-lg font-semibold tabular-nums ${tone}`}>
+                                    {value ?? '—'}
+                                </p>
+                            </CardContent>
+                        </Card>
+                    ))}
+                </div>
+
                 <DataTable
                     query={query}
                     data={supplierDeals?.data?.rows || []}
@@ -337,6 +409,29 @@ const SupplierDeals = () => {
                                 />
                                 Expired only
                             </label>
+                            {/* Store/warehouse scoped users keep their own fixed scope. */}
+                            {!activeUser?.companyDebtorId && (
+                                <SelectPopover
+                                    title="Store / Debtor"
+                                    onlyTitle="Any Store"
+                                    selectedValue={filters.companyDebtorId || ''}
+                                    options={[{ label: 'Any Store', value: '' }, ...debtorOptions]}
+                                    onSelect={(value) =>
+                                        setFilters({ ...filters, companyDebtorId: String(value || '') })
+                                    }
+                                />
+                            )}
+                            {!activeUser?.warehouseId && (
+                                <SelectPopover
+                                    title="Warehouse"
+                                    onlyTitle="Any Warehouse"
+                                    selectedValue={filters.companyWarehouseId || ''}
+                                    options={[{ label: 'Any Warehouse', value: '' }, ...warehouseOptions]}
+                                    onSelect={(value) =>
+                                        setFilters({ ...filters, companyWarehouseId: String(value || '') })
+                                    }
+                                />
+                            )}
                             <FilterActionButtons
                                 onApplyFilters={handleApplyFilters}
                                 onClearClick={handleClearSearch}

@@ -26,6 +26,8 @@ import { useCompanyStockDetailsList } from '@/api-queries/company/stock-details'
 import { useCreditorList } from '@/api-queries/creditor';
 import SelectPopover from '@/components/select-popover';
 import { useAuthUser } from '@/stores/auth-user.store';
+import { useDebtorList } from '@/api-queries/debtor';
+import { useGetWarehouses, WarehouseDetails } from '@/api-queries/warehouse';
 
 interface SupplierDealFormProps {
     open: boolean;
@@ -36,6 +38,13 @@ interface SupplierDealFormProps {
 const SupplierDealForm = ({ open, editData, onClose }: SupplierDealFormProps) => {
     const stockDetails = useCompanyStockDetailsList({})?.data?.data?.rows;
     const suppliers = useCreditorList({})?.data?.data?.rows;
+    // Optional deal scope: a deal may target one store and/or one warehouse.
+    const debtors = useDebtorList({ limit: 100, offset: 0 })?.data?.data?.rows || [];
+    // The warehouse list response has arrived as both an array and a { rows } wrapper.
+    const rawWarehouses: unknown = useGetWarehouses({ limit: 100, offset: 0 })?.data?.data;
+    const warehouses: WarehouseDetails[] = Array.isArray(rawWarehouses)
+        ? rawWarehouses
+        : (rawWarehouses as { rows?: WarehouseDetails[] } | undefined)?.rows || [];
 
     const createItemData = useCreateSupplierDeal();
     const updateItemData = useUpdateSupplierDeal();
@@ -182,6 +191,63 @@ const SupplierDealForm = ({ open, editData, onClose }: SupplierDealFormProps) =>
                                         </FormItem>
                                     )}
                                 />
+
+                                {/* Store/warehouse scoped users are locked to their own scope. */}
+                                {!activeUser?.companyDebtorId && (
+                                    <FormField
+                                        control={control}
+                                        name="companyDebtorId"
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">Store / Debtor</Label>
+                                                <FormControl>
+                                                    <SelectPopover
+                                                        onlyTitle="Company-wide"
+                                                        options={[
+                                                            { label: 'Company-wide', value: '' },
+                                                            ...debtors.map((data) => ({
+                                                                label: data.name,
+                                                                value: data.id,
+                                                            })),
+                                                        ]}
+                                                        title="Store / Debtor"
+                                                        selectedValue={field.value || ''}
+                                                        onSelect={(value) => field.onChange(value || '')}
+                                                    />
+                                                </FormControl>
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
+                                )}
+
+                                {!activeUser?.warehouseId && (
+                                    <FormField
+                                        control={control}
+                                        name="companyWarehouseId"
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">Warehouse</Label>
+                                                <FormControl>
+                                                    <SelectPopover
+                                                        onlyTitle="Company-wide"
+                                                        options={[
+                                                            { label: 'Company-wide', value: '' },
+                                                            ...warehouses.map((data) => ({
+                                                                label: data.name,
+                                                                value: data.id,
+                                                            })),
+                                                        ]}
+                                                        title="Warehouse"
+                                                        selectedValue={field.value || ''}
+                                                        onSelect={(value) => field.onChange(value || '')}
+                                                    />
+                                                </FormControl>
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
+                                )}
 
                                 <FormField
                                     control={control}

@@ -175,6 +175,13 @@ export const createStockPricingSchema = z.object({
             sellPriceVariantGroupId: z.string().nullable().optional(),
             unitCost: z.coerce.number().default(0),
             futureCost: z.coerce.number().default(0),
+            // SKU-level cost consistency limits. When set they override the category rule.
+            minGpPercent: z.coerce.number().nullable().optional(),
+            maxGpPercent: z.coerce.number().nullable().optional(),
+            gpTolerancePercent: z.coerce.number().nullable().optional(),
+            blockingGpVariancePercent: z.coerce.number().nullable().optional(),
+            enforceGpPolicy: z.boolean().nullable().optional(),
+            overrideCategoryGpPolicy: z.boolean().nullable().optional(),
         })
         .optional(),
     // Cost consistency policy: the save is re-submitted with an approval reference when the
