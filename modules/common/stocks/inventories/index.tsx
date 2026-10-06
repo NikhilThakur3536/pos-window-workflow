@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Edit, Plus, User, Code, ArrowLeft, Box, QrCode } from 'lucide-react';
+import { Edit, Plus, User, Code, ArrowLeft, Box, QrCode, ClipboardList } from 'lucide-react';
 import StockInventoryForm from './stock-inventory-form';
 import { type ColumnDef } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -315,6 +315,19 @@ const StockInventories = ({ stockId }: StockInventoriesProps) => {
                       header: ({}) => <div className="text-center">Actions</div>,
                       cell: ({ row }: { row: { original: StockInventoryDetails } }) => (
                           <div className="flex items-center justify-center gap-1">
+                              <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  title="Inventory Logs"
+                                  onClick={(e) => {
+                                      e.stopPropagation();
+                                      router.push(`/stocks/inventory/logs/${row.original.id}`);
+                                  }}
+                                  className="h-8 w-8 p-0"
+                              >
+                                  <ClipboardList className="h-4 w-4" />
+                              </Button>
+
                               <Button
                                   variant="ghost"
                                   size="sm"

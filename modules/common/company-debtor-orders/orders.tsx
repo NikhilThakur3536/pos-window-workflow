@@ -31,6 +31,7 @@ import {
 } from '@/api-queries/company-debtor-orders';
 import {
     openInvoiceCheck,
+    getInvoiceCheckById,
     usePostInvoiceCheck,
     type InvoiceCheckDirection,
     type InvoiceCheckingSession,
@@ -1166,7 +1167,11 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
     });
     const [overrideReason, setOverrideReason] = useState('');
     const [isPreviewingAllocation, setIsPreviewingAllocation] = useState(false);
+    // The posted/attached session id, set once the check has been POSTED.
     const [checkingSessionId, setCheckingSessionId] = useState('');
+    // The id of the invoice-checking session currently OPEN (not yet posted). Kept so a
+    // second click loads it via /invoiceChecking/get instead of opening a duplicate.
+    const [openCheckSessionId, setOpenCheckSessionId] = useState('');
     const [checkingSession, setCheckingSession] = useState<InvoiceCheckingSession | null>(null);
     // Retained after the session dialog closes so the accepted quantities stay available
     // to validate the dispatch lines against.
@@ -1445,9 +1450,6 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
             toast.info(`Check session ${checkingSessionId} is already attached`);
             return;
         }
-        // Documented session id shape is <ORDER_ID>:<DIRECTION>:<VERSION>, which makes a
-        // retry at the same order version land on the same session instead of a duplicate.
-        const clientDocumentId = `${saleOrderId}:${direction}:${record.lifecycleVersion ?? 0}`;
         setIsPending(true);
         checkingTemplate
             .mutateAsync({ saleOrderId, direction, ...(companyDebtorId ? { companyDebtorId } : {}) })
@@ -1456,11 +1458,27 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                     throw new Error(resData?.message || 'Could not generate template');
                 }
                 const payload = resData?.data as CheckingTemplateData | undefined;
+                // A session opened earlier is reloaded rather than opened again, so
+                // repeated clicks keep working on the same check. The template above was
+                // still refreshed, but its payload is not needed to reopen the session.
+                if (openCheckSessionId) {
+                    const existing = await getInvoiceCheckById(openCheckSessionId);
+                    if (!existing?.success || !existing?.data) {
+                        throw new Error(existing?.message || 'Could not load the checking session');
+                    }
+                    setCheckingSession(existing.data);
+                    toast.success('Loaded the existing checking session');
+                    return;
+                }
                 if (!payload || !Array.isArray(payload.items) || !payload.items.length) {
                     throw new Error('Template generated, but it contains no items to check');
                 }
+                if (!payload.clientDocumentId) {
+                    throw new Error('Checking template did not return a clientDocumentId');
+                }
+
                 const opened = await openInvoiceCheck({
-                    clientDocumentId: payload.clientDocumentId || clientDocumentId,
+                    clientDocumentId: payload.clientDocumentId,
                     sourceDocumentType: payload.sourceDocumentType || 'SALE_ORDER',
                     ...(payload.sourceDocumentId ? { sourceDocumentId: payload.sourceDocumentId } : {}),
                     ...(payload.sourceDocumentNumber ? { sourceDocumentNumber: payload.sourceDocumentNumber } : {}),
@@ -1476,10 +1494,16 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                 if (!opened?.success || !opened?.data) {
                     throw new Error(opened?.message || 'Could not open the checking session');
                 }
+                if (!opened.data.id) {
+                    throw new Error('Checking session opened, but no session id was returned');
+                }
+                // Saved so later clicks load this same session instead of a new one.
+                setOpenCheckSessionId(opened.data.id);
                 setCheckingSession(opened.data);
-                toast.success('Checking template generated — record the actual quantities for the checking session');
+                toast.success('Checking session started — record the actual quantities');
             })
-            .catch((error: any) => {
+            .catch((error) => {
+                // @ts-ignore
                 toast.error(error?.response?.data?.message || error?.message || 'Internal Server Error!');
             })
             .finally(() => setIsPending(false));

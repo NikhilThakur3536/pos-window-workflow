@@ -12,9 +12,11 @@ import { useAuthUser } from '@/stores/auth-user.store';
 
 interface StockInventoriesProps {
     stockId?: string;
+    inventoryId?: string;
+    backHref?: string;
 }
 
-const StockInventoryLogs = ({ stockId }: StockInventoriesProps) => {
+const StockInventoryLogs = ({ stockId, inventoryId, backHref }: StockInventoriesProps) => {
     const router = useRouter();
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
@@ -24,8 +26,11 @@ const StockInventoryLogs = ({ stockId }: StockInventoriesProps) => {
 
     const { pagination, setPagination } = useTableFilters<FilterProps>(initialFilters);
 
+    // Same endpoint both ways: stock-scoped rows filter on companyStockDetailId,
+    // inventory-scoped rows on companyStockInventoryId.
     const query = useGetStockInventoryLogs({
         ...(stockId ? { companyStockDetailId: stockId } : {}),
+        ...(inventoryId ? { companyStockInventoryId: inventoryId } : {}),
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
     });
@@ -170,7 +175,7 @@ const StockInventoryLogs = ({ stockId }: StockInventoriesProps) => {
 
                             <Button
                                 variant="secondary"
-                                onClick={() => router.push('/stocks')}
+                                onClick={() => router.push(backHref || '/stocks')}
                                 className="flex items-center gap-2"
                             >
                                 <ArrowLeft className="h-4 w-4" /> Back

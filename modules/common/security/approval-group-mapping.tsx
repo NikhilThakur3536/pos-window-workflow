@@ -131,19 +131,19 @@ const ApprovalGroupMapping = () => {
         {
             accessorKey: 'actionName',
             header: 'Action',
-            cell: ({ row }) => <div>{row.original.actionName || row.original.actionCode || '—'}</div>,
+            cell: ({ row }) => <div>{row.original.action?.name || row.original.actionCode || '—'}</div>,
         },
         {
             accessorKey: 'scopeType',
             header: 'Scope',
             cell: ({ row }) => (
-                <div>{SCOPE_OPTIONS.find((o) => o.value === row.original.scopeType)?.label || row.original.scopeType || '—'}</div>
+                <div>{SCOPE_OPTIONS.find((o) => o.value === row.original.scopeType)?.label || row.original.action?.name|| '—'}</div>
             ),
         },
         {
             accessorKey: 'groupName',
             header: 'Approval Group',
-            cell: ({ row }) => <div>{row.original.groupName || row.original.approverGroupName || '—'}</div>,
+            cell: ({ row }) => <div>{row.original.groupName || row.original.group?.name || '—'}</div>,
         },
         {
             accessorKey: 'status',
