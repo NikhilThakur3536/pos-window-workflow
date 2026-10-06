@@ -94,6 +94,37 @@ const DatePickerField = ({
     );
 };
 
+// The batch endpoints embed receipt / sourceDebtor / group / user objects but may
+// also fall back to flat strings, so read them defensively.
+const party = (value: unknown): Record<string, unknown> | null =>
+    value && typeof value === 'object' ? (value as Record<string, unknown>) : null;
+
+const text = (value: unknown, ...keys: string[]): string => {
+    if (typeof value === 'string') return value;
+    const record = party(value);
+    if (!record) return '';
+    for (const key of keys) {
+        const field = record[key];
+        if (field !== undefined && field !== null && field !== '') return String(field);
+    }
+    return '';
+};
+
+const personLabel = (value: unknown): string => {
+    const direct = text(value, 'name', 'displayName', 'email');
+    if (direct) return direct;
+    const record = party(value);
+    const name = [record?.firstName, record?.surname].filter(Boolean).join(' ');
+    return name;
+};
+
+const groupLabel = (value: unknown, fallback?: unknown): string => {
+    const code = text(value, 'groupId', 'groupCode', 'code');
+    const description = text(value, 'description', 'name') || text(fallback);
+    if (code && description) return `${code} - ${description}`;
+    return code || description;
+};
+
 const GroupAllocationModule = () => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
@@ -241,17 +272,53 @@ const GroupAllocationModule = () => {
         setAllocationDate(moment().format('YYYY-MM-DD'));
     };
 
-    // History
+    // History. The two ids are always sent to the backend: explicit filter
+    // selection wins, falling back to the receipt / debtor group currently in
+    // context from the allocation steps above.
     const historyQuery = useGetGroupAllocationHistory({
         status: historyStatus || undefined,
         fromDate: historyFrom || undefined,
         toDate: historyTo || undefined,
+        debtorReceiptId: historyDebtorReceiptId || selectedReceipt?.id || undefined,
+        companyDebtorGroupId: historyCompanyDebtorGroupId || effectiveGroupId || undefined,
         limit: 50,
         offset: 0,
     });
     const historyRows = useMemo(() => toGroupAllocationBatches(historyQuery.data?.data), [historyQuery.data]);
+    // The backend list only guarantees limit/offset/status, so apply the remaining
+    // filter controls on the returned page as well to keep them honest.
+    const filteredHistoryRows = useMemo(() => {
+        return historyRows.filter((row) => {
+            if (historyDebtorReceiptId) {
+                const receiptId = row.debtorReceiptId || text(party(row.receipt)?.id);
+                if (receiptId !== historyDebtorReceiptId) return false;
+            }
+            if (historyCompanyDebtorGroupId) {
+                const groupId =
+                    row.companyDebtorGroupId || text(party(row.group)?.id) || text(party(row.group)?.groupId);
+                if (groupId !== historyCompanyDebtorGroupId) return false;
+            }
+            if (historyFrom || historyTo) {
+                const date = row.allocationDate ? moment(row.allocationDate).format('YYYY-MM-DD') : '';
+                if (!date) return false;
+                if (historyFrom && date < historyFrom) return false;
+                if (historyTo && date > historyTo) return false;
+            }
+            return true;
+        });
+    }, [historyRows, historyDebtorReceiptId, historyCompanyDebtorGroupId, historyFrom, historyTo]);
     const detailQuery = useGetGroupAllocationBatch(detailId);
     const allocationDetail = detailQuery.data?.data;
+    // /group/get returns the allocation lines under rows[] (items[] kept as fallback).
+    const detailRows = allocationDetail?.rows ?? allocationDetail?.items ?? [];
+    // The get payload flags a reversed batch with `reversed` instead of status.
+    const detailStatus =
+        allocationDetail?.reversed === true
+            ? 'REVERSED'
+            : String(allocationDetail?.status || 'ACTIVE').toUpperCase();
+    const detailCanReverse =
+        !!allocationDetail && detailStatus === 'ACTIVE' && !allocationDetail.reversedAt;
+    const detailBatchNumber = allocationDetail?.batchNumber || allocationDetail?.allocationNumber || '';
 
     const runAllocatePayload = (approvalToken?: string) => {
         if (!selectedReceipt) return;
@@ -337,6 +404,7 @@ const GroupAllocationModule = () => {
                         setReverseTarget(null);
                         setReverseReason('');
                         historyQuery.refetch();
+                        if (detailId) detailQuery.refetch();
                         if (selectedReceipt) {
                             eligibleQuery.refetch();
                             receiptsQuery.refetch();
@@ -372,6 +440,7 @@ const GroupAllocationModule = () => {
                         setReverseTarget(null);
                         setReverseReason('');
                         historyQuery.refetch();
+                        if (detailId) detailQuery.refetch();
                         if (selectedReceipt) {
                             eligibleQuery.refetch();
                             receiptsQuery.refetch();
@@ -473,7 +542,60 @@ const GroupAllocationModule = () => {
         {
             accessorKey: 'receiptNumber',
             header: (data) => <TableHeaderToggle {...data}>Receipt</TableHeaderToggle>,
-            cell: ({ row }) => <div>{row.original.receiptNumber || 'N/A'}</div>,
+            cell: ({ row }) => {
+                const number =
+                    text(row.original.receipt, 'referenceNumber', 'receiptNumber') ||
+                    text(row.original.receiptNumber) ||
+                    'N/A';
+                const date = text(row.original.receipt, 'receiptDate') || text(row.original.receiptDate);
+                return (
+                    <div>
+                        <div className="font-medium">{number}</div>
+                        {date ? (
+                            <div className="text-muted-foreground text-xs">
+                                {moment(date).format('DD/MM/YYYY')}
+                            </div>
+                        ) : null}
+                    </div>
+                );
+            },
+        },
+        {
+            id: 'sourceDebtor',
+            header: () => <div>Source Debtor</div>,
+            cell: ({ row }) => {
+                const name =
+                    text(row.original.sourceDebtor, 'name', 'debtorName') ||
+                    text(row.original.debtorName) ||
+                    'N/A';
+                const account =
+                    text(row.original.sourceDebtor, 'accountNumber') || text(row.original.accountNumber);
+                return (
+                    <div>
+                        {name} {account ? <span className="text-muted-foreground">({account})</span> : null}
+                    </div>
+                );
+            },
+        },
+        {
+            id: 'group',
+            header: () => <div>Debtor Group</div>,
+            cell: ({ row }) => (
+                <div>{groupLabel(row.original.group, row.original.groupName) || 'N/A'}</div>
+            ),
+        },
+        {
+            id: 'invoiceCount',
+            header: () => <div>Invoice Count</div>,
+            cell: ({ row }) => {
+                const count =
+                    typeof row.original.allocationCount === 'number'
+                        ? row.original.allocationCount
+                        : typeof row.original.invoiceCount === 'number'
+                          ? row.original.invoiceCount
+                          : (row.original.rows?.length ?? row.original.items?.length ?? null);
+                return <div>{count ?? 'N/A'}</div>;
+            },
         },
         {
             accessorKey: 'totalAllocated',
@@ -486,7 +608,7 @@ const GroupAllocationModule = () => {
         },
         {
             accessorKey: 'allocationDate',
-            header: (data) => <TableHeaderToggle {...data}>Date</TableHeaderToggle>,
+            header: (data) => <TableHeaderToggle {...data}>Allocation Date</TableHeaderToggle>,
             cell: ({ row }) =>
                 row.getValue('allocationDate') ? (
                     <div>{moment(String(row.getValue('allocationDate'))).format('DD/MM/YYYY')}</div>
@@ -499,7 +621,7 @@ const GroupAllocationModule = () => {
             header: (data) => <TableHeaderToggle {...data}>Status</TableHeaderToggle>,
             cell: ({ row }) => {
                 const status = String(row.original.status || 'ACTIVE').toUpperCase();
-                const reversed = !!row.original.reversedAt;
+                const reversed = !!row.original.reversedAt || status === 'REVERSED';
                 return (
                     <span
                         className={`rounded px-2 py-0.5 text-xs font-semibold ${
@@ -512,11 +634,19 @@ const GroupAllocationModule = () => {
             },
         },
         {
+            id: 'allocatedBy',
+            header: () => <div>Allocated By</div>,
+            cell: ({ row }) => (
+                <div>{personLabel(row.original.allocatedByUser) || text(row.original.allocatedBy) || 'N/A'}</div>
+            ),
+        },
+        {
             id: 'actions',
             header: () => <div>Actions</div>,
             cell: ({ row }) => {
                 const batchId = row.original.allocationBatchId || row.original.id;
-                const reversed = !!row.original.reversedAt;
+                const status = String(row.original.status || 'ACTIVE').toUpperCase();
+                const canReverse = status === 'ACTIVE' && !row.original.reversedAt;
                 return (
                     <div className="flex items-center gap-2">
                         <Button
@@ -527,7 +657,7 @@ const GroupAllocationModule = () => {
                         >
                             <Eye className="h-3.5 w-3.5" /> View
                         </Button>
-                        {!reversed ? (
+                        {canReverse ? (
                             <Button
                                 variant="outline"
                                 size="sm"
@@ -703,36 +833,25 @@ const GroupAllocationModule = () => {
                         <div className="flex flex-col gap-1">
                             <div className="text-muted-foreground text-xs font-medium">Debtor Receipt</div>
                             <SelectPopover
-                                id="history-receipt"
-                                trigger={
-                                    <Button size="sm" variant="outline" className="h-8 min-w-[200px] truncate">
-                                        {receiptFilterOptions.find((o: any) => o.value === historyDebtorReceiptId)
-                                            ?.label ||
-                                            (historyDebtorReceiptId
-                                                ? String(historyDebtorReceiptId).slice(0, 8) + '...'
-                                                : 'All receipts')}
-                                    </Button>
-                                }
+                                title="debtor receipt"
+                                onlyTitle="All receipts"
+                                selectedValue={historyDebtorReceiptId}
                                 options={receiptFilterOptions}
-                                onSelect={(v: any) => setHistoryDebtorReceiptId(v?.value || null)}
-                                onClear={() => setHistoryDebtorReceiptId(null)}
-                                placeholder="All receipts"
+                                onSelect={(value) => setHistoryDebtorReceiptId(value || null)}
+                                wrapperClass="min-w-[200px]"
+                                selectClass="h-8 text-xs"
                             />
                         </div>
                         <div className="flex flex-col gap-1">
                             <div className="text-muted-foreground text-xs font-medium">Debtor Group</div>
                             <SelectPopover
-                                id="history-group"
-                                trigger={
-                                    <Button size="sm" variant="outline" className="h-8 min-w-[200px] truncate">
-                                        {debtorGroupOptions.find((o: any) => o.value === historyCompanyDebtorGroupId)
-                                            ?.label || 'All groups'}
-                                    </Button>
-                                }
+                                title="debtor group"
+                                onlyTitle="All groups"
+                                selectedValue={historyCompanyDebtorGroupId}
                                 options={debtorGroupOptions}
-                                onSelect={(v: any) => setHistoryCompanyDebtorGroupId(v?.value || null)}
-                                onClear={() => setHistoryCompanyDebtorGroupId(null)}
-                                placeholder="All groups"
+                                onSelect={(value) => setHistoryCompanyDebtorGroupId(value || null)}
+                                wrapperClass="min-w-[200px]"
+                                selectClass="h-8 text-xs"
                             />
                         </div>
                         <div className="flex flex-col gap-1">
@@ -759,9 +878,9 @@ const GroupAllocationModule = () => {
                 </div>
                 <DataTable
                     query={historyQuery}
-                    data={historyRows}
+                    data={filteredHistoryRows}
                     columns={historyColumns}
-                    totalRowCount={historyRows.length}
+                    totalRowCount={filteredHistoryRows.length}
                 />
             </div>
 
@@ -909,8 +1028,12 @@ const GroupAllocationModule = () => {
                         <DialogTitle>Reverse Allocation Batch</DialogTitle>
                         <DialogDescription>
                             This will reverse the entire allocation batch{' '}
-                            {reverseTarget?.allocationNumber || reverseTarget?.allocationBatchId || ''} and restore the
-                            receipt unallocated amount, invoice outstanding amounts and debtor balances.
+                            {reverseTarget?.batchNumber ||
+                                reverseTarget?.allocationNumber ||
+                                reverseTarget?.allocationBatchId ||
+                                ''}{' '}
+                            and restore the receipt unallocated amount, invoice outstanding amounts and debtor
+                            balances.
                         </DialogDescription>
                     </DialogHeader>
                     <div className="space-y-3">
@@ -947,22 +1070,64 @@ const GroupAllocationModule = () => {
                 <DialogContent className="sm:max-w-[560px]">
                     <DialogHeader>
                         <DialogTitle>
-                            Allocation Batch Details{' '}
-                            {allocationDetail?.allocationNumber ? `- ${allocationDetail.allocationNumber}` : ''}
+                            Allocation Batch Details{detailBatchNumber ? ` - ${detailBatchNumber}` : ''}
                         </DialogTitle>
                     </DialogHeader>
                     <DialogDescription>
                         <div className="space-y-3">
                             <div className="grid grid-cols-2 gap-2 text-sm">
                                 <div>
-                                    <Label className="text-muted-foreground text-xs">Batch Id</Label>
+                                    <Label className="text-muted-foreground text-xs">Batch No</Label>
                                     <div className="font-mono text-xs">
-                                        {allocationDetail?.batchNumber || allocationDetail?.id || 'N/A'}
+                                        {allocationDetail?.batchNumber ||
+                                            allocationDetail?.allocationNumber ||
+                                            allocationDetail?.id ||
+                                            'N/A'}
                                     </div>
                                 </div>
                                 <div>
                                     <Label className="text-muted-foreground text-xs">Receipt</Label>
-                                    <div>{allocationDetail?.receipt?.referenceNumber || 'N/A'}</div>
+                                    <div>
+                                        {text(
+                                            allocationDetail?.receipt,
+                                            'referenceNumber',
+                                            'receiptNumber',
+                                        ) ||
+                                            text(allocationDetail?.receiptNumber) ||
+                                            'N/A'}
+                                        {text(allocationDetail?.receipt, 'receiptDate') ? (
+                                            <span className="text-muted-foreground">
+                                                {' '}
+                                                (
+                                                {moment(
+                                                    text(allocationDetail?.receipt, 'receiptDate'),
+                                                ).format('DD/MM/YYYY')}
+                                                )
+                                            </span>
+                                        ) : null}
+                                    </div>
+                                </div>
+                                <div>
+                                    <Label className="text-muted-foreground text-xs">Source Debtor</Label>
+                                    <div>
+                                        {text(
+                                            allocationDetail?.sourceDebtor,
+                                            'name',
+                                            'debtorName',
+                                        ) || 'N/A'}
+                                        {text(allocationDetail?.sourceDebtor, 'accountNumber') ? (
+                                            <span className="text-muted-foreground">
+                                                {' '}
+                                                (
+                                                {text(allocationDetail?.sourceDebtor, 'accountNumber')}
+                                                )
+                                            </span>
+                                        ) : null}
+                                    </div>
+                                </div>
+                                <div>
+                                    <Label className="text-muted-foreground text-xs">Debtor Group</Label>
+                                    <div>{groupLabel(allocationDetail?.group, allocationDetail?.groupName) || 'N/A'}</div>
                                 </div>
                                 <div>
                                     <Label className="text-muted-foreground text-xs">Allocation Type</Label>
@@ -971,13 +1136,15 @@ const GroupAllocationModule = () => {
                                 <div>
                                     <Label className="text-muted-foreground text-xs">Status</Label>
                                     <div>
-                                        {allocationDetail?.reversedAt
+                                        {allocationDetail?.reversed === true ||
+                                        allocationDetail?.reversedAt ||
+                                        String(allocationDetail?.status || '').toUpperCase() === 'REVERSED'
                                             ? 'REVERSED'
                                             : allocationDetail?.status || 'ACTIVE'}
                                     </div>
                                 </div>
                                 <div>
-                                    <Label className="text-muted-foreground text-xs">Date</Label>
+                                    <Label className="text-muted-foreground text-xs">Allocation Date</Label>
                                     <div>
                                         {allocationDetail?.allocationDate
                                             ? moment(allocationDetail.allocationDate).format('DD/MM/YYYY')
@@ -1005,24 +1172,34 @@ const GroupAllocationModule = () => {
                                 </div>
                             ) : null}
 
-                            {allocationDetail?.items?.length ? (
+                            {detailRows.length ? (
                                 <div className="space-y-1 border-t pt-2 text-sm">
-                                    <div className="font-semibold">Allocations ({allocationDetail.items.length})</div>
-                                    {allocationDetail.items.map((item, idx) => (
-                                        <div
-                                            key={idx}
-                                            className="flex justify-between border-b py-1 text-xs last:border-0"
-                                        >
-                                            <span>
-                                                {item.invoiceNumber ||
-                                                    item.debtorInvoicingOrderId ||
-                                                    `Invoice ${idx + 1}`}
-                                            </span>
-                                            <span className="font-medium">
-                                                {currencySymbol} {Number(item.allocatedAmount || 0).toFixed(2)}
-                                            </span>
-                                        </div>
-                                    ))}
+                                    <div className="font-semibold">
+                                        Allocations ({allocationDetail?.count ?? detailRows.length})
+                                    </div>
+                                    {detailRows.map((item, idx) => {
+                                        const invoiceNo =
+                                            text(item.invoice, 'invoiceNumber') ||
+                                            item.invoiceNumber ||
+                                            `Invoice ${idx + 1}`;
+                                        const targetDebtor = text(item.targetDebtor, 'name');
+                                        return (
+                                            <div
+                                                key={idx}
+                                                className="flex justify-between border-b py-1 text-xs last:border-0"
+                                            >
+                                                <span>
+                                                    {invoiceNo}
+                                                    {targetDebtor ? (
+                                                        <span className="text-muted-foreground"> — {targetDebtor}</span>
+                                                    ) : null}
+                                                </span>
+                                                <span className="font-medium">
+                                                    {currencySymbol} {Number(item.allocatedAmount || 0).toFixed(2)}
+                                                </span>
+                                            </div>
+                                        );
+                                    })}
                                 </div>
                             ) : null}
                         </div>
@@ -1031,7 +1208,7 @@ const GroupAllocationModule = () => {
                         <Button variant="outline" onClick={() => setDetailId(null)}>
                             Close
                         </Button>
-                        {allocationDetail && !allocationDetail.reversedAt ? (
+                        {allocationDetail && detailCanReverse ? (
                             <Button
                                 className="flex items-center gap-1 bg-red-600 hover:bg-red-700"
                                 onClick={() => {

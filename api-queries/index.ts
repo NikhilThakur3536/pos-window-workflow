@@ -3134,6 +3134,7 @@ export const apiUrls = {
     shortcuts: {
         create: { url: '/api/company/shortcuts/create', method: 'post' },
         list: { url: '/api/company/shortcuts/list', method: 'post' },
+        keys: { url: '/api/company/shortcuts/keys', method: 'post' },
         get: { url: '/api/company/shortcuts/get', method: 'post' },
         update: { url: '/api/company/shortcuts/update', method: 'post' },
     },

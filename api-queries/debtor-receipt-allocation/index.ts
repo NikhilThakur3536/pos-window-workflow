@@ -123,7 +123,30 @@ export interface GroupAllocateInput {
 export interface GroupAllocationBatchItem {
     debtorInvoicingOrderId?: string;
     invoiceNumber?: string;
-    allocatedAmount?: number;
+    allocatedAmount?: number | string;
+    invoice?: GroupAllocationParty | string | null;
+    targetDebtor?: GroupAllocationParty | string | null;
+    sourceDebtor?: GroupAllocationParty | string | null;
+    receipt?: GroupAllocationParty | string | null;
+    group?: GroupAllocationParty | string | null;
+    [key: string]: unknown;
+}
+
+// Party / actor blobs the backend embeds on a batch (receipt, source debtor, group, user).
+
+export interface GroupAllocationParty {
+    id?: string;
+    groupId?: string;
+    groupCode?: string;
+    code?: string;
+    description?: string;
+    name?: string;
+    firstName?: string;
+    surname?: string;
+    accountNumber?: string;
+    referenceNumber?: string;
+    receiptNumber?: string;
+    receiptDate?: string;
     [key: string]: unknown;
 }
 
@@ -148,6 +171,21 @@ export interface GroupAllocationBatch {
     reversedBy?: string | null;
     createdAt?: string;
     items?: GroupAllocationBatchItem[];
+    // Batch view payload: /group/get returns these at the top level and the
+    // allocation lines under rows[] (items[] kept as a fallback shape).
+    rows?: GroupAllocationBatchItem[];
+    receipt?: GroupAllocationParty | string | null;
+    sourceDebtor?: GroupAllocationParty | string | null;
+    group?: GroupAllocationParty | string | null;
+    groupName?: string;
+    invoiceCount?: number;
+    // The list payload counts the number of allocation lines as allocationCount.
+    allocationCount?: number;
+    // The get payload reports the count of allocation rows at the top level.
+    count?: number;
+    allocatedBy?: string;
+    allocatedByUser?: GroupAllocationParty | string | null;
+    reversed?: boolean | string | null;
     [key: string]: unknown;
 }
 

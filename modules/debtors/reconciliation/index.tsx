@@ -37,6 +37,7 @@ import {
     ReconciliationMismatchRow,
     ReconciliationEligibleInvoice,
     ReconciliationSourceType,
+    ReconciliationDebtorRef,
     ReconciliationBatch,
 } from '@/api-queries/debtor-reconciliation';
 import type { ColumnDef } from '@tanstack/react-table';
@@ -57,6 +58,25 @@ import { generateUUIDForData } from '@/utils/helpers';
 interface ReconciliationModuleProps {
     moduleCode: string;
 }
+
+interface DebtorLikeRow {
+    debtorName?: string;
+    accountNumber?: string;
+    debtor?: ReconciliationDebtorRef | null;
+}
+
+// Never show N/A while the backend still gives us a nested debtor object.
+const DebtorCell = ({ row }: { row: DebtorLikeRow }) => {
+    const name = row.debtorName || row.debtor?.name || '';
+    const account = row.accountNumber || row.debtor?.accountNumber || '';
+    if (!name && !account) return <div>N/A</div>;
+    if (!name) return <div>{account}</div>;
+    return (
+        <div>
+            {name} {account ? <span className="text-muted-foreground">({account})</span> : null}
+        </div>
+    );
+};
 
 const ReconciliationModule = ({ moduleCode }: ReconciliationModuleProps) => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
@@ -95,8 +115,9 @@ const ReconciliationModule = ({ moduleCode }: ReconciliationModuleProps) => {
         [companyDebtorId, dateFrom, dateTo, applied, pagination.pageIndex, pagination.pageSize],
     );
 
-    // Queries
-    const summaryQuery = useGetReconciliationSummary(companyDebtorId || applied ? filterPayload : {});
+    // Summary, unmatched and mismatches must always be read with the same
+    // dateFrom / dateTo so the cards, tabs and tables describe one period.
+    const summaryQuery = useGetReconciliationSummary(filterPayload);
     const unmatchedQuery = useGetReconciliationUnmatched(filterPayload);
     const mismatchQuery = useGetReconciliationMismatches(filterPayload);
 
@@ -106,8 +127,14 @@ const ReconciliationModule = ({ moduleCode }: ReconciliationModuleProps) => {
         [mismatchQuery.data],
     );
 
+    // Eligible invoices come from /debtorReconciliation/eligible {sourceType, sourceId}.
     const eligibleQuery = useGetReconciliationEligible(
-        allocateTarget ? { sourceType: allocateTarget.sourceType || 'RECEIPT', sourceId: allocateTarget.id } : null,
+        allocateTarget
+            ? {
+                  sourceType: allocateTarget.sourceType || 'RECEIPT',
+                  sourceId: allocateTarget.sourceId || allocateTarget.id || '',
+              }
+            : null,
     );
     const eligibleInvoices = useMemo(
         () => toEligibleInvoices(eligibleQuery.data?.data),
@@ -186,19 +213,22 @@ const ReconciliationModule = ({ moduleCode }: ReconciliationModuleProps) => {
     };
 
     const reconcilePayload = (approvalToken?: string) => {
-        if (!allocateTarget) return null;
+        const target = allocateTarget;
+        if (!target) return null;
         const allocations = eligibleInvoices
             .filter((invoice) => {
                 const id = invoice.debtorInvoicingOrderId || invoice.id;
-                return id && Number(allocationMap[id] || 0) > 0;
+                return !!id && Number(allocationMap[id] || 0) > 0;
             })
             .map((invoice) => ({
-                debtorInvoicingOrderId: invoice.debtorInvoicingOrderId || invoice.id as string,
-                allocatedAmount: Number(allocationMap[invoice.debtorInvoicingOrderId || (invoice.id as string)] || 0),
+                debtorInvoicingOrderId: (invoice.debtorInvoicingOrderId || invoice.id) as string,
+                allocatedAmount: Number(
+                    allocationMap[invoice.debtorInvoicingOrderId || (invoice.id as string)] || 0,
+                ),
             }));
         return {
-            sourceType: (allocateTarget.sourceType || 'RECEIPT') as ReconciliationSourceType,
-            sourceId: allocateTarget.id,
+            sourceType: (target.sourceType || 'RECEIPT') as ReconciliationSourceType,
+            sourceId: target.sourceId || target.id || '',
             clientDocumentId: generateUUIDForData(),
             allocationDate,
             allocations,
@@ -367,14 +397,36 @@ const ReconciliationModule = ({ moduleCode }: ReconciliationModuleProps) => {
         {
             accessorKey: 'debtorName',
             header: (data) => <TableHeaderToggle {...data}>Debtor</TableHeaderToggle>,
-            cell: ({ row }) => (
-                <div>
-                    {row.original.debtorName || 'N/A'}{' '}
-                    {row.original.accountNumber ? (
-                        <span className="text-muted-foreground">({row.original.accountNumber})</span>
-                    ) : null}
-                </div>
-            ),
+            cell: ({ row }) => <DebtorCell row={row.original} />,
+        },
+        {
+            id: 'tenderBreakdown',
+            header: () => <div>Tender</div>,
+            cell: ({ row }) => {
+                const breakdown = row.original.tenderBreakdown;
+                if (!Array.isArray(breakdown) || !breakdown.length)
+                    return <div className="text-muted-foreground text-xs">No tender recorded</div>;
+                return (
+                    <div className="space-y-0.5 text-xs">
+                        {breakdown.map((tender, idx) => {
+                            const label = tender.tenderType || tender.tender || tender.type || tender.name || 'Tender';
+                            return (
+                                <div key={idx} className="flex justify-between gap-3">
+                                    <span>
+                                        {label}
+                                        {typeof tender.count === 'number' && tender.count > 1
+                                            ? ` x${tender.count}`
+                                            : ''}
+                                    </span>
+                                    <span className="font-medium">
+                                        {currencySymbol} {Number(tender.amount || 0).toFixed(2)}
+                                    </span>
+                                </div>
+                            );
+                        })}
+                    </div>
+                );
+            },
         },
         {
             accessorKey: 'amount',
@@ -431,14 +483,7 @@ const ReconciliationModule = ({ moduleCode }: ReconciliationModuleProps) => {
         {
             accessorKey: 'debtorName',
             header: (data) => <TableHeaderToggle {...data}>Debtor</TableHeaderToggle>,
-            cell: ({ row }) => (
-                <div>
-                    {row.original.debtorName || 'N/A'}{' '}
-                    {row.original.accountNumber ? (
-                        <span className="text-muted-foreground">({row.original.accountNumber})</span>
-                    ) : null}
-                </div>
-            ),
+            cell: ({ row }) => <DebtorCell row={row.original} />,
         },
         {
             accessorKey: 'sourceNumber',
@@ -496,14 +541,7 @@ const ReconciliationModule = ({ moduleCode }: ReconciliationModuleProps) => {
         {
             accessorKey: 'debtorName',
             header: (data) => <TableHeaderToggle {...data}>Debtor</TableHeaderToggle>,
-            cell: ({ row }) => (
-                <div>
-                    {row.original.debtorName || 'N/A'}{' '}
-                    {row.original.accountNumber ? (
-                        <span className="text-muted-foreground">({row.original.accountNumber})</span>
-                    ) : null}
-                </div>
-            ),
+            cell: ({ row }) => <DebtorCell row={row.original} />,
         },
         {
             accessorKey: 'outstandingAmount',
@@ -595,10 +633,11 @@ const ReconciliationModule = ({ moduleCode }: ReconciliationModuleProps) => {
                     <TabsList>
                         <TabsTrigger value="unmatched">
                             <Wallet className="mr-1 h-4 w-4" /> Unmatched (
-                            {summary.unallocatedCount ?? 0})
+                            {unmatchedQuery.data?.data?.count ?? unmatchedRows.length})
                         </TabsTrigger>
                         <TabsTrigger value="mismatches">
-                            <FileWarning className="mr-1 h-4 w-4" /> Mismatches ({summary.mismatchCount ?? 0})
+                            <FileWarning className="mr-1 h-4 w-4" /> Mismatches (
+                            {mismatchQuery.data?.data?.count ?? mismatchRows.length})
                         </TabsTrigger>
                     </TabsList>
 

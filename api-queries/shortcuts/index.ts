@@ -58,6 +58,59 @@ export const useGetShortcutsList = (props: { type?: ShortcutType; limit?: number
     });
 };
 
+// Keyboard definition served by /shortcuts/keys - used to build the Key Combo
+// dropdown in the shortcut form. It is a keyboard layout, not the shortcut list.
+export interface ShortcutKeyOption {
+    code: string;
+    label: string;
+}
+
+export interface ShortcutKeyGroup {
+    group: string;
+    keys: ShortcutKeyOption[];
+}
+
+export interface ShortcutModifier {
+    code: string;
+    label: string;
+    aliases: string[];
+}
+
+export interface ShortcutKeysDefinition {
+    format: string;
+    separator: string;
+    caseSensitive: boolean;
+    canonicalExample: string;
+    modifiers: ShortcutModifier[];
+    keyGroups: ShortcutKeyGroup[];
+    rules: string[];
+    bareKeysAllowed: string[];
+    reservedCombos: string[];
+}
+
+export interface ShortcutKeysResponse {
+    success: boolean;
+    message: string;
+    data: ShortcutKeysDefinition;
+}
+
+export const getShortcutKeys = async () => {
+    return (
+        await axiosInstance({
+            url: apiUrls.shortcuts.keys.url,
+            method: apiUrls.shortcuts.keys.method,
+            data: { status: 'ACTIVE', limit: 50, offset: 0 },
+        })
+    ).data;
+};
+
+export const useGetShortcutKeys = () => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.shortcuts), 'keys'],
+        queryFn: async () => await getShortcutKeys(),
+    });
+};
+
 export const getShortcut = async (id: string) => {
     return (
         await axiosInstance({

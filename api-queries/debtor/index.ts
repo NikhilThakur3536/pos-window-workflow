@@ -82,8 +82,8 @@ export function useDebtor(id: string, enabled = true) {
 // Debtor Create
 // The create endpoint mirrors the debtor record returned by /debtor/get, so it is
 // typed against CompanyDebtor rather than the older CompanyCreditor shape.
-export type CreateDebtorInput = Partial<CompanyDebtor> & {
-    bankingInfo?: Partial<CompanyDebtorBankingInfo>;
+export type CreateDebtorInput = Omit<Partial<CompanyDebtor>, 'CompanyDebtorBankingInfo'> & {
+    CompanyDebtorBankingInfo?: Partial<CompanyDebtorBankingInfo> | null;
 };
 
 export const createDebtorFn = async (payload: CreateDebtorInput) => {

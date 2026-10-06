@@ -24,7 +24,6 @@ const toNumber = (value: number | string | undefined | null) => {
     return Number.isFinite(parsed) ? parsed : 0;
 };
 import { getCompanies, Company } from '@/api-queries/company-details';
-import BankAccountTypeSelect from '@/components/custom-components/bank-account-type-select';
 
 interface AccountInformationFormData {
     accountNumber: string;
@@ -58,11 +57,6 @@ interface AccountInformationFormData {
     billingCompanyId?: string | null;
     terms: string;
     requireTenderOnAccountSale: boolean;
-    bankName?: string;
-    bankAccount?: string;
-    bankBranchCode?: string;
-    bankAccountType?: string;
-    bankEftNumber?: string;
 }
 
 const AccountInformation = ({ debtor, onClose }: { debtor: CompanyDebtor | null; onClose: () => void }) => {
@@ -121,11 +115,6 @@ const AccountInformation = ({ debtor, onClose }: { debtor: CompanyDebtor | null;
         billingCompanyId: debtor?.billingCompanyId ?? companyData.id,
         terms: debtor?.terms ?? 'COD',
         requireTenderOnAccountSale: debtor?.requireTenderOnAccountSale ?? true,
-        bankName: banking?.bankName ?? '',
-        bankAccount: banking?.bankAccount ?? '',
-        bankBranchCode: banking?.bankBranchCode ?? '',
-        bankAccountType: banking?.bankAccountType ?? '',
-        bankEftNumber: banking?.bankEftNumber ?? '',
     });
 
     const { register, handleSubmit, control, watch, reset, setValue } = useForm<AccountInformationFormData>({
@@ -142,11 +131,15 @@ const AccountInformation = ({ debtor, onClose }: { debtor: CompanyDebtor | null;
     const { mutate: updateDebtor } = useUpdateDebtorFn();
 
     const companyDebtorType = watch('companyDebtorType');
+    const useAlternateBillingCompany = watch('useAlternateBillingCompany');
     const showAlternateBilling = companyDebtorType === 'COMPANY_OWNED';
+    // The company list is only relevant once the debtor actually opts into an
+    // alternate biller, so it stays hidden (and unfetched) until then.
+    const showBillingCompanyList = showAlternateBilling && !!useAlternateBillingCompany;
 
     useEffect(() => {
         const fetchCompanies = async () => {
-            if (!showAlternateBilling) return;
+            if (!showBillingCompanyList) return;
 
             setLoadingCompanies(true);
             try {
@@ -161,7 +154,7 @@ const AccountInformation = ({ debtor, onClose }: { debtor: CompanyDebtor | null;
         };
 
         fetchCompanies();
-    }, [showAlternateBilling]);
+    }, [showBillingCompanyList]);
 
     // Send the whole record back, not just the fields on screen. Anything the form does
     // not render is taken from the record the GET returned, so an edit on this tab can
@@ -169,12 +162,9 @@ const AccountInformation = ({ debtor, onClose }: { debtor: CompanyDebtor | null;
     const buildPayload = (data: AccountInformationFormData) => {
         const record: Partial<CompanyDebtor> = debtor ?? {};
         const bankingInfo: Partial<CompanyDebtorBankingInfo> = {
+            // Banking is edited on the Payment Settings tab. Echo the stored
+            // values back unchanged so saving this tab can never blank them.
             ...(banking ?? {}),
-            bankName: data.bankName,
-            bankAccount: data.bankAccount,
-            bankBranchCode: data.bankBranchCode,
-            bankAccountType: data.bankAccountType,
-            bankEftNumber: data.bankEftNumber,
         };
 
         return {
@@ -236,10 +226,13 @@ const AccountInformation = ({ debtor, onClose }: { debtor: CompanyDebtor | null;
             bankers: record.bankers ?? null,
             companyDebtorType: data.companyDebtorType,
             useAlternateBillingCompany: data.useAlternateBillingCompany,
-            billingCompanyId: data.billingCompanyId ?? null,
+            // Never send a biller while the option is switched off.
+            billingCompanyId: data.useAlternateBillingCompany ? (data.billingCompanyId ?? null) : null,
             requireTenderOnAccountSale: data.requireTenderOnAccountSale,
             companyDebtorGroupId: record.companyDebtorGroupId ?? null,
-            bankingInfo,
+            // Same association key /debtor/get returns; banking is edited on the Payment
+            // Settings tab so this echoes the stored values back unchanged.
+            CompanyDebtorBankingInfo: bankingInfo,
         };
     };
 
@@ -358,57 +351,56 @@ const AccountInformation = ({ debtor, onClose }: { debtor: CompanyDebtor | null;
                             </div>
 
                             {showAlternateBilling && (
-                                <>
-                                    <div className="grid grid-cols-3 items-center gap-2">
-                                        <Label className="text-sm">Use Alternate Billing Company</Label>
-                                        <div className="col-span-2">
-                                            <Controller
-                                                name="useAlternateBillingCompany"
-                                                control={control}
-                                                render={({ field }) => (
-                                                    <Checkbox
-                                                        checked={!!field.value}
-                                                        onCheckedChange={field.onChange}
-                                                    />
-                                                )}
-                                            />
-                                        </div>
-                                    </div>
-
-                                    <div className="grid grid-cols-3 items-center gap-2">
-                                        <Label className="text-sm">Billing Company</Label>
+                                <div className="grid grid-cols-3 items-center gap-2">
+                                    <Label className="text-sm">Use Alternate Billing Company</Label>
+                                    <div className="col-span-2">
                                         <Controller
-                                            name="billingCompanyId"
+                                            name="useAlternateBillingCompany"
                                             control={control}
                                             render={({ field }) => (
-                                                <Select onValueChange={field.onChange} value={field.value || undefined}>
-                                                    <SelectTrigger className="col-span-2 h-8 w-full">
-                                                        <SelectValue placeholder="Select billing company" />
-                                                    </SelectTrigger>
-                                                    <SelectContent>
-                                                        {loadingCompanies ? (
-                                                            <SelectItem value="any" disabled>
-                                                                Loading companies...
-                                                            </SelectItem>
-                                                        ) : (
-                                                            companies.map((company) => (
-                                                                <SelectItem key={company.id} value={company.id}>
-                                                                    {company.companyName || company.companyName}
-                                                                </SelectItem>
-                                                            ))
-                                                        )}
-                                                        {companyData.id &&
-                                                            !companies.some((c) => c.id === companyData.id) && (
-                                                                <SelectItem value={companyData.id}>
-                                                                    {companyData.name} (Current)
-                                                                </SelectItem>
-                                                            )}
-                                                    </SelectContent>
-                                                </Select>
+                                                <Checkbox
+                                                    checked={!!field.value}
+                                                    onCheckedChange={field.onChange}
+                                                />
                                             )}
                                         />
                                     </div>
-                                </>
+                                </div>
+                            )}
+
+                            {showBillingCompanyList && (
+                                <div className="grid grid-cols-3 items-center gap-2">
+                                    <Label className="text-sm">Billing Company</Label>
+                                    <Controller
+                                        name="billingCompanyId"
+                                        control={control}
+                                        render={({ field }) => (
+                                            <Select onValueChange={field.onChange} value={field.value || undefined}>
+                                                <SelectTrigger className="col-span-2 h-8 w-full">
+                                                    <SelectValue placeholder="Select billing company" />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    {loadingCompanies ? (
+                                                        <SelectItem value="any" disabled>
+                                                            Loading companies...
+                                                        </SelectItem>
+                                                    ) : (
+                                                        companies.map((company) => (
+                                                            <SelectItem key={company.id} value={company.id}>
+                                                                {company.companyName || company.companyName}
+                                                            </SelectItem>
+                                                        ))
+                                                    )}
+                                                    {companyData.id && !companies.some((c) => c.id === companyData.id) && (
+                                                        <SelectItem value={companyData.id}>
+                                                            {companyData.name} (Current)
+                                                        </SelectItem>
+                                                    )}
+                                                </SelectContent>
+                                            </Select>
+                                        )}
+                                    />
+                                </div>
                             )}
 
                             <div className="grid grid-cols-3 items-center gap-2">
@@ -693,54 +685,6 @@ const AccountInformation = ({ debtor, onClose }: { debtor: CompanyDebtor | null;
                                     </Select>
                                     <Input {...register('deliveryRoute')} className="h-8 flex-1" />
                                 </div>
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    <Card className="flex-1 gap-0 overflow-hidden py-0 pb-2">
-                        <CardHeader className="mb-2 gap-0 bg-white px-4 py-1">
-                            <CardTitle className="text-sm">Banking Information</CardTitle>
-                        </CardHeader>
-                        <CardContent className="grid gap-2 p-4 py-0">
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="bankName" className="text-sm">
-                                    Bank Name
-                                </Label>
-                                <Input id="bankName" {...register('bankName')} className="col-span-2 h-8" />
-                            </div>
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="bankAccount" className="text-sm">
-                                    Bank Account
-                                </Label>
-                                <Input id="bankAccount" {...register('bankAccount')} className="col-span-2 h-8" />
-                            </div>
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="bankBranchCode" className="text-sm">
-                                    Branch Code
-                                </Label>
-                                <Input id="bankBranchCode" {...register('bankBranchCode')} className="col-span-2 h-8" />
-                            </div>
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="bankAccountType" className="text-sm">
-                                    Bank Account Type
-                                </Label>
-                                <Controller
-                                    name="bankAccountType"
-                                    control={control}
-                                    render={({ field }) => (
-                                        <BankAccountTypeSelect
-                                            value={field.value}
-                                            onValueChange={field.onChange}
-                                            className="col-span-2 h-8 w-full"
-                                        />
-                                    )}
-                                />
-                            </div>
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="bankEftNumber" className="text-sm">
-                                    Bank EFT Number
-                                </Label>
-                                <Input id="bankEftNumber" {...register('bankEftNumber')} className="col-span-2 h-8" />
                             </div>
                         </CardContent>
                     </Card>

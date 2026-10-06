@@ -117,7 +117,9 @@ const PaymentSettings = ({ debtor, onClose }: { debtor: CompanyDebtor | null; on
             {
                 debtorId: debtor.id,
                 ...record,
-                bankingInfo,
+                // The update DTO reads the banking block under the same association key
+                // /debtor/get returns (CompanyDebtorBankingInfo), not `bankingInfo`.
+                CompanyDebtorBankingInfo: bankingInfo,
             },
             {
                 onSuccess: () => {

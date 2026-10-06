@@ -142,34 +142,63 @@ const DebtorReceiptAllocations = () => {
             },
         },
         {
+            accessorKey: 'status',
+            header: (data) => <TableHeaderToggle {...data}>Status</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const isReversal = row.original.allocationType === 'REVERSAL';
+                const isActive = String(row.original.status || 'ACTIVE').toUpperCase() === 'ACTIVE';
+                const label = isReversal
+                    ? 'REVERSAL'
+                    : isActive
+                      ? 'ACTIVE'
+                      : String(row.original.status || '').toUpperCase();
+                return (
+                    <span
+                        className={`rounded px-2 py-0.5 text-xs font-semibold ${
+                            isReversal || !isActive ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'
+                        }`}
+                    >
+                        {label || 'N/A'}
+                    </span>
+                );
+            },
+        },
+        {
             id: 'actions',
             header: () => <div className="text-center">Actions</div>,
-            cell: ({ row }) => (
-                <div className="flex items-center justify-center gap-1">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={(e) => {
-                            if (
-                                hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS.ALLOCATIONS.code, [
-                                    SYSTEM_PERMISSIONS.DELETE,
-                                ])
-                            ) {
-                                e.preventDefault();
-                                setSelectedItem(row.original);
-                                setIsDeleteOpen(true);
-                            } else {
-                                setIsPermissionDeniedOpen(true);
-                                return;
-                            }
-                        }}
-                        title="Reverse Payment"
-                        className="text-red-600 hover:bg-red-50 hover:text-red-700"
-                    >
-                        <ArrowLeftRight className="h-4 w-4" /> Reverse Payment
-                    </Button>
-                </div>
-            ),
+            cell: ({ row }) => {
+                const isReversal = row.original.allocationType === 'REVERSAL';
+                const isActive = String(row.original.status || 'ACTIVE').toUpperCase() === 'ACTIVE';
+                // Reversal rows are audit history only - they carry no reverse action.
+                if (isReversal || !isActive)
+                    return <div className="text-center text-muted-foreground text-xs">-</div>;
+                return (
+                    <div className="flex items-center justify-center gap-1">
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={(e) => {
+                                if (
+                                    hasPermission(userGroupPermissions, SYSTEM_MODULES.DEBTORS.ALLOCATIONS.code, [
+                                        SYSTEM_PERMISSIONS.DELETE,
+                                    ])
+                                ) {
+                                    e.preventDefault();
+                                    setSelectedItem(row.original);
+                                    setIsDeleteOpen(true);
+                                } else {
+                                    setIsPermissionDeniedOpen(true);
+                                    return;
+                                }
+                            }}
+                            title="Reverse Payment"
+                            className="text-red-600 hover:bg-red-50 hover:text-red-700"
+                        >
+                            <ArrowLeftRight className="h-4 w-4" /> Reverse Payment
+                        </Button>
+                    </div>
+                );
+            },
         },
     ];
 

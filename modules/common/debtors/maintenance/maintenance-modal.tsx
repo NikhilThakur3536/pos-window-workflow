@@ -1,5 +1,7 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
+import { cn } from '@/lib/utils';
+import { useState } from 'react';
 import AccountDetails from './maintenance-actions/account-details';
 import MultipleContacts from './maintenance-actions/mutilple-contacts';
 import RecurringCharges from './maintenance-actions/recurring-charges';
@@ -26,6 +28,10 @@ export default function MaintenanceModal({ isOpen, onClose, debtor, isLoading }:
     const isEditMode = !!debtor;
     const title = isEditMode ? 'Update Debtor' : 'Add New Debtor';
 
+    // Panels are force-mounted (and only hidden) so that switching tabs never
+    // discards work already typed into another tab.
+    const [activeTab, setActiveTab] = useState('account');
+
     return (
         <Dialog open={isOpen} onOpenChange={onClose}>
             <DialogContent className="flex h-[95vh] w-[80vw] !max-w-none flex-col gap-2 overflow-hidden p-0">
@@ -35,7 +41,11 @@ export default function MaintenanceModal({ isOpen, onClose, debtor, isLoading }:
                     </div>
                 </DialogHeader>
 
-                <Tabs defaultValue="account" className="flex flex-1 flex-col px-4">
+                <Tabs
+                    value={activeTab}
+                    onValueChange={setActiveTab}
+                    className="flex flex-1 flex-col px-4"
+                >
                     <TabsList className="flex h-7 flex-none rounded-none border-b border-gray-200 bg-gray-50 p-0">
                         {DebtorMaintenanceMenu.map((tab) => (
                             <TabsTrigger
@@ -49,7 +59,11 @@ export default function MaintenanceModal({ isOpen, onClose, debtor, isLoading }:
                     </TabsList>
 
                     <div className="mt-2 flex h-full flex-1 flex-col">
-                        <TabsContent value="account" className="h-full overflow-hidden">
+                        <TabsContent
+                            value="account"
+                            forceMount
+                            className={cn('h-full overflow-hidden', activeTab !== 'account' && 'hidden')}
+                        >
                             {isLoading ? (
                                 <div className="flex h-full items-center justify-center">
                                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -59,16 +73,32 @@ export default function MaintenanceModal({ isOpen, onClose, debtor, isLoading }:
                             )}
                         </TabsContent>
 
-                        <TabsContent value="contacts" className="h-full overflow-hidden">
+                        <TabsContent
+                            value="contacts"
+                            forceMount
+                            className={cn('h-full overflow-hidden', activeTab !== 'contacts' && 'hidden')}
+                        >
                             <MultipleContacts />
                         </TabsContent>
-                        <TabsContent value="recurring" className="h-full overflow-hidden">
+                        <TabsContent
+                            value="recurring"
+                            forceMount
+                            className={cn('h-full overflow-hidden', activeTab !== 'recurring' && 'hidden')}
+                        >
                             <RecurringCharges />
                         </TabsContent>
-                        <TabsContent value="b2b" className="h-full overflow-hidden">
+                        <TabsContent
+                            value="b2b"
+                            forceMount
+                            className={cn('h-full overflow-hidden', activeTab !== 'b2b' && 'hidden')}
+                        >
                             <B2BEDI />
                         </TabsContent>
-                        <TabsContent value="departments" className="h-full overflow-hidden">
+                        <TabsContent
+                            value="departments"
+                            forceMount
+                            className={cn('h-full overflow-hidden', activeTab !== 'departments' && 'hidden')}
+                        >
                             <StoreDepartments />
                         </TabsContent>
                     </div>

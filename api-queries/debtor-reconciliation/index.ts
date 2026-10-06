@@ -82,6 +82,23 @@ export function useGetReconciliationSummary(props: ReconciliationFilters) {
 
 // --------------------------------------- Unmatched ---------------------------------------
 
+export interface ReconciliationDebtorRef {
+    id?: string;
+    name?: string;
+    accountNumber?: string;
+    [key: string]: unknown;
+}
+
+export interface ReconciliationTenderLine {
+    tenderType?: string;
+    tender?: string;
+    type?: string;
+    name?: string;
+    amount?: number;
+    count?: number;
+    [key: string]: unknown;
+}
+
 export interface ReconciliationSourceRow {
     id?: string;
     sourceId?: string;
@@ -93,6 +110,8 @@ export interface ReconciliationSourceRow {
     companyDebtorId?: string;
     debtorName?: string;
     accountNumber?: string;
+    debtor?: ReconciliationDebtorRef | null;
+    tenderBreakdown?: ReconciliationTenderLine[];
     amount?: number;
     sourceAmount?: number;
     allocatedAmount?: number;
@@ -161,6 +180,7 @@ export interface ReconciliationMismatchRow {
     companyDebtorId?: string;
     debtorName?: string;
     accountNumber?: string;
+    debtor?: ReconciliationDebtorRef | null;
     sourceType?: ReconciliationSourceType;
     sourceId?: string;
     sourceNumber?: string;
@@ -205,6 +225,7 @@ export interface ReconciliationEligibleInvoice {
     companyDebtorId?: string;
     debtorName?: string;
     accountNumber?: string;
+    debtor?: ReconciliationDebtorRef | null;
     outstandingAmount?: number;
     unallocatedAmount?: number;
     invoiceTotal?: number;

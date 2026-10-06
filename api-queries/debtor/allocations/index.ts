@@ -36,6 +36,9 @@ export interface DebtorAllocationDetails {
     createdAt: string;
     updatedAt: string;
     status: 'ACTIVE' | 'INACTIVE';
+    // REVERSAL rows are audit history only - they must never be rendered or
+    // actioned as a normal active allocation.
+    allocationType?: 'SINGLE' | 'GROUP' | 'REVERSAL';
 }
 
 export interface GetDebtorAllocationResponse {

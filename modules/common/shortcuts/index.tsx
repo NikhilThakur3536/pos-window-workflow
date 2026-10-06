@@ -14,8 +14,9 @@ import {
     DialogHeader,
     DialogTitle,
 } from '@/components/ui/dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
+import { MultiSelect } from '@/components/ui/Multi-select';
 import { DataTable } from '@/components/dynamic-table/data-table';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
@@ -26,9 +27,11 @@ import {
     useGetShortcutsList,
     useCreateShortcut,
     useUpdateShortcut,
+    useGetShortcutKeys,
     SHORTCUT_TYPES,
     type ShortcutRecord,
     type ShortcutType,
+    type ShortcutKeysDefinition,
 } from '@/api-queries/shortcuts';
 import { useGetCompanyMenuList, type CompanyMenuItem } from '@/api-queries/menu';
 import { useGetTills, type TillDetails } from '@/api-queries/masters/tills';
@@ -308,6 +311,119 @@ const ShortcutManagement = () => {
     );
 };
 
+// Canonicalises a modifier token the way the server does (CTRL/SHIFT/ALT/META).
+const MODIFIER_BY_CODE: Record<string, string> = {
+    CTRL: 'CTRL',
+    CONTROL: 'CTRL',
+    SHIFT: 'SHIFT',
+    ALT: 'ALT',
+    OPTION: 'ALT',
+    META: 'META',
+    CMD: 'META',
+    COMMAND: 'META',
+    WIN: 'META',
+    WINDOWS: 'META',
+};
+
+const parseCombo = (combo: string): { modifiers: string[]; key: string } => {
+    const parts = (combo || '')
+        .split('+')
+        .map((part) => part.trim().toUpperCase())
+        .filter(Boolean);
+    const modifiers: string[] = [];
+    let key = '';
+    for (const part of parts) {
+        const canonical = MODIFIER_BY_CODE[part];
+        // A known modifier is always a modifier; the first non-modifier is the
+        // key, and any later token simply replaces it (keeps "CTRL" as modifier
+        // + no key while the user is still composing).
+        if (canonical && !key) modifiers.push(canonical);
+        else key = canonical || part;
+    }
+    return { modifiers, key };
+};
+
+// Key Combo picker. The dropdown keys come from POST /api/company/shortcuts/keys
+// (a keyboard definition: modifiers, grouped keys and reserved combos) and the
+// selection is composed back into the keyCombo field as MODIFIER+MODIFIER+KEY.
+const KeyComboField = ({ value, onChange }: { value: string; onChange: (next: string) => void }) => {
+    const keysQuery = useGetShortcutKeys();
+    const definition: ShortcutKeysDefinition | undefined = keysQuery.data?.data;
+
+    const { modifiers, key } = useMemo(() => parseCombo(value), [value]);
+
+    const modifierOptions = useMemo(
+        () => (definition?.modifiers || []).map((m) => ({ value: m.code, label: m.label })),
+        [definition],
+    );
+
+    const compose = (nextModifiers: string[], nextKey: string) => {
+        const combo = [...nextModifiers, nextKey].filter(Boolean).join('+');
+        if (combo && definition?.reservedCombos?.includes(combo)) {
+            toast.error(`"${combo}" is a reserved browser/OS combination.`);
+            return;
+        }
+        onChange(combo);
+    };
+
+    const handleModifiersChange = (next: string[]) => {
+        if (key) {
+            compose(next, key);
+        } else {
+            onChange(next.join('+'));
+        }
+    };
+
+    const handleKeyChange = (nextKey: string) => {
+        if (!nextKey) return;
+        if (!modifiers.length && !definition?.bareKeysAllowed?.includes(nextKey)) {
+            toast.error('Non-function keys need at least one modifier (CTRL/SHIFT/ALT/META).');
+        }
+        compose(modifiers, nextKey);
+    };
+
+    return (
+        <div>
+            <Input
+                className="mt-1 font-mono"
+                placeholder="F3 or SHIFT+F5"
+                value={value}
+                onChange={(e) => onChange(e.target.value)}
+            />
+            <div className="mt-1 flex gap-2">
+                <MultiSelect
+                    options={modifierOptions}
+                    value={modifiers}
+                    onChange={handleModifiersChange}
+                    placeholder="Modifiers"
+                    className="h-8 min-w-0 flex-1"
+                />
+                <Select value={key} onValueChange={handleKeyChange}>
+                    <SelectTrigger className="h-8 flex-1">
+                        <SelectValue placeholder="Key" />
+                    </SelectTrigger>
+                    <SelectContent>
+                        {(definition?.keyGroups || []).map((group) => (
+                            <SelectGroup key={group.group}>
+                                <SelectLabel>{group.group}</SelectLabel>
+                                {group.keys.map((option) => (
+                                    <SelectItem key={option.code} value={option.code}>
+                                        {option.label}
+                                    </SelectItem>
+                                ))}
+                            </SelectGroup>
+                        ))}
+                    </SelectContent>
+                </Select>
+            </div>
+            <p className="mt-1 text-[11px] text-muted-foreground">
+                Format: {definition?.format || 'MODIFIER+MODIFIER+KEY'}
+                {definition?.canonicalExample ? ` · e.g. ${definition.canonicalExample}` : ''}
+            </p>
+        </div>
+    );
+};
+
 interface ShortcutFormDialogProps {
     open: boolean;
     onClose: () => void;
@@ -406,12 +522,7 @@ const ShortcutFormDialog = ({ open, onClose, editTarget, menus, menuDisplayLabel
                         </div>
                         <div>
                             <Label className="text-sm font-medium">Key Combo</Label>
-                            <Input
-                                className="mt-1 font-mono"
-                                placeholder="F3 or SHIFT+F5"
-                                value={keyCombo}
-                                onChange={(e) => setKeyCombo(e.target.value)}
-                            />
+                            <KeyComboField value={keyCombo} onChange={setKeyCombo} />
                         </div>
                     </div>
 
