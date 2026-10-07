@@ -64,7 +64,6 @@ import {
     StockDisposition,
 } from '@/api-queries/nst';
 import NSTPickerDialog from '@/modules/common/nst/nst-picker-dialog';
-import { useCheckCashOfficePaymentRouting, CashOfficePaymentRoutingResult } from '@/api-queries/cash-office';
 import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approval-required';
 import ApprovalDialog from '@/components/approval/ApprovalDialog';
 import OverrideReasonDialog from '@/components/approval/override-reason-dialog';
@@ -72,7 +71,6 @@ import { useOverrideReason } from '@/hooks/use-override-reason';
 import { useNegativeStockOverride, getNegativeStockLines } from '@/hooks/use-negative-stock-override';
 import NegativeStockOverrideDialog from './negative-stock-override-dialog';
 import { useGetSecurityActions } from '@/api-queries/security';
-import { useRouter } from 'next/router';
 import { useResolvePricingMatrix } from '@/api-queries/pricing-policy';
 import { useActiveTillSession, getTillBalanceStatus, isTillSessionActive } from '@/api-queries/till-session';
 import { useTillSessionState } from '@/stores/till-session.store';
@@ -124,7 +122,6 @@ export interface PaymentSuccessType {
 
 export default function POSScreen() {
     const queryClient = useQueryClient();
-    const router = useRouter();
     const [isLoading, setIsLoading] = useState(false);
 
     const isOnline = useNetworkStore((state) => state?.online);
@@ -276,13 +273,9 @@ export default function POSScreen() {
     const [fastScanMode, setFastScanMode] = useState(true);
     const [pendingBarcode, setPendingBarcode] = useState('');
     const [showPaymentScreen, setShowPaymentScreen] = useState(false);
-    const [cashOfficeRouting, setCashOfficeRouting] = useState<CashOfficePaymentRoutingResult | null>(null);
-    const [isCheckingCashOfficeRouting, setIsCheckingCashOfficeRouting] = useState(false);
     console.log('cartitems', cartItems);
 
     const { mutate: createCashSales, isPending } = useCreateCashSales(isOnline);
-    const { mutate: checkCashOfficePaymentRouting, isPending: isCashOfficeRoutingPending } =
-        useCheckCashOfficePaymentRouting();
     const { approval, openApproval, closeApproval, setApproval } = useApprovalRequired();
     // Tokens granted by the supervisor, keyed by the action code the 428 reported. A
     // single sale can need more than one (e.g. a discount override and a negative
@@ -1158,9 +1151,6 @@ const handleSelectProductForForm = useCallback(
             toast.error('Cart is empty. Please add products before accepting payment.');
             return;
         }
-        if (isCheckingCashOfficeRouting) {
-            return;
-        }
 
         // Refresh the pricing-matrix override state so the reason /
         // securityRequestReference decision in the payment payload is up to date.
@@ -1181,36 +1171,11 @@ const handleSelectProductForForm = useCallback(
             return;
         }
 
-        setIsCheckingCashOfficeRouting(true);
-        checkCashOfficePaymentRouting(
-            {
-                invoiceAmount: total,
-                ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
-            },
-            {
-                onSuccess: (res) => {
-                    setIsCheckingCashOfficeRouting(false);
-                    const result = res?.data;
-                    if (result?.route === 'CASH_OFFICE') {
-                        setCashOfficeRouting(result);
-                        return;
-                    }
-                    setShowPaymentScreen(true);
-                },
-                onError: () => {
-                    // Fail-open: when routing cannot be determined the POS
-                    // collection is still allowed.
-                    setIsCheckingCashOfficeRouting(false);
-                    setShowPaymentScreen(true);
-                },
-            },
-        );
+        // Cash Sale payments are always collected on the till; they are never
+        // routed to the Cash Office Payment Collection screen.
+        setShowPaymentScreen(true);
     }, [
         cartItems.length,
-        total,
-        selectedDebtor,
-        isCheckingCashOfficeRouting,
-        checkCashOfficePaymentRouting,
         activeTillSessionQuery.isFetched,
         activeTillSessionQuery.isError,
         activeTillSession,
@@ -1231,8 +1196,6 @@ const handleSelectProductForForm = useCallback(
         setAppliedPromotionDiscount(0);
         setBarcodeSessionActive(false);
         setFastScanMode(false);
-        setCashOfficeRouting(null);
-        setIsCheckingCashOfficeRouting(false);
         hasDiscountOverrideRef.current = false;
         setHasDiscountOverride(false);
         overrideReasonRef.current = null;
@@ -2587,11 +2550,8 @@ const handleSelectProductForForm = useCallback(
                                     className="flex-1 bg-green-600 text-white hover:bg-green-700"
                                     size="lg"
                                     onClick={handleAcceptPayment}
-                                    disabled={isCashOfficeRoutingPending || isCheckingCashOfficeRouting}
                                 >
-                                    {isCashOfficeRoutingPending || isCheckingCashOfficeRouting
-                                        ? 'Checking...'
-                                        : 'Accept'}
+                                    Accept
                                 </Button>
 
                                 <SuspendSale onClick={handleSuspendPayment} isCartEmpty={cartItems?.length || 0} />
@@ -2855,56 +2815,6 @@ const handleSelectProductForForm = useCallback(
                     </div>
                 </DialogContent>
             </Dialog>
-
-            {cashOfficeRouting && (
-                <Dialog
-                    open={!!cashOfficeRouting}
-                    onOpenChange={(open) => {
-                        if (!open) setCashOfficeRouting(null);
-                    }}
-                >
-                    <DialogContent className="sm:max-w-md">
-                        <DialogHeader>
-                            <DialogTitle>Payment must be collected at Cash Office</DialogTitle>
-                        </DialogHeader>
-                        <div className="space-y-4 py-4">
-                            <p className="text-muted-foreground text-sm">
-                                This sale of{' '}
-                                <span className="font-semibold">
-                                    {currencySymbol} {cashOfficeRouting.invoiceAmount.toFixed(2)}
-                                </span>{' '}
-                                exceeds the Cash Office payment threshold of{' '}
-                                <span className="font-semibold">
-                                    {currencySymbol} {cashOfficeRouting.thresholdAmount.toFixed(2)}
-                                </span>
-                                . Payment cannot be collected at this till.
-                            </p>
-
-                            <div className="mt-4 flex gap-2">
-                                <Button variant="outline" className="flex-1" onClick={() => setCashOfficeRouting(null)}>
-                                    Close
-                                </Button>
-                                <Button
-                                    className="flex-1"
-                                    onClick={() => {
-                                        setCashOfficeRouting(null);
-                                        router.push({
-                                            pathname: '/operations/cash-office/payment-collection',
-                                            query: {
-                                                invoiceAmount: cashOfficeRouting.invoiceAmount.toFixed(2),
-                                                ...(selectedDebtor?.id ? { companyDebtorId: selectedDebtor.id } : {}),
-                                                ...(selectedDebtor?.name ? { debtorName: selectedDebtor.name } : {}),
-                                            },
-                                        });
-                                    }}
-                                >
-                                    Go to Cash Office
-                                </Button>
-                            </div>
-                        </div>
-                    </DialogContent>
-                </Dialog>
-            )}
 
             <ApprovalDialog
                 open={openApproval}

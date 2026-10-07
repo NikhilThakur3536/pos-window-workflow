@@ -8,16 +8,9 @@ import { Checkbox } from '@/components/ui/checkbox';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import { CompanyDebtor, CompanyDebtorBankingInfo } from '@/types/creditor.types';
 import { useUpdateDebtorFn } from '@/api-queries/debtor';
+import { toNumber } from '@/utils/helpers';
 import BankAccountTypeSelect from '@/components/custom-components/bank-account-type-select';
 import { toast } from 'sonner';
-
-// react-hook-form returns NaN for an emptied number input, and NaN survives
-// cleanDataPayload (it is not '' / null / undefined) but serialises to a JSON
-// null, which wiped the saved value.
-const toNumber = (value: number | string | undefined | null) => {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : 0;
-};
 
 // Bank Proof Of Payment is a checkbox on screen but a boolean column in the API.
 const toBool = (value: string | boolean | undefined | null) => (typeof value === 'boolean' ? value : value === 'true');

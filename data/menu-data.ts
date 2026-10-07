@@ -118,6 +118,7 @@ export const getMenuData = (
         SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.DASHBOARD.code,
         SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.TILL_HANDOVERS.code,
         SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.CASH_OFFICE_RECEIPTS.code,
+        SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.PAYMENT_COLLECTION.code,
         SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.PAYMENTS_AND_TRANSFERS.code,
         SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.BANK_DEPOSITS_AND_WITHDRAWALS.code,
         SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.RECONCILIATION_AND_CLOSING.code,
@@ -146,6 +147,15 @@ export const getMenuData = (
             : []),
         ...(isMenuPermission(SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.CASH_OFFICE_RECEIPTS.code)
             ? [{ label: 'Cash Office Receipts', href: '/operations/cash-office/receipts', icon: Receipt }]
+            : []),
+        ...(isMenuPermission(SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.PAYMENT_COLLECTION.code)
+            ? [
+                  {
+                      label: 'Payment Collection',
+                      href: '/operations/cash-office/payment-collection',
+                      icon: HandCoins,
+                  },
+              ]
             : []),
         ...(isMenuPermission(SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.PAYMENTS_AND_TRANSFERS.code)
             ? [

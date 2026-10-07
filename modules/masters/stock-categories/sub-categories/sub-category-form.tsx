@@ -26,6 +26,7 @@ import { useGetCategories } from '@/api-queries/categories';
 import { TaxRateDetails, useGetTaxRates } from '@/api-queries/company-details/tax-rates';
 import { cleanDataPayload } from '@/utils/helpers';
 import SelectPopover from '@/components/select-popover';
+import ImageManager from '@/components/image-manager';
 
 interface SubCategoryFormProps {
     open: boolean;
@@ -235,6 +236,21 @@ const SubCategoryForm = ({ open, editData, onClose }: SubCategoryFormProps) => {
                                     />
                                 </div>
                             </div>
+
+                            {editData ? (
+                                <div className="flex items-start gap-4">
+                                    <Label className="min-w-[120px] pt-1 text-sm font-medium">Images</Label>
+                                    <div className="flex-1">
+                                        <ImageManager
+                                            mode="managed"
+                                            scope="category"
+                                            scopeType="SUBCATEGORY"
+                                            scopeId={editData.id}
+                                            helperText="Upload, reorder, set the primary image, or delete sub-category images. Changes apply immediately."
+                                        />
+                                    </div>
+                                </div>
+                            ) : null}
                         </div>
 
                         <div className="flex justify-end gap-3">

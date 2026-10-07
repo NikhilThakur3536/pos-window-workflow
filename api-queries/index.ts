@@ -1197,6 +1197,10 @@ export const apiUrls = {
             url: (stockId: string) => `/api/company/companyStockDetails/${stockId}`,
             method: 'delete',
         },
+        updateImages: {
+            url: '/api/company/companyStockDetails/update',
+            method: 'post',
+        },
     },
     stockInventories: {
         list: {
@@ -1377,6 +1381,46 @@ export const apiUrls = {
         },
         delete: {
             url: '/api/company/stockSubCategory/delete/',
+            method: 'post',
+        },
+    },
+    productImages: {
+        upload: {
+            url: '/api/company/productImages/upload',
+            method: 'post',
+        },
+        list: {
+            url: '/api/company/productImages/list',
+            method: 'post',
+        },
+        updateOrder: {
+            url: '/api/company/productImages/update-order',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/productImages/delete',
+            method: 'post',
+        },
+    },
+    categoryImages: {
+        upload: {
+            url: '/api/company/categoryImages/upload',
+            method: 'post',
+        },
+        list: {
+            url: '/api/company/categoryImages/list',
+            method: 'post',
+        },
+        updateOrder: {
+            url: '/api/company/categoryImages/update-order',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/categoryImages/get',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/categoryImages/delete',
             method: 'post',
         },
     },

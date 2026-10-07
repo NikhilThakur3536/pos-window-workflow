@@ -16,13 +16,7 @@ import {
 import { useCreateDebtorFn, useUpdateDebtorFn } from '@/api-queries/debtor';
 import { toast } from 'sonner';
 import moment from 'moment-timezone';
-
-// An emptied number input gives NaN, which cleanDataPayload keeps and JSON turns
-// into null - that silently wiped the saved value.
-const toNumber = (value: number | string | undefined | null) => {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : 0;
-};
+import { toNumber } from '@/utils/helpers';
 import { getCompanies, Company } from '@/api-queries/company-details';
 
 interface AccountInformationFormData {

@@ -739,12 +739,13 @@ export interface CashOfficeReceiptPayment {
 }
 
 export interface CreateCashOfficeReceiptInput {
+    cashOfficeId: string;
     cashOfficeSessionId: string;
     debtorInvoicingOrderId: string;
     companyDebtorId: string;
+    tenderTypeId: string;
     amount: number;
-    payments: CashOfficeReceiptPayment[];
-    reason?: string;
+    reference?: string;
     clientDocumentId?: string;
     /** Supervisor token issued by a 428 APPROVAL_REQUIRED response. */
     approvalToken?: string;

@@ -9,14 +9,8 @@ import AcceptHintActions from '@/components/custom-components/accept-hints-actio
 import { useUpdateDebtorFn } from '@/api-queries/debtor';
 import { CompanyDebtor, CompanyDebtorSetting } from '@/types/creditor.types';
 import { useGetActiveDebtorGroups, debtorGroupLabel } from '@/api-queries/debtor/company-debtor-group';
+import { toNumber } from '@/utils/helpers';
 import { toast } from 'sonner';
-
-// react-hook-form yields NaN for an emptied number input; NaN passes
-// cleanDataPayload but serialises to JSON null and wipes the saved value.
-const toNumber = (value: number | string | undefined | null) => {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : 0;
-};
 
 interface AdditionalInformationFormData {
     debtorGroup?: string;

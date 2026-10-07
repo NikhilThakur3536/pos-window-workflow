@@ -1859,10 +1859,12 @@ const AccountSales = () => {
 
     // ADDED: controls the new "COD Payment" popup that intercepts submission for COD debtors
     const [isCodPaymentDialogOpen, setIsCodPaymentDialogOpen] = useState(false);
-    // Payment routing: when the invoice amount exceeds the Cash Office threshold
-    // the payment must be collected at the Cash Office, not at the POS.
-    const [cashOfficeRouting, setCashOfficeRouting] = useState<CashOfficePaymentRoutingResult | null>(null);
-    const [isCheckingCashOfficeRouting, setIsCheckingCashOfficeRouting] = useState(false);
+    // Payment routing: when the created invoice's outstanding amount exceeds the Cash Office
+    // threshold, the payment must be collected at the Cash Office, not at the POS.
+    const [cashOfficeRouting, setCashOfficeRouting] = useState<{
+        result: CashOfficePaymentRoutingResult;
+        invoice: AccountSalesDetails;
+    } | null>(null);
     // ----------------- Modals End -----------------
 
     const companyDebtorId = watch('companyDebtorId');
@@ -3186,7 +3188,25 @@ const response = await pricingMatrixMutation.mutateAsync({
                             cartItems: data.data.DebtorInvoicingOrderItems,
                             accountNumber: data.data.CompanyDebtor.accountNumber,
                         });
-                        setShowPrintPrompt(true);
+                        // The invoice is created: route the outstanding balance to the Cash
+                        // Office when the rules say so (amount above the threshold). Any other
+                        // outcome (POS or error) falls back to the normal print prompt.
+                        checkCashOfficePaymentRouting(
+                            {
+                                invoiceAmount: Number(data.data?.outstandingAmount ?? 0),
+                                ...(data.data?.companyDebtorId ? { companyDebtorId: data.data.companyDebtorId } : {}),
+                            },
+                            {
+                                onSuccess: (res) => {
+                                    if (res?.data?.route === 'CASH_OFFICE' && data.data?.id) {
+                                        setCashOfficeRouting({ result: res.data, invoice: data.data });
+                                        return;
+                                    }
+                                    setShowPrintPrompt(true);
+                                },
+                                onError: () => setShowPrintPrompt(true),
+                            },
+                        );
                     } else {
                         setPendingPrintData({
                             accountSales: asValues,
@@ -3515,34 +3535,8 @@ const response = await pricingMatrixMutation.mutateAsync({
                 return;
             }
 
-            // Before collecting the invoice payment, check whether the amount
-            // must be routed to the Cash Office (amount above the threshold).
-            if (isOnline && !isCheckingCashOfficeRouting) {
-                setIsCheckingCashOfficeRouting(true);
-                checkCashOfficePaymentRouting(
-                    {
-                        invoiceAmount: payableAmount,
-                        ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
-                    },
-                    {
-                        onSuccess: (res) => {
-                            setIsCheckingCashOfficeRouting(false);
-                            const result = res?.data;
-                            if (result?.route === 'CASH_OFFICE') {
-                                setCashOfficeRouting(result);
-                                return;
-                            }
-                            setIsCodPaymentDialogOpen(true);
-                        },
-                        onError: () => {
-                            setIsCheckingCashOfficeRouting(false);
-                            setIsCodPaymentDialogOpen(true);
-                        },
-                    },
-                );
-                return;
-            }
-
+            // COD payments are always collected at the POS; the amount-routing check for
+            // any outstanding balance happens after the invoice is created (see onSuccessHandler).
             setIsCodPaymentDialogOpen(true);
             return;
         }
@@ -3952,39 +3946,49 @@ const response = await pricingMatrixMutation.mutateAsync({
                             </DialogHeader>
                             <div className="space-y-4 py-4">
                                 <p className="text-muted-foreground text-sm">
-                                    This invoice of{' '}
+                                    Invoice{' '}
                                     <span className="font-semibold">
-                                        {currencySymbol} {cashOfficeRouting.invoiceAmount.toFixed(2)}
+                                        {cashOfficeRouting.invoice.invoiceNumber || '—'}
+                                    </span>{' '}
+                                    for{' '}
+                                    <span className="font-semibold">
+                                        {currencySymbol} {cashOfficeRouting.result.invoiceAmount.toFixed(2)}
                                     </span>{' '}
                                     exceeds the Cash Office payment threshold of{' '}
                                     <span className="font-semibold">
-                                        {currencySymbol} {cashOfficeRouting.thresholdAmount.toFixed(2)}
+                                        {currencySymbol} {cashOfficeRouting.result.thresholdAmount.toFixed(2)}
                                     </span>
                                     . Payment cannot be collected at this terminal.
                                 </p>
 
                                 <div className="mt-4 flex justify-end gap-2">
-                                    <Button variant="outline" onClick={() => setCashOfficeRouting(null)}>
-                                        Close
+                                    <Button
+                                        variant="outline"
+                                        onClick={() => {
+                                            setCashOfficeRouting(null);
+                                            setShowPrintPrompt(true);
+                                        }}
+                                    >
+                                        Print Invoice
                                     </Button>
                                     <Button
                                         onClick={() => {
+                                            const inv = cashOfficeRouting.invoice;
                                             setCashOfficeRouting(null);
                                             router.push({
                                                 pathname: '/operations/cash-office/payment-collection',
                                                 query: {
-                                                    invoiceAmount: cashOfficeRouting.invoiceAmount.toFixed(2),
-                                                    ...(selectedDebtor?.id
-                                                        ? { companyDebtorId: selectedDebtor.id }
-                                                        : {}),
-                                                    ...(selectedDebtor?.name
-                                                        ? { debtorName: selectedDebtor.name }
+                                                    source: 'ACCOUNT_SALE',
+                                                    ...(inv?.id ? { invoiceId: inv.id } : {}),
+                                                    ...(inv?.invoiceNumber ? { invoiceNumber: inv.invoiceNumber } : {}),
+                                                    ...(inv?.companyDebtorId
+                                                        ? { companyDebtorId: inv.companyDebtorId }
                                                         : {}),
                                                 },
                                             });
                                         }}
                                     >
-                                        Go to Cash Office
+                                        Collect in Cash Office
                                     </Button>
                                 </div>
                             </div>

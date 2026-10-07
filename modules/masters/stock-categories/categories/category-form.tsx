@@ -23,6 +23,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { useAuthUser } from '@/stores/auth-user.store';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { cleanDataPayload } from '@/utils/helpers';
+import ImageManager from '@/components/image-manager';
 
 interface CategoryFormProps {
     open: boolean;
@@ -263,6 +264,21 @@ const CategoryForm = ({ open, editData, onClose }: CategoryFormProps) => {
                                     />
                                 </div>
                             </div>
+
+                            {editData ? (
+                                <div className="flex items-start gap-4">
+                                    <Label className="min-w-[120px] pt-1 text-sm font-medium">Images</Label>
+                                    <div className="flex-1">
+                                        <ImageManager
+                                            mode="managed"
+                                            scope="category"
+                                            scopeType="CATEGORY"
+                                            scopeId={editData.id}
+                                            helperText="Upload, reorder, set the primary image, or delete category images. Changes apply immediately."
+                                        />
+                                    </div>
+                                </div>
+                            ) : null}
                         </div>
 
                         <div className="flex justify-end gap-3">

@@ -75,6 +75,24 @@ export function toFixedNumber(value: number, decimals = 2): number {
     return Number(value.toFixed(decimals));
 }
 
+/**
+ * Coerce a backend value - which often arrives as a numeric string like "82.90" -
+ * into a plain number for edit-dialog number inputs. Blank / NaN / null yields
+ * undefined so the field can be left empty, otherwise the value is rounded to
+ * `decimals` decimal places (default 2). Never returns NaN.
+ */
+export function toNumberOrNil(value: unknown, decimals = 2): number | undefined {
+    if (value === null || value === undefined || value === '') return undefined;
+    const num = typeof value === 'number' ? value : Number(String(value).trim());
+    if (!Number.isFinite(num)) return undefined;
+    return Number(num.toFixed(decimals));
+}
+
+/** toNumberOrNil with a fallback of 0 - payload-safe for submitted values. */
+export function toNumber(value: unknown, decimals = 2): number {
+    return toNumberOrNil(value, decimals) ?? 0;
+}
+
 export function calculateGpPercent(priceInclusive: number, cost: number): number {
     if (priceInclusive === 0) return 0;
     const result = ((priceInclusive - cost) / priceInclusive) * 100;

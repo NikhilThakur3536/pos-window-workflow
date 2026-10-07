@@ -10,6 +10,9 @@ import moment from 'moment-timezone';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Form, FormControl, FormField, FormItem, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import PricingTypeCombobox from '../company/pricing/pricing-type-combobox';
 import { createStockPricingSchema, CreateStockPricingSchema } from '@/schema/company/stock-details';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -30,17 +33,8 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import { useCompanyStockDetailById } from '@/api-queries/company/stock-details';
 import { useGetSPVariantGroups } from '@/api-queries/variant-groups/sell-price';
 import { PageLoader } from '@/components/custom-components/PageLoader';
-import {
-    AlertDialog,
-    AlertDialogAction,
-    AlertDialogCancel,
-    AlertDialogContent,
-    AlertDialogDescription,
-    AlertDialogFooter,
-    AlertDialogHeader,
-    AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
-import { isApprovalRequiredError } from '@/hooks/use-approval-required';
+import ApprovalDialog from '@/components/approval/ApprovalDialog';
+import { isApprovalRequiredError, useApprovalRequired } from '@/hooks/use-approval-required';
 import {
     OUTCOME_BADGE_CLASS,
     OUTCOME_LABELS,
@@ -104,10 +98,11 @@ function StockPricingWrapper({
     const update = useUpdateCompanyStockPricing();
     const fn = !!stockId ? update : create;
 
-    // Cost consistency approval state: the pending save is re-submitted with an approval
-    // reference, or with an explicit policy override.
-    const [policyApproval, setPolicyApproval] = useState<{ approvalReference?: string; message?: string } | null>(null);
+    // Cost consistency approval state: when the GP policy requires approval the backend
+    // answers HTTP 428 (APPROVAL_REQUIRED) and the exact same save is re-submitted with the
+    // supervisor-granted PRICING_MATRIX_MANAGE token.
     const pendingPayloadRef = useRef<any>(null);
+    const approvalCtl = useApprovalRequired();
 
     // Cost consistency: the backend is asked to validate as soon as the user enters or
     // changes a selling price, so the outcome is known before the save is attempted.
@@ -171,6 +166,7 @@ function StockPricingWrapper({
         values: pricingTypesList
             ? {
                   companyStockDetailId: stockId,
+                  reason: '',
                   pricingTypes: buildPricingTypes(initialData ?? {}, pricingTypesList),
                   settings: {
                       recommendedGpPercent: initialData?.settings?.recommendedGpPercent ?? 0,
@@ -229,6 +225,12 @@ function StockPricingWrapper({
     }, [priceSignature, stockId]);
 
     function onSubmit(data: CreateStockPricingSchema) {
+        // BLOCKED: do not submit; surface the backend warning from the last validation.
+        if (policyCheck?.outcome === 'BLOCKED') {
+            toast.error(policyCheck.warning || 'This price is blocked by the cost consistency policy');
+            return;
+        }
+
         const payload: any = {
             ...data,
             timezone: moment.tz.guess(),
@@ -238,8 +240,11 @@ function StockPricingWrapper({
     }
 
     // Company stock pricing runs the same cost consistency validation as pricingPolicy/validate.
-    // When the configured GP policy needs an approval, the save is retried with the returned
-    // approval reference, or with overrideCostPolicy for an approved override.
+    // WITHIN_POLICY / WARNING saves normally; the pricing security action PRICING_MATRIX_MANAGE
+    // answers HTTP 428 when approval is required. The supervisor approval is then completed
+    // through the approvals dialog and the exact same payload is re-submitted with
+    // approvalTokens: { PRICING_MATRIX_MANAGE: <approvalToken> }. No overrideCostPolicy /
+    // approvalReference bypass is sent.
     function submitPayload(payload: any) {
         fn.mutate(payload, {
             onSuccess: (res: any) => {
@@ -258,52 +263,27 @@ function StockPricingWrapper({
                     return;
                 }
 
-                const requiresApproval =
-                    res?.requiresApproval || result.requiresApproval || result.outcome === 'APPROVAL_REQUIRED';
-
-                if (requiresApproval) {
-                    pendingPayloadRef.current = payload;
-                    setPolicyApproval({
-                        approvalReference: res?.approvalReference || result.approvalReference,
-                        message:
-                            result.warning ||
-                            res?.message ||
-                            'This price falls outside the configured gross profit limits and requires approval.',
-                    });
-                    return;
-                }
-
                 toast.error(res?.message || `Stock ${stockId ? 'updation' : 'creation'} failed`);
             },
-            onError: (error) => {
+            onError: (error: any) => {
                 const approvalInfo = isApprovalRequiredError(error);
                 if (approvalInfo) {
                     pendingPayloadRef.current = payload;
-                    setPolicyApproval({
-                        approvalReference: approvalInfo.approvalRequestId,
-                        // @ts-ignore
-                        message: error?.response?.data?.message || 'This price requires approval.',
-                    });
+                    approvalCtl.setApproval({ ...approvalInfo, actionLabel: 'Manage Pricing Matrix' });
                     return;
                 }
-                // @ts-ignore
                 toast.error(error?.response?.data?.message || 'Internal Server Error!');
             },
         });
     }
 
-    const handleRetryWithApproval = () => {
+    // Supervisor approved the PRICING_MATRIX_MANAGE request; re-submit the identical pricing
+    // payload carrying the granted approval token keyed by the action code.
+    const handleApproved = (_token: string, tokens?: Record<string, string>) => {
         const payload = pendingPayloadRef.current;
-        setPolicyApproval(null);
+        approvalCtl.closeApproval();
         if (!payload) return;
-        submitPayload({ ...payload, approvalReference: policyApproval?.approvalReference, overrideCostPolicy: undefined });
-    };
-
-    const handleOverrideCostPolicy = () => {
-        const payload = pendingPayloadRef.current;
-        setPolicyApproval(null);
-        if (!payload) return;
-        submitPayload({ ...payload, overrideCostPolicy: true, approvalReference: undefined });
+        submitPayload({ ...payload, approvalTokens: tokens });
     };
 
     const handleShowHints = () => {
@@ -589,6 +569,28 @@ function StockPricingWrapper({
                                 ))}
                             </tbody>
                         </table>
+                    </div>
+                    <div className="mt-3">
+                        <Label className="text-xs">
+                            Reason <MandatoryField />
+                        </Label>
+                        <FormField
+                            control={form.control}
+                            name="reason"
+                            render={({ field }) => (
+                                <FormItem className="m-0">
+                                    <FormControl>
+                                        <Textarea
+                                            className="mt-1 text-xs"
+                                            rows={2}
+                                            placeholder="Reason for this price change"
+                                            {...field}
+                                        />
+                                    </FormControl>
+                                    <FormMessage />
+                                </FormItem>
+                            )}
+                        />
                     </div>
                     {policyCheck && (
                         <div className="mt-3 rounded-md border p-3">
@@ -878,33 +880,17 @@ function StockPricingWrapper({
                     )}
                 </form>
 
-                <AlertDialog open={!!policyApproval} onOpenChange={(open) => !open && setPolicyApproval(null)}>
-                    <AlertDialogContent>
-                        <AlertDialogHeader>
-                            <AlertDialogTitle>Approval required</AlertDialogTitle>
-                            <AlertDialogDescription>
-                                {policyApproval?.message ||
-                                    'This price falls outside the configured gross profit limits and requires approval.'}
-                                {policyApproval?.approvalReference && (
-                                    <span className="mt-2 block text-xs">
-                                        Approval reference: {policyApproval.approvalReference}
-                                    </span>
-                                )}
-                            </AlertDialogDescription>
-                        </AlertDialogHeader>
-                        <AlertDialogFooter>
-                            <AlertDialogCancel>Cancel</AlertDialogCancel>
-                            {policyApproval?.approvalReference && (
-                                <AlertDialogAction onClick={handleRetryWithApproval}>
-                                    Retry with approval
-                                </AlertDialogAction>
-                            )}
-                            <AlertDialogAction onClick={handleOverrideCostPolicy}>
-                                Override cost policy
-                            </AlertDialogAction>
-                        </AlertDialogFooter>
-                    </AlertDialogContent>
-                </AlertDialog>
+                <ApprovalDialog
+                    open={approvalCtl.openApproval}
+                    onClose={approvalCtl.closeApproval}
+                    approvalRequestId={approvalCtl.approval?.approvalRequestId}
+                    approvals={approvalCtl.approval?.approvals}
+                    allowedMethods={approvalCtl.approval?.allowedMethods}
+                    actionLabel={approvalCtl.approval?.actionLabel || 'Manage Pricing Matrix'}
+                    approverGroupName={approvalCtl.approval?.approverGroupName}
+                    scopeLabel={approvalCtl.approval?.scopeLabel}
+                    onApproved={handleApproved}
+                />
             </Form>
         </PageLoader>
     );

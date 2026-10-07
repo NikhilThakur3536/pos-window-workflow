@@ -30,7 +30,7 @@ import {
 } from '@/api-queries/company-details/tax-rates/tax-report-positions';
 import { useGetTaxControlAccounts } from '@/api-queries/company-details/tax-rates/tax-control-accounts';
 import { TaxAgencyDetails, useGetTaxAgencies } from '@/api-queries/company-details/tax-rates/tax-agencies';
-import { cleanDataPayload } from '@/utils/helpers';
+import { cleanDataPayload, toNumberOrNil } from '@/utils/helpers';
 
 interface TaxRateFormProps {
     open: boolean;
@@ -74,12 +74,6 @@ const TaxRateForm = ({ open, editData, onClose }: TaxRateFormProps) => {
     });
 
     const { handleSubmit, control } = form;
-
-    const toNumber = (value: string): number | undefined => {
-        if (value === '') return undefined;
-        const num = Number(value);
-        return Number.isNaN(num) ? undefined : num;
-    };
 
     function onSubmit(values: TaxRateCreateSchema | TaxRateUpdateSchema) {
         const payload = cleanDataPayload(values);
@@ -162,7 +156,7 @@ const TaxRateForm = ({ open, editData, onClose }: TaxRateFormProps) => {
                                                     type="number"
                                                     {...field}
                                                     value={field.value ?? ''}
-                                                    onChange={(e) => field.onChange(toNumber(e.target.value))}
+                                                    onChange={(e) => field.onChange(toNumberOrNil(e.target.value))}
                                                     className="h-7 text-xs"
                                                 />
                                             </FormControl>
@@ -184,7 +178,7 @@ const TaxRateForm = ({ open, editData, onClose }: TaxRateFormProps) => {
                                                     type="number"
                                                     {...field}
                                                     value={field.value ?? ''}
-                                                    onChange={(e) => field.onChange(toNumber(e.target.value))}
+                                                    onChange={(e) => field.onChange(toNumberOrNil(e.target.value))}
                                                     className="h-7 text-xs"
                                                 />
                                             </FormControl>
@@ -207,7 +201,7 @@ const TaxRateForm = ({ open, editData, onClose }: TaxRateFormProps) => {
                                                     step="0.01"
                                                     {...field}
                                                     value={field.value ?? ''}
-                                                    onChange={(e) => field.onChange(toNumber(e.target.value))}
+                                                    onChange={(e) => field.onChange(toNumberOrNil(e.target.value))}
                                                     className="h-7 text-xs"
                                                 />
                                             </FormControl>

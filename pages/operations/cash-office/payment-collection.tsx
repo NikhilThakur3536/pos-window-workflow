@@ -4,12 +4,12 @@ import PermissionGuard from '@/components/permission-guards/PermissionGuard';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
 
 const CashOfficePaymentCollectionPage: NextPageWithLayout = () => (
-    // <PermissionGuard
-    //     module={SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.PAYMENT_COLLECTION.code}
-    //     permission={[SYSTEM_PERMISSIONS.READ]}
-    // >
+    <PermissionGuard
+        module={SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.PAYMENT_COLLECTION.code}
+        permission={[SYSTEM_PERMISSIONS.READ]}
+    >
         <CashOfficePaymentCollection />
-    // </PermissionGuard>
+    </PermissionGuard>
 );
 
 CashOfficePaymentCollectionPage.layoutType = 'dashboard';

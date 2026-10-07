@@ -35,6 +35,8 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import { useGetTaxRates } from '@/api-queries/company-details/tax-rates';
 import { Table, TableHeader, TableBody, TableHead, TableRow, TableCell } from '@/components/ui/table';
 import SelectPopover from '@/components/select-popover';
+import ImageManager from '@/components/image-manager';
+import { type ScopedImage } from '@/api-queries/company/images';
 
 function StockDetailsWrapper({
     initialData,
@@ -52,6 +54,11 @@ function StockDetailsWrapper({
 
     const isOnline = useNetworkStore((state) => state?.online);
     const [enablePackOptions, setEnablePackOptions] = useState(false);
+
+    // Product images uploaded before the product exists. Attached on create via the
+    // `productImages` array. When editing, images are managed directly against the
+    // existing product id and do not flow through the record payload.
+    const [pendingProductImages, setPendingProductImages] = useState<ScopedImage[]>([]);
 
     const createStock = useCreateCompanyStockDetail();
     const updateStock = useUpdateCompanyStockDetail();
@@ -198,19 +205,46 @@ function StockDetailsWrapper({
                 },
             });
         } else {
-            createStock.mutate(data as CreateStockDetailsSchema, {
-                onSuccess: (res) => {
-                    if (res.success) {
-                        toast.success('Stock created successfully');
-                        form.reset();
-                        onClose();
-                    }
+            const productImages = pendingProductImages.length
+                ? pendingProductImages.map((img, i) => ({
+                      imageUrl: img.imageUrl,
+                      imageKey: img.imageKey,
+                      fileName: img.fileName,
+                      mimeType: img.mimeType,
+                      fileSize: img.fileSize,
+                      sortOrder: i,
+                      isPrimary: i === 0,
+                  }))
+                : null;
+            createStock.mutate(
+                {
+                    ...(data as CreateStockDetailsSchema),
+                    ...(productImages ? { productImages } : {}),
+                } as CreateStockDetailsSchema & {
+                    productImages?: {
+                        imageUrl?: string;
+                        imageKey?: string;
+                        fileName?: string;
+                        mimeType?: string;
+                        fileSize?: number;
+                        sortOrder?: number;
+                        isPrimary?: boolean;
+                    }[];
                 },
-                onError: (error) => {
-                    // @ts-ignore
-                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                {
+                    onSuccess: (res) => {
+                        if (res.success) {
+                            toast.success('Stock created successfully');
+                            form.reset();
+                            onClose();
+                        }
+                    },
+                    onError: (error) => {
+                        // @ts-ignore
+                        toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                    },
                 },
-            });
+            );
         }
     };
 
@@ -1243,6 +1277,26 @@ function StockDetailsWrapper({
                                         </FormLabel>
                                     </FormItem>
                                 )}
+                            />
+                        </CardContent>
+                    </Card>
+
+                    <Card>
+                        <CardHeader>
+                            <CardTitle className="text-sm font-medium text-gray-700">Images</CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-4">
+                            <ImageManager
+                                mode={isEditing ? 'managed' : 'pending'}
+                                scope="product"
+                                scopeId={isEditing ? stockId : undefined}
+                                disabled={isCompanyDebtor}
+                                onChange={isEditing ? undefined : setPendingProductImages}
+                                helperText={
+                                    isEditing
+                                        ? 'Upload, reorder, set the primary image, or delete product images. Changes apply immediately.'
+                                        : 'Images are uploaded first and attached to the product when it is saved.'
+                                }
                             />
                         </CardContent>
                     </Card>

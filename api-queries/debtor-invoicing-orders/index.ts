@@ -275,3 +275,76 @@ export const useGetDebtorInvoicingOrderById = (id: string) => {
         enabled: !!id,
     });
 };
+
+// --------------------------------------- Cash Office payment collection ---------------------------------------
+//
+// The Cash Office Payment Collection screen reads only unpaid invoices (ACTIVE +
+// isAmountOutstanding) for the selected debtor and loads a single invoice by its order id.
+// The `{ orderId }` and `filters` bodies mirror the backend contract; they are intentionally
+// kept separate from the POS account-sales list/get so the two flows cannot drift.
+
+export type UnpaidDebtorInvoicingOrderFilterProps = {
+    limit?: number;
+    offset?: number;
+    search?: string;
+    companyDebtorId?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    filters?: {
+        status?: string;
+        isAmountOutstanding?: boolean;
+    };
+};
+
+export interface GetUnpaidDebtorInvoicingOrdersResponse {
+    success: boolean;
+    message: string;
+    data: { count: number; rows: AccountSalesDetails[] };
+}
+
+export async function getUnpaidDebtorInvoicingOrders(
+    props: UnpaidDebtorInvoicingOrderFilterProps,
+): Promise<GetUnpaidDebtorInvoicingOrdersResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.accountSales.list.url,
+            method: apiUrls.accountSales.list.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useUnpaidDebtorInvoicingOrders = (
+    props: UnpaidDebtorInvoicingOrderFilterProps,
+    enabled: boolean = true,
+) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.accountSales), 'unpaid', props],
+        queryFn: async () => await getUnpaidDebtorInvoicingOrders(props),
+        enabled,
+    });
+};
+
+export interface GetDebtorInvoicingOrderByOrderIdResponse {
+    success: boolean;
+    message: string;
+    data: AccountSalesDetails;
+}
+
+export async function getDebtorInvoicingOrderByOrderId(orderId: string) {
+    return (
+        await axiosInstance({
+            url: apiUrls.accountSales.get.url,
+            method: apiUrls.accountSales.get.method,
+            data: { orderId },
+        })
+    ).data;
+}
+
+export const useDebtorInvoicingOrderByOrderId = (orderId: string) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.accountSales), 'order-by-id', orderId],
+        queryFn: async () => await getDebtorInvoicingOrderByOrderId(orderId),
+        enabled: !!orderId,
+    });
+};
