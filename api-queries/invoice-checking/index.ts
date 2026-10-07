@@ -56,12 +56,39 @@ async function fetchInvoiceCheckingReport(
         endDate: props.endDate || props.toDate,
     };
     if (props.isCsv) {
-        axiosDownloadCSV({
-            filters: body,
-            key: 'invoiceChecking',
-            listType: csvKey,
-            label: props.csvLabel || csvLabel,
+        const apiEntry = (apiUrls.invoiceChecking as Record<string, { url: string; method: string }>)[csvKey];
+        const response = await axiosInstance({
+            url: apiEntry.url,
+            method: apiEntry.method,
+            data: body,
+            // The report endpoints answer with the raw xlsx/csv bytes. responseType blob keeps
+            // the binary intact — the default json/utf8 transform corrupts the file.
+            responseType: 'blob',
+            headers: {
+                Accept: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            },
         });
+
+        const contentDisposition = (response.headers?.['content-disposition'] as string) || '';
+        const filenameMatch = contentDisposition.match(/filename\*?=(?:UTF-8''|")?([^";]+)/i);
+        const fileName =
+            filenameMatch?.[1]?.replace(/"/g, '') ||
+            `${(props.csvLabel || csvLabel).replace(/[^\w\-]+/g, '_')}_${discrepancyType}.xlsx`;
+
+        const blob = new Blob([response.data as BlobPart], {
+            type:
+                (response.headers?.['content-type'] as string) ||
+                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        });
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.style.display = 'none';
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        window.URL.revokeObjectURL(url);
     } else {
         return (
             await axiosInstance({

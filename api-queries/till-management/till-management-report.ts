@@ -83,18 +83,29 @@ export async function getTillManagementReport(
             url: apiUrls.tillManagementReport.report.url,
             method: apiUrls.tillManagementReport.report.method,
             data: props,
+            // The report endpoint answers with the raw xlsx (or csv) bytes. Without this
+            // axios decodes the binary through its default JSON/utf8 transform, corrupting
+            // the file; a blob preserves the bytes exactly as the server sent them.
+            responseType: 'blob',
         });
 
-        const blob = new Blob([response?.data], {
-            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        const contentDisposition = (response.headers?.['content-disposition'] as string) || '';
+        const filenameMatch = contentDisposition.match(/filename\*?=(?:UTF-8''|")?([^";]+)/i);
+        const fileName = filenameMatch?.[1]?.replace(/"/g, '') || 'till-management-report.xlsx';
+
+        const blob = new Blob([response.data as BlobPart], {
+            type:
+                (response.headers?.['content-type'] as string) ||
+                'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         });
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.style.display = 'none';
         a.href = url;
-        a.download = 'TILL_MANAGEMENT_REPORT';
+        a.download = fileName;
         document.body.appendChild(a);
         a.click();
+        document.body.removeChild(a);
         window.URL.revokeObjectURL(url);
     } else {
         return (

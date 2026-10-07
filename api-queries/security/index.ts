@@ -354,6 +354,8 @@ export interface ApprovalApproveResponse {
     message: string;
     data?: {
         approvalToken: string;
+        approvalRequestId?: string;
+        expiresAt?: string;
     };
 }
 

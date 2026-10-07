@@ -57,7 +57,7 @@ export interface ApprovalDialogProps {
     actionLabel?: string;
     approverGroupName?: string;
     scopeLabel?: string;
-    onApproved?: (approvalToken: string, tokens?: Record<string, string>) => void;
+    onApproved?: (approvalToken: string, tokens?: Record<string, string>, approvalExpiresAt?: string) => void;
 }
 
 const ApprovalDialog = ({
@@ -172,6 +172,7 @@ const ApprovalDialog = ({
 
         try {
             const tokens: Record<string, string> = {};
+            const expiries: Record<string, string> = {};
             for (const target of targets) {
                 const data = await approveMutation.mutateAsync({
                     approvalId: target.approvalRequestId,
@@ -180,6 +181,10 @@ const ApprovalDialog = ({
                 if (data.success && data.data?.approvalToken) {
                     tokens[target.actionCode || `APPROVAL_${Object.keys(tokens).length + 1}`] =
                         data.data.approvalToken;
+                    if (data.data.expiresAt) {
+                        expiries[target.actionCode || `APPROVAL_${Object.keys(tokens).length}`] =
+                            data.data.expiresAt;
+                    }
                 } else {
                     toast.error(data.message || 'Approval failed');
                     return;
@@ -188,7 +193,8 @@ const ApprovalDialog = ({
 
             toast.success('Approval granted');
             const firstToken = Object.values(tokens)[0] || '';
-            if (onApproved) onApproved(firstToken, tokens);
+            const firstExpiry = Object.values(expiries)[0] || undefined;
+            if (onApproved) onApproved(firstToken, tokens, firstExpiry);
             form.reset();
             onClose();
         } catch (error: any) {

@@ -112,6 +112,61 @@ const ACTION_TITLES: Record<string, string> = {
     cancel: 'Cancel Order',
 };
 
+// ---------------------------------------------------------------------------
+// Invoice-check approval tokens cached against the checking session id so a
+// re-entry (user left mid-flow and came back) can resubmit the post with the
+// still-valid token instead of hitting the 428 approval gate again. Stored as
+// an array; expired entries are pruned on every read/write.
+// ---------------------------------------------------------------------------
+interface StoredCheckApproval {
+    id: string;
+    token?: string;
+    actionCode?: string;
+    expiresAt?: string;
+}
+
+const CHECK_APPROVAL_STORAGE_KEY = 'cdo-invoice-check-approval-tokens';
+
+const isExpiredStoredCheckApproval = (entry: StoredCheckApproval) =>
+    !!entry.expiresAt && Date.parse(entry.expiresAt) <= Date.now();
+
+const loadStoredCheckApprovals = (): StoredCheckApproval[] => {
+    try {
+        const raw = JSON.parse(localStorage.getItem(CHECK_APPROVAL_STORAGE_KEY) || '[]');
+        const list = (Array.isArray(raw) ? raw : []) as StoredCheckApproval[];
+        const active = list.filter((entry) => !isExpiredStoredCheckApproval(entry));
+        if (active.length !== list.length) {
+            localStorage.setItem(CHECK_APPROVAL_STORAGE_KEY, JSON.stringify(active));
+        }
+        return active;
+    } catch {
+        return [];
+    }
+};
+
+const persistStoredCheckApprovals = (list: StoredCheckApproval[]) => {
+    try {
+        localStorage.setItem(CHECK_APPROVAL_STORAGE_KEY, JSON.stringify(list));
+    } catch {
+        // Storage unavailable — the approval cache is best-effort only.
+    }
+};
+
+const rememberOpenedCheckSession = (id: string) => {
+    const list = loadStoredCheckApprovals();
+    if (!list.some((entry) => entry.id === id)) {
+        persistStoredCheckApprovals([...list, { id }]);
+    }
+};
+
+const rememberCheckApprovalToken = (id: string, token: string, actionCode: string | undefined, expiresAt?: string) => {
+    const list = loadStoredCheckApprovals().filter((entry) => entry.id !== id);
+    persistStoredCheckApprovals([...list, { id, token, actionCode, expiresAt }]);
+};
+
+const findStoredCheckApprovalToken = (id: string): StoredCheckApproval | null =>
+    loadStoredCheckApprovals().find((entry) => entry.id === id) || null;
+
 const Orders = () => {
     const currentUser = useAuthUser((state) => state.user);
     const myDebtorId = currentUser?.companyDebtorId || '';
@@ -1465,6 +1520,35 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                         throw new Error(existing?.message || 'Could not load the checking session');
                     }
                     setOpenCheckSessionId(existingSessionId);
+                    rememberOpenedCheckSession(existingSessionId);
+
+                    // Re-entry: the session was already approved (posted) earlier, so there is
+                    // nothing left to submit. Re-posting would be rejected, so just attach it
+                    // and let the flow continue.
+                    if (existing.data.status === 'APPROVED') {
+                        setPostedSession(existing.data);
+                        setCheckingSessionId(existingSessionId);
+                        toast.success('Check already approved — session attached');
+                        return;
+                    }
+
+                    // Re-entry: every product was already resolved and posted, so skip the
+                    // record/resolve screen and hit the post API directly, then continue.
+                    // tryPostCheck reuses the approval token cached against this session id
+                    // (see tryPostCheck) so the post is not re-gated by 428.
+                    const checkedLines = existing.data.discrepancies || [];
+                    const allResolved =
+                        checkedLines.length > 0 && checkedLines.every((line) => line.status === 'RESOLVED');
+                    if (allResolved) {
+                        // Keep the accepted quantities for dispatch validation, and remember the
+                        // session so an approval-required (428) retry can re-post.
+                        setPendingPostId(existingSessionId);
+                        setPostedSession(existing.data);
+                        toast.success('All products already resolved — posting the check automatically');
+                        tryPostCheck(existingSessionId);
+                        return;
+                    }
+
                     setCheckingSession(existing.data);
                     toast.success(
                         payload?.hasExistingInvoiceCheck
@@ -1511,6 +1595,7 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                 }
                 // Saved so later clicks load this same session instead of a new one.
                 setOpenCheckSessionId(opened.data.id);
+                rememberOpenedCheckSession(opened.data.id);
                 setCheckingSession(opened.data);
                 toast.success('Checking session started — record the actual quantities');
             })
@@ -1522,12 +1607,18 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
     };
 
     const tryPostCheck = (sessionId: string, approvalToken?: string, approvalActionCode?: string) => {
+        // Every post path (fresh flow, resolve flow, re-entry auto-post) falls back to the
+        // approval token cached against this session id — the one granted by the approval
+        // API, which may still be valid — so it is reused instead of triggering another 428.
+        const cachedApproval = approvalToken ? null : findStoredCheckApprovalToken(sessionId);
+        const effectiveToken = approvalToken || cachedApproval?.token;
+        const effectiveActionCode = approvalActionCode || cachedApproval?.actionCode;
         setIsPostingCheck(true);
         postCheckMut
             .mutateAsync({
                 id: sessionId,
-                ...(approvalToken ? { approvalToken } : {}),
-                ...(approvalActionCode ? { approvalActionCode } : {}),
+                ...(effectiveToken ? { approvalToken: effectiveToken } : {}),
+                ...(effectiveActionCode ? { approvalActionCode: effectiveActionCode } : {}),
             })
             .then((res) => {
                 if (res?.success) {
@@ -1584,11 +1675,16 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
         tryPostCheck(sessionId);
     };
 
-    const handlePostApproved = (token: string) => {
+    const handlePostApproved = (token: string, _tokens?: Record<string, string>, approvalExpiresAt?: string) => {
         // The 428 tells us which action the token was granted for; it keys approvalTokens.
         const actionCode = postApprovalCtl.approval?.actionCode;
         postApprovalCtl.closeApproval();
-        if (pendingPostId) tryPostCheck(pendingPostId, token, actionCode);
+        if (pendingPostId) {
+            // Cache the granted token against the checking session id so a later re-entry can
+            // reuse it (until it expires) instead of hitting the 428 approval gate again.
+            rememberCheckApprovalToken(pendingPostId, token, actionCode, approvalExpiresAt);
+            tryPostCheck(pendingPostId, token, actionCode);
+        }
     };
 
     const setLineQty = (list: ActionLine[], setter: (l: ActionLine[]) => void, index: number, qty: number) => {
