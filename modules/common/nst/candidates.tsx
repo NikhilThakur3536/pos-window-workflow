@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { TooltipProvider, Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
 import { Box, Eye, Plus, QrCode } from 'lucide-react';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
@@ -198,6 +199,28 @@ const NSTCandidates = () => {
                 // also drops them once every unit has been allocated.
                 if (!candidateHasStock(candidate)) {
                     return <div className="text-muted-foreground text-center text-xs">Fully allocated</div>;
+                }
+
+                // The backend refuses to create new allocations on this batch right now
+                // (e.g. already approved, awaiting approval, or blocked by policy). Do not
+                // offer the action and surface the reason instead.
+                if (candidate.canAllocate === false) {
+                    return (
+                        <div className="flex items-center justify-center">
+                            <TooltipProvider>
+                                <Tooltip>
+                                    <TooltipTrigger asChild>
+                                        <span className="inline-flex cursor-help items-center rounded-md bg-red-50 px-2 py-1 text-[11px] font-medium text-red-700">
+                                            Cannot allocate
+                                        </span>
+                                    </TooltipTrigger>
+                                    <TooltipContent className="max-w-xs text-xs">
+                                        {candidate.allocationBlockedReason || 'This batch can no longer be allocated.'}
+                                    </TooltipContent>
+                                </Tooltip>
+                            </TooltipProvider>
+                        </div>
+                    );
                 }
 
                 const canCreate = hasPermission(

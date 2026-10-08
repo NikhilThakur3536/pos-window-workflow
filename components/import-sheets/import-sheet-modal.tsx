@@ -69,7 +69,15 @@ const ImportSheetModal = ({
             })
             .finally(() => setIsReloadRequired(true));
 
-        setResponse(resData?.data || null);
+        const body = resData?.data;
+        setResponse(body || null);
+        if (body) {
+            if (body.success) {
+                toast.success(body.message || body.data?.message || 'Import completed successfully');
+            } else {
+                toast.error(body.error || body.message || 'Import failed. Check Import History for details.');
+            }
+        }
     };
 
     const onSubmit = async () => {
@@ -176,12 +184,22 @@ const ImportSheetModal = ({
                             <p className="text-muted-foreground text-sm">
                                 #. Failed Records : {response?.failedRecords}
                             </p>
+                            {response?.status ? (
+                                <p className="text-muted-foreground text-sm">#. Status : {response?.status}</p>
+                            ) : null}
+                            {response?.totalRows != null ? (
+                                <p className="text-muted-foreground text-sm">#. Total Rows : {response?.totalRows}</p>
+                            ) : null}
                         </div>
-                        {response?.errors?.length > 0 && (
+                        {Array.isArray(response?.errors) && response?.errors?.length > 0 && (
                             <div className="flex max-h-[170px] flex-col gap-2 overflow-y-auto border p-1">
                                 {response?.errors?.map((error: any, index: number) => (
                                     <span key={index} className="text-muted-foreground text-xs">
-                                        <b className="font-medium">Row {error?.row}</b> : {error?.errors?.toString()}
+                                        <b className="font-medium">Row {error?.rowNumber ?? error?.row}</b> :{' '}
+                                        {error?.errorMessage || error?.errors?.toString()}
+                                        {error?.errorCode ? (
+                                            <b className="font-medium"> ({error?.errorCode})</b>
+                                        ) : null}
                                     </span>
                                 ))}
                             </div>

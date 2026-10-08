@@ -731,7 +731,7 @@ export const getMenuData = (
                           isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.NST_MANAGEMENT.REPORTS.code)
                               ? [
                                     {
-                                        label: 'NST Management',
+                                        label: 'Expiry & Damaged Stock',
                                         icon: Percent,
                                         subMenuItems: [
                                             ...(isMenuPermission(
@@ -739,7 +739,7 @@ export const getMenuData = (
                                             )
                                                 ? [
                                                       {
-                                                          label: 'NST Disposition Workspace',
+                                                          label: 'Manage Expiry & Damaged Stock',
                                                           href: '/processing/nst',
                                                           icon: Percent,
                                                       },
@@ -755,7 +755,7 @@ export const getMenuData = (
                                             )
                                                 ? [
                                                       {
-                                                          label: 'NST Rules',
+                                                          label: 'Expiry & Damaged Stock Rules',
                                                           href: '/processing/nst/rules',
                                                           icon: ShieldCheck,
                                                       },
@@ -766,7 +766,7 @@ export const getMenuData = (
                                             )
                                                 ? [
                                                       {
-                                                          label: 'NST Reports',
+                                                          label: 'Expiry & Damaged Stock Reports',
                                                           href: '/processing/nst/report',
                                                           icon: BarChart,
                                                       },
@@ -1876,7 +1876,7 @@ export const getMenuData = (
                           isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.NST_MANAGEMENT.REPORTS.code)
                               ? [
                                     {
-                                        label: 'NST Management',
+                                        label: 'Expiry & Damaged Stock',
                                         icon: Percent,
                                         subMenuItems: [
                                             ...(isMenuPermission(
@@ -1884,7 +1884,7 @@ export const getMenuData = (
                                             )
                                                 ? [
                                                       {
-                                                          label: 'NST Disposition Workspace',
+                                                          label: 'Manage Expiry & Damaged Stock',
                                                           href: '/processing/nst',
                                                           icon: Percent,
                                                       },
@@ -1900,7 +1900,7 @@ export const getMenuData = (
                                             )
                                                 ? [
                                                       {
-                                                          label: 'NST Rules',
+                                                          label: 'Expiry & Damaged Stock Rules',
                                                           href: '/processing/nst/rules',
                                                           icon: ShieldCheck,
                                                       },
@@ -1911,7 +1911,7 @@ export const getMenuData = (
                                             )
                                                 ? [
                                                       {
-                                                          label: 'NST Reports',
+                                                          label: 'Expiry & Damaged Stock Reports',
                                                           href: '/processing/nst/report',
                                                           icon: BarChart,
                                                       },

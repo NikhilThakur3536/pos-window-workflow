@@ -281,6 +281,15 @@ export interface DispositionCandidate {
         allocatedQuantity?: number;
         remainingQuantity?: number;
     };
+    // Whether this batch can still take a new allocation right now. When false the
+    // backend also explains why, and /stockDisposition/create must not be attempted.
+    canAllocate?: boolean;
+    allocationBlockedReason?: string;
+    // The pricing record (and its type) a new allocation must be attached to. Candidate-
+    // driven creates send these so the POS can quote the discounted price without
+    // re-resolving the price list.
+    companyStockPricingId?: string;
+    companyStockPricingTypeId?: string;
 }
 
 // Read helpers so the UI and the POS lookup agree on one definition of a candidate.
@@ -540,6 +549,10 @@ export const stockDispositionCreateSchema = z.object({
     photoUrls: z.array(z.string()).optional(),
     // Recommended: makes the create safe to retry without double-reserving stock.
     clientDocumentId: z.string().optional(),
+    // Pricing each new allocation must be attached to. Candidate-driven creates submit
+    // these so the discounted price resolves without re-reading the product price list.
+    companyStockPricingId: z.string().optional(),
+    companyStockPricingTypeId: z.string().optional(),
 });
 
 export type StockDispositionCreateSchema = z.infer<typeof stockDispositionCreateSchema>;

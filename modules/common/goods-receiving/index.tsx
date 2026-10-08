@@ -346,7 +346,7 @@ const GoodsReceiving = () => {
                     <div className="flex items-center justify-between"></div>
 
                     <div className="item-center my-2 flex w-full justify-between space-y-2">
-                        <div className="text-lg font-bold">Goods</div>
+                        <div className="text-lg font-bold">Goods Receiving</div>
                     </div>
 
                     <DataTable

@@ -57,6 +57,7 @@ import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
 import { AppliedPromotionDetails } from '@/api-queries/promotions';
 import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
 import {
+    getStockDispositionById,
     isSellableNST,
     nstAllowsPromotionStacking,
     nstVersion,
@@ -328,6 +329,14 @@ export default function POSScreen() {
         return Math.max(0, quickAddPrice.priceInclusive * quickAddQuantity);
     }, [quickAddPrice, quickAddQuantity]);
 
+    // When the scanned product is already an NST line in the cart, the quick-add panel
+    // must treat it as near-expiry stock: its price is fixed to the discounted amount and
+    // no manual price / discount / pricing-type change is allowed.
+    const quickAddExistingNstLine = useMemo(() => {
+        if (!quickAddProduct) return null;
+        return cartItems.find((item) => item.id === quickAddProduct.id && !!item.stockDispositionId) || null;
+    }, [quickAddProduct, cartItems]);
+
     const { data } = useGetCompanyDefaultSettingsOnesList(true, {
         page: 1,
         limit: 100,
@@ -399,9 +408,10 @@ export default function POSScreen() {
 
     const lineTotal = useMemo(() => calculateLineTotal(), [calculateLineTotal]);
 
-    const subtotal = quickAddQuantity * (quickAddPrice?.priceInclusive || 0);
+    const subtotal =
+        (quickAddExistingNstLine?.unitPrice ?? quickAddPrice?.priceInclusive ?? 0) * quickAddQuantity;
 
-    const finalTotal = Math.max(0, subtotal - (quickAddDiscount || 0));
+    const finalTotal = Math.max(0, subtotal - (quickAddExistingNstLine ? 0 : quickAddDiscount || 0));
 
     // useEffect(() => {
     //     if (formProduct === null) {
@@ -532,7 +542,11 @@ const handleSelectProductForForm = useCallback(
 
                     const newQuantity = existingItem.quantity + quantityToAdd;
 
-                    const baseAmount = pricing.priceInclusive * newQuantity;
+                    // An NST line's price is the fixed discounted amount; a quantity bump
+                    // must never re-price the line from the normal pricing-type amount.
+                    const baseAmount = existingItem.stockDispositionId
+                        ? existingItem.unitPrice * newQuantity
+                        : pricing.priceInclusive * newQuantity;
 
                     const updatedItems = [...prevItems];
 
@@ -663,7 +677,8 @@ const handleSelectProductForForm = useCallback(
     const handleConfirmQuickAdd = useCallback(() => {
         if (!quickAddProduct || !quickAddPrice) return;
 
-        addQuickItemToCart(quickAddProduct, quickAddPrice, quickAddQuantity, quickAddDiscount);
+        // A manual / matrix discount is not allowed on an already-selected NST line.
+        addQuickItemToCart(quickAddProduct, quickAddPrice, quickAddQuantity, quickAddExistingNstLine ? 0 : quickAddDiscount);
 
         if (!barcodeSessionActive) {
             setBarcodeSessionActive(true);
@@ -676,7 +691,7 @@ const handleSelectProductForForm = useCallback(
         setQuickAddProduct(null);
         setQuickAddPrice(null);
         setQuickAddDiscount(0);
-    }, [quickAddProduct, quickAddPrice, quickAddQuantity, addQuickItemToCart, quickAddDiscount]);
+    }, [quickAddProduct, quickAddPrice, quickAddQuantity, quickAddExistingNstLine, addQuickItemToCart, quickAddDiscount]);
 
     // const handleAddProductToCart = useCallback(async () => {
     //     if (!formProduct || !formPrice) {
@@ -2250,6 +2265,26 @@ const handleSelectProductForForm = useCallback(
         }
     }, [appliedPromotion]);
 
+    // Re-reads the chosen allocation before attaching it to the line. The picker list can
+    // be stale, so the line always quotes the backend's latest discountedUnitPrice and
+    // version, never the normal pricing-type amount.
+    const handleNSTSelect = useCallback(
+        async (line: CashSaleCartItem, disposition: StockDisposition) => {
+            let fresh = disposition;
+            try {
+                const res = await getStockDispositionById({
+                    id: disposition.id,
+                    ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
+                });
+                if (res?.data) fresh = res.data;
+            } catch {
+                // Keep the picked row; the pre-checkout re-check still validates it.
+            }
+            applyDispositionToLine(line, fresh);
+        },
+        [applyDispositionToLine, selectedDebtor],
+    );
+
     return (
         <PageLoader isLoading={isPending || isLoading}>
             {/* Loaded only on demand: stockDisposition/list is never called for a normal sale. */}
@@ -2262,7 +2297,7 @@ const handleSelectProductForForm = useCallback(
                 selectedId={nstPickerLine?.stockDispositionId}
                 onClose={() => setNstPickerLine(null)}
                 onSelect={(disposition) => {
-                    if (nstPickerLine) applyDispositionToLine(nstPickerLine, disposition);
+                    if (nstPickerLine) void handleNSTSelect(nstPickerLine, disposition);
                     setNstPickerLine(null);
                 }}
             />
@@ -2667,13 +2702,18 @@ const handleSelectProductForForm = useCallback(
 
                                 {/* Price */}
                                 <div className="space-y-2">
-                                    <Label htmlFor="quick-price">Unit Price ({currencySymbol})</Label>
+                                    <Label htmlFor="quick-price">
+                                        {quickAddExistingNstLine
+                                            ? `Unit Price (${currencySymbol}) - NST (fixed)`
+                                            : `Unit Price (${currencySymbol})`}
+                                    </Label>
 
                                     <Input
                                         id="quick-price"
                                         ref={priceInputRef}
                                         type="number"
                                         step="0.01"
+                                        disabled={!!quickAddExistingNstLine}
                                         onKeyDown={(e) => {
                                             if (e.key === 'Enter') {
                                                 e.preventDefault();
@@ -2686,9 +2726,13 @@ const handleSelectProductForForm = useCallback(
                                                 discountInputRef.current?.focus();
                                             }
                                         }}
-                                        value={quickAddPrice?.priceInclusive || 0}
+                                        value={
+                                            quickAddExistingNstLine?.unitPrice ??
+                                            (quickAddPrice?.priceInclusive || 0)
+                                        }
                                         onChange={(e) => {
                                             if (!quickAddPrice) return;
+                                            if (quickAddExistingNstLine) return;
 
                                             setQuickAddPrice({
                                                 ...quickAddPrice,
@@ -2701,15 +2745,26 @@ const handleSelectProductForForm = useCallback(
 
                                 {/* Discount */}
                                 <div className="space-y-2">
-                                    <Label htmlFor="quick-discount">Discount ({currencySymbol})</Label>
+                                    <Label htmlFor="quick-discount">
+                                        {quickAddExistingNstLine
+                                            ? 'Discount - NST (not allowed)'
+                                            : `Discount (${currencySymbol})`}
+                                    </Label>
 
                                     <Input
                                         id="quick-discount"
                                         ref={discountInputRef}
                                         type="number"
                                         step="0.01"
-                                        value={quickAddDiscount}
-                                        onChange={(e) => setQuickAddDiscount(Math.max(0, Number(e.target.value) || 0))}
+                                        disabled={!!quickAddExistingNstLine}
+                                        value={quickAddExistingNstLine ? 0 : quickAddDiscount}
+                                        onChange={(e) =>
+                                            setQuickAddDiscount(
+                                                quickAddExistingNstLine
+                                                    ? 0
+                                                    : Math.max(0, Number(e.target.value) || 0),
+                                            )
+                                        }
                                         onKeyDown={(e) => {
                                             if (e.key === 'Enter') {
                                                 e.preventDefault();

@@ -1630,6 +1630,7 @@ import { UserDetails } from '@/api-queries/user';
 import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
 import { AppliedPromotionDetails, useAutoApplyPromotion, useValidatePromotion } from '@/api-queries/promotions';
 import {
+    getStockDispositionById,
     isSellableNST,
     nstAllowsPromotionStacking,
     nstVersion,
@@ -2116,6 +2117,26 @@ const response = await pricingMatrixMutation.mutateAsync({
             }),
         );
     }, []);
+
+    // Re-reads the chosen allocation before attaching it to the line. The picker list can
+    // be stale, so the line always quotes the backend's latest discountedUnitPrice and
+    // version, never the normal pricing-type amount.
+    const handleNSTSelect = useCallback(
+        async (line: AccountSaleCartItem, disposition: StockDisposition) => {
+            let fresh = disposition;
+            try {
+                const res = await getStockDispositionById({
+                    id: disposition.id,
+                    ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
+                });
+                if (res?.data) fresh = res.data;
+            } catch {
+                // Keep the picked row; the pre-checkout re-check still validates it.
+            }
+            applyDispositionToLine(line, fresh);
+        },
+        [applyDispositionToLine, selectedDebtor],
+    );
 
     const handleSelectProduct = async (product: StockDetails, companyStockPrice: CartItemPricingType | null) => {
         if (!companyStockPrice) {
@@ -4069,7 +4090,7 @@ const response = await pricingMatrixMutation.mutateAsync({
                     selectedId={nstPickerLine?.stockDispositionId}
                     onClose={() => setNstPickerLine(null)}
                     onSelect={(disposition) => {
-                        if (nstPickerLine) applyDispositionToLine(nstPickerLine, disposition);
+                        if (nstPickerLine) void handleNSTSelect(nstPickerLine, disposition);
                         setNstPickerLine(null);
                     }}
                 />

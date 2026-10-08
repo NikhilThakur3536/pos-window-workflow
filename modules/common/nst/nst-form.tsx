@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import moment from 'moment-timezone';
 import { useForm } from 'react-hook-form';
@@ -31,6 +31,7 @@ import {
     StockDisposition,
     StockDispositionCreateSchema,
     stockDispositionCreateSchema,
+    ApproveStockDispositionInput,
     useApproveStockDisposition,
     useCreateStockDisposition,
     useGetDispositionCandidates,
@@ -73,7 +74,14 @@ const NSTForm = ({
     const [approvalOpen, setApprovalOpen] = useState(false);
     const [pendingApprovalId, setPendingApprovalId] = useState<string | null>(null);
     const [approvals, setApprovals] = useState<ApprovalAction[] | undefined>(undefined);
-    const [pendingApproval, setPendingApproval] = useState<{ id: string; reason?: string } | null>(null);
+    // The exact approve request that triggered the 428, so the supervisor retry resends
+    // the identical body plus the token. Dropping fields (e.g. companyDebtorId) here made
+    // the allocate-more approval come back unresolved.
+    const approveAttemptRef = useRef<{
+        id: string;
+        companyDebtorId?: string;
+        reason?: string;
+    } | null>(null);
 
     const rules = useGetDispositionRules({})?.data?.data;
 
@@ -96,6 +104,8 @@ const NSTForm = ({
             sourceType: candidateMode ? 'AUTOMATIC' : 'MANUAL',
             allocatedQuantity: undefined,
             reason: candidateMode ? 'Automatic near-expiry candidate confirmed' : '',
+            companyStockPricingId: preselectedCandidate?.companyStockPricingId || undefined,
+            companyStockPricingTypeId: preselectedCandidate?.companyStockPricingTypeId || undefined,
         },
     });
 
@@ -116,6 +126,8 @@ const NSTForm = ({
                 sourceType: candidateMode ? 'AUTOMATIC' : 'MANUAL',
                 allocatedQuantity: undefined,
                 reason: candidateMode ? 'Automatic near-expiry candidate confirmed' : '',
+                companyStockPricingId: preselectedCandidate?.companyStockPricingId || undefined,
+                companyStockPricingTypeId: preselectedCandidate?.companyStockPricingTypeId || undefined,
             });
         }
     }, [open]);
@@ -165,12 +177,14 @@ const NSTForm = ({
             finish();
             return;
         }
+        const body = {
+            id: created.id,
+            ...(created.companyDebtorId ? { companyDebtorId: created.companyDebtorId } : {}),
+            ...(reason ? { reason } : {}),
+        };
+        approveAttemptRef.current = body;
         approveMut.mutate(
-            {
-                id: created.id,
-                ...(created.companyDebtorId ? { companyDebtorId: created.companyDebtorId } : {}),
-                ...(reason ? { reason } : {}),
-            },
+            body,
             {
                 onSuccess: (approved) => {
                     if (approved?.success) {
@@ -184,7 +198,6 @@ const NSTForm = ({
                 onError: (error) => {
                     const info = isApprovalRequiredError(error);
                     if (info) {
-                        setPendingApproval({ id: created.id, reason });
                         setApprovals(info.approvals);
                         setPendingApprovalId(info.approvalRequestId || created.approvalId || created.id || null);
                         setApprovalOpen(true);
@@ -198,8 +211,26 @@ const NSTForm = ({
     };
 
     function onSubmit(values: StockDispositionCreateSchema) {
+        // A blocked batch must never hit /stockDisposition/create; show why instead.
+        if (matchedCandidate?.canAllocate === false) {
+            toast.error(
+                matchedCandidate.allocationBlockedReason || 'This batch can no longer be allocated. Please refresh.',
+            );
+            return;
+        }
+
         // photoUrls is not part of create; only the batch and reason travel with it.
-        const payload = cleanDataPayload(values);
+        // The matched candidate carries the pricing the allocation must attach to.
+        const candidate =
+            matchedCandidate ??
+            candidates?.find((c) => c.companyStockInventoryId === values.companyStockInventoryId);
+        const payload = cleanDataPayload({
+            ...values,
+            ...(candidate?.companyStockPricingId ? { companyStockPricingId: candidate.companyStockPricingId } : {}),
+            ...(candidate?.companyStockPricingTypeId
+                ? { companyStockPricingTypeId: candidate.companyStockPricingTypeId }
+                : {}),
+        });
         create.mutate(payload as StockDispositionCreateSchema, {
             onSuccess: (data) => {
                 if (data?.success && data.data) {
@@ -219,17 +250,22 @@ const NSTForm = ({
     }
 
     const runApprove = (approvalToken: string, tokens?: Record<string, string>) => {
-        const target = pendingApprovalId;
-        if (!target) return;
+        const attempt = approveAttemptRef.current;
+        if (!attempt?.id) return;
+        const retryBody: ApproveStockDispositionInput = {
+            id: attempt.id,
+            ...(attempt.companyDebtorId ? { companyDebtorId: attempt.companyDebtorId } : {}),
+            ...(attempt.reason ? { reason: attempt.reason } : {}),
+            ...(tokens && Object.keys(tokens).length ? { approvalTokens: tokens } : { approvalToken }),
+        };
         approveMut.mutate(
-            {
-                id: pendingApproval?.id || target,
-                ...(pendingApproval?.reason ? { reason: pendingApproval.reason } : {}),
-                ...(tokens && Object.keys(tokens).length ? { approvalTokens: tokens } : { approvalToken }),
-            },
+            retryBody,
             {
                 onSuccess: (approved) => {
                     if (approved?.success) {
+                        // The photos were staged because the upload endpoint only accepts
+                        // the disposition id, which exists once the record is live.
+                        attachPhotos(attempt.id);
                         toast.success('NST allocation approved');
                         setApprovalOpen(false);
                         form.reset();
@@ -287,6 +323,14 @@ const NSTForm = ({
             form.setValue('batchNumber', batch);
             form.setValue('expiryDate', candidate?.expiryDate || inventory?.expiryDate || '');
         }
+        // The allocation must stay tied to the candidate's pricing record so the POS can
+        // quote the discounted price later without re-resolving the price list.
+        if (candidate?.companyStockPricingId) {
+            form.setValue('companyStockPricingId', candidate.companyStockPricingId);
+        }
+        if (candidate?.companyStockPricingTypeId) {
+            form.setValue('companyStockPricingTypeId', candidate.companyStockPricingTypeId);
+        }
     };
 
     const handlePhotoUpload = (e: ChangeEvent<HTMLInputElement>) => {
@@ -306,8 +350,9 @@ const NSTForm = ({
     };
 
     return (
-        <Dialog open={open} onOpenChange={onClose}>
-            <DialogContent className="max-h-[90vh] overflow-auto sm:max-w-[820px]" onWheel={(e) => e.stopPropagation()}>
+        <>
+            <Dialog open={open} onOpenChange={onClose}>
+                <DialogContent className="max-h-[90vh] overflow-auto sm:max-w-[820px]" onWheel={(e) => e.stopPropagation()}>
                 <DialogHeader>
                     <DialogTitle className="font-semibold">
                         {allocateMore ? 'Allocate More NST Stock' : 'Create NST Allocation'}
@@ -528,6 +573,13 @@ const NSTForm = ({
                             </div>
                         ) : null}
 
+                        {matchedCandidate?.canAllocate === false ? (
+                            <div className="rounded-md border border-red-200 bg-red-50 p-2 text-[11px] text-red-700">
+                                {matchedCandidate.allocationBlockedReason ||
+                                    'This batch can no longer be allocated. Please refresh the recommendations.'}
+                            </div>
+                        ) : null}
+
                         <FormField
                             control={control}
                             name="stockDispositionRuleId"
@@ -626,7 +678,11 @@ const NSTForm = ({
                             <Button
                                 type="submit"
                                 className="bg-blue-600 px-3 py-1 text-xs hover:bg-blue-700"
-                                disabled={create.isPending || approveMut.isPending}
+                                disabled={
+                                    create.isPending ||
+                                    approveMut.isPending ||
+                                    matchedCandidate?.canAllocate === false
+                                }
                             >
                                 {create.isPending
                                     ? 'Creating...'
@@ -637,7 +693,8 @@ const NSTForm = ({
                         </div>
                     </form>
                 </Form>
-            </DialogContent>
+                </DialogContent>
+            </Dialog>
 
             <ApprovalDialog
                 open={approvalOpen}
@@ -647,7 +704,7 @@ const NSTForm = ({
                 actionLabel="Approve NST Allocation"
                 onApproved={runApprove}
             />
-        </Dialog>
+        </>
     );
 };
 

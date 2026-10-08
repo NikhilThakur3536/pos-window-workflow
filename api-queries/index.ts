@@ -73,7 +73,7 @@ axiosFormDataInstance.interceptors.request.use((config) => {
     if (companyId) config.headers['Company-Id'] = companyId;
     // Terminal-Id identifies a till for POS / till requests only. NST endpoints resolve
     // their own store scope from Company-Id, so the header is left off them.
-    const isTillScoped = !config.url?.includes('/api/company/stockDisposition');
+    const isTillScoped = !config.url?.includes('company/stockDisposition');
     if (isTillScoped && !config.headers['Terminal-Id'] && terminalId) config.headers['Terminal-Id'] = terminalId;
 
     return config;
@@ -2340,7 +2340,7 @@ export const apiUrls = {
         list: { url: '/api/company/stockDisposition/list', method: 'post' },
         label: { url: '/api/company/stockDisposition/label', method: 'post' },
         approve: { url: '/api/company/stockDisposition/approve', method: 'post' },
-        photoUpload: { url: '/api/company/stockDisposition/photo/upload', method: 'post' },
+        photoUpload: { url: '/company/stockDisposition/photo/upload', method: 'post' },
         cancel: { url: '/api/company/stockDisposition/cancel', method: 'post' },
         writeOff: { url: '/api/company/stockDisposition/writeOff', method: 'post' },
         returnToSupplier: { url: '/api/company/stockDisposition/returnToSupplier', method: 'post' },
