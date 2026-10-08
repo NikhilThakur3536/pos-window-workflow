@@ -16,6 +16,8 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import { InvoiceCheckingFilter } from '@/api-queries/invoice-checking';
+import { useGetWarehouses } from '@/api-queries/warehouse';
+import { useDebtorList } from '@/api-queries/debtor';
 
 export interface InvoiceCheckingColumn {
     key: string;
@@ -55,11 +57,22 @@ const InvoiceCheckingReport = ({
         search: '',
         fromDate: '',
         toDate: '',
+        companyDebtorId: '',
+        warehouseId: '',
         ...(defaultDiscrepancyType ? { discrepancyType: defaultDiscrepancyType } : {}),
     };
 
     const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton } =
         useTableFilters<InvoiceCheckingDateFilter>(initialFilters);
+
+    const warehousesRes = useGetWarehouses({ limit: 1000, offset: 0 });
+    const warehouses = Array.isArray(warehousesRes?.data?.data)
+        ? (warehousesRes.data.data as { id: string; name?: string; warehouse?: string; description?: string }[])
+        : ((((warehousesRes?.data?.data as unknown as
+              | { rows?: { id: string; name?: string; warehouse?: string; description?: string }[] }
+              | undefined)?.rows ||
+              []) as { id: string; name?: string; warehouse?: string; description?: string }[]));
+    const debtors = useDebtorList({ limit: 1000, offset: 0 })?.data?.data?.rows || [];
 
     const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
 
@@ -70,6 +83,8 @@ const InvoiceCheckingReport = ({
         ...(appliedFilters?.fromDate ? { fromDate: appliedFilters?.fromDate } : {}),
         ...(appliedFilters?.toDate ? { toDate: appliedFilters?.toDate } : {}),
         ...(appliedFilters?.discrepancyType ? { discrepancyType: appliedFilters?.discrepancyType } : {}),
+        ...(appliedFilters?.companyDebtorId ? { companyDebtorId: appliedFilters?.companyDebtorId } : {}),
+        ...(appliedFilters?.warehouseId ? { warehouseId: appliedFilters?.warehouseId } : {}),
     });
 
     const reportData = (query?.data?.data || {}) as Record<string, unknown>;
@@ -100,6 +115,8 @@ const InvoiceCheckingReport = ({
             ...(appliedFilters?.fromDate ? { fromDate: appliedFilters?.fromDate } : {}),
             ...(appliedFilters?.toDate ? { toDate: appliedFilters?.toDate } : {}),
             ...(appliedFilters?.discrepancyType ? { discrepancyType: appliedFilters?.discrepancyType } : {}),
+            ...(appliedFilters?.companyDebtorId ? { companyDebtorId: appliedFilters?.companyDebtorId } : {}),
+            ...(appliedFilters?.warehouseId ? { warehouseId: appliedFilters?.warehouseId } : {}),
         });
     }
 
@@ -115,13 +132,14 @@ const InvoiceCheckingReport = ({
                     setPagination={setPagination}
                     totalRowCount={totalRowCount}
                 >
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center justify-between gap-2 overflow-x-auto">
+                        <div className="flex items-center gap-2">
                         {discrepancyTypes?.length && (
                             <Select
                                 value={appliedFilters?.discrepancyType || filters.discrepancyType || ''}
                                 onValueChange={(value) => handleFilters({ ...filters, discrepancyType: value })}
                             >
-                                <SelectTrigger className="h-8 !w-44 text-xs">
+                                <SelectTrigger className="h-8 !w-36 text-xs">
                                     <SelectValue placeholder="Discrepancy type" />
                                 </SelectTrigger>
                                 <SelectContent>
@@ -133,12 +151,48 @@ const InvoiceCheckingReport = ({
                                 </SelectContent>
                             </Select>
                         )}
+                        <Select
+                            value={appliedFilters?.warehouseId || filters.warehouseId || 'all'}
+                            onValueChange={(value) =>
+                                handleFilters({ ...filters, warehouseId: value === 'all' ? '' : value })
+                            }
+                        >
+                            <SelectTrigger className="h-8 !w-36 text-xs">
+                                <SelectValue placeholder="Company (Warehouse)" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">All Warehouses</SelectItem>
+                                {warehouses.map((warehouse) => (
+                                    <SelectItem key={warehouse.id} value={warehouse.id}>
+                                        {warehouse.name || warehouse.warehouse || warehouse.description}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
+                        <Select
+                            value={appliedFilters?.companyDebtorId || filters.companyDebtorId || 'all'}
+                            onValueChange={(value) =>
+                                handleFilters({ ...filters, companyDebtorId: value === 'all' ? '' : value })
+                            }
+                        >
+                            <SelectTrigger className="h-8 !w-36 text-xs">
+                                <SelectValue placeholder="Debtor" />
+                            </SelectTrigger>
+                            <SelectContent>
+                                <SelectItem value="all">All Debtors</SelectItem>
+                                {debtors.map((debtor) => (
+                                    <SelectItem key={debtor.id} value={debtor.id}>
+                                        {debtor.name}
+                                    </SelectItem>
+                                ))}
+                            </SelectContent>
+                        </Select>
                         <Input
                             placeholder="Search..."
                             value={filters.search || ''}
                             onChange={(e) => setFilters({ ...filters, search: e.target.value })}
                             onKeyDown={handleKeyDown}
-                            className="!max-w-sm"
+                            className="!max-w-[220px]"
                         />
                         <FilterActionButtons
                             onApplyFilters={() => handleFilters(filters)}
@@ -148,22 +202,21 @@ const InvoiceCheckingReport = ({
                         <div className="flex items-center gap-2">
                             <Input
                                 type="date"
-                                className="h-8 w-40 text-xs"
+                                className="h-8 w-28 text-xs"
                                 value={filters.fromDate || ''}
                                 onChange={(e) => setFilters({ ...filters, fromDate: e.target.value })}
                             />
                             <span className="text-xs text-muted-foreground">to</span>
                             <Input
                                 type="date"
-                                className="h-8 w-40 text-xs"
+                                className="h-8 w-28 text-xs"
                                 value={filters.toDate || ''}
                                 onChange={(e) => setFilters({ ...filters, toDate: e.target.value })}
                             />
                         </div>
-                        <div className="ml-auto flex items-center">
-                            <ExportSheets downloadCSV={downloadCSV} title={title} />
                         </div>
-                    </div>
+                        <ExportSheets downloadCSV={downloadCSV} title={title} size="sm" />
+                        </div>
                 </DataTable>
             </div>
         </PageLoader>

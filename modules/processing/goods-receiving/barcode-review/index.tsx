@@ -27,7 +27,6 @@ import {
     useResolveBarcode,
     useGetBarcodeApprovals,
     toBarcodeApprovals,
-    useBarcodeApprovalAction,
     ScanBarcodeResult,
     TempItem,
     BarcodeApproval,
@@ -52,7 +51,6 @@ import {
     ScanLine,
     ShieldAlert,
     TriangleAlert,
-    X,
 } from 'lucide-react';
 import moment from 'moment';
 import { toast } from 'sonner';
@@ -135,9 +133,14 @@ const GrvBarcodeReviewModule = ({ moduleCode }: GrvBarcodeReviewModuleProps) => 
         () => toBarcodeApprovals(approvalsQuery.data?.data),
         [approvalsQuery.data],
     );
-    const approvalActionMut = useBarcodeApprovalAction();
-    const [rejectTarget, setRejectTarget] = useState<BarcodeApproval | null>(null);
-    const [rejectReason, setRejectReason] = useState('');
+    // 3225: the review queue is approved through the GENERIC security approval API
+    // (security/approvals/approve). /barcode-approvals/action returns 410 and must
+    // not be used.
+    const [approveTarget, setApproveTarget] = useState<BarcodeApproval | null>(null);
+
+    // 3228: one stable clientDocumentId per scanned barcode, reused on any retry of
+    // add-temp-item so the backend returns the original temporary line.
+    const tempItemDocumentIdRef = useRef<Record<string, string>>({});
 
     // Stock selector for LINK
     const stockListQuery = useCompanyStockDetailsList({ limit: 100, offset: 0 });
@@ -163,8 +166,12 @@ const GrvBarcodeReviewModule = ({ moduleCode }: GrvBarcodeReviewModuleProps) => 
                             // into base units and use it as the line quantity.
                             setTempQty(Number(data.data.baseStockQuantity));
                         }
-                        if (data.data?.matchedStockDetailId) {
+                        const matched = data.data?.companyStockDetailId || data.data?.matchedStockDetailId;
+                        if (matched) {
                             toast.success('Barcode matched to a product');
+                            if (data.data?.replacedBarcode) {
+                                toast.info('Old/replaced barcode recognised.');
+                            }
                         } else {
                             toast.info('Barcode not recognised - you may add a temporary item');
                         }
@@ -172,7 +179,7 @@ const GrvBarcodeReviewModule = ({ moduleCode }: GrvBarcodeReviewModuleProps) => 
                         toast.error(data?.message || 'Scan failed');
                     }
                 },
-                onError: () => toast.error('Scan failed'),
+                onError: (error: any) => toast.error(error?.response?.data?.message || 'Scan failed'),
             },
         );
     };
@@ -182,19 +189,29 @@ const GrvBarcodeReviewModule = ({ moduleCode }: GrvBarcodeReviewModuleProps) => 
             toast.error('Select a GRV first');
             return;
         }
+        const code = barcode.trim();
+        if (!code) {
+            toast.error('Scan a barcode first');
+            return;
+        }
+        // 3228: reuse the stable clientDocumentId for this barcode - never submit a
+        // second request with a new id for the same scan retry.
+        const docId = tempItemDocumentIdRef.current[code] || generateUUIDForData();
+        tempItemDocumentIdRef.current[code] = docId;
         addTempMut.mutate(
             {
                 grvId,
-                barcode: barcode.trim(),
+                barcode: code,
                 description: tempDescription || undefined,
                 quantity: Number(tempQty || 0),
                 unitPrice: tempUnitPrice ? Number(tempUnitPrice) : undefined,
-                clientDocumentId: generateUUIDForData(),
+                clientDocumentId: docId,
             },
             {
                 onSuccess: (data) => {
                     if (data?.success) {
                         toast.success('Temporary item added');
+                        delete tempItemDocumentIdRef.current[code];
                         setScanResult(null);
                         setBarcode('');
                         setTempDescription('');
@@ -329,27 +346,6 @@ const GrvBarcodeReviewModule = ({ moduleCode }: GrvBarcodeReviewModuleProps) => 
         setCreateSellingPrice('');
         // Stable per-resolution clientDocumentId (3228): reused on approval resend.
         setResolveDocumentId(generateUUIDForData());
-    };
-
-    const handleApprovalAction = (approval: BarcodeApproval, action: 'APPROVE' | 'REJECT') => {
-        const id = approval.id;
-        if (!id) return;
-        approvalActionMut.mutate(
-            { id, action, reason: action === 'REJECT' ? (rejectReason || undefined) : undefined },
-            {
-                onSuccess: (data) => {
-                    if (data?.success) {
-                        toast.success(action === 'APPROVE' ? 'Approval approved' : 'Approval rejected');
-                        setRejectTarget(null);
-                        setRejectReason('');
-                        approvalsQuery.refetch();
-                    } else {
-                        toast.error(data?.message || 'Action failed');
-                    }
-                },
-                onError: () => toast.error('Action failed'),
-            },
-        );
     };
 
     const scanResultColumns: ColumnDef<{ key: string; value: string | number }>[] = [
@@ -524,17 +520,9 @@ const GrvBarcodeReviewModule = ({ moduleCode }: GrvBarcodeReviewModuleProps) => 
                                 variant="outline"
                                 size="sm"
                                 className="flex items-center gap-1 text-green-700 hover:bg-green-50"
-                                onClick={() => handleApprovalAction(row.original, 'APPROVE')}
+                                onClick={() => setApproveTarget(row.original)}
                             >
                                 <CheckCircle2 className="h-3.5 w-3.5" /> Approve
-                            </Button>
-                            <Button
-                                variant="outline"
-                                size="sm"
-                                className="flex items-center gap-1 text-red-600 hover:bg-red-50"
-                                onClick={() => setRejectTarget(row.original)}
-                            >
-                                <X className="h-3.5 w-3.5" /> Reject
                             </Button>
                         </div>
                     );
@@ -949,28 +937,24 @@ const GrvBarcodeReviewModule = ({ moduleCode }: GrvBarcodeReviewModuleProps) => 
                 approvalRequestId={approval?.approvalRequestId}
                 allowedMethods={approval?.allowedMethods}
                 actionLabel={approval?.actionLabel}
+                approverGroupName={approval?.approverGroupName}
                 onApproved={handleApproved}
             />
 
-            {/* Reject dialog */}
-            <Dialog open={!!rejectTarget} onOpenChange={(o) => !o && setRejectTarget(null)}>
-                <DialogContent className="sm:max-w-[440px]">
-                    <DialogHeader>
-                        <DialogTitle>Reject Barcode Approval</DialogTitle>
-                        <DialogDescription>Barcode: {rejectTarget?.barcode || 'N/A'}</DialogDescription>
-                    </DialogHeader>
-                    <div>
-                        <Label className="text-xs">Reason</Label>
-                        <Input className="h-8 text-xs" value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} placeholder="Incorrect item selected" />
-                    </div>
-                    <DialogFooter className="gap-2">
-                        <Button variant="outline" onClick={() => setRejectTarget(null)}>Cancel</Button>
-                        <Button className="bg-red-600 hover:bg-red-700" disabled={approvalActionMut.isPending} onClick={() => rejectTarget && handleApprovalAction(rejectTarget, 'REJECT')}>
-                            {approvalActionMut.isPending ? 'Rejecting...' : 'Confirm Reject'}
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+            {/* 3225 Review queue approve: generic security approval (never /barcode-approvals/action) */}
+            <ApprovalDialog
+                open={!!approveTarget}
+                onClose={() => setApproveTarget(null)}
+                approvalRequestId={
+                    (approveTarget as any)?.approvalRequestId || approveTarget?.id || undefined
+                }
+                actionLabel={`Approve barcode ${approveTarget?.action || ''} request`}
+                onApproved={() => {
+                    toast.success('Approval approved');
+                    setApproveTarget(null);
+                    approvalsQuery.refetch();
+                }}
+            />
         </PageLoader>
     );
 };

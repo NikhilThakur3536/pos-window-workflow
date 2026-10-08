@@ -5,6 +5,7 @@ import {
     goodsReceivingSchema,
     getGoodsReceivingById,
     useCreateGoodsReceiving,
+    useGetGoodsReceivingById,
 } from '@/api-queries/goods-receiving';
 import { Button } from '@/components/ui/button';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
@@ -16,7 +17,7 @@ import { CreditorDialog } from '@/modules/common/hoc/creditor-dialog';
 import { ProductSelection } from '@/modules/common/hoc/product-selection';
 import { useNetworkStore } from '@/stores/network.store';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { ArrowLeft, ChevronDownIcon, CirclePlus, Trash2Icon } from 'lucide-react';
+import { ArrowLeft, ChevronDownIcon, CirclePlus, Link2, PackagePlus, Trash2Icon } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { useForm, useFormContext, UseFormReturn } from 'react-hook-form';
 import { Label } from '@/components/ui/label';
@@ -27,6 +28,15 @@ import moment from 'moment-timezone';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import { GoodsReceivingCartItem } from '@/api-queries/goods-receiving';
 import { useScanBarcode, useAddTempItem } from '@/api-queries/goods-receiving/barcode-workflow';
+import {
+    useResolveBarcode,
+    useGetUnresolvedTempItems,
+    toUnresolvedTempItems,
+    TempItem,
+} from '@/api-queries/goods-receiving/barcode-workflow';
+import { useGetCompanyTaxRates } from '@/api-queries/company-tax-rate-master';
+import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approval-required';
+import ApprovalDialog from '@/components/approval/ApprovalDialog';
 import GRVInvoiceDialog from './invoice/invoice-dialog';
 import BarcodeScanner from '../hoc/bar-code-scanner';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -44,7 +54,14 @@ import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { COLOR_CODES_FOR_INVOICE_FORMS } from '@/lib/constant';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+} from '@/components/ui/dialog';
 import { useGetSupplierInvoiceById, useGetSupplierInvoiceList } from '@/api-queries/supplier-invoices';
 
 // 3067/3079: an unknown barcode queued during GRV building. Added via add-temp-item
@@ -117,8 +134,32 @@ const columns = [
     },
 ];
 
-export default function GoodsReceivingForm({ onClose }: { onClose: () => void }) {
+interface GoodsReceivingFormProps {
+    onClose: () => void;
+    grvId?: string | null;
+}
+
+export default function GoodsReceivingForm({ onClose, grvId: initialGrvId }: GoodsReceivingFormProps) {
     const createGRV = useCreateGoodsReceiving();
+
+    // Edit mode: open an already-created GRV to load + resolve its unresolved temp items.
+    const [currentGrvId, setCurrentGrvId] = useState<string | null>(initialGrvId ?? null);
+    const isEditMode = !!currentGrvId;
+
+    const grvQuery = useGetGoodsReceivingById(currentGrvId ?? '');
+    const unresolvedQuery = useGetUnresolvedTempItems(currentGrvId);
+
+    const unresolvedItems = useMemo(() => toUnresolvedTempItems(unresolvedQuery.data?.data), [unresolvedQuery.data]);
+    const unresolvedCount = unresolvedItems.length;
+    // Block the final action while unresolved items exist OR the unresolved list is still loading.
+    const unresolvedBlocking = isEditMode && (unresolvedQuery.isLoading || unresolvedCount > 0);
+
+    // 422 GRV_UNRESOLVED_BARCODE_ITEMS -> show the returned unresolved item list.
+    const [unresolved422Items, setUnresolved422Items] = useState<TempItem[] | null>(null);
+
+    // After creating a GRV with queued unknown-barcode items the form stays open in
+    // edit mode so the temp lines can be resolved inline instead of closing.
+    const stayInEditAfterCreateRef = useRef(false);
 
     // 3067/3079 unknown-barcode temp items: queued while building the GRV, then added
     // against the created GRV id. clientDocumentId is generated once and reused on any
@@ -173,6 +214,71 @@ export default function GoodsReceivingForm({ onClose }: { onClose: () => void })
 
     const { handleSubmit, reset } = form;
 
+    useEffect(() => {
+        setCurrentGrvId(initialGrvId ?? null);
+    }, [initialGrvId]);
+
+    // Edit mode: populate the form from the opened GRV so the existing lines render and
+    // only the unresolved temp items need action (3227 unresolved-temp-items).
+    useEffect(() => {
+        if (!isEditMode || !grvQuery.data?.data) return;
+        const rec = grvQuery.data.data;
+        const itemRows = rec.CreditorGoodsReceivingOrderItems || rec.DebtorGoodsReceivingOrderItems || [];
+        reset({
+            companyCreditorId: rec.companyCreditorId || '',
+            name: rec.name || '',
+            transactionType: rec.transactionType || 'Purchase',
+            address: rec.address || '',
+            telephone: rec.telephone || '',
+            email: rec.email || '',
+            taxNumber: rec.taxNumber || '',
+            invoiceDiscountPercentage: rec.invoiceDiscountPercentage || 0,
+            grvDate: rec.grvDate || '',
+            supplierInvoiceId: (rec as any).supplierInvoiceId || '',
+            supplierInvoiceNumber: rec.supplierInvoiceNumber || '',
+            deliveryMethod: rec.deliveryMethod || '',
+            orderNumber: rec.orderNumber || '',
+            grvMemo: rec.grvMemo || '',
+            deliveryNoteNumber: rec.deliveryNoteNumber || '',
+            sourceDocument: rec.sourceDocument || '',
+            invoiceInclusive: rec.invoiceInclusive ?? true,
+            warehouseId: rec.warehouseId || '',
+            internalOrderNo: rec.internalOrderNo || '',
+            purchaseOrderId: rec.purchaseOrderId || '',
+            documentGpPercentage: rec.documentGpPercentage || 0,
+            goodsTotal: rec.goodsTotal || 0,
+            discountAmount: rec.discountAmount || 0,
+            taxAmount: rec.taxAmount || 0,
+            totalQuantity: rec.totalQuantity || 0,
+            timezone: rec.timezone || moment.tz.guess(),
+            originalInvoiceDate: (rec as any).originalInvoiceDate || '',
+            grvCaptureDate: (rec as any).grvCaptureDate || '',
+            receivedDate: (rec as any).receivedDate || '',
+            deliverToName: (rec as any).deliverToName || '',
+            deliverToAddress: (rec as any).deliverToAddress || '',
+            totalClaimInclusive: (rec as any).totalClaimInclusive ?? true,
+            items: itemRows.map((row: any) => ({
+                companyStockDetailId: row.companyStockDetailId,
+                companyTaxRateId: row.companyTaxRateId || '',
+                description: row.description || '',
+                unitPrice: row.unitPrice || 0,
+                originalUnitPrice: row.originalUnitPrice ?? row.unitPrice ?? 0,
+                quantity: row.quantity || 0,
+                freeStock: row.freeStock || 0,
+                discount: row.discount || 0,
+                discountPercentage: row.discountPercentage || 0,
+                lineTotal: row.lineTotal || 0,
+                code: row.code || '',
+                additionalCost: row.additionalCost || 0,
+                isPriceLocked: row.isPriceLocked || false,
+                taxRateId: row.taxRateId || '',
+                taxName: row.taxName || '',
+                taxPercent: row.taxPercent || 0,
+            })),
+        });
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isEditMode, grvQuery.data, reset]);
+
     const [printData, setPrintData] = useState<GoodsReceivingDetails | null>(null);
 
     const [includeClaimInPrint, setIncludeClaimInPrint] = useState(false);
@@ -219,14 +325,16 @@ export default function GoodsReceivingForm({ onClose }: { onClose: () => void })
                         const added = settled.filter((r) => r.status === 'fulfilled').length;
                         if (added > 0) {
                             toast.success(
-                                `${added} temporary barcode item${added === 1 ? '' : 's'} added to this GRV - resolve them in Processing > GRV Barcode Review.`,
+                                `${added} temporary barcode item${added === 1 ? '' : 's'} added to this GRV - resolve them below.`,
                             );
                         }
                         if (added < pending.length) {
-                            toast.warning(
-                                'Some temporary barcode items could not be added - retry in Processing > GRV Barcode Review.',
-                            );
+                            toast.warning('Some temporary barcode items could not be added - retry below.');
                         }
+
+                        // Enter edit mode so the queued temp lines can be resolved inline.
+                        setCurrentGrvId(grvId);
+                        stayInEditAfterCreateRef.current = true;
                     }
 
                     if (isClaimCreate) {
@@ -242,14 +350,35 @@ export default function GoodsReceivingForm({ onClose }: { onClose: () => void })
                     setShowPrintPrompt(true);
                 }
             },
-            onError: (error) => {
-                // @ts-ignore
-                toast.error(error?.response?.data?.message || 'Internal Server Error!');
+            onError: (error: any) => {
+                const response = error?.response;
+                if (response?.status === 422 && response?.data?.code === 'GRV_UNRESOLVED_BARCODE_ITEMS') {
+                    // Show the returned unresolved item list instead of a generic error.
+                    const list = response?.data?.data?.rows || response?.data?.data?.items || [];
+                    if (Array.isArray(list) && list.length) {
+                        setUnresolved422Items(list);
+                    } else {
+                        toast.error(response?.data?.message || 'GRV has unresolved barcode items');
+                    }
+                    return;
+                }
+                toast.error(response?.data?.message || 'Internal Server Error!');
             },
         });
     };
 
     const onSubmit = (data: GoodsReceivingSchema) => {
+        if (isEditMode) {
+            // 3227: prevent the final GRV action while unresolved temp items remain.
+            if (unresolvedBlocking) {
+                const pending = unresolvedCount || 'some';
+                toast.error(`Resolve all temporary barcode items (${pending}) before posting this GRV`);
+                return;
+            }
+            onClose();
+            return;
+        }
+
         const payload = cleanDataPayload(data);
 
         const rawItems = form.getValues('items') || [];
@@ -281,7 +410,16 @@ export default function GoodsReceivingForm({ onClose }: { onClose: () => void })
         console.log('Show Hints clicked for grv');
     };
 
-    const handleAccept = () => {
+    const handleAccept = (e?: any) => {
+        if (isEditMode) {
+            e?.preventDefault();
+            if (unresolvedBlocking) {
+                toast.error(`Resolve all temporary barcode items (${unresolvedCount}) before posting this GRV`);
+                return;
+            }
+            onClose();
+            return;
+        }
         handleSubmit(onSubmit)();
     };
 
@@ -297,7 +435,7 @@ export default function GoodsReceivingForm({ onClose }: { onClose: () => void })
         if (shouldPrint && pendingPrintData) {
             setIncludeClaimInPrint(pendingIncludeClaimInPrint);
             setPrintData(pendingPrintData);
-        } else {
+        } else if (!stayInEditAfterCreateRef.current) {
             onClose();
         }
         setShowPrintPrompt(false);
@@ -307,7 +445,9 @@ export default function GoodsReceivingForm({ onClose }: { onClose: () => void })
 
     return (
         <div className={COLOR_CODES_FOR_INVOICE_FORMS?.GRV}>
-            <h1 className="px-4 py-2 text-2xl font-bold">Goods Received Voucher</h1>
+            <h1 className="px-4 py-2 text-2xl font-bold">
+                Goods Received Voucher{isEditMode ? ' - Open GRV' : ''}
+            </h1>
 
             <Form {...form}>
                 <form onSubmit={form.handleSubmit(onSubmit)}>
@@ -322,11 +462,28 @@ export default function GoodsReceivingForm({ onClose }: { onClose: () => void })
                         form={form}
                         pendingTempItems={pendingTempItems}
                         onPendingTempItemsChange={updatePendingTempItems}
+                        grvId={currentGrvId}
+                        unresolvedItems={unresolvedItems}
+                        onUnresolvedRefetch={() => {
+                            // 3080/3081: after LINK/CREATE refresh both the unresolved list and
+                            // the GRV items so linked products appear as normal lines.
+                            unresolvedQuery.refetch();
+                            grvQuery.refetch();
+                        }}
                     />
                 </form>
 
                 <div className="mt-2">
-                    <AcceptHintActions onShowHints={handleShowHints} onAccept={handleAccept}>
+                    <AcceptHintActions
+                        onShowHints={handleShowHints}
+                        onAccept={handleAccept}
+                        disabled={unresolvedBlocking}
+                        saveButtonTitle={
+                            unresolvedBlocking
+                                ? `Resolve ${unresolvedCount || ''} Temp Item${unresolvedCount === 1 ? '' : 's'}`.trim()
+                                : undefined
+                        }
+                    >
                         <Button variant="secondary" onClick={() => onClose()}>
                             <ArrowLeft /> Back
                         </Button>
@@ -397,10 +554,46 @@ export default function GoodsReceivingForm({ onClose }: { onClose: () => void })
                     onClose={() => {
                         setPrintData(null);
                         setIncludeClaimInPrint(false);
-                        onClose();
+                        const staying = stayInEditAfterCreateRef.current;
+                        stayInEditAfterCreateRef.current = false;
+                        if (!staying) {
+                            onClose();
+                        }
                     }}
                 />
             )}
+
+            {/* 422 GRV_UNRESOLVED_BARCODE_ITEMS: show the returned unresolved item list */}
+            <Dialog
+                open={unresolved422Items !== null}
+                onOpenChange={(open) => !open && setUnresolved422Items(null)}
+            >
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>Unresolved Barcode Items</DialogTitle>
+                    </DialogHeader>
+                    <div className="max-h-[50vh] space-y-1 overflow-y-auto text-sm">
+                        <p className="text-xs text-red-600">
+                            This GRV has unresolved temporary barcode items. Resolve them before the final GRV action.
+                        </p>
+                        {(unresolved422Items || []).map((item, index) => (
+                            <div
+                                key={item.grvItemId || item.id || `item-${index}`}
+                                className="flex items-center justify-between gap-2 rounded-md border border-amber-200 bg-amber-50 px-2 py-1"
+                            >
+                                <span className="font-mono text-xs font-medium">{item.barcode || 'N/A'}</span>
+                                <span className="flex-1 truncate text-xs">{item.description || 'No description'}</span>
+                                <span className="text-xs">Qty {item.quantity || 0}</span>
+                            </div>
+                        ))}
+                    </div>
+                    <DialogFooter className="gap-2">
+                        <Button variant="outline" type="button" onClick={() => setUnresolved422Items(null)}>
+                            Close
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </div>
     );
 }
@@ -1104,16 +1297,43 @@ function ItemsTable({
     form,
     pendingTempItems,
     onPendingTempItemsChange,
+    grvId,
+    unresolvedItems,
+    onUnresolvedRefetch,
 }: {
     form: UseFormReturn<GoodsReceivingSchema>;
     pendingTempItems: PendingTempBarcodeItem[];
     onPendingTempItemsChange: (next: PendingTempBarcodeItem[]) => void;
+    grvId: string | null;
+    unresolvedItems: TempItem[];
+    onUnresolvedRefetch: () => void;
 }) {
     const isOnline = useNetworkStore((state) => state?.online);
     const [isLoading] = useState(false);
 
     const [isItemDialogOpen, setIsItemDialogOpen] = useState(false);
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
+
+    const resolveMut = useResolveBarcode();
+
+    // 3080/3081 Resolve temp items: LINK uses the product picker, CREATE uses a small form.
+    const [linkResolveTarget, setLinkResolveTarget] = useState<TempItem | null>(null);
+    const [resolveTarget, setResolveTarget] = useState<TempItem | null>(null);
+    const [createDescription, setCreateDescription] = useState('');
+    const [createItemCode, setCreateItemCode] = useState('');
+    const [createTaxRateId, setCreateTaxRateId] = useState('');
+    const [createPricingTypeId, setCreatePricingTypeId] = useState('');
+    const [createSellingPrice, setCreateSellingPrice] = useState('');
+    // 3228: one stable clientDocumentId per resolution request; reused on the approval resend.
+    const [resolveDocumentId, setResolveDocumentId] = useState('');
+
+    // 3224: HTTP 428 APPROVAL_REQUIRED -> supervisor approves once -> resend with approvalToken.
+    const { approval, openApproval, closeApproval, setApproval } = useApprovalRequired();
+    const pendingResolveRef = useRef<Record<string, unknown> | null>(null);
+
+    // CREATE selectors: tax rate + pricing type
+    const taxRateList = useGetCompanyTaxRates()?.data?.data?.rows || [];
+    const pricingTypeList = useCompanyStockPricingTypeList({})?.data?.data?.rows || [];
 
     const stockListQuery = useCompanyStockDetailsList({
         limit: 1000,
@@ -1138,12 +1358,12 @@ function ItemsTable({
         form.setValue('discountAmount', discountAmount);
     }, [items, form]);
 
-    const addProductToItems = async (product: StockDetails) => {
+    const addProductToItems = async (product: StockDetails, quantity = 1) => {
         const currentItems = form.getValues('items') || [];
 
         const existingItemIndex = currentItems.findIndex((item) => item.companyStockDetailId === product.id);
         if (existingItemIndex !== -1) {
-            await updateItem(existingItemIndex, { quantity: currentItems[existingItemIndex].quantity + 1 });
+            await updateItem(existingItemIndex, { quantity: currentItems[existingItemIndex].quantity + quantity });
             setIsItemDialogOpen(false);
             setScannedBarcode('');
             return;
@@ -1165,8 +1385,8 @@ function ItemsTable({
             discountPercentage = result.data.discountPercent;
         }
 
-        const discountAmount = latestCost * (discountPercentage / 100);
-        const lineTotal = latestCost * 1 - discountAmount;
+        const discountAmount = latestCost * (discountPercentage / 100) * quantity;
+        const lineTotal = latestCost * quantity - discountAmount;
 
         if (discountAmount) {
             toast.success(
@@ -1180,7 +1400,7 @@ function ItemsTable({
             description: product.description,
             unitPrice: latestCost,
             originalUnitPrice: latestCost,
-            quantity: 1,
+            quantity,
             freeStock: 0,
             discountPercentage: discountPercentage || 0,
             lineTotal: lineTotal,
@@ -1201,13 +1421,25 @@ function ItemsTable({
     };
 
     const handleSelectProduct = async (product: StockDetails) => {
-        console.log('product', product);
+        // When a temp line is waiting for LINK, resolve it with the chosen product id
+        // (3080/3081) instead of adding a normal GRV line.
+        if (linkResolveTarget) {
+            submitWithToken({
+                action: 'LINK',
+                grvItemId: linkResolveTarget.grvItemId || linkResolveTarget.id,
+                reason: 'Supplier barcode belongs to this product',
+                companyStockDetailId: product.id,
+                clientDocumentId: resolveDocumentId,
+            });
+            setLinkResolveTarget(null);
+            return;
+        }
         await addProductToItems(product);
     };
 
     // Barcode Scan (3075/3078): known barcode -> add the matched product as a normal GRV
-    // line; unknown barcode -> Unknown Barcode modal -> queued as a temporary item and
-    // added against the GRV after it is created (3067/3079).
+    // line using companyStockDetailId + baseStockQuantity; unknown barcode -> Unknown
+    // Barcode modal -> queued as a temporary item and added against the GRV after create.
     const scanMut = useScanBarcode();
 
     const [scannedBarcode, setScannedBarcode] = useState<string>('');
@@ -1215,11 +1447,10 @@ function ItemsTable({
 
     // Unknown-barcode capture
     const [unknownBarcode, setUnknownBarcode] = useState<string>('');
+    const [unknownScanInfo, setUnknownScanInfo] = useState<string>('');
     const [tempDescription, setTempDescription] = useState('');
     const [tempQuantity, setTempQuantity] = useState(1);
     const [tempUnitPrice, setTempUnitPrice] = useState('');
-
-    console.log('scanned barcode', scannedBarcode)
 
     const handleScannedProduct = (barcode: string) => {
         if (invoiceLocked) {
@@ -1231,6 +1462,10 @@ function ItemsTable({
             return;
         }
         const code = String(barcode);
+        if (!code.trim()) {
+            toast.error('Enter a barcode to scan');
+            return;
+        }
         setIsScanning(true);
         scanMut.mutate(
             { barcode: code, scannedPackageQuantity: 1 },
@@ -1242,23 +1477,38 @@ function ItemsTable({
                         return;
                     }
                     const result = data.data;
-                    if (result?.matchedStockDetailId) {
-                        const product = stockList.find((p) => p.id === result.matchedStockDetailId);
+                    // Known scan: add/update a normal GRV line from the matched product.
+                    const matchedStockDetailId = result?.companyStockDetailId || result?.matchedStockDetailId;
+                    if (matchedStockDetailId) {
+                        const product = stockList.find((p) => p.id === matchedStockDetailId);
                         if (product) {
-                            addProductToItems(product);
+                            // 3078: baseStockQuantity (scannedPackageQuantity * baseQuantityPerScan)
+                            // is the item quantity returned for a known scan.
+                            const quantity =
+                                typeof result?.baseStockQuantity === 'number' &&
+                                result.baseStockQuantity > 0
+                                    ? result.baseStockQuantity
+                                    : 1;
+                            addProductToItems(product, quantity);
+                            if (result?.replacedBarcode) {
+                                toast.info('Old/replaced barcode recognised.');
+                            }
                         } else {
                             // Fall back to the product picker pre-filtered by the barcode.
                             setScannedBarcode(code);
                         }
-                    } else {
-                        setUnknownBarcode(code);
-                        setTempDescription(result?.description || '');
+                        // Never show the temporary-product modal for a known scan.
+                        return;
                     }
+                    // Unknown scan: capture modal (never silently select a similar product).
+                    setUnknownBarcode(code);
+                    setUnknownScanInfo(result?.message || '');
+                    setTempDescription(result?.description || '');
                 },
-                onError: () => {
+                onError: (error: any) => {
                     setIsScanning(false);
-                    // Fall back to the legacy picker behaviour if the scan endpoint is unavailable.
-                    setScannedBarcode(code);
+                    // Show the returned message; do not silently fall back to the product picker.
+                    toast.error(error?.response?.data?.message || 'Scan failed. Please retry or add the product manually.');
                 },
             },
         );
@@ -1291,10 +1541,92 @@ function ItemsTable({
         onPendingTempItemsChange(pendingTempItems.filter((item) => item.clientDocumentId !== clientDocumentId));
     };
 
+    // --------------------------------------- 3080/3081 LINK / CREATE ---------------------------------------
+
+    const startLinkResolve = (item: TempItem) => {
+        setResolveDocumentId(generateUUIDForData());
+        setLinkResolveTarget(item);
+    };
+
+    const openCreateResolve = (item: TempItem) => {
+        setResolveTarget(item);
+        setCreateItemCode('');
+        setCreateDescription(item.description || '');
+        setCreateTaxRateId('');
+        setCreatePricingTypeId('');
+        setCreateSellingPrice('');
+        setResolveDocumentId(generateUUIDForData());
+    };
+
+    const closeResolve = () => {
+        setResolveTarget(null);
+        setLinkResolveTarget(null);
+        pendingResolveRef.current = null;
+        setResolveDocumentId('');
+    };
+
+    // Resend the exact same request with the approval token (3224). Token is memory-only.
+    const submitWithToken = (payload: Record<string, unknown>) => {
+        resolveMut
+            .mutateAsync(payload as any)
+            .then((data) => {
+                if (data?.success) {
+                    toast.success('Temporary barcode item resolved');
+                    closeResolve();
+                    onUnresolvedRefetch();
+                } else {
+                    toast.error(data?.message || 'Resolve failed');
+                }
+            })
+            .catch((error) => {
+                const info = isApprovalRequiredError(error);
+                if (info) {
+                    // 428 APPROVAL_REQUIRED: item stays UNRESOLVED until a supervisor approves.
+                    pendingResolveRef.current = { ...payload };
+                    setApproval({ ...info, actionLabel: 'Resolve Barcode' });
+                } else {
+                    // @ts-ignore
+                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                }
+            });
+    };
+
+    const handleResolveApproved = (token: string) => {
+        const meta = pendingResolveRef.current;
+        if (!meta) {
+            closeApproval();
+            return;
+        }
+        // Approval token is held in memory only (3228).
+        submitWithToken({ ...meta, approvalToken: token });
+    };
+
+    const handleCreateConfirm = () => {
+        if (!resolveTarget) return;
+        if (!createDescription.trim()) {
+            toast.error('Product description is required');
+            return;
+        }
+        submitWithToken({
+            action: 'CREATE',
+            grvItemId: resolveTarget.grvItemId || resolveTarget.id,
+            reason: 'New supplier product',
+            clientDocumentId: resolveDocumentId,
+            productData: {
+                itemCode: createItemCode.trim() || undefined,
+                description: createDescription.trim(),
+                companyTaxRateId: createTaxRateId || undefined,
+                companyStockPricingTypeId: createPricingTypeId || undefined,
+                sellingPrice: createSellingPrice ? Number(createSellingPrice) : undefined,
+            },
+        });
+    };
+
     // On product Selection close
     function onProductSelectionClose() {
         setIsItemDialogOpen(false);
         setScannedBarcode('');
+        setLinkResolveTarget(null);
     }
 
     const recalculateItemLines = (item: GoodsReceivingCartItem): GoodsReceivingCartItem => {
@@ -1433,6 +1765,12 @@ function ItemsTable({
                             </Tooltip>
                         </TooltipProvider>
                     </div>
+                    {grvId && unresolvedItems.length > 0 && (
+                        <div className="mb-2 rounded-md border border-red-200 bg-red-50 p-2 text-xs text-red-700">
+                            {unresolvedItems.length} unresolved temporary barcode item(s) on this GRV. Link or create the
+                            product for each — the final GRV action stays locked while these remain.
+                        </div>
+                    )}
                     <Table>
                         <TableHeader>
                             <TableRow>
@@ -1493,6 +1831,68 @@ function ItemsTable({
                                     />
                                 </Fragment>
                             ))}
+
+                            {/* 3227: unresolved temporary barcode rows (edit mode) */}
+                            {grvId &&
+                                unresolvedItems.map((tempItem, index) => (
+                                    <TableRow
+                                        key={tempItem.grvItemId || tempItem.id || `temp-${index}`}
+                                        className="bg-amber-50/60"
+                                    >
+                                        <TableCell>
+                                            <div className="flex items-center gap-2">
+                                                <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
+                                                    Temporary
+                                                </span>
+                                                <span className="font-mono text-xs">{tempItem.barcode || 'N/A'}</span>
+                                            </div>
+                                        </TableCell>
+                                        <TableCell className="max-w-[180px] truncate">
+                                            {tempItem.description || 'N/A'}
+                                        </TableCell>
+                                        <TableCell>-</TableCell>
+                                        <TableCell>
+                                            {tempItem.unitPrice != null
+                                                ? `${currencySymbol}${Number(tempItem.unitPrice).toFixed(2)}`
+                                                : '-'}
+                                        </TableCell>
+                                        <TableCell>-</TableCell>
+                                        <TableCell>{Number(tempItem.quantity || 0)}</TableCell>
+                                        <TableCell>-</TableCell>
+                                        <TableCell>-</TableCell>
+                                        <TableCell>-</TableCell>
+                                        <TableCell>-</TableCell>
+                                        <TableCell>
+                                            <span className="rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-semibold text-red-700">
+                                                UNRESOLVED
+                                            </span>
+                                        </TableCell>
+                                        <TableCell>
+                                            <div className="flex items-center gap-1">
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    className="h-7 gap-1 px-2 text-xs"
+                                                    disabled={resolveMut.isPending}
+                                                    onClick={() => startLinkResolve(tempItem)}
+                                                >
+                                                    <Link2 className="h-3.5 w-3.5" /> Link
+                                                </Button>
+                                                <Button
+                                                    type="button"
+                                                    variant="outline"
+                                                    size="sm"
+                                                    className="h-7 gap-1 px-2 text-xs"
+                                                    disabled={resolveMut.isPending}
+                                                    onClick={() => openCreateResolve(tempItem)}
+                                                >
+                                                    <PackagePlus className="h-3.5 w-3.5" /> Create
+                                                </Button>
+                                            </div>
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
                         </TableBody>
                     </Table>
 
@@ -1507,9 +1907,9 @@ function ItemsTable({
                     />
                 </div>
 
-                {(isItemDialogOpen || scannedBarcode) && !invoiceLocked && (
+                {(isItemDialogOpen || scannedBarcode || linkResolveTarget) && (!invoiceLocked || !!linkResolveTarget) && (
                     <ProductSelection
-                        isOpen={isItemDialogOpen}
+                        isOpen={isItemDialogOpen || !!linkResolveTarget}
                         onClose={onProductSelectionClose}
                         onSelectProduct={handleSelectProduct}
                         companyDebtorId={companyCreditorId}
@@ -1528,8 +1928,7 @@ function ItemsTable({
                                 Temporary Barcode Items ({pendingTempItems.length})
                             </div>
                             <div className="text-xs text-amber-700">
-                                Added to this GRV after it is created, then resolved in Processing &gt; GRV Barcode
-                                Review.
+                                Added to this GRV after it is created, then resolved with Link / Create.
                             </div>
                         </div>
                         <div className="mt-2 space-y-1">
@@ -1569,7 +1968,8 @@ function ItemsTable({
                         <div className="rounded-md border border-amber-200 bg-amber-50 p-2 text-sm text-amber-800">
                             Barcode <span className="font-mono font-semibold">{unknownBarcode}</span> is not linked to a
                             product. Record it as a temporary item — it is added to this GRV after creation and resolved
-                            in Processing &gt; GRV Barcode Review (LINK / CREATE / REPLACE).
+                            with Link / Create.
+                            {unknownScanInfo && <div className="mt-1 text-xs opacity-80">{unknownScanInfo}</div>}
                         </div>
                         <div>
                             <Label className="text-xs">Description</Label>
@@ -1604,15 +2004,110 @@ function ItemsTable({
                         </div>
                     </div>
                     <DialogFooter className="gap-2">
-                        <Button variant="outline" onClick={() => setUnknownBarcode('')}>
+                        <Button type="button" variant="outline" onClick={() => setUnknownBarcode('')}>
                             Skip
                         </Button>
-                        <Button className="bg-blue-600 hover:bg-blue-700" onClick={handleQueuePendingBarcodeItem}>
+                        <Button type="button" className="bg-blue-600 hover:bg-blue-700" onClick={handleQueuePendingBarcodeItem}>
                             Add as Temporary Item
                         </Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+
+            {/* 3081 Create product from unknown barcode */}
+            <Dialog open={!!resolveTarget} onOpenChange={(open) => !open && closeResolve()}>
+                <DialogContent className="sm:max-w-[520px]">
+                    <DialogHeader>
+                        <DialogTitle>Create Product from Unknown Barcode</DialogTitle>
+                        <DialogDescription>
+                            Barcode: <span className="font-mono font-semibold">{resolveTarget?.barcode || 'N/A'}</span>
+                            {resolveTarget?.description ? ` · ${resolveTarget.description}` : ''}
+                        </DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-3">
+                        <div>
+                            <Label className="text-xs">Description</Label>
+                            <Input
+                                className="h-8 text-xs"
+                                value={createDescription}
+                                onChange={(e) => setCreateDescription(e.target.value)}
+                                placeholder="New product name"
+                            />
+                        </div>
+                        <div>
+                            <Label className="text-xs">Item Code</Label>
+                            <Input
+                                className="h-8 text-xs"
+                                value={createItemCode}
+                                onChange={(e) => setCreateItemCode(e.target.value)}
+                                placeholder="NEW-SKU-001"
+                            />
+                        </div>
+                        <div>
+                            <Label className="text-xs">Tax Rate</Label>
+                            <SelectPopover
+                                title="tax rate"
+                                selectedValue={createTaxRateId}
+                                options={taxRateList.map((t) => ({
+                                    value: t.id,
+                                    label: `${t.name}${t.taxRatePercent ? ` (${t.taxRatePercent}%)` : ''}`,
+                                }))}
+                                onSelect={(val) => setCreateTaxRateId(val || '')}
+                            />
+                        </div>
+                        <div>
+                            <Label className="text-xs">Pricing Type</Label>
+                            <SelectPopover
+                                title="pricing type"
+                                selectedValue={createPricingTypeId}
+                                options={pricingTypeList.map((p) => ({
+                                    value: p.id,
+                                    label: p.name || p.code || p.id,
+                                }))}
+                                onSelect={(val) => setCreatePricingTypeId(val || '')}
+                            />
+                        </div>
+                        <div>
+                            <Label className="text-xs">Selling Price</Label>
+                            <Input
+                                type="number"
+                                className="h-8 text-xs"
+                                value={createSellingPrice}
+                                onChange={(e) => setCreateSellingPrice(e.target.value)}
+                                placeholder="Optional - omit to skip selling price"
+                            />
+                        </div>
+                        <div className="rounded-md border border-blue-200 bg-blue-50 p-2 text-xs text-blue-700">
+                            3224: actions requiring supervisor approval stay unresolved until a supervisor approves via the
+                            popup, then the same request is resent with the approval token.
+                        </div>
+                    </div>
+                    <DialogFooter className="gap-2">
+                        <Button type="button" variant="outline" onClick={closeResolve}>
+                            Cancel
+                        </Button>
+                        <Button
+                            type="button"
+                            className="bg-blue-600 hover:bg-blue-700"
+                            disabled={resolveMut.isPending}
+                            onClick={handleCreateConfirm}
+                        >
+                            {resolveMut.isPending ? 'Creating...' : 'Create Product'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* 3224 Supervisor approval for APPROVAL_REQUIRED (428) */}
+            <ApprovalDialog
+                open={openApproval}
+                onClose={closeApproval}
+                approvalRequestId={approval?.approvalRequestId}
+                allowedMethods={approval?.allowedMethods}
+                actionLabel={approval?.actionLabel}
+                approverGroupName={approval?.approverGroupName}
+                onApproved={handleResolveApproved}
+            />
 
             {isScanning && (
                 <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-black/30">

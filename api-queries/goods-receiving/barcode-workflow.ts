@@ -28,8 +28,11 @@ export interface ScanBarcodeInput {
 
 export interface ScanBarcodeResult {
     matchedStockDetailId?: string;
+    companyStockDetailId?: string;
     found?: boolean;
     unknown?: boolean;
+    replacedBarcode?: boolean;
+    message?: string;
     barcode?: string;
     itemCode?: string;
     description?: string;

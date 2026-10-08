@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Eye, Mail, Phone, Pin, Plus, Printer, User } from 'lucide-react';
+import { Eye, Mail, Link2, Phone, Pin, Plus, Printer, User } from 'lucide-react';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -251,6 +251,16 @@ const GoodsReceiving = () => {
                             ))}
                         </DropdownMenuContent>
                     </DropdownMenu>
+
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => onEditGrv(row.original.id)}
+                                className="h-8 gap-1 px-2 text-xs text-amber-600 hover:bg-amber-50 hover:text-amber-700"
+                                title="Open GRV to resolve temporary barcode items"
+                            >
+                                <Link2 className="h-4 w-4" /> Resolve
+                            </Button>
         </div>
     ),
 },
@@ -301,8 +311,15 @@ const GoodsReceiving = () => {
     };
 
     const [open, setOpen] = useState(false);
+    const [formGrvId, setFormGrvId] = useState<string | null>(null);
 
     const onAddData = () => {
+        setFormGrvId(null);
+        setOpen(true);
+    };
+
+    const onEditGrv = (grvId: string) => {
+        setFormGrvId(grvId);
         setOpen(true);
     };
 
@@ -323,7 +340,7 @@ const GoodsReceiving = () => {
     return (
         <PageLoader isLoading={isLoading}>
             {open ? (
-                <GoodsReceivingForm onClose={() => setOpen(false)} />
+                <GoodsReceivingForm onClose={() => setOpen(false)} grvId={formGrvId} />
             ) : (
                 <div className="space-y-4 px-2">
                     <div className="flex items-center justify-between"></div>

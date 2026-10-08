@@ -14,6 +14,20 @@ import InvoiceCheckingReport, {
 
 const columns: InvoiceCheckingColumn[] = [
     {
+        key: 'sourceCompany',
+        header: 'Company',
+        render: (row) =>
+            String(
+                row.companyName || row.companyCreditorName || row.warehouseName || row.creditorName || '—',
+            ),
+    },
+    {
+        key: 'sourceDebtor',
+        header: 'Debtor',
+        render: (row) =>
+            String(row.debtorName || row.companyDebtorName || row.storeName || row.debtor || '—'),
+    },
+    {
         key: 'sourceDocumentNumber',
         header: 'Invoice Ref',
         render: (row) =>

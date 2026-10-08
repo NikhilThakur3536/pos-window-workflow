@@ -67,6 +67,7 @@ const SESSION_STATUS_TONE: Record<string, string> = {
     CHECKING: 'bg-cyan-100 text-cyan-700',
     REVIEW: 'bg-blue-100 text-blue-700',
     APPROVED: 'bg-emerald-100 text-emerald-700',
+    POSTED: 'bg-emerald-100 text-emerald-700',
     CANCELLED: 'bg-gray-100 text-gray-600',
 };
 

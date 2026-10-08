@@ -39,6 +39,7 @@ import {
 } from '@/api-queries/invoice-checking';
 import RecordCheckDialog from '../invoice-checking/record-check-dialog';
 import ResolveCheckDialog from '../invoice-checking/resolve-check-dialog';
+import ViewCheckDialog from '../invoice-checking/view-check-dialog';
 import type { CompanyCreditor } from '@/types';
 import { useDebtorList } from '@/api-queries/debtor';
 import { useGetUsers } from '@/api-queries/user';
@@ -61,6 +62,8 @@ import {
     PenLine,
     CheckCircle2,
     AlertTriangle,
+    History,
+    FileText,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import OrderItemsEditor from './components/order-items-editor';
@@ -92,6 +95,14 @@ const STATUS_BADGE: Record<string, { label: string; className: string }> = {
     DELIVERED: { label: 'Delivered', className: 'bg-emerald-100 text-emerald-800' },
     DELIVERED_WITH_EXCEPTION: { label: 'Delivered w/ Exception', className: 'bg-orange-100 text-orange-800' },
     CANCELLED: { label: 'Cancelled', className: 'bg-red-100 text-red-800' },
+};
+
+// Quantities are cumulative across the whole order lifecycle (picked > dispatched >
+// delivered + rejected). Actions are derived strictly from these backend numbers, never
+// from local state.
+const qtyNumber = (value?: number | string | null): number => {
+    const n = typeof value === 'number' ? value : Number(value ?? 0);
+    return Number.isFinite(n) ? n : 0;
 };
 
 const ACTION_OK_MESSAGES: Record<string, string> = {
@@ -164,6 +175,10 @@ const rememberCheckApprovalToken = (id: string, token: string, actionCode: strin
     persistStoredCheckApprovals([...list, { id, token, actionCode, expiresAt }]);
 };
 
+const forgetCheckApprovalToken = (id: string) => {
+    persistStoredCheckApprovals(loadStoredCheckApprovals().filter((entry) => entry.id !== id));
+};
+
 const findStoredCheckApprovalToken = (id: string): StoredCheckApproval | null =>
     loadStoredCheckApprovals().find((entry) => entry.id === id) || null;
 
@@ -177,6 +192,9 @@ const Orders = () => {
     const [editTarget, setEditTarget] = useState<CompanyDebtorOrder | null>(null);
     const [actionTarget, setActionTarget] = useState<CompanyDebtorOrder | null>(null);
     const [actionKind, setActionKind] = useState<string>('');
+    // Read-only view of a posted checking session opened from the row action (e.g. the
+    // admin "View Outgoing Check" link).
+    const [readCheckTarget, setReadCheckTarget] = useState<InvoiceCheckingSession | null>(null);
 
     const initialFilters: {
         lifecycleStatus: string;
@@ -249,9 +267,14 @@ const Orders = () => {
                     label: row.original.lifecycleStatus,
                     className: '',
                 };
+                // A fully dispatched order is waiting on the receiving store: admin/warehouse
+                // show "Awaiting Store Delivery" (the store sees it as DISPATCHED and acts).
+                const label = !isStoreUser && row.original.lifecycleStatus === 'DISPATCHED'
+                    ? 'Awaiting Store Delivery'
+                    : s.label;
                 return (
                     <Badge variant="outline" className={s.className}>
-                        {s.label}
+                        {label}
                     </Badge>
                 );
             },
@@ -287,16 +310,88 @@ const Orders = () => {
             cell: ({ row }) => {
                 const r = row.original;
                 const status = r.lifecycleStatus;
+                const items = r.items || r.salesOrderItems || [];
+
+                // Every action is derived from the backend order (status + cumulative
+                // quantities). Nothing here lives in local component state.
+                const hasItemQuantities = items.some(
+                    (i) =>
+                        i.pickedQuantity != null ||
+                        i.dispatchedQuantity != null ||
+                        i.deliveredQuantity != null ||
+                        i.rejectedQuantity != null,
+                );
+                const pendingDispatch = items.filter(
+                    (i) => qtyNumber(i.pickedQuantity) > qtyNumber(i.dispatchedQuantity),
+                );
+                const dispatchRemaining = pendingDispatch.reduce(
+                    (sum, i) => sum + Math.max(0, qtyNumber(i.pickedQuantity) - qtyNumber(i.dispatchedQuantity)),
+                    0,
+                );
+                const anyDispatched = items.some((i) => qtyNumber(i.dispatchedQuantity) > 0);
+
+                const pendingDelivery = items.filter(
+                    (i) =>
+                        qtyNumber(i.dispatchedQuantity) >
+                        qtyNumber(i.deliveredQuantity) + qtyNumber(i.rejectedQuantity),
+                );
+                const deliveryOutstanding = pendingDelivery.reduce(
+                    (sum, i) =>
+                        sum +
+                        Math.max(
+                            0,
+                            qtyNumber(i.dispatchedQuantity) -
+                                qtyNumber(i.deliveredQuantity) -
+                                qtyNumber(i.rejectedQuantity),
+                        ),
+                    0,
+                );
+
+                // Dispatch is possible only while some picked quantity has not yet been
+                // dispatched, and never once the order is fully dispatched or delivered.
+                const canDispatch = hasItemQuantities
+                    ? !isStoreUser &&
+                      ['PART_PICKED', 'PICKED', 'PART_DISPATCHED', 'PART_DELIVERED'].includes(status) &&
+                      pendingDispatch.length > 0
+                    : !isStoreUser && ['PART_PICKED', 'PICKED', 'PART_DISPATCHED'].includes(status);
+                const dispatchLabel = hasItemQuantities
+                    ? anyDispatched
+                        ? `Dispatch Remaining (${dispatchRemaining})`
+                        : `Dispatch (${dispatchRemaining})`
+                    : 'Dispatch';
+
+                // Confirm Delivery belongs to the receiving store user only, and only while
+                // there is dispatched quantity awaiting receipt.
+                const canConfirmDelivery = hasItemQuantities
+                    ? isStoreUser && pendingDelivery.length > 0
+                    : isStoreUser && ['PART_DISPATCHED', 'DISPATCHED'].includes(status);
+                const deliveryLabel = hasItemQuantities ? `Confirm Delivery (${deliveryOutstanding})` : 'Confirm Delivery';
+
+                // Final / terminal states never offer Allocate/Pick/Dispatch/Cancel.
+                const canCancel =
+                    !['DISPATCHED', 'DELIVERED', 'PART_DELIVERED', 'DELIVERED_WITH_EXCEPTION', 'CANCELLED'].includes(
+                        status,
+                    );
+
                 return (
-                    <div className="flex items-center justify-center gap-0.5">
+                    <div className="flex items-center justify-center gap-1">
                         <Button
                             variant="ghost"
                             size="sm"
                             className="h-8 w-8 p-0"
-                            title="View"
+                            title="View order"
                             onClick={() => setViewTarget(r)}
                         >
                             <Eye className="h-4 w-4 text-gray-600" />
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 w-8 p-0"
+                            title="Order history and audit trail"
+                            onClick={() => setViewTarget(r)}
+                        >
+                            <History className="h-4 w-4 text-gray-500" />
                         </Button>
                         {status === 'REQUESTED' && (
                             <Button
@@ -342,29 +437,54 @@ const Orders = () => {
                                 <ClipboardList className="h-4 w-4 text-amber-600" />
                             </Button>
                         )}
-                        {['PICKED', 'PART_DISPATCHED'].includes(status) && !isStoreUser && (
+                        {canDispatch && (
                             <Button
-                                variant="ghost"
+                                variant="outline"
                                 size="sm"
-                                className="h-8 w-8 p-0"
-                                title="Dispatch"
+                                className="h-7 gap-1 px-2 text-xs text-blue-600 hover:bg-blue-50"
+                                title={
+                                    hasItemQuantities
+                                        ? `Dispatch the remaining picked quantity (${dispatchRemaining})`
+                                        : 'Dispatch the picked quantity'
+                                }
                                 onClick={() => openLifecycle(r, 'dispatch')}
                             >
-                                <Truck className="h-4 w-4 text-blue-600" />
+                                <Truck className="h-3.5 w-3.5" />
+                                {dispatchLabel}
                             </Button>
                         )}
-                        {status === 'DISPATCHED' && (
+                        {!isStoreUser && !!r.dispatchCheckingSessionId && (
                             <Button
                                 variant="ghost"
                                 size="sm"
                                 className="h-8 w-8 p-0"
-                                title="Confirm delivery"
-                                onClick={() => openLifecycle(r, 'delivery')}
+                                title="View posted outgoing invoice check (read-only)"
+                                onClick={() =>
+                                    setReadCheckTarget({
+                                        id: r.dispatchCheckingSessionId as string,
+                                    } as InvoiceCheckingSession)
+                                }
                             >
-                                <HandCoins className="h-4 w-4 text-emerald-600" />
+                                <FileText className="h-4 w-4 text-sky-600" />
                             </Button>
                         )}
-                        {!['DELIVERED', 'PART_DELIVERED', 'DELIVERED_WITH_EXCEPTION', 'CANCELLED'].includes(status) && (
+                        {canConfirmDelivery && (
+                            <Button
+                                variant="outline"
+                                size="sm"
+                                className="h-7 gap-1 px-2 text-xs text-emerald-600 hover:bg-emerald-50"
+                                title={
+                                    hasItemQuantities
+                                        ? `Confirm delivery of this leg's dispatched quantity (${deliveryOutstanding})`
+                                        : 'Confirm delivery of this leg'
+                                }
+                                onClick={() => openLifecycle(r, 'delivery')}
+                            >
+                                <HandCoins className="h-3.5 w-3.5" />
+                                {deliveryLabel}
+                            </Button>
+                        )}
+                        {canCancel && (
                             <Button
                                 variant="ghost"
                                 size="sm"
@@ -468,6 +588,12 @@ const Orders = () => {
                         onClose={() => setActionTarget(null)}
                     />
                 )}
+
+                <ViewCheckDialog
+                    session={readCheckTarget}
+                    open={!!readCheckTarget}
+                    onClose={() => setReadCheckTarget(null)}
+                />
             </div>
         </PageLoader>
     );
@@ -1225,9 +1351,52 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
     const [notes, setNotes] = useState('');
     const [cancelNotes, setCancelNotes] = useState('');
     const [isPending, setIsPending] = useState(false);
+    // Read-only viewing of the posted check inside the dispatch/delivery dialogs.
+    const [viewSessionId, setViewSessionId] = useState('');
+    // Set true the instant the post-approval token is granted. The ApprovalDialog calls
+    // onApproved then onClose, so handlePostCancel must not purge a freshly granted token.
+    const postApprovalJustGrantedRef = useRef(false);
 
     const allocKey = (line: ActionLine) => line.id || line.companyStockDetailId;
     const autoQty = (line: ActionLine) => allocQty[allocKey(line)] ?? line.quantity;
+
+    // Once the fresh order arrives, default the dispatch/delivery lines to the quantity
+    // still outstanding for THIS leg — never the full order quantity and never what a
+    // previous leg already handled:
+    //   dispatch: pickedQuantity - dispatchedQuantity
+    //   delivery: dispatchedQuantity - deliveredQuantity - rejectedQuantity
+    useEffect(() => {
+        if (kind !== 'dispatch' && kind !== 'delivery') return;
+        const items = (fresh.items || fresh.salesOrderItems || []) as CompanyDebtorOrderItem[];
+        if (!items.length) return;
+        if (kind === 'dispatch') {
+            setDispatchLines(
+                items.map((i) => ({
+                    id: i.id,
+                    companyStockDetailId: i.companyStockDetailId,
+                    description: i.description,
+                    itemCode: i.itemCode,
+                    quantity: Math.max(0, qtyNumber(i.pickedQuantity) - qtyNumber(i.dispatchedQuantity)),
+                })),
+            );
+        } else {
+            setDeliveryLines(
+                items.map((i) => ({
+                    id: i.id,
+                    companyStockDetailId: i.companyStockDetailId,
+                    description: i.description,
+                    itemCode: i.itemCode,
+                    quantity: Math.max(
+                        0,
+                        qtyNumber(i.dispatchedQuantity) -
+                            qtyNumber(i.deliveredQuantity) -
+                            qtyNumber(i.rejectedQuantity),
+                    ),
+                    rejectedQuantity: 0,
+                })),
+            );
+        }
+    }, [kind, fresh?.items]);
 
     // Load the allocation preview (the inventory batches the backend would reserve
     // for the selected strategy) whenever the allocate dialog opens or the strategy
@@ -1282,6 +1451,19 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
             })
             .finally(() => setIsPreviewingAllocation(false));
     }, [kind, saleOrderId, allocStrategy, allocMode]);
+
+    // Opening the Dispatch / Confirm Delivery dialogs starts the Checking Template flow
+    // for that leg (OUTGOING before Dispatch, INCOMING before Delivery). It runs once per
+    // dialog; re-opening reloads the order + the existing check via /invoiceChecking/get,
+    // and never opens a second session for the same life-cycle leg.
+    const autoTemplateStartedRef = useRef(false);
+    useEffect(() => {
+        if (kind !== 'dispatch' && kind !== 'delivery') return;
+        if (checkingSessionId || openCheckSessionId) return;
+        if (autoTemplateStartedRef.current) return;
+        autoTemplateStartedRef.current = true;
+        handleCheckingTemplate(kind === 'dispatch' ? 'OUTGOING' : 'INCOMING');
+    }, [kind, checkingSessionId, openCheckSessionId, saleOrderId]);
 
     const execute = (approvalToken?: string, allocateOverrideReason?: string) => {
         const base = { saleOrderId, companyDebtorId, lifecycleVersion: version, clientEventId };
@@ -1522,13 +1704,17 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                     setOpenCheckSessionId(existingSessionId);
                     rememberOpenedCheckSession(existingSessionId);
 
-                    // Re-entry: the session was already approved (posted) earlier, so there is
+                    // Re-entry: the session was already approved/posted earlier, so there is
                     // nothing left to submit. Re-posting would be rejected, so just attach it
-                    // and let the flow continue.
-                    if (existing.data.status === 'APPROVED') {
+                    // read-only and let the flow continue. Only POSTED is final.
+                    if (existing.data.status === 'APPROVED' || existing.data.status === 'POSTED') {
                         setPostedSession(existing.data);
                         setCheckingSessionId(existingSessionId);
-                        toast.success('Check already approved — session attached');
+                        toast.success(
+                            existing.data.status === 'POSTED'
+                                ? 'Check already posted — session attached'
+                                : 'Check already approved — session attached',
+                        );
                         return;
                     }
 
@@ -1620,24 +1806,77 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                 ...(effectiveToken ? { approvalToken: effectiveToken } : {}),
                 ...(effectiveActionCode ? { approvalActionCode: effectiveActionCode } : {}),
             })
-            .then((res) => {
-                if (res?.success) {
-                    setCheckingSessionId(sessionId);
-                    toast.success('Checking posted and session attached automatically');
-                } else {
+            .then(async (res) => {
+                if (!res?.success) {
                     toast.error(res?.message || 'Could not post the check');
+                    return;
+                }
+                // Only POSTED is final: reload the check from the backend and use its state.
+                let finalSession: InvoiceCheckingSession | null = res.data || null;
+                try {
+                    const reloaded = await getInvoiceCheckById(sessionId);
+                    if (reloaded?.success && reloaded.data) finalSession = reloaded.data;
+                } catch {
+                    // Reload failed — keep the post response.
+                }
+                if (finalSession?.status === 'POSTED') {
+                    setCheckingSessionId(sessionId);
+                    setPostedSession(finalSession);
+                    toast.success('Check posted and session attached');
+                } else {
+                    setCheckingSessionId(sessionId);
+                    setPostedSession(finalSession || res.data || null);
+                    toast.success('Checking posted and session attached automatically');
                 }
             })
             .catch((error) => {
                 const info = isApprovalRequiredError(error);
                 if (info) {
                     postApprovalCtl.setApproval({ ...info, actionLabel: 'Post Invoice Check' });
-                } else {
-                    // @ts-ignore
-                    toast.error(error?.response?.data?.message || 'Could not post the check');
+                    return;
                 }
+                // A timed-out post may still have committed server-side. Confirm via the
+                // detail endpoint before surfacing an error; only POSTED is final.
+                getInvoiceCheckById(sessionId)
+                    .then((reloaded) => {
+                        if (reloaded?.success && reloaded.data?.status === 'POSTED') {
+                            setCheckingSessionId(sessionId);
+                            setPostedSession(reloaded.data);
+                            toast.success('The check was posted before the request timed out.');
+                        } else {
+                            // @ts-ignore
+                            toast.error(error?.response?.data?.message || 'Could not post the check');
+                        }
+                    })
+                    .catch(() => {
+                        // @ts-ignore
+                        toast.error(error?.response?.data?.message || 'Could not post the check');
+                    });
             })
             .finally(() => setIsPostingCheck(false));
+    };
+
+    // The ApprovalDialog fires onApproved first, then onClose. After a grant the token is
+    // already resubmitted by handlePostApproved, so handlePostCancel only purges + reloads
+    // when the supervisor rejected/cancelled or the approval dialog was dismissed.
+    const handlePostCancel = () => {
+        const justGranted = postApprovalJustGrantedRef.current;
+        postApprovalJustGrantedRef.current = false;
+        postApprovalCtl.closeApproval();
+        if (justGranted) return;
+        if (pendingPostId) {
+            // A rejected/cancelled/expired token must never be reused — a fresh Post click
+            // raises a new approval request. Reload the check so the UI reflects backend
+            // state (only POSTED is final) instead of the stale local copy.
+            forgetCheckApprovalToken(pendingPostId);
+            getInvoiceCheckById(pendingPostId)
+                .then((reloaded) => {
+                    if (reloaded?.success && reloaded.data) {
+                        setPostedSession(reloaded.data);
+                    }
+                })
+                .catch(() => undefined);
+        }
     };
 
     const handleCheckingRecorded = (session: InvoiceCheckingSession) => {
@@ -1678,11 +1917,15 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
     const handlePostApproved = (token: string, _tokens?: Record<string, string>, approvalExpiresAt?: string) => {
         // The 428 tells us which action the token was granted for; it keys approvalTokens.
         const actionCode = postApprovalCtl.approval?.actionCode;
+        // Mark the grant BEFORE closing so the ApprovalDialog's follow-on onClose does not
+        // purge this freshly granted token via handlePostCancel.
+        postApprovalJustGrantedRef.current = true;
         postApprovalCtl.closeApproval();
         if (pendingPostId) {
             // Cache the granted token against the checking session id so a later re-entry can
             // reuse it (until it expires) instead of hitting the 428 approval gate again.
             rememberCheckApprovalToken(pendingPostId, token, actionCode, approvalExpiresAt);
+            // Call Post once with the granted token; only POSTED is final.
             tryPostCheck(pendingPostId, token, actionCode);
         }
     };
@@ -1708,7 +1951,9 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                     <DialogTitle>{ACTION_TITLES[kind]}</DialogTitle>
                     <DialogDescription>
                         {record.clientDocumentId || '—'} • {isRefreshing ? 'syncing…' : ''} v{version} → v{nextVersion}.
-                        Quantities are cumulative totals.
+                        {kind === 'dispatch' || kind === 'delivery'
+                            ? ' Quantities default to the outstanding amount for this leg only.'
+                            : ' Quantities are cumulative totals.'}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -1978,40 +2223,59 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                     {kind === 'dispatch' && (
                         <div className="space-y-4">
                             <p className="text-muted-foreground text-xs">
-                                The outgoing check must be POSTED first. Generate the checking template then complete
-                                the invoice-checking flow.
+                                The outgoing check for this dispatch leg must be POSTED first. It is served
+                                read-only once posted — Confirm Dispatch is the only action left.
                             </p>
                             <div className="flex items-end justify-between gap-3">
                                 <div className="min-w-[220px] flex-1">
                                     <Label className="text-sm font-medium">Posted Outgoing Check</Label>
                                     {checkingSessionId ? (
-                                        <div className="mt-1 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 font-mono text-xs font-medium text-emerald-700">
-                                            Session attached: {checkingSessionId}
+                                        <div className="mt-1 flex items-center justify-between gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2">
+                                            <div>
+                                                <div className="font-mono text-xs font-medium text-emerald-700">
+                                                    Session attached: {checkingSessionId}
+                                                </div>
+                                                <div className="text-muted-foreground text-xs">
+                                                    Status: POSTED • read-only
+                                                </div>
+                                            </div>
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="sm"
+                                                className="h-7 gap-1 text-xs text-sky-600"
+                                                onClick={() => setViewSessionId(checkingSessionId)}
+                                            >
+                                                <FileText className="h-3.5 w-3.5" /> View Outgoing Check
+                                            </Button>
                                         </div>
                                     ) : (
                                         <div className="bg-muted/40 text-muted-foreground mt-1 rounded-md border px-3 py-2 text-xs">
-                                            No posted check attached yet. Generate the template and complete the
-                                            checking flow.
+                                            No posted check for this leg yet. Generate the template and complete
+                                            the checking flow.
                                         </div>
                                     )}
                                 </div>
-                                <Button
-                                    variant="outline"
-                                    onClick={() => handleCheckingTemplate('OUTGOING')}
-                                    disabled={isPending || isPostingCheck || !!checkingSessionId}
-                                >
-                                    {isPostingCheck
-                                        ? 'Posting check…'
-                                        : checkingSessionId
-                                          ? 'Check Attached'
-                                          : 'Generate Outgoing Template'}
-                                </Button>
+                                {!checkingSessionId && (
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        onClick={() => handleCheckingTemplate('OUTGOING')}
+                                        disabled={isPending || isPostingCheck}
+                                    >
+                                        {isPostingCheck
+                                            ? 'Posting check…'
+                                            : openCheckSessionId
+                                              ? 'Continue Checking Flow'
+                                              : 'Generate Outgoing Template'}
+                                    </Button>
+                                )}
                             </div>
                             <table className="w-full text-sm">
                                 <thead>
                                     <tr className="text-muted-foreground border-b text-left text-xs">
                                         <th className="py-1">Product</th>
-                                        <th className="py-1 text-right">Dispatch Qty</th>
+                                        <th className="py-1 text-right">Remaining Dispatched Qty</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -2044,34 +2308,55 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                     {kind === 'delivery' && (
                         <div className="space-y-4">
                             <p className="text-muted-foreground text-xs">
-                                The incoming check must be POSTED first. Enter accepted quantity and optional rejected
-                                quantity per item.
+                                The incoming check for this delivery leg must be POSTED first. Accepted ({' '}
+                                {deliveryLines.reduce((sum, l) => sum + (l.quantity || 0), 0)}) plus rejected ({' '}
+                                {deliveryLines.reduce((sum, l) => sum + (l.rejectedQuantity ?? 0), 0)}) cannot exceed
+                                the dispatched quantity for this leg.
                             </p>
                             <div className="flex items-end justify-between gap-3">
                                 <div className="min-w-[220px] flex-1">
                                     <Label className="text-sm font-medium">Posted Incoming Check</Label>
                                     {checkingSessionId ? (
-                                        <div className="mt-1 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 font-mono text-xs font-medium text-emerald-700">
-                                            Session attached: {checkingSessionId}
+                                        <div className="mt-1 flex items-center justify-between gap-2 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2">
+                                            <div>
+                                                <div className="font-mono text-xs font-medium text-emerald-700">
+                                                    Session attached: {checkingSessionId}
+                                                </div>
+                                                <div className="text-muted-foreground text-xs">
+                                                    Status: POSTED • read-only
+                                                </div>
+                                            </div>
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="sm"
+                                                className="h-7 gap-1 text-xs text-sky-600"
+                                                onClick={() => setViewSessionId(checkingSessionId)}
+                                            >
+                                                <FileText className="h-3.5 w-3.5" /> View Incoming Check
+                                            </Button>
                                         </div>
                                     ) : (
                                         <div className="bg-muted/40 text-muted-foreground mt-1 rounded-md border px-3 py-2 text-xs">
-                                            No posted check attached yet. Generate the template and complete the
-                                            checking flow.
+                                            No posted check for this leg yet. Generate the template and complete
+                                            the checking flow.
                                         </div>
                                     )}
                                 </div>
-                                <Button
-                                    variant="outline"
-                                    onClick={() => handleCheckingTemplate('INCOMING')}
-                                    disabled={isPending || isPostingCheck || !!checkingSessionId}
-                                >
-                                    {isPostingCheck
-                                        ? 'Posting check…'
-                                        : checkingSessionId
-                                          ? 'Check Attached'
-                                          : 'Generate Incoming Template'}
-                                </Button>
+                                {!checkingSessionId && (
+                                    <Button
+                                        type="button"
+                                        variant="outline"
+                                        onClick={() => handleCheckingTemplate('INCOMING')}
+                                        disabled={isPending || isPostingCheck}
+                                    >
+                                        {isPostingCheck
+                                            ? 'Posting check…'
+                                            : openCheckSessionId
+                                              ? 'Continue Checking Flow'
+                                              : 'Generate Incoming Template'}
+                                    </Button>
+                                )}
                             </div>
                             <div>
                                 <Label className="text-sm font-medium">Notes</Label>
@@ -2146,12 +2431,16 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                     <Button variant="outline" onClick={onClose}>
                         Cancel
                     </Button>
-                    <Button onClick={handleActions} disabled={isPending}>
-                        {isPending
+                    <Button onClick={handleActions} disabled={isPending || isPostingCheck}>
+                        {isPending || isPostingCheck
                             ? 'Submitting…'
                             : kind === 'cancel'
                               ? 'Cancel Order'
-                              : `Confirm ${ACTION_TITLES[kind]}`}
+                              : kind === 'dispatch'
+                                ? 'Confirm Dispatch'
+                                : kind === 'delivery'
+                                  ? 'Confirm Delivery'
+                                  : `Confirm ${ACTION_TITLES[kind]}`}
                     </Button>
                 </DialogFooter>
             </DialogContent>
@@ -2188,11 +2477,17 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
             />
             <ApprovalDialog
                 open={postApprovalCtl.openApproval}
-                onClose={postApprovalCtl.closeApproval}
+                onClose={handlePostCancel}
                 approvalRequestId={postApprovalCtl.approval?.approvalRequestId || undefined}
                 allowedMethods={postApprovalCtl.approval?.allowedMethods}
                 actionLabel={postApprovalCtl.approval?.actionLabel}
                 onApproved={handlePostApproved}
+            />
+
+            <ViewCheckDialog
+                session={viewSessionId ? ({ id: viewSessionId } as InvoiceCheckingSession) : null}
+                open={!!viewSessionId}
+                onClose={() => setViewSessionId('')}
             />
         </Dialog>
     );

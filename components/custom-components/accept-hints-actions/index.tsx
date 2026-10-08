@@ -9,6 +9,7 @@ interface AcceptHintActionsProps {
     containerClassName?: string;
     saveButtonTitle?: string;
     SaveButtonIcon?: LucideIcon;
+    disabled?: boolean;
     children?: ReactNode;
 }
 
@@ -18,6 +19,7 @@ const AcceptHintActions: React.FC<AcceptHintActionsProps> = ({
     containerClassName,
     saveButtonTitle,
     SaveButtonIcon,
+    disabled = false,
     children,
 }) => {
     return (
@@ -35,6 +37,7 @@ const AcceptHintActions: React.FC<AcceptHintActionsProps> = ({
             <Button
                 type="submit"
                 onClick={onAccept}
+                disabled={disabled}
                 className="cursor-pointer bg-green-500 text-white hover:bg-green-600"
             >
                 {SaveButtonIcon ? <SaveButtonIcon className="!h-5 !w-5" /> : <CheckIcon className="!h-5 !w-5" />}

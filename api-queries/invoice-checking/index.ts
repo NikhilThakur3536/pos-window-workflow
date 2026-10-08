@@ -16,6 +16,7 @@ export interface InvoiceCheckingFilter {
     status?: string;
     companyCreditorId?: string;
     companyDebtorId?: string;
+    warehouseId?: string;
     discrepancyType?: string;
     isCsv?: boolean;
     csvLabel?: string;
@@ -183,6 +184,10 @@ export interface DiscrepancyReportItemizedRow {
     sourceDocumentNumber?: string;
     warehouseId?: string | null;
     warehouseName?: string;
+    companyName?: string;
+    debtorName?: string;
+    companyCreditorName?: string;
+    companyDebtorName?: string;
     storeName?: string;
     supplierName?: string;
     companyStockDetailId?: string;
@@ -408,7 +413,7 @@ export const useDeleteReasonMaster = () => {
 export const INVOICE_CHECK_DIRECTIONS = ['INCOMING', 'OUTGOING'] as const;
 export type InvoiceCheckDirection = (typeof INVOICE_CHECK_DIRECTIONS)[number];
 
-export const INVOICE_CHECK_STATUSES = ['OPEN', 'CHECKING', 'REVIEW', 'APPROVED', 'CANCELLED'] as const;
+export const INVOICE_CHECK_STATUSES = ['OPEN', 'CHECKING', 'REVIEW', 'APPROVED', 'POSTED', 'CANCELLED'] as const;
 export type InvoiceCheckStatus = (typeof INVOICE_CHECK_STATUSES)[number];
 
 export const INVOICE_DISCREPANCY_ACTIONS = ['ACCEPT', 'RETURN', 'CLAIM', 'ADJUST', 'REJECT'] as const;
