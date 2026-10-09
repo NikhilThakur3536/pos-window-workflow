@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { CreateCompanyPricingTypeSchema, createCompanyPricingTypeSchema } from '@/schema/company/pricing-type';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { useForm } from 'react-hook-form';
 
 type AddUserProps = {

@@ -16,7 +16,7 @@ import {
     useCreateCategory,
     useUpdateCategory,
 } from '@/api-queries/categories';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { toast } from 'sonner';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';

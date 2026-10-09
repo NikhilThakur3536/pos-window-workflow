@@ -1571,7 +1571,7 @@ import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react'
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import InvoiceDetailsForm from './invoice-details-form';
 import { useForm, UseFormReturn } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { ListOnlyTable } from '@/components/list-only-table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -1614,7 +1614,7 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import { useNetworkStore } from '@/stores/network.store';
 import { useInvoiceCountState } from '@/stores/invoice-count.store';
 import { getDBData, setDBData } from '@/offline/db';
-import { calculateTaxDetails, cleanDataPayload, generateUUIDForData, getIDBKey } from '@/utils/helpers';
+import { calculateTaxDetails, cleanDataPayload, generateUUIDForData, getApiKey, getIDBKey } from '@/utils/helpers';
 import { apiUrls } from '@/api-queries';
 import { CompanyCreditor } from '@/types';
 import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives';
@@ -1632,8 +1632,11 @@ import { AppliedPromotionDetails, useAutoApplyPromotion, useValidatePromotion } 
 import {
     getStockDispositionById,
     isSellableNST,
+    matchDispositionSaleError,
     nstAllowsPromotionStacking,
+    nstNotSellableReason,
     nstVersion,
+    parseNSTLabelScan,
     verifyNSTLinesForCheckout,
     type StockDisposition,
 } from '@/api-queries/nst';
@@ -1941,11 +1944,15 @@ const AccountSales = () => {
 
     // --------------------------------------- DISCOUNT / PRICE OVERRIDE ---------------------------------------
     const isItemDiscounted = (item: AccountSaleCartItem) => {
+        // An NST line's discount is backend-authorised; it never counts as an override.
+        if (item.stockDispositionId) return false;
         if (item.isDiscountOverride || item.discountOverride) return true;
         return (item.discount || 0) > 0 || (item.dispositionDiscountAmount || 0) > 0;
     };
 
     const isItemPriceOverridden = (item: AccountSaleCartItem) => {
+        // An NST line's unit price is the fixed discounted price; never an override.
+        if (item.stockDispositionId) return false;
         if (item.isPriceOverride || item.priceOverride) return true;
         const basePrice = item.selectedPricing?.priceInclusive;
         if (basePrice === undefined || basePrice === null) return false;
@@ -2074,8 +2081,19 @@ const response = await pricingMatrixMutation.mutateAsync({
     // cashier picks the near-expiry option on a line, and re-checked before submit.
     // companyDebtorId is not sent to the lookup so the backend resolves the user's store scope.
     const [nstPickerLine, setNstPickerLine] = useState<AccountSaleCartItem | null>(null);
+    // Opens the "Add Discounted Stock" picker (all sellable allocations, no cart line).
+    const [nstAllOpen, setNstAllOpen] = useState(false);
     // Blocks promotions for the whole basket once a selected line's rule disallows stacking.
     const nstBlocksPromotionsRef = useRef(false);
+
+    // Re-evaluates the promotion guard against the live basket: the block only holds while
+    // a line whose rule forbids stacking is actually present, so removing the line (or
+    // clearing the allocation) lifts the refusal immediately.
+    useEffect(() => {
+        nstBlocksPromotionsRef.current = cartItems.some(
+            (item) => item.stockDispositionId && item.dispositionAllowPromotionStacking === false,
+        );
+    }, [cartItems]);
 
     // Applies (or clears) the near-expiry allocation on one cart line. A normal line keeps
     // no stockDispositionId at all, so the payload stays a plain product line.
@@ -2095,9 +2113,9 @@ const response = await pricingMatrixMutation.mutateAsync({
                         dispositionType: undefined,
                         originalUnitPrice: undefined,
                         dispositionDiscountAmount: undefined,
+                        dispositionAllowPromotionStacking: undefined,
                     };
                 }
-                if (!nstAllowsPromotionStacking(d)) nstBlocksPromotionsRef.current = true;
                 // unitPrice must equal the backend's discountedUnitPrice, so prefer it verbatim.
                 const unitPrice =
                     d.discountedUnitPrice ??
@@ -2113,6 +2131,7 @@ const response = await pricingMatrixMutation.mutateAsync({
                     dispositionType: d.dispositionType,
                     originalUnitPrice: d.originalUnitPrice ?? baseUnitPrice,
                     dispositionDiscountAmount: Math.round((baseUnitPrice - unitPrice) * 100) / 100,
+                    dispositionAllowPromotionStacking: nstAllowsPromotionStacking(d),
                 };
             }),
         );
@@ -2257,6 +2276,93 @@ const response = await pricingMatrixMutation.mutateAsync({
     // Barcode Scan
     const [scannedBarcode, setScannedBarcode] = useState<string>('');
 
+    // Buy-one-scan-one NST flow: an allocation label ("NST:<id>") or the "Add Discounted
+    // Stock" picker hands in an id. A fresh /get is always performed so the line reflects
+    // the backend's latest discounted price, version and remaining quantity.
+    const addScannedNSTLine = useCallback(
+        async (dispositionId: string) => {
+            let disposition: StockDisposition | null = null;
+            try {
+                const res = await getStockDispositionById({
+                    id: dispositionId,
+                    ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
+                });
+                disposition = res?.data || null;
+            } catch {
+                disposition = null;
+            }
+            if (!disposition) {
+                toast.error('The scanned discounted-stock record could not be found.');
+                return;
+            }
+            if (!isSellableNST(disposition) || (disposition.remainingQuantity ?? 0) <= 0) {
+                toast.error(nstNotSellableReason(disposition));
+                return;
+            }
+            const detail = disposition.stockDetail || disposition.CompanyStockDetail;
+            if (!detail) {
+                toast.error('This discounted-stock record is missing its product details.');
+                return;
+            }
+            const unitPrice = disposition.discountedUnitPrice ?? disposition.unitPrice;
+            if (unitPrice == null || unitPrice <= 0) {
+                toast.error('This discounted-stock record has no sellable price.');
+                return;
+            }
+            const d = disposition;
+            const originalUnitPrice = d.originalUnitPrice ?? unitPrice;
+            setCartItemsAndRef((prevItems) => {
+                const existing = prevItems.find((i) => i.stockDispositionId === dispositionId);
+                if (existing) {
+                    const nextQty = Math.min(existing.quantity + 1, d.remainingQuantity ?? existing.quantity + 1);
+                    return prevItems.map((i) =>
+                        i.stockDispositionId === dispositionId
+                            ? {
+                                  ...i,
+                                  quantity: nextQty,
+                                  lineTotal: (i.unitPrice || 0) * nextQty,
+                                  dispositionRemainingQuantity: d.remainingQuantity,
+                              }
+                            : i,
+                    );
+                }
+                return [
+                    ...prevItems,
+                    {
+                        ...detail,
+                        quantity: 1,
+                        discount: 0,
+                        unitPrice,
+                        lineTotal: unitPrice,
+                        companyStockPricingId: d.companyStockPricingId || '',
+                        companyStockPricingTypeId: d.companyStockPricingTypeId || '',
+                        companyTaxRateId: d.companyTaxRateId,
+                        type: { name: 'NST' },
+                        selectedPricing: {
+                            id: d.companyStockPricingId || '',
+                            companyStockPricingTypeId: d.companyStockPricingTypeId || '',
+                            priceInclusive: unitPrice,
+                            priceExclusive: unitPrice,
+                            type: { name: 'NST' },
+                        },
+                        stockDispositionId: d.id,
+                        stockDispositionVersion: nstVersion(d),
+                        dispositionType: d.dispositionType,
+                        originalUnitPrice,
+                        dispositionDiscountAmount: Math.max(originalUnitPrice - unitPrice, 0),
+                        dispositionBatchNumber: d.batchNumber,
+                        dispositionExpiryDate: d.expiryDate,
+                        dispositionRemainingQuantity: d.remainingQuantity,
+                        dispositionReason: d.reason,
+                        dispositionAllowPromotionStacking: nstAllowsPromotionStacking(d),
+                    } as AccountSaleCartItem,
+                ];
+            });
+            toast.success('Discounted stock added to the sale.');
+        },
+        [selectedDebtor],
+    );
+
     const handleScannedProduct = (barcode: string) => {
         if (!selectedDebtor) {
             toast.error('Please select a debtor/customer first before scanning!');
@@ -2264,6 +2370,16 @@ const response = await pricingMatrixMutation.mutateAsync({
         }
 
         const trimmedBarcode = String(barcode).trim();
+
+        // NST batch labels scan as NST:<stockDispositionId>; resolve the allocation
+        // straight into a cart line instead of treating it as a product barcode.
+        const nstScanId = parseNSTLabelScan(trimmedBarcode);
+        if (nstScanId) {
+            setScannedBarcode('');
+            setIsProductSelectionOpen(false);
+            void addScannedNSTLine(nstScanId);
+            return;
+        }
 
         const existingItemIndex = cartItemsRef.current.findIndex(
             (item) => item.barcode?.toLowerCase() === trimmedBarcode.toLowerCase() && !item.selectedSerialNumber,
@@ -2290,7 +2406,9 @@ const response = await pricingMatrixMutation.mutateAsync({
         if (editingPriceLevelItem) {
             setCartItemsAndRef((prevItems) =>
                 prevItems.map((item) => {
-                    if (item.id === editingPriceLevelItem) {
+                    // An NST line keeps the backend-echoed discounted price; the cashier
+                    // cannot swap in a different price level for it.
+                    if (item.id === editingPriceLevelItem && !item.stockDispositionId) {
                         const newUnitPrice = priceType.priceInclusive || 0;
                         return {
                             ...item,
@@ -2339,6 +2457,16 @@ const response = await pricingMatrixMutation.mutateAsync({
         }
 
         const newQuantity = Math.max(1, item.quantity + delta);
+        // An NST line can never be bumped past what the allocation still holds.
+        let effectiveQuantity = newQuantity;
+        if (item.stockDispositionId && item.dispositionRemainingQuantity != null) {
+            if (newQuantity > item.dispositionRemainingQuantity) {
+                effectiveQuantity = Math.max(item.dispositionRemainingQuantity, 0);
+                toast.warning(
+                    `Only ${effectiveQuantity} remaining on this discounted-stock line. Quantity updated.`,
+                );
+            }
+        }
         // A near-expiry line already carries the discounted price, so no other discount
         // may be stacked on it when the quantity changes.
         let discountAmount = item.stockDispositionId ? 0 : item.discount || 0;
@@ -2347,11 +2475,11 @@ const response = await pricingMatrixMutation.mutateAsync({
             if (cartItem.id === companyStockDetailId && cartItem.selectedSerialNumber === selectedSerialNumber) {
                 return {
                     ...cartItem,
-                    quantity: newQuantity,
+                    quantity: effectiveQuantity,
                     discount: discountAmount,
                     lineTotal: calculateLineTotal({
                         ...cartItem,
-                        quantity: newQuantity,
+                        quantity: effectiveQuantity,
                         unitPrice: cartItem.unitPrice || 0,
                         discount: discountAmount,
                     }),
@@ -2360,18 +2488,18 @@ const response = await pricingMatrixMutation.mutateAsync({
             return cartItem;
         });
 
-        if (companyDebtorId && isOnline) {
+        if (companyDebtorId && isOnline && !item.stockDispositionId) {
             try {
                 setIsLoading(true);
 
                 const result = await getApplicableDiscount({
                     companyDebtorId,
                     companyStockDetailId: item.id,
-                    quantity: newQuantity,
+                    quantity: effectiveQuantity,
                 });
 
                 const discountPercent = result?.data?.discountPercent || 0;
-                const baseAmount = (item.unitPrice || 0) * newQuantity;
+                const baseAmount = (item.unitPrice || 0) * effectiveQuantity;
                 discountAmount = baseAmount * (discountPercent / 100);
 
                 if (discountAmount) {
@@ -2387,11 +2515,11 @@ const response = await pricingMatrixMutation.mutateAsync({
                         ) {
                             return {
                                 ...cartItem,
-                                quantity: newQuantity,
+                                quantity: effectiveQuantity,
                                 discount: discountAmount,
                                 lineTotal: calculateLineTotal({
                                     ...cartItem,
-                                    quantity: newQuantity,
+                                    quantity: effectiveQuantity,
                                     unitPrice: cartItem.unitPrice || 0,
                                     discount: discountAmount,
                                 }),
@@ -2401,7 +2529,7 @@ const response = await pricingMatrixMutation.mutateAsync({
                     });
 
                     setCartItemsAndRef(updatedCartItemsWithDiscount);
-                } else if (isOnline) {
+                } else if (isOnline && !nstBlocksPromotionsRef.current) {
                     setCartItemsAndRef(updatedCartItems);
 
                     autoApplyPromotions(
@@ -2465,7 +2593,10 @@ const response = await pricingMatrixMutation.mutateAsync({
 
         setCartItemsAndRef((prevItems) =>
             prevItems.map((item) => {
+                // An NST line is already discounted by its allocation; a manual line
+                // discount would stack another discount, so it is refused.
                 if (item.id === companyStockDetailId && item.selectedSerialNumber === selectedSerialNumber) {
+                    if (item.stockDispositionId) return item;
                     const discount = Math.max(0, newDiscount);
                     return {
                         ...item,
@@ -2718,17 +2849,27 @@ const response = await pricingMatrixMutation.mutateAsync({
                 render: (item: AccountSaleCartItem) => {
                     if (item.isNewRow) {
                         return (
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                className="h-6 w-full justify-start px-2 text-xs"
-                                onClick={(e) => {
-                                    e.preventDefault();
-                                    setIsProductSelectionOpen(true);
-                                }}
-                            >
-                                <PlusIcon /> Select Product
-                            </Button>
+                            <div className="flex items-center gap-1">
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className="h-6 w-full justify-start px-2 text-xs"
+                                    onClick={(e) => {
+                                        e.preventDefault();
+                                        setIsProductSelectionOpen(true);
+                                    }}
+                                >
+                                    <PlusIcon /> Select Product
+                                </Button>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-6 whitespace-nowrap px-2 text-xs"
+                                    onClick={() => setNstAllOpen(true)}
+                                >
+                                    Add Discounted Stock
+                                </Button>
+                            </div>
                         );
                     }
                     return (
@@ -2781,6 +2922,7 @@ const response = await pricingMatrixMutation.mutateAsync({
                                     className="border-input h-7 w-full cursor-pointer rounded-md border bg-white px-2 py-1 pr-8 text-xs"
                                     readOnly
                                     onClick={() => {
+                                        if (item.stockDispositionId) return;
                                         setEditingPriceLevelItem(item.id);
                                         setIsPriceLevelSelectionOpen(true);
                                     }}
@@ -3122,6 +3264,77 @@ const response = await pricingMatrixMutation.mutateAsync({
         setPendingPrintData(null);
     };
 
+    // Recovery for the backend's discounted-stock rejections. The price-changed case
+    // reloads the allocation into the basket (updated price, version, remaining) and
+    // returns the cashier to the basket WITHOUT auto-retrying: the sale only goes
+    // through once the cashier re-accepts the updated total. Other cases refresh or
+    // remove lines; a promotion-blocking rule drops the promotion.
+    const handleDispositionSaleError = useCallback(
+        (error: unknown) => {
+            if (!isOnline) return null;
+            const kind = matchDispositionSaleError(error);
+            if (!kind) return null;
+            if (kind === 'PROMOTION') {
+                setAppliedPromotion(null);
+                setAppliedPromotionDiscount(0);
+                toast.error(
+                    'Discounted stock in this sale does not allow promotions. The promotion was removed.',
+                );
+                return kind;
+            }
+            const refresh = async () => {
+                const nstLines = cartItems.filter((item) => item.stockDispositionId);
+                for (const line of nstLines) {
+                    try {
+                        const res = await getStockDispositionById({
+                            id: line.stockDispositionId as string,
+                            ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
+                        });
+                        const d = res?.data;
+                        if (!d) continue;
+                        if (!isSellableNST(d) || (d.remainingQuantity ?? 0) <= 0) {
+                            setCartItemsAndRef((prevItems) =>
+                                prevItems.filter((i) => i.stockDispositionId !== d.id),
+                            );
+                            toast.error(
+                                kind === 'UNAVAILABLE'
+                                    ? 'A discounted-stock item is no longer available and was removed.'
+                                    : 'A discounted-stock item has changed and is no longer sellable; it was removed.',
+                            );
+                            continue;
+                        }
+                        const price = d.discountedUnitPrice ?? d.unitPrice;
+                        setCartItemsAndRef((prevItems) =>
+                            prevItems.map((i) => {
+                                if (i.stockDispositionId !== d.id) return i;
+                                const qty = Math.min(i.quantity, d.remainingQuantity ?? i.quantity);
+                                return {
+                                    ...i,
+                                    stockDispositionVersion: nstVersion(d),
+                                    unitPrice: price ?? i.unitPrice,
+                                    lineTotal: (price ?? i.unitPrice) * qty - (i.discount || 0),
+                                    quantity: qty,
+                                    dispositionRemainingQuantity: d.remainingQuantity,
+                                    dispositionAllowPromotionStacking: nstAllowsPromotionStacking(d),
+                                };
+                            }),
+                        );
+                    } catch {
+                        // Keep the line as-is; the next attempt re-validates.
+                    }
+                }
+                toast.error(
+                    kind === 'PRICE'
+                        ? 'The discounted-stock price has changed. Review the updated total and confirm the sale again.'
+                        : 'A discounted-stock item changed. Review the sale before confirming again.',
+                );
+            };
+            void refresh();
+            return kind;
+        },
+        [cartItems, selectedDebtor],
+    );
+
     function onSubmit(values: AnyAccountSale) {
         if (!selectedDebtor) return;
 
@@ -3203,6 +3416,11 @@ const response = await pricingMatrixMutation.mutateAsync({
             const onSuccessHandler = async (data: any) => {
                 if (data.success) {
                     toast.success('Account Sale created successfully');
+                    // NST sold stock refreshes: allocations with zero remaining drop out
+                    // of the management screens, candidate lists and pickers.
+                    if (isOnline && (values.items as CartItemReponse[])?.some((item) => item.stockDispositionId)) {
+                        queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.stockDisposition)] });
+                    }
                     if (isOnline) {
                         setPendingPrintData({
                             accountSales: data.data,
@@ -3348,6 +3566,9 @@ const response = await pricingMatrixMutation.mutateAsync({
             };
 
             const onErrorHandler = (error: any) => {
+                // Discounted-stock rejections (price changed / not stackable with a
+                // promotion / unavailable) are recovered in-basket instead of toasted raw.
+                if (handleDispositionSaleError(error)) return;
                 const approvalInfo = isApprovalRequiredError(error);
                 if (approvalInfo) {
                     pendingApprovalRef.current = {
@@ -3480,6 +3701,11 @@ const response = await pricingMatrixMutation.mutateAsync({
                     }
                 },
                 onError: (error: any) => {
+                    if (handleDispositionSaleError(error)) {
+                        pendingApprovalRef.current = null;
+                        closeApproval();
+                        return;
+                    }
                     const approvalInfo = isApprovalRequiredError(error);
                     if (approvalInfo) {
                         pendingApprovalRef.current = { ...meta, approvedTokens };
@@ -3575,6 +3801,12 @@ const response = await pricingMatrixMutation.mutateAsync({
 
     // Promotions
     function handleApplyPromotion(appliedPromo: AppliedPromotionDetails, currentCartItems?: AccountSaleCartItem[]) {
+        // A rule with allowPromotionStacking = false cannot be discounted twice; the
+        // backend rejects the basket, so the promotion is refused up front.
+        if (nstBlocksPromotionsRef.current) {
+            toast.error('A near-expiry item in this sale does not allow promotion stacking.');
+            return;
+        }
         setAppliedPromotion(appliedPromo);
 
         const itemsToUse = currentCartItems ?? cartItemsRef.current;
@@ -4092,6 +4324,16 @@ const response = await pricingMatrixMutation.mutateAsync({
                     onSelect={(disposition) => {
                         if (nstPickerLine) void handleNSTSelect(nstPickerLine, disposition);
                         setNstPickerLine(null);
+                    }}
+                />
+                <NSTPickerDialog
+                    open={nstAllOpen}
+                    all
+                    quantity={1}
+                    onClose={() => setNstAllOpen(false)}
+                    onSelect={(disposition) => {
+                        setNstAllOpen(false);
+                        void addScannedNSTLine(disposition.id);
                     }}
                 />
             </div>

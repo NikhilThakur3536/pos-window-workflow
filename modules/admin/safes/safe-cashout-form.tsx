@@ -7,7 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 
 // APIs & Types
 import { safeCashoutSchema, SafeCashoutSchema, SafeDetails, useSafeCashout } from '@/api-queries/safes';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { toast } from 'sonner';
 import { useGetSafes } from '@/api-queries/safes';
 import { Label } from '@/components/ui/label';

@@ -19,7 +19,7 @@ import {
     useUpdateDenomination,
 } from '@/api-queries/till-management/denominations';
 import { useGetCurrencies } from '@/api-queries/currency';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { toast } from 'sonner';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 

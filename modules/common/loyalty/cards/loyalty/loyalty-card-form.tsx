@@ -16,7 +16,7 @@ import {
     useCreateLoyaltyCard,
     useUpdateLoyaltyCard,
 } from '@/api-queries/loyalty/loyalty-cards';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { toast } from 'sonner';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuthUser } from '@/stores/auth-user.store';

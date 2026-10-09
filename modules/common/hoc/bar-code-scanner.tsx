@@ -243,7 +243,8 @@ export default function BarcodeScanner({
                 return;
             }
 
-            if (/^[a-zA-Z0-9-_]$/.test(e.key)) {
+            // NST labels scan as NST:<stockDispositionId>, so ':' is a valid label char.
+            if (/^[a-zA-Z0-9-_:]$/.test(e.key)) {
                 barcode += e.key;
             }
 

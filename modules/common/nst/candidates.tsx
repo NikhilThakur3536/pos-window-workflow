@@ -22,6 +22,7 @@ import {
     candidateExistingAllocation,
     candidateHasStock,
     candidateInventoryId,
+    candidateOriginalPrice,
     candidateRuleName,
     candidateStockDetail,
     nstIsActive,
@@ -29,11 +30,20 @@ import {
     StockDisposition,
     useGetActiveNSTAllocations,
     useGetDispositionCandidates,
-    NST_DISPOSITION_TYPES,
 } from '@/api-queries/nst';
 import NSTForm from './nst-form';
 import NSTExistingAllocationsDialog from './nst-existing-allocations-dialog';
 import { useDebtorList } from '@/api-queries/debtor';
+
+// Tabs per the spec: the batch lookup is a fuzzy 30-day window, grouped by kind. Damaged
+// stock is excluded here entirely — the manual rules drive damaged allocations.
+type CandidateTab = 'NEAR_EXPIRY' | 'EXPIRED' | 'ALL';
+const CANDIDATE_TABS: { value: CandidateTab; label: string }[] = [
+    { value: 'NEAR_EXPIRY', label: 'Near Expiry' },
+    { value: 'EXPIRED', label: 'Expired' },
+    { value: 'ALL', label: 'All' },
+];
+const DEFAULT_MAX_DAYS = '30';
 
 const NSTCandidates = () => {
     const userGroupPermissions = useUsersPermissions();
@@ -43,15 +53,16 @@ const NSTCandidates = () => {
     const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
     const [filters, setFilters] = useState<{
         search: string;
-        dispositionType: string;
+        tab: CandidateTab;
         companyDebtorId: string;
         maxDays: string;
     }>({
         search: '',
-        dispositionType: '',
+        // Near Expiry is the sensible first view: it is the flow that now runs on a
+        // fixed 30 day window (spec) instead of the old unbounded measurement.
+        tab: 'NEAR_EXPIRY',
         companyDebtorId: '',
-        // Automatic candidate lookups run on a 30 day window per the NST spec.
-        maxDays: '30',
+        maxDays: DEFAULT_MAX_DAYS,
     });
     const [appliedFilters, setAppliedFilters] = useState(filters);
     const [selectedCandidate, setSelectedCandidate] = useState<DispositionCandidate | null>(null);
@@ -64,10 +75,13 @@ const NSTCandidates = () => {
     const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data?.rows;
 
     // Omit companyDebtorId for company-level inventory, otherwise scope to the store.
+    // 'ALL' sends no dispositionType so the window contains near-expiry and expired alike.
     const query = useGetDispositionCandidates({
         maxDays: Number(appliedFilters.maxDays) || 30,
         ...(appliedFilters?.companyDebtorId ? { companyDebtorId: appliedFilters.companyDebtorId } : {}),
-        ...(appliedFilters?.dispositionType ? { dispositionType: appliedFilters.dispositionType as any } : {}),
+        ...(appliedFilters?.tab && appliedFilters.tab !== 'ALL'
+            ? { dispositionType: appliedFilters.tab as any }
+            : {}),
     });
 
     // Single list call so the action column knows whether the batch is already allocated.
@@ -170,23 +184,52 @@ const NSTCandidates = () => {
         {
             accessorKey: 'discountPercentage',
             header: 'Discount',
-            cell: ({ row }) => (
-                <Badge className="bg-green-100 text-xs text-green-700">{candidateDiscountPct(row.original)}%</Badge>
-            ),
+            cell: ({ row }) => {
+                const pct = candidateDiscountPct(row.original);
+                return pct != null && pct > 0 ? (
+                    <Badge className="bg-green-100 text-xs text-green-700">{pct}%</Badge>
+                ) : (
+                    <div className="text-muted-foreground">—</div>
+                );
+            },
+        },
+        {
+            accessorKey: 'originalPrice',
+            header: 'Original Price',
+            cell: ({ row }) => {
+                const price = candidateOriginalPrice(row.original);
+                return price != null && Number(price) > 0 ? (
+                    <div>
+                        {currencySymbol} {Number(price).toFixed(2)}
+                    </div>
+                ) : (
+                    <div className="text-muted-foreground">—</div>
+                );
+            },
         },
         {
             accessorKey: 'suggestedUnitPrice',
             header: 'Suggested Price',
-            cell: ({ row }) => (
-                <div>
-                    {currencySymbol} {Number(candidateDiscountedPrice(row.original) ?? 0).toFixed(2)}
-                </div>
-            ),
+            cell: ({ row }) => {
+                const price = candidateDiscountedPrice(row.original);
+                return price != null ? (
+                    <div>
+                        {currencySymbol} {Number(price).toFixed(2)}
+                    </div>
+                ) : (
+                    <div className="text-muted-foreground">—</div>
+                );
+            },
         },
         {
             accessorKey: 'marginPercentage',
             header: 'Margin',
-            cell: ({ row }) => <div>{row.original.marginPercentage ?? 0}%</div>,
+            cell: ({ row }) =>
+                row.original.marginPercentage != null ? (
+                    <div>{row.original.marginPercentage}%</div>
+                ) : (
+                    <div className="text-muted-foreground">—</div>
+                ),
         },
         {
             id: 'actions',
@@ -284,9 +327,8 @@ const NSTCandidates = () => {
 
     const applyFilters = () => setAppliedFilters(filters);
     const clearFilters = () => {
-        const cleared = { search: '', dispositionType: '', companyDebtorId: '', maxDays: '90' };
-        setFilters(cleared);
-        setAppliedFilters(cleared);
+        setFilters({ search: '', tab: 'NEAR_EXPIRY', companyDebtorId: '', maxDays: DEFAULT_MAX_DAYS });
+        setAppliedFilters({ search: '', tab: 'NEAR_EXPIRY', companyDebtorId: '', maxDays: DEFAULT_MAX_DAYS });
     };
 
     return (
@@ -304,18 +346,27 @@ const NSTCandidates = () => {
                 >
                     <div className="flex items-center justify-between">
                         <div className="flex w-full items-center gap-2">
+                            {/* Kind tabs: near-expiry / expired / both (30 day window). */}
+                            <div className="flex items-center gap-1 rounded-lg border bg-background p-0.5">
+                                {CANDIDATE_TABS.map((t) => (
+                                    <Button
+                                        key={t.value}
+                                        type="button"
+                                        size="sm"
+                                        variant={filters.tab === t.value ? 'default' : 'ghost'}
+                                        className="h-6 px-3 text-xs"
+                                        onClick={() => setFilters({ ...filters, tab: t.value })}
+                                    >
+                                        {t.label}
+                                    </Button>
+                                ))}
+                            </div>
                             <Input
                                 placeholder="Search product..."
                                 value={filters.search}
                                 onChange={(e) => setFilters({ ...filters, search: e.target.value })}
                                 onKeyDown={(e) => e.key === 'Enter' && applyFilters()}
                                 className="!max-w-sm"
-                            />
-                            <SelectPopover
-                                title="type"
-                                selectedValue={filters.dispositionType || null}
-                                options={NST_DISPOSITION_TYPES.map((t) => ({ value: t, label: t.replace(/_/g, ' ') }))}
-                                onSelect={(v) => setFilters({ ...filters, dispositionType: v || '' })}
                             />
                             <SelectPopover
                                 title="store"
@@ -337,9 +388,9 @@ const NSTCandidates = () => {
                                 onClearClick={clearFilters}
                                 showClearButton={
                                     !!appliedFilters.search ||
-                                    !!appliedFilters.dispositionType ||
+                                    appliedFilters.tab !== 'NEAR_EXPIRY' ||
                                     !!appliedFilters.companyDebtorId ||
-                                    appliedFilters.maxDays !== '90'
+                                    appliedFilters.maxDays !== DEFAULT_MAX_DAYS
                                 }
                             />
                         </div>

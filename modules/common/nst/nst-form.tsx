@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import moment from 'moment-timezone';
 import { useForm } from 'react-hook-form';
@@ -9,11 +9,11 @@ import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Form, FormItem, FormField, FormControl, FormMessage } from '@/components/ui/form';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { toast } from 'sonner';
 import { Loader2, Upload, X } from 'lucide-react';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
-import { cleanDataPayload } from '@/utils/helpers';
+import { cleanDataPayload, generateUUIDForData } from '@/utils/helpers';
 import { useDebtorList } from '@/api-queries/debtor';
 import SelectPopover from '@/components/select-popover';
 import { useGetStockInventories } from '@/api-queries/company/stock-inventories';
@@ -31,8 +31,6 @@ import {
     StockDisposition,
     StockDispositionCreateSchema,
     stockDispositionCreateSchema,
-    ApproveStockDispositionInput,
-    useApproveStockDisposition,
     useCreateStockDisposition,
     useGetDispositionCandidates,
     useGetDispositionRules,
@@ -40,8 +38,6 @@ import {
     validateNSTPhotos,
     NST_PHOTO_ACCEPT_ATTR,
 } from '@/api-queries/nst';
-import ApprovalDialog from '@/components/approval/ApprovalDialog';
-import { isApprovalRequiredError, type ApprovalAction } from '@/hooks/use-approval-required';
 
 interface NSTFormProps {
     open: boolean;
@@ -68,20 +64,8 @@ const NSTForm = ({
     const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data?.rows;
     const inventories = useGetStockInventories({ limit: 100 })?.data?.data?.rows;
     const create = useCreateStockDisposition();
-    const approveMut = useApproveStockDisposition();
     const uploadNstPhotos = useUploadNSTPhotos();
     const [pendingPhotos, setPendingPhotos] = useState<File[]>([]);
-    const [approvalOpen, setApprovalOpen] = useState(false);
-    const [pendingApprovalId, setPendingApprovalId] = useState<string | null>(null);
-    const [approvals, setApprovals] = useState<ApprovalAction[] | undefined>(undefined);
-    // The exact approve request that triggered the 428, so the supervisor retry resends
-    // the identical body plus the token. Dropping fields (e.g. companyDebtorId) here made
-    // the allocate-more approval come back unresolved.
-    const approveAttemptRef = useRef<{
-        id: string;
-        companyDebtorId?: string;
-        reason?: string;
-    } | null>(null);
 
     const rules = useGetDispositionRules({})?.data?.data;
 
@@ -106,6 +90,8 @@ const NSTForm = ({
             reason: candidateMode ? 'Automatic near-expiry candidate confirmed' : '',
             companyStockPricingId: preselectedCandidate?.companyStockPricingId || undefined,
             companyStockPricingTypeId: preselectedCandidate?.companyStockPricingTypeId || undefined,
+            // Idempotency key: retrying the same create never double-reserves batch stock.
+            clientDocumentId: generateUUIDForData(),
         },
     });
 
@@ -128,6 +114,7 @@ const NSTForm = ({
                 reason: candidateMode ? 'Automatic near-expiry candidate confirmed' : '',
                 companyStockPricingId: preselectedCandidate?.companyStockPricingId || undefined,
                 companyStockPricingTypeId: preselectedCandidate?.companyStockPricingTypeId || undefined,
+                clientDocumentId: generateUUIDForData(),
             });
         }
     }, [open]);
@@ -163,51 +150,21 @@ const NSTForm = ({
     };
 
     // Allocation reserves batch stock only; it does not sell anything. When the rule
-    // requires approval the record comes back DRAFT/PENDING, so we follow up with
-    // /approve and only the 428 there opens the supervisor dialog.
-    const afterCreate = (created: StockDisposition, reason?: string) => {
+    // requires approval the record stays DRAFT / PENDING and is listed under the
+    // Pending Approval queue only — creation never auto-approves (spec).
+    const afterCreate = (created: StockDisposition) => {
         const needsApproval =
             created.approvalRequired === true ||
             created.approvalStatus === 'DRAFT' ||
             created.approvalStatus === 'PENDING' ||
             created.status === 'PENDING_APPROVAL';
-        if (!needsApproval) {
-            attachPhotos(created.id);
-            toast.success('NST allocation created successfully');
-            finish();
-            return;
-        }
-        const body = {
-            id: created.id,
-            ...(created.companyDebtorId ? { companyDebtorId: created.companyDebtorId } : {}),
-            ...(reason ? { reason } : {}),
-        };
-        approveAttemptRef.current = body;
-        approveMut.mutate(
-            body,
-            {
-                onSuccess: (approved) => {
-                    if (approved?.success) {
-                        attachPhotos(created.id);
-                        toast.success('NST allocation created and approved');
-                        finish();
-                    } else {
-                        toast.error(approved?.message || 'NST created but approval failed');
-                    }
-                },
-                onError: (error) => {
-                    const info = isApprovalRequiredError(error);
-                    if (info) {
-                        setApprovals(info.approvals);
-                        setPendingApprovalId(info.approvalRequestId || created.approvalId || created.id || null);
-                        setApprovalOpen(true);
-                    } else {
-                        // @ts-ignore
-                        toast.error(error?.response?.data?.message || 'Internal Server Error!');
-                    }
-                },
-            },
+        attachPhotos(created.id);
+        toast.success(
+            needsApproval
+                ? 'NST allocation created. It requires approval before it can be sold.'
+                : 'NST allocation created successfully',
         );
+        finish();
     };
 
     function onSubmit(values: StockDispositionCreateSchema) {
@@ -234,7 +191,7 @@ const NSTForm = ({
         create.mutate(payload as StockDispositionCreateSchema, {
             onSuccess: (data) => {
                 if (data?.success && data.data) {
-                    afterCreate(data.data, values.reason);
+                    afterCreate(data.data);
                 } else if (data?.success) {
                     toast.success('NST allocation created successfully');
                     finish();
@@ -248,40 +205,6 @@ const NSTForm = ({
             },
         });
     }
-
-    const runApprove = (approvalToken: string, tokens?: Record<string, string>) => {
-        const attempt = approveAttemptRef.current;
-        if (!attempt?.id) return;
-        const retryBody: ApproveStockDispositionInput = {
-            id: attempt.id,
-            ...(attempt.companyDebtorId ? { companyDebtorId: attempt.companyDebtorId } : {}),
-            ...(attempt.reason ? { reason: attempt.reason } : {}),
-            ...(tokens && Object.keys(tokens).length ? { approvalTokens: tokens } : { approvalToken }),
-        };
-        approveMut.mutate(
-            retryBody,
-            {
-                onSuccess: (approved) => {
-                    if (approved?.success) {
-                        // The photos were staged because the upload endpoint only accepts
-                        // the disposition id, which exists once the record is live.
-                        attachPhotos(attempt.id);
-                        toast.success('NST allocation approved');
-                        setApprovalOpen(false);
-                        form.reset();
-                        onCompleted?.();
-                        onClose();
-                    } else {
-                        toast.error(approved?.message || 'NST approval failed');
-                    }
-                },
-                onError: (error) => {
-                    // @ts-ignore
-                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
-                },
-            },
-        );
-    };
 
     const productOptions = candidates?.length
         ? candidates.map((c) => {
@@ -678,32 +601,15 @@ const NSTForm = ({
                             <Button
                                 type="submit"
                                 className="bg-blue-600 px-3 py-1 text-xs hover:bg-blue-700"
-                                disabled={
-                                    create.isPending ||
-                                    approveMut.isPending ||
-                                    matchedCandidate?.canAllocate === false
-                                }
+                                disabled={create.isPending || matchedCandidate?.canAllocate === false}
                             >
-                                {create.isPending
-                                    ? 'Creating...'
-                                    : approveMut.isPending
-                                      ? 'Approving...'
-                                      : 'Create Allocation'}
+                                {create.isPending ? 'Creating...' : 'Create Allocation'}
                             </Button>
                         </div>
                     </form>
                 </Form>
                 </DialogContent>
             </Dialog>
-
-            <ApprovalDialog
-                open={approvalOpen}
-                onClose={() => setApprovalOpen(false)}
-                approvalRequestId={pendingApprovalId || undefined}
-                approvals={approvals}
-                actionLabel="Approve NST Allocation"
-                onApproved={runApprove}
-            />
         </>
     );
 };

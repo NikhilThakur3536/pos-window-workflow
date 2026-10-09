@@ -4,7 +4,7 @@ import { UserDetails } from '@/api-queries/user';
 import { useUserLogin } from '@/api-queries/auth';
 import { useForm } from 'react-hook-form';
 import { Loader2 } from 'lucide-react';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { LoginSchema, loginSchema } from '@/schema/auth';
 import { Button } from '@/components/ui/button';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';

@@ -12,7 +12,7 @@ import {
     useCreateShift,
     useUpdateShift,
 } from '@/api-queries/till-management/shifts';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { toast } from 'sonner';
 import { Label } from '@/components/ui/label';
 import { Input } from '@/components/ui/input';

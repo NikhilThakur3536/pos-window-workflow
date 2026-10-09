@@ -76,6 +76,7 @@ export interface AccountSaleCartItemBase {
     dispositionExpiryDate?: string;
     dispositionRemainingQuantity?: number;
     dispositionReason?: string;
+    dispositionAllowPromotionStacking?: boolean;
     discountOverride?: boolean;
     isDiscountOverride?: boolean;
     priceOverride?: boolean;

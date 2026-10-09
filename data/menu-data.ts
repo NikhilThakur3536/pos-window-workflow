@@ -13,6 +13,7 @@ import {
     Calculator,
     CalendarClock,
     CalendarDays,
+    Clock,
     CircleHelp,
     ClipboardCheck,
     ClipboardList,
@@ -136,7 +137,8 @@ export const getMenuData = (
     const isOperationsMenuPermission = () =>
         isMenuPermission(SYSTEM_MODULES.OPERATIONS.code) ||
         isCashOfficeMenuPermission() ||
-        isSynchronizationMenuPermission();
+        isSynchronizationMenuPermission() ||
+        assetsSubmenu.length > 0;
 
     const cashOfficeSubmenu: SubmenuAction[] = [
         ...(isMenuPermission(SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.DASHBOARD.code)
@@ -195,6 +197,15 @@ export const getMenuData = (
     const syncSubmenu: SubmenuAction[] = [
         ...(isMenuPermission(SYSTEM_MODULES.OPERATIONS.SYNCHRONIZATION.SYNC_MONITORING.code)
             ? [{ label: 'Sync Monitoring', href: '/operations/sync-monitoring', icon: RefreshCw }]
+            : []),
+    ];
+
+    const assetsSubmenu: SubmenuAction[] = [
+        ...(isMenuPermission(SYSTEM_MODULES.OPERATIONS.STORE_ASSETS_AND_MAINTENANCE.ASSET_REGISTER.code)
+            ? [{ label: 'Asset Register', href: '/operations/assets/register', icon: Archive }]
+            : []),
+        ...(isMenuPermission(SYSTEM_MODULES.OPERATIONS.STORE_ASSETS_AND_MAINTENANCE.ASSET_EVENTS.code)
+            ? [{ label: 'Asset Events & Maintenance', href: '/operations/assets/events', icon: Wrench }]
             : []),
     ];
 
@@ -744,6 +755,11 @@ export const getMenuData = (
                                                           icon: Percent,
                                                       },
                                                       {
+                                                          label: 'Pending Approval',
+                                                          href: '/processing/nst?filter=pending',
+                                                          icon: Clock,
+                                                      },
+                                                      {
                                                           label: 'Near-Expiry Candidates',
                                                           href: '/processing/nst/candidates',
                                                           icon: CalendarClock,
@@ -1267,6 +1283,15 @@ export const getMenuData = (
                                         label: 'Synchronization',
                                         icon: RefreshCw,
                                         subMenuItems: syncSubmenu,
+                                    },
+                                ]
+                              : []),
+                          ...(assetsSubmenu.length
+                              ? [
+                                    {
+                                        label: 'Store Assets & Maintenance',
+                                        icon: Archive,
+                                        subMenuItems: assetsSubmenu,
                                     },
                                 ]
                               : []),
@@ -1887,6 +1912,11 @@ export const getMenuData = (
                                                           label: 'Manage Expiry & Damaged Stock',
                                                           href: '/processing/nst',
                                                           icon: Percent,
+                                                      },
+                                                      {
+                                                          label: 'Pending Approval',
+                                                          href: '/processing/nst?filter=pending',
+                                                          icon: Clock,
                                                       },
                                                       {
                                                           label: 'Near-Expiry Candidates',
@@ -2537,6 +2567,15 @@ export const getMenuData = (
                                         label: 'Synchronization',
                                         icon: RefreshCw,
                                         subMenuItems: syncSubmenu,
+                                    },
+                                ]
+                              : []),
+                          ...(assetsSubmenu.length
+                              ? [
+                                    {
+                                        label: 'Store Assets & Maintenance',
+                                        icon: Archive,
+                                        subMenuItems: assetsSubmenu,
                                     },
                                 ]
                               : []),

@@ -49,11 +49,9 @@ axiosNetworkInstance.interceptors.request.use((config) => {
 
 // Form Data
 
-export const axiosFormDataInstance = axios.create({
-    headers: {
-        'Content-Type': 'multipart/form-data',
-    },
-});
+// No Content-Type default: the browser must set the multipart/form-data boundary
+// itself for FormData requests (e.g. NST photo upload) when sending a File body.
+export const axiosFormDataInstance = axios.create();
 
 axiosFormDataInstance.interceptors.request.use((config) => {
     config.baseURL = `${getApiBaseUrl()}/api`;
@@ -2345,6 +2343,19 @@ export const apiUrls = {
         writeOff: { url: '/api/company/stockDisposition/writeOff', method: 'post' },
         returnToSupplier: { url: '/api/company/stockDisposition/returnToSupplier', method: 'post' },
         report: { url: '/api/company/stockDisposition/report', method: 'post' },
+    },
+
+    // Store Assets & Maintenance
+
+    companyAsset: {
+        list: { url: '/api/company/companyAsset/list', method: 'post' },
+        get: { url: '/api/company/companyAsset/get', method: 'post' },
+        save: { url: '/api/company/companyAsset/save', method: 'post' },
+        delete: { url: '/api/company/companyAsset/delete', method: 'post' },
+        event: {
+            create: { url: '/api/company/companyAsset/event/create', method: 'post' },
+            list: { url: '/api/company/companyAsset/event/list', method: 'post' },
+        },
     },
 
     location: {

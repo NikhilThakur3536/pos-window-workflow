@@ -697,7 +697,7 @@ import { AUTH_TOKEN_KEY } from '@/lib/constant';
 import { LoginSchema, loginSchema } from '@/schema/auth';
 import { useAuthUser } from '@/stores/auth-user.store';
 import type { NextPageWithLayout } from '@/types/next-page.types';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { clearDB } from '@/offline/db';
 import { Loader2, Fingerprint } from 'lucide-react';
 // import Link from 'next/link';

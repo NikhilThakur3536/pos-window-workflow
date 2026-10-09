@@ -12,7 +12,7 @@ import {
     userTillCreateSchema,
     useCreateUserTill,
 } from '@/api-queries/user/user-tills';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { toast } from 'sonner';
 import { TillDetails, useGetTills } from '@/api-queries/masters/tills';
 import { AxiosError } from 'axios';

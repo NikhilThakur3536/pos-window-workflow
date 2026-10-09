@@ -17,7 +17,7 @@ import {
     updateStockDetailsSchema,
     UpdateStockDetailsSchema,
 } from '@/schema/company/stock-details';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { ChevronDown, Plus, Save, Trash2, XIcon } from 'lucide-react';
 import { ReactNode, useEffect, useState } from 'react';
 import { useFieldArray, useForm } from 'react-hook-form';

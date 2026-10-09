@@ -19,7 +19,7 @@ import {
     useUpdateUser,
     userTypeMenu,
 } from '@/api-queries/user';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { toast } from 'sonner';
 import { useGetReportLevels } from '@/api-queries/report-access-level';
 import { useGetLanguages } from '@/api-queries/system/languages';

@@ -16,7 +16,7 @@ import {
     useCreateVendor,
     useUpdateVendor,
 } from '@/api-queries/safes/vendors';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { toast } from 'sonner';
 import { Textarea } from '@/components/ui/textarea';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';

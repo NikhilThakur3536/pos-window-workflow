@@ -4,7 +4,12 @@ import { Check, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
-import { getNSTOptionsForProduct, type StockDisposition } from '@/api-queries/nst';
+import {
+    getNSTOptionsForProduct,
+    getStockDispositions,
+    isSellableNST,
+    type StockDisposition,
+} from '@/api-queries/nst';
 
 interface NSTPickerDialogProps {
     open: boolean;
@@ -13,12 +18,17 @@ interface NSTPickerDialogProps {
     itemCode?: string;
     quantity?: number;
     selectedId?: string;
+    // When true the picker lists every sellable discounted-stock allocation across all
+    // products, which is how the POS adds a new discounted-stock line ("Add Discounted
+    // Stock" button) instead of attaching one to an existing cart line.
+    all?: boolean;
     onClose: () => void;
     onSelect: (disposition: StockDisposition) => void;
 }
 
-// Only opened when the cashier asks for the near-expiry option on a line. A normal sale
-// never calls stockDisposition/list, so this is the single place the POS does.
+// Only opened when the cashier asks for the near-expiry option on a line, or picks one
+// from the "Add Discounted Stock" action. A normal sale never calls stockDisposition/list,
+// so this is the single place the POS does.
 const NSTPickerDialog = ({
     open,
     productId,
@@ -26,6 +36,7 @@ const NSTPickerDialog = ({
     itemCode,
     quantity = 1,
     selectedId,
+    all = false,
     onClose,
     onSelect,
 }: NSTPickerDialogProps) => {
@@ -38,25 +49,40 @@ const NSTPickerDialog = ({
         if (!open) return;
         setActiveId(selectedId);
         setError(null);
-        if (!productId) return;
-        let cancelled = false;
         setIsLoading(true);
-        getNSTOptionsForProduct({ companyStockDetailId: productId })
-            .then((list) => {
-                if (cancelled) return;
-                setRows(list);
-                if (!list.length) setError('No near-expiry allocation is available for this product.');
-            })
+        let cancelled = false;
+
+        const load = all
+            ? getStockDispositions({
+                  limit: 50,
+                  offset: 0,
+                  status: 'ACTIVE',
+                  approvalStatus: 'APPROVED',
+              }).then((res) => (res?.data?.rows || []).filter((d) => isSellableNST(d)))
+            : getNSTOptionsForProduct({ companyStockDetailId: productId || '' });
+
+        load.then((list) => {
+            if (cancelled) return;
+            setRows(list);
+            if (!list.length) {
+                setError(
+                    all
+                        ? 'No approved discounted stock is available to add right now.'
+                        : 'No near-expiry allocation is available for this product.',
+                );
+            }
+        })
             .catch(() => {
-                if (!cancelled) setError('Could not load near-expiry allocations.');
+                if (!cancelled) setError('Could not load discounted-stock allocations.');
             })
             .finally(() => {
                 if (!cancelled) setIsLoading(false);
             });
+
         return () => {
             cancelled = true;
         };
-    }, [open, productId, selectedId]);
+    }, [open, productId, selectedId, all]);
 
     const active = rows.find((r) => r.id === activeId);
 
@@ -64,7 +90,7 @@ const NSTPickerDialog = ({
         <Dialog open={open} onOpenChange={onClose}>
             <DialogContent className="sm:max-w-[560px]">
                 <DialogHeader>
-                    <DialogTitle className="font-semibold">Near-expiry price</DialogTitle>
+                    <DialogTitle className="font-semibold">{all ? 'Add Discounted Stock' : 'Near-expiry price'}</DialogTitle>
                 </DialogHeader>
 
                 <div className="text-muted-foreground text-xs">

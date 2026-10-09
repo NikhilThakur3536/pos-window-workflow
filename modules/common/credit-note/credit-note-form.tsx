@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import CreditNoteDetailsForm from './credit-note-details-form';
 import { useForm, UseFormReturn } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { ListOnlyTable } from '@/components/list-only-table';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';

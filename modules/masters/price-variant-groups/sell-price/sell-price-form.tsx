@@ -16,7 +16,7 @@ import {
     useCreateSPVariantGroup,
     useUpdateSPVariantGroup,
 } from '@/api-queries/variant-groups/sell-price';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { toast } from 'sonner';
 import { Textarea } from '@/components/ui/textarea';
 import { useAuthUser } from '@/stores/auth-user.store';

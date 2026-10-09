@@ -18,7 +18,7 @@ import {
     CreateCompanyPricingTypeSchema,
     UpdateCompanyPricingTypeSchema,
 } from '@/schema/company/pricing-type';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { toast } from 'sonner';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 

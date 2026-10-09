@@ -17,7 +17,7 @@ import {
     useCreatePromotion,
     useUpdatePromotion,
 } from '@/api-queries/promotions';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { toast } from 'sonner';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { ShoppingCart, Tag, X, XIcon } from 'lucide-react';

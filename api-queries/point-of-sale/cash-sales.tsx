@@ -81,6 +81,9 @@ export interface CashSaleCartItemBase {
     dispositionExpiryDate?: string;
     dispositionRemainingQuantity?: number;
     dispositionReason?: string;
+    // Rule's allowPromotionStacking echoed onto the line so the promotion guard re-evaluates
+    // when lines are added or removed instead of caching a sticky refusal.
+    dispositionAllowPromotionStacking?: boolean;
 
     // Pricing matrix override flags (mirrors account sale cart items)
     isDiscountOverride?: boolean;

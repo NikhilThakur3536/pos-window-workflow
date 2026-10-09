@@ -11,7 +11,7 @@ import {
     retailRetailPromotionCreateSchema,
     useCreateRetailPromotion,
 } from '@/api-queries/promotions/retail-promotions';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { Separator } from '@/components/ui/separator';
 import { cleanDataPayload } from '@/utils/helpers';
 import SelectPopover from '@/components/select-popover';

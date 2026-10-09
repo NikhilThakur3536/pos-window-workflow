@@ -45,7 +45,7 @@ import {
 } from '@/api-queries/point-of-sale/suspended-sales';
 import { SalesRepresentativeDetails } from '@/api-queries/sales-representatives';
 import { useNetworkStore } from '@/stores/network.store';
-import { generateUUIDForData, getIDBKey } from '@/utils/helpers';
+import { generateUUIDForData, getApiKey, getIDBKey } from '@/utils/helpers';
 import { getDBData, setDBData } from '@/offline/db';
 import { apiUrls } from '@/api-queries';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -59,8 +59,11 @@ import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
 import {
     getStockDispositionById,
     isSellableNST,
+    matchDispositionSaleError,
     nstAllowsPromotionStacking,
+    nstNotSellableReason,
     nstVersion,
+    parseNSTLabelScan,
     verifyNSTLinesForCheckout,
     StockDisposition,
 } from '@/api-queries/nst';
@@ -201,6 +204,8 @@ export default function POSScreen() {
     // A normal sale never touches the NST API. The allocation is loaded only when the
     // cashier picks the near-expiry option on a line, and re-checked before checkout.
     const [nstPickerLine, setNstPickerLine] = useState<CashSaleCartItem | null>(null);
+    // Opens the "Add Discounted Stock" picker (all sellable allocations, no cart line).
+    const [nstAllOpen, setNstAllOpen] = useState(false);
     // Blocks promotions for the whole basket once a selected line's rule disallows stacking.
     const nstBlocksPromotionsRef = useRef(false);
 
@@ -212,7 +217,6 @@ export default function POSScreen() {
             d.discountedUnitPrice ??
             d.unitPrice ??
             Math.round(baseUnitPrice * (1 - (d.discountPercentage ?? 0) / 100) * 100) / 100;
-        if (!nstAllowsPromotionStacking(d)) nstBlocksPromotionsRef.current = true;
         return {
             stockDispositionId: d.id,
             stockDispositionVersion: nstVersion(d),
@@ -224,6 +228,7 @@ export default function POSScreen() {
             dispositionExpiryDate: d.expiryDate,
             dispositionRemainingQuantity: d.remainingQuantity,
             dispositionReason: d.reason,
+            dispositionAllowPromotionStacking: nstAllowsPromotionStacking(d),
             // A manual discount must never ride along on an NST line.
             discount: 0,
             unitPrice: discountedPrice,
@@ -253,6 +258,7 @@ export default function POSScreen() {
                             dispositionExpiryDate: undefined,
                             dispositionRemainingQuantity: undefined,
                             dispositionReason: undefined,
+                            dispositionAllowPromotionStacking: undefined,
                         };
                     }
                     const baseUnitPrice =
@@ -269,6 +275,15 @@ export default function POSScreen() {
     const isElectronApp = process.env.NEXT_PUBLIC_IS_ELECTRON_APP === 'true';
     const screenHeight = isElectronApp ? 'h-[75vh]' : 'h-[81vh]';
     const [cartItems, setCartItems] = useState<CashSaleCartItem[]>([]);
+
+    // Re-evaluates the promotion guard against the live basket: the block only holds while
+    // a line whose rule forbids stacking is actually present, so removing the line (or
+    // clearing the allocation) lifts the refusal immediately.
+    useEffect(() => {
+        nstBlocksPromotionsRef.current = cartItems.some(
+            (item) => item.stockDispositionId && item.dispositionAllowPromotionStacking === false,
+        );
+    }, [cartItems]);
     const [barcodeSessionActive, setBarcodeSessionActive] = useState(false);
     const [showBarcodeSessionDialog, setShowBarcodeSessionDialog] = useState(false);
     const [fastScanMode, setFastScanMode] = useState(true);
@@ -937,6 +952,88 @@ const handleSelectProductForForm = useCallback(
     // Barcode Scan
 
     const [scannedBarcode, setScannedBarcode] = useState<string>('');
+
+    // Adds a brand-new discounted-stock cart line straight from an NST batch label scan
+    // ("NST:<id>") or the "Add Discounted Stock" picker. A fresh /get is always performed
+    // so the line reflects the latest discounted price, version and remaining quantity.
+    const addScannedNSTLine = useCallback(
+        async (dispositionId: string) => {
+            let disposition: StockDisposition | null = null;
+            try {
+                const res = await getStockDispositionById({
+                    id: dispositionId,
+                    ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
+                });
+                disposition = res?.data || null;
+            } catch {
+                disposition = null;
+            }
+            if (!disposition) {
+                toast.error('The scanned discounted-stock record could not be found.');
+                return;
+            }
+            if (!isSellableNST(disposition) || (disposition.remainingQuantity ?? 0) <= 0) {
+                toast.error(nstNotSellableReason(disposition));
+                return;
+            }
+            const detail = disposition.stockDetail || disposition.CompanyStockDetail;
+            if (!detail) {
+                toast.error('This discounted-stock record is missing its product details.');
+                return;
+            }
+            const unitPrice = disposition.discountedUnitPrice ?? disposition.unitPrice;
+            if (unitPrice == null || unitPrice <= 0) {
+                toast.error('This discounted-stock record has no sellable price.');
+                return;
+            }
+            const d = disposition;
+            const originalUnitPrice = d.originalUnitPrice ?? unitPrice;
+            setCartItems((prev) => {
+                const existing = prev.find((i) => i.stockDispositionId === dispositionId);
+                if (existing) {
+                    const nextQty = Math.min(existing.quantity + 1, d.remainingQuantity ?? existing.quantity + 1);
+                    return prev.map((i) =>
+                        i.stockDispositionId === dispositionId
+                            ? { ...i, quantity: nextQty, lineTotal: (i.unitPrice || 0) * nextQty }
+                            : i,
+                    );
+                }
+                return [
+                    ...prev,
+                    {
+                        ...detail,
+                        quantity: 1,
+                        discount: 0,
+                        unitPrice,
+                        lineTotal: unitPrice,
+                        comment: '',
+                        lineComment: '',
+                        companyStockPricingId: d.companyStockPricingId || '',
+                        companyTaxRateId: d.companyTaxRateId,
+                        selectedPricing: {
+                            id: d.companyStockPricingId || '',
+                            companyStockPricingTypeId: d.companyStockPricingTypeId || '',
+                            priceInclusive: unitPrice,
+                            priceExclusive: unitPrice,
+                            type: { name: 'NST' },
+                        },
+                        stockDispositionId: d.id,
+                        stockDispositionVersion: nstVersion(d),
+                        dispositionType: d.dispositionType,
+                        originalUnitPrice,
+                        dispositionDiscountAmount: Math.max(originalUnitPrice - unitPrice, 0),
+                        dispositionBatchNumber: d.batchNumber,
+                        dispositionExpiryDate: d.expiryDate,
+                        dispositionRemainingQuantity: d.remainingQuantity,
+                        dispositionReason: d.reason,
+                        dispositionAllowPromotionStacking: nstAllowsPromotionStacking(d),
+                    } as CashSaleCartItem,
+                ];
+            });
+            toast.success('Discounted stock added to the sale.');
+        },
+        [selectedDebtor],
+    );
     useEffect(() => {
         const handleFastModeShortcut = (e: KeyboardEvent) => {
             const target = e.target as HTMLElement;
@@ -970,6 +1067,14 @@ const handleSelectProductForForm = useCallback(
     }, []);
 
     const handleScannedProduct = (barcode: string) => {
+        // NST batch labels scan as NST:<stockDispositionId>; resolve the allocation
+        // straight into a cart line instead of treating it as a product barcode.
+        const nstScanId = parseNSTLabelScan(barcode);
+        if (nstScanId) {
+            void addScannedNSTLine(nstScanId);
+            return;
+        }
+
         if (!barcodeSessionActive) {
             setPendingBarcode(barcode);
             setBarcodeSessionActive(true);
@@ -998,9 +1103,20 @@ const handleSelectProductForForm = useCallback(
             const newQuantity = targetItem.quantity + change;
             if (newQuantity <= 0) return;
 
+            // An NST line can never be bumped past what the allocation still holds.
+            let effectiveQuantity = newQuantity;
+            if (targetItem.stockDispositionId && targetItem.dispositionRemainingQuantity != null) {
+                if (newQuantity > targetItem.dispositionRemainingQuantity) {
+                    effectiveQuantity = Math.max(targetItem.dispositionRemainingQuantity, 0);
+                    toast.warning(
+                        `Only ${effectiveQuantity} remaining on this discounted-stock line. Quantity updated.`,
+                    );
+                }
+            }
+
             let discountAmount = 0;
 
-            if (!isCompanyDebtor && isOnline) {
+            if (!isCompanyDebtor && isOnline && !targetItem.stockDispositionId) {
                 try {
                     setIsLoading(true);
 
@@ -1043,11 +1159,11 @@ const handleSelectProductForForm = useCallback(
                                 ? 0
                                 : discountAmount || item.discount + formDiscount;
 
-                            const newLineTotal = (item?.unitPrice || 0) * newQuantity - finalDiscount;
+                            const newLineTotal = (item?.unitPrice || 0) * effectiveQuantity - finalDiscount;
 
                             return {
                                 ...item,
-                                quantity: newQuantity,
+                                quantity: effectiveQuantity,
                                 discount: finalDiscount,
                                 lineTotal: newLineTotal,
                             };
@@ -1075,10 +1191,14 @@ const handleSelectProductForForm = useCallback(
         return `POS-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
     };
     const isItemDiscounted = useCallback((item: CashSaleCartItem) => {
+        // An NST line's discount is backend-authorised; it never counts as an override.
+        if (item.stockDispositionId) return false;
         if (item.isDiscountOverride || item.discountOverride) return true;
         return (item.discount || 0) > 0 || (item.dispositionDiscountAmount || 0) > 0;
     }, []);
     const isItemPriceOverridden = useCallback((item: CashSaleCartItem) => {
+        // An NST line's unit price is the fixed discounted price; never an override.
+        if (item.stockDispositionId) return false;
         if (item.isPriceOverride || item.priceOverride) return true;
         const basePrice = item.selectedPricing?.priceInclusive;
         if (basePrice == null) return false;
@@ -1228,6 +1348,73 @@ const handleSelectProductForForm = useCallback(
         value: data?.voucherId ? data.voucherAmount || 0 : data?.couponId ? data?.couponAmount || 0 : 0,
         description: data.voucherId ? data.Voucher?.description : data.couponId ? data.Coupon?.description : '',
     });
+
+    // Recovery for the backend's discounted-stock rejections. The price-changed case
+    // reloads the allocation into the basket (updated price, version, remaining) and
+    // returns the cashier to the basket WITHOUT auto-retrying: the sale only goes
+    // through once the cashier confirms the new total on the payment screen. Other
+    // cases refresh or remove lines; a promotion-blocking rule drops the promotion.
+    const handleDispositionSaleError = useCallback(
+        (error: unknown) => {
+            const kind = matchDispositionSaleError(error);
+            if (!kind) return null;
+            if (kind === 'PROMOTION') {
+                setAppliedPromotion(null);
+                setAppliedPromotionDiscount(0);
+                toast.error(
+                    'Discounted stock in this sale does not allow promotions. The promotion was removed.',
+                );
+                return kind;
+            }
+            const refresh = async () => {
+                const nstLines = cartItems.filter((item) => item.stockDispositionId);
+                for (const line of nstLines) {
+                    try {
+                        const res = await getStockDispositionById({
+                            id: line.stockDispositionId as string,
+                            ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
+                        });
+                        const d = res?.data;
+                        if (!d) continue;
+                        if (!isSellableNST(d) || (d.remainingQuantity ?? 0) <= 0) {
+                            setCartItems((prev) => prev.filter((i) => i.stockDispositionId !== d.id));
+                            toast.error(
+                                kind === 'UNAVAILABLE'
+                                    ? 'A discounted-stock item is no longer available and was removed.'
+                                    : 'A discounted-stock item has changed and is no longer sellable; it was removed.',
+                            );
+                            continue;
+                        }
+                        const price = d.discountedUnitPrice ?? d.unitPrice;
+                        setCartItems((prev) =>
+                            prev.map((i) => {
+                                if (i.stockDispositionId !== d.id) return i;
+                                const qty = Math.min(i.quantity, d.remainingQuantity ?? i.quantity);
+                                return {
+                                    ...i,
+                                    stockDispositionVersion: nstVersion(d),
+                                    unitPrice: price ?? i.unitPrice,
+                                    lineTotal: (price ?? i.unitPrice) * qty,
+                                    quantity: qty,
+                                    dispositionRemainingQuantity: d.remainingQuantity,
+                                };
+                            }),
+                        );
+                    } catch {
+                        // Keep the line as-is; the next attempt re-validates.
+                    }
+                }
+                toast.error(
+                    kind === 'PRICE'
+                        ? 'The discounted-stock price has changed. Review the updated total and confirm the sale again.'
+                        : 'A discounted-stock item changed. Review the sale before confirming again.',
+                );
+            };
+            void refresh();
+            return kind;
+        },
+        [cartItems, selectedDebtor],
+    );
 
     const handlePaymentSuccess = useCallback(
         async (
@@ -1401,7 +1588,10 @@ const handleSelectProductForForm = useCallback(
 
                     const baseItem = {
                         companyStockDetailId: item.id,
-                        companyStockPricingId: item.selectedPricing.id,
+                        // A scanned/NST line carries its own pricing record; the normal
+                        // line always has selectedPricing. Guard both so a standalone
+                        // discounted-stock line never dereferences a missing picker.
+                        companyStockPricingId: item.companyStockPricingId || item.selectedPricing?.id || '',
                         companyTaxRateId: item.companyTaxRateId,
                         quantity: item.quantity,
                         unitPrice: item.unitPrice,
@@ -1622,6 +1812,12 @@ const handleSelectProductForForm = useCallback(
                             queryClient.setQueryData([getIDBKey(apiUrls.stocks), false], updatedStockDetailsData);
                         }
 
+                        // NST sold stock refreshes: allocations with zero remaining drop
+                        // out of the management screens, candidate lists and pickers.
+                        if (isOnline && payload?.items?.some((item) => item.stockDispositionId)) {
+                            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.stockDisposition)] });
+                        }
+
                         toast.success('Payment confirmed! Sale successful.');
 
                         if (isOnline) {
@@ -1653,6 +1849,9 @@ const handleSelectProductForForm = useCallback(
                     }
                 },
                 onError: (error) => {
+                    const dispositionHandled = handleDispositionSaleError(error);
+                    if (dispositionHandled) return;
+
                     const approvalInfo = isApprovalRequiredError(error);
                     if (approvalInfo) {
                         // Remember the exact payload and any tokens already granted, so a
@@ -1686,6 +1885,7 @@ const handleSelectProductForForm = useCallback(
             total,
             selectedDebtor,
             checkPricingOverride,
+            handleDispositionSaleError,
             askReason,
             askNegativeStockOverride,
             negativeStockRequireReason,
@@ -2055,7 +2255,7 @@ const handleSelectProductForForm = useCallback(
                                     : ''
                             }`}
                         >
-                            {currencySymbol} {item.lineTotal.toFixed(2)}
+                            {currencySymbol} {item.lineTotal}
                         </div>
                     </>
                 ),
@@ -2280,6 +2480,10 @@ const handleSelectProductForForm = useCallback(
             } catch {
                 // Keep the picked row; the pre-checkout re-check still validates it.
             }
+            if (!isSellableNST(fresh) || (fresh.remainingQuantity ?? 0) <= 0) {
+                toast.error(nstNotSellableReason(fresh));
+                return;
+            }
             applyDispositionToLine(line, fresh);
         },
         [applyDispositionToLine, selectedDebtor],
@@ -2299,6 +2503,16 @@ const handleSelectProductForForm = useCallback(
                 onSelect={(disposition) => {
                     if (nstPickerLine) void handleNSTSelect(nstPickerLine, disposition);
                     setNstPickerLine(null);
+                }}
+            />
+            <NSTPickerDialog
+                open={nstAllOpen}
+                all
+                quantity={1}
+                onClose={() => setNstAllOpen(false)}
+                onSelect={(disposition) => {
+                    setNstAllOpen(false);
+                    void addScannedNSTLine(disposition.id);
                 }}
             />
             <div className="flex w-full gap-4 p-2">
@@ -2551,10 +2765,20 @@ const handleSelectProductForForm = useCallback(
                                     <span>to enable quick barcode scanning</span>
                                 </div>
 
-                                <Button size="lg" onClick={handleAddProductToCart} disabled={!formProduct}>
-                                    <PackagePlus className="!h-5 !w-5 shrink-0" />
-                                    Add to Cart
-                                </Button>
+                                <div className="flex items-center gap-2">
+                                    <Button
+                                        size="lg"
+                                        variant="outline"
+                                        onClick={() => setNstAllOpen(true)}
+                                        className="h-10"
+                                    >
+                                        Add Discounted Stock
+                                    </Button>
+                                    <Button size="lg" onClick={handleAddProductToCart} disabled={!formProduct}>
+                                        <PackagePlus className="!h-5 !w-5 shrink-0" />
+                                        Add to Cart
+                                    </Button>
+                                </div>
                             </div>
                         </div>
 
@@ -2575,7 +2799,7 @@ const handleSelectProductForForm = useCallback(
                                 <div className="flex justify-between text-lg font-bold">
                                     <span>SALE TOTAL:</span>
                                     <span>
-                                        {currencySymbol} {total.toFixed(2)}
+                                        {currencySymbol} {total}
                                     </span>
                                 </div>
                             </div>

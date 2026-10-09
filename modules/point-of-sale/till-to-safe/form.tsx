@@ -9,7 +9,7 @@ import {
     tillToSafeSchema,
     useCreateTillToSafeTransfer,
 } from '@/api-queries/till-management/till-to-safe';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { toast } from 'sonner';
 import { TillDetails, useGetTills } from '@/api-queries/masters/tills';
 import { SafeDetails, useGetSafes } from '@/api-queries/safes';

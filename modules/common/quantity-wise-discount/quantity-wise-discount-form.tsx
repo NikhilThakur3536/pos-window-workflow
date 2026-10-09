@@ -17,7 +17,7 @@ import {
     useCreateQuantityWiseDiscount,
     useUpdateQuantityWiseDiscount,
 } from '@/api-queries/quantity-wise-discount';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { toast } from 'sonner';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { cleanDataPayload } from '@/utils/helpers';

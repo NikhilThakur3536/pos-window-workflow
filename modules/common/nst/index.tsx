@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useRouter } from 'next/router';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Box, Plus, QrCode, ShieldCheck, XCircle, PackageX, Truck, FileText, UserCheck, Printer } from 'lucide-react';
@@ -54,12 +55,22 @@ const NSTIndex = () => {
     const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
     const currencySymbol = useMemo(() => 'R', []);
+    const router = useRouter();
+
+    // Deep link used by the sidebar: /processing/nst?filter=pending opens the pending
+    // approvals queue. Non-NEXT transition via the Array. await-config guard to make
+    // initial applied filter match the link the user clicked.
+    const isPendingView = router.query.filter === 'pending';
 
     const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
-    const [filters, setFilters] = useState<NSTListFilters>({ search: '', status: '', dispositionType: '' });
+    const [filters, setFilters] = useState<NSTListFilters>(
+        isPendingView
+            ? { search: '', status: 'PENDING_APPROVAL', dispositionType: '', approvalStatus: 'PENDING' }
+            : { search: '', status: '', dispositionType: '' },
+    );
     // A blank store means company/DC stock; a store user must not name another store.
     const [storeFilter, setStoreFilter] = useState<string>('');
-    const [appliedFilters, setAppliedFilters] = useState(filters);
+    const [appliedFilters, setAppliedFilters] = useState<NSTListFilters>(filters);
 
     const [open, setOpen] = useState(false);
     const [selectedDisposition, setSelectedDisposition] = useState<StockDisposition | null>(null);
@@ -159,47 +170,34 @@ const NSTIndex = () => {
             header: 'Values',
             cell: ({ row }) => {
                 const d = row.original;
+                // All pricing is backend-calculated; the screen only displays what the
+                // allocation echoes (no front-end discount arithmetic).
                 const originalPrice = toNum(d.originalUnitPrice);
                 const discountedPrice = toNum(d.discountedUnitPrice);
                 const unitCost = toNum(d.originalUnitCost);
                 const discountValue = toNum(d.discountValue);
-                const isPercentage = d.discountType === 'PERCENTAGE';
-
-                // Prefer the price the API gave us; fall back to cost-based estimate when price is not set (0).
-                const hasPrice = originalPrice > 0;
-                const baseAmount = hasPrice ? originalPrice : unitCost;
-                const finalPrice =
-                    discountedPrice > 0
-                        ? discountedPrice
-                        : discountValue > 0
-                          ? isPercentage
-                              ? baseAmount * (1 - discountValue / 100)
-                              : Math.max(baseAmount - discountValue, 0)
-                          : baseAmount;
 
                 const fmt = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2 });
+                const dash = <span className="text-muted-foreground">—</span>;
+                const line = (label: string, n: number) => (
+                    <div>
+                        {label}: {n > 0 ? `${currencySymbol} ${fmt(n)}` : dash}
+                    </div>
+                );
 
                 return (
                     <div className="space-y-1">
-                        <div>
-                            {hasPrice ? 'Original' : 'Cost'}: {currencySymbol} {fmt(baseAmount)}
-                        </div>
+                        {line('Original price', originalPrice)}
+                        {line('Discounted price', discountedPrice)}
                         {discountValue > 0 ? (
                             <div>
                                 Discount:{' '}
                                 <span className="font-medium text-green-600">
-                                    {isPercentage ? `${discountValue}%` : `${currencySymbol} ${fmt(discountValue)}`}
+                                    {d.discountType === 'PERCENTAGE' ? `${discountValue}%` : `${currencySymbol} ${fmt(discountValue)}`}
                                 </span>
                             </div>
                         ) : null}
-                        <div>
-                            Final Price: {currencySymbol} {fmt(finalPrice)}
-                        </div>
-                        {hasPrice && unitCost > 0 ? (
-                            <div className="text-muted-foreground text-xs">
-                                Cost: {currencySymbol} {fmt(unitCost)}
-                            </div>
-                        ) : null}
+                        {line('Cost', unitCost)}
                     </div>
                 );
             },

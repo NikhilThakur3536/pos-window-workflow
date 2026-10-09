@@ -17,7 +17,7 @@ import {
     useCreateSupplierDeal,
     useUpdateSupplierDeal,
 } from '@/api-queries/goods-receiving/supplier-deals';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { toast } from 'sonner';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { Separator } from '@/components/ui/separator';

@@ -22,7 +22,7 @@ import { useGetShifts, ShiftDetails } from '@/api-queries/till-management/shifts
 import { useGetTills, TillDetails } from '@/api-queries/masters/tills';
 import { useGetUserTills } from '@/api-queries/user/user-tills';
 import { useTillSessionState } from '@/stores/till-session.store';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { toast } from 'sonner';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import moment from 'moment';

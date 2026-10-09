@@ -6,7 +6,7 @@ import { X, Check } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Form, FormItem, FormField, FormControl, FormMessage } from '@/components/ui/form';
 import { cashSaleCustomerSchema, CashSaleCustomerSchema } from '@/api-queries/point-of-sale/cash-sales';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 
 interface CustomerDetailsFormProps {

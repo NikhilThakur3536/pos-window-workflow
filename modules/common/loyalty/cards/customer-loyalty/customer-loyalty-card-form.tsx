@@ -17,7 +17,7 @@ import {
     useCreateCustomerLoyaltyCard,
     useUpdateCustomerLoyaltyCard,
 } from '@/api-queries/loyalty/customer-cards';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { toast } from 'sonner';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { useDebtorList } from '@/api-queries/debtor';

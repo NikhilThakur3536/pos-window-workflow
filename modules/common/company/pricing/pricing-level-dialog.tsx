@@ -8,7 +8,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '
 import { Input } from '@/components/ui/input';
 import { createCompanyPricingLevelSchema, CreateCompanyPricingLevelSchema } from '@/schema/company/pricing-level';
 
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { useForm } from 'react-hook-form';
 
 interface AddLevelProps {

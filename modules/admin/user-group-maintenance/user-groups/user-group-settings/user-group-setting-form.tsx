@@ -14,7 +14,7 @@ import {
     UserGroupModulesDetails,
     UserGroupPermissionDetails,
 } from '@/api-queries/user-groups/user-group-permissions';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { toast } from 'sonner';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { UserGroupDetails } from '@/api-queries/user-groups';

@@ -1,6 +1,6 @@
 import { useFormStore } from '@/stores/form-store';
 import type { FormConfig } from '@/types/form.types';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 

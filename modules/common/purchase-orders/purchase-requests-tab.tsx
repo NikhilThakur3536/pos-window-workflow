@@ -17,7 +17,7 @@ import SelectPopover from '@/components/select-popover';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Form, FormItem, FormField, FormControl, FormMessage } from '@/components/ui/form';
 import { ProductSelection } from '../hoc/product-selection';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { useForm, useWatch } from 'react-hook-form';
 import { toast } from 'sonner';
 import moment from 'moment';

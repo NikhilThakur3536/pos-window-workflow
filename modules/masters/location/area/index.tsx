@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import moment from 'moment-timezone';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { toast } from 'sonner';
 import { Edit, Trash2, Plus } from 'lucide-react';
 

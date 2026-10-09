@@ -7,7 +7,7 @@ import { Switch } from '@/components/ui/switch';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Form, FormItem, FormField, FormControl, FormMessage } from '@/components/ui/form';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { toast } from 'sonner';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { cleanDataPayload } from '@/utils/helpers';
@@ -22,6 +22,7 @@ import {
     DispositionRuleUpdateSchema,
     dispositionRuleCreateSchema,
     useCreateDispositionRule,
+    useGetDispositionRules,
     useUpdateDispositionRule,
     NST_DISPOSITION_TYPES,
     NST_TRIGGER_MODES,
@@ -49,6 +50,9 @@ const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
     const isEditing = !!editData;
     const createRule = useCreateDispositionRule();
     const updateRule = useUpdateDispositionRule();
+    // Live active rules; `code` must stay unique among them so the same public rule code
+    // cannot be created twice while an older rule still owns it.
+    const activeRules = useGetDispositionRules({ status: 'ACTIVE' })?.data?.data;
 
     const categories = useGetCategories({ limit: 100 })?.data?.data?.rows;
     const subCategories = useGetSubCategories({ limit: 100 })?.data?.data?.rows;
@@ -91,7 +95,7 @@ const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
         },
     });
 
-    const { handleSubmit, control, watch, setValue } = form;
+    const { handleSubmit, control, watch, setValue, setError } = form;
     const actionType = watch('actionType');
     const scopes = watch('scopes');
 
@@ -99,7 +103,42 @@ const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
         if (open) form.reset();
     }, [open]);
 
+    // The backend returns a single human message on failure; surface it directly under
+    // the field it names, falling back to a toast when the field cannot be inferred.
+    const showRuleError = (error: unknown) => {
+        // @ts-ignore
+        const message = error?.response?.data?.message || 'Internal Server Error!';
+        const lower = message.toLowerCase();
+        if (lower.includes('code')) {
+            setError('code', { message });
+            return;
+        }
+        if (lower.includes('discount value') || lower.includes('discountvalue')) {
+            setError('discountValue', { message });
+            return;
+        }
+        if (lower.includes('maximum')) {
+            setError('maximumDiscountPercentage', { message });
+            return;
+        }
+        if (lower.includes('margin')) {
+            setError('minimumMarginPercentage', { message });
+            return;
+        }
+        toast.error(message);
+    };
+
     function onSubmit(values: DispositionRuleCreateSchema) {
+        // A code already owned by another active rule is rejected up front so the list
+        // can never end up with two ACTIVE rules sharing the same code.
+        const codeTaken = (activeRules || []).some(
+            (r) => r.code.toLowerCase() === (values.code || '').toLowerCase() && r.id !== editData?.id,
+        );
+        if (codeTaken) {
+            setError('code', { message: 'Rule code already exists among active rules.' });
+            return;
+        }
+
         const payload = cleanDataPayload(values);
         // A brand new rule has to be live to match candidates, so creation is always ACTIVE.
         const createPayload: DispositionRuleCreateSchema = {
@@ -121,8 +160,8 @@ const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
                         }
                     },
                     onError: (error) => {
-                        // @ts-ignore
-                        toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                        // An API validation message is surfaced under the offending field.
+                        showRuleError(error);
                     },
                 },
             );
@@ -139,8 +178,8 @@ const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
                 }
             },
             onError: (error) => {
-                // @ts-ignore
-                toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                // An API validation message is surfaced under the offending field.
+                showRuleError(error);
             },
         });
     }

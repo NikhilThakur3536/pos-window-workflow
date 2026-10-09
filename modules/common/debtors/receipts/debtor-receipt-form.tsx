@@ -16,7 +16,7 @@ import { useInvoiceCountState } from '@/stores/invoice-count.store';
 import { useNetworkStore } from '@/stores/network.store';
 import { CompanyCreditor } from '@/types';
 import { cleanDataPayload, generateInvoiceNumber } from '@/utils/helpers';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, ChevronDown, FileText, LogOut, RefreshCw, Settings } from 'lucide-react';
 import moment from 'moment';

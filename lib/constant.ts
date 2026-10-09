@@ -303,6 +303,11 @@ export const SYSTEM_MODULES = {
             SESSION_OPEN: { code: '90050' },
             PAYMENT_COLLECTION: { code: '90060' },
         },
+        STORE_ASSETS_AND_MAINTENANCE: {
+            code: '90200',
+            ASSET_REGISTER: { code: '90210' },
+            ASSET_EVENTS: { code: '90220' },
+        },
     },
 } as const;
 

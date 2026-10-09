@@ -91,7 +91,7 @@ const scopeSchema = z.object({
     scopeId: z.string().optional(),
 });
 
-export const dispositionRuleCreateSchema = z.object({
+export const dispositionRuleBaseSchema = z.object({
     code: z.string().min(1, 'Rule code is required'),
     name: z.string().min(1, 'Rule name is required'),
     dispositionType: z.enum(NST_DISPOSITION_TYPES),
@@ -113,11 +113,42 @@ export const dispositionRuleCreateSchema = z.object({
     scopes: z.array(scopeSchema).default([]),
 });
 
+export const dispositionRuleCreateSchema = dispositionRuleBaseSchema.superRefine((val, ctx) => {
+    // A discount can never exceed the configured maximum for that rule. Only meaningful
+    // for percentage discounts; a fixed-amount/price rule has no comparable percentage.
+    if (
+        val.discountType === 'PERCENTAGE' &&
+        val.discountValue != null &&
+        val.maximumDiscountPercentage != null &&
+        val.discountValue > val.maximumDiscountPercentage
+    ) {
+        const message = 'Discount value cannot be greater than the maximum discount';
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['discountValue'], message });
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['maximumDiscountPercentage'], message });
+    }
+});
+
 export type DispositionRuleCreateSchema = z.infer<typeof dispositionRuleCreateSchema>;
 
-export const dispositionRuleUpdateSchema = dispositionRuleCreateSchema.partial().extend({
-    id: z.string().min(1, 'Rule id is required'),
-});
+export const dispositionRuleUpdateSchema = dispositionRuleBaseSchema
+    .partial()
+    .extend({
+        id: z.string().min(1, 'Rule id is required'),
+    })
+    .superRefine((val, ctx) => {
+        // A discount can never exceed the configured maximum for that rule. Only meaningful
+        // for percentage discounts; a fixed-amount/price rule has no comparable percentage.
+        if (
+            val.discountType === 'PERCENTAGE' &&
+            val.discountValue != null &&
+            val.maximumDiscountPercentage != null &&
+            val.discountValue > val.maximumDiscountPercentage
+        ) {
+            const message = 'Discount value cannot be greater than the maximum discount';
+            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['discountValue'], message });
+            ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['maximumDiscountPercentage'], message });
+        }
+    });
 
 export type DispositionRuleUpdateSchema = z.infer<typeof dispositionRuleUpdateSchema>;
 
@@ -266,6 +297,8 @@ export interface DispositionCandidate {
     batchNumber?: string;
     availableStock?: number;
     unitCost?: number;
+    // The pre-discount price the candidate would be sold at if the discount were dropped.
+    originalUnitPrice?: string | number;
     suggestedUnitPrice?: string | number;
     discountPercentage?: number;
     marginPercentage?: number;
@@ -303,6 +336,8 @@ export const candidateRuleId = (c?: DispositionCandidate) => c?.rule?.id || c?.r
 export const candidateRuleName = (c?: DispositionCandidate) => c?.rule?.name || c?.ruleName || '';
 export const candidateDiscountedPrice = (c?: DispositionCandidate) =>
     c?.rule?.discountedUnitPrice ?? c?.suggestedUnitPrice;
+// The pre-discount price of the batch, shown so the selling price can be verified.
+export const candidateOriginalPrice = (c?: DispositionCandidate) => c?.originalUnitPrice;
 export const candidateDiscountPct = (c?: DispositionCandidate) =>
     c?.rule?.discountPercentage ?? c?.discountPercentage ?? 0;
 export const candidateHasStock = (c?: DispositionCandidate) => candidateAvailable(c) > 0;
@@ -317,7 +352,8 @@ export const candidateInventoryId = (c?: DispositionCandidate) => c?.companyStoc
 export interface GetDispositionCandidatesProps {
     companyDebtorId?: string;
     maxDays?: number;
-    dispositionType?: NSTDispositionType;
+    // 'ALL' lists every disposition kind in the same window (near-expiry, expired).
+    dispositionType?: NSTDispositionType | 'ALL';
 }
 
 export async function getDispositionCandidates(
@@ -406,6 +442,10 @@ export interface StockDisposition {
     // price it is compared against. The backend echoes these on the allocation itself.
     originalUnitPrice?: number;
     discountedUnitPrice?: number;
+    // The pricing record (and its tax) an NST sale line must submit.
+    companyStockPricingId?: string;
+    companyStockPricingTypeId?: string;
+    companyTaxRateId?: string;
     originalValue?: number;
     realisedValue?: number;
     reason?: string;
@@ -682,8 +722,8 @@ export const useApproveStockDisposition = () => {
 
 export const NST_PHOTO_MAX_FILES = 10;
 export const NST_PHOTO_MAX_BYTES = 10 * 1024 * 1024;
-export const NST_PHOTO_ACCEPTED = ['image/jpeg', 'image/png', 'image/webp', 'image/heic'] as const;
-export const NST_PHOTO_ACCEPT_ATTR = 'image/jpeg,image/png,image/webp,image/heic';
+export const NST_PHOTO_ACCEPTED = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'] as const;
+export const NST_PHOTO_ACCEPT_ATTR = 'image/jpeg,image/png,image/webp,image/heic,image/heif';
 
 export interface UploadNSTPhotoInput {
     id: string;
@@ -913,6 +953,58 @@ export const isSellableNST = (d?: StockDisposition | null): d is StockDispositio
 // Promotions must not be offered on an NST line when the rule disallows stacking.
 export const nstAllowsPromotionStacking = (d?: StockDisposition | null): boolean => {
     return nstRule(d)?.allowPromotionStacking !== false;
+};
+
+// Parses an NST label scan such as "NST:<stockDispositionId>" into its id, or null when
+// the barcode is just a product barcode / some other value.
+export const parseNSTLabelScan = (barcode?: string | null): string | null => {
+    if (!barcode) return null;
+    const match = /^NST:\s*([A-Za-z0-9_-]+)$/i.exec(barcode.trim());
+    return match ? match[1] : null;
+};
+
+// Returns the reason an allocation failed the sellability gate, so the POS can show the
+// cashier why a scanned / picked record was not added instead of silently ignoring it.
+export const nstNotSellableReason = (d?: StockDisposition | null): string => {
+    if (!d) return 'The discounted stock record could not be found.';
+    if (d.status && d.status !== NST_SELLABLE_STATUS)
+        return `This discounted stock is ${String(d.status).replace(/_/g, ' ').toLowerCase()} and cannot be sold.`;
+    if (d.approvalStatus && d.approvalStatus !== NST_SELLABLE_APPROVAL_STATUS)
+        return `This discounted stock is not yet approved for sale.`;
+    if ((d.remainingQuantity ?? 0) <= 0) return 'This discounted stock has no remaining quantity.';
+    const rule = nstRule(d);
+    if (!rule) return 'This discounted stock has no matching rule.';
+    if (rule.actionType !== 'DISCOUNT_SALE') return 'The rule for this discounted stock does not allow a sale.';
+    if (rule.allowSale !== true) return 'Sale is not allowed for this discounted stock rule.';
+    return 'This discounted stock cannot be sold right now.';
+};
+
+// Kinds of rejection the sale endpoint may return for an NST line, so both sale screens
+// can decide how to recover instead of swallowing the backend's message.
+export type NSTDispositionSaleErrorKind = 'PRICE' | 'PROMOTION' | 'UNAVAILABLE' | 'CHANGED' | null;
+
+export const matchDispositionSaleError = (error: unknown): NSTDispositionSaleErrorKind => {
+    // @ts-ignore
+    const message = String(error?.response?.data?.message || error?.message || '');
+    if (!message) return null;
+    const m = message.toLowerCase();
+    const mentionsNst =
+        m.includes('disposition') || m.includes('discounted stock') || m.includes('near-expiry') || m.includes('nst');
+    if (!mentionsNst) return null;
+    if (m.includes('promotion')) return 'PROMOTION';
+    if (m.includes('price') && (m.includes('changed') || m.includes('confirm') || m.includes('again'))) return 'PRICE';
+    if (
+        m.includes('remaining') ||
+        m.includes('quantity') ||
+        m.includes('not available') ||
+        m.includes('no longer') ||
+        m.includes('removed') ||
+        m.includes('sold out') ||
+        m.includes('sold')
+    )
+        return 'UNAVAILABLE';
+    if (m.includes('changed') || m.includes('updated') || m.includes('review')) return 'CHANGED';
+    return 'CHANGED';
 };
 
 // Picks the batch with the most stock left so a POS line always has the deepest pool.

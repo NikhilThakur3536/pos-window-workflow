@@ -8,7 +8,7 @@ import {
     TillToSafeDetails,
     useReverseTillToSafeTransfer,
 } from '@/api-queries/till-management/till-to-safe';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { toast } from 'sonner';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';

@@ -15,7 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import PricingTypeCombobox from '../company/pricing/pricing-type-combobox';
 import { createStockPricingSchema, CreateStockPricingSchema } from '@/schema/company/stock-details';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { Badge } from '@/components/ui/badge';
 import { Save, Loader2 } from 'lucide-react';
 import { Fragment, HTMLInputTypeAttribute, ReactNode, useEffect, useRef, useState } from 'react';

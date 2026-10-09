@@ -18,7 +18,7 @@ import {
     useCreateTaxRate,
     useUpdateTaxRate,
 } from '@/api-queries/company-details/tax-rates';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { toast } from 'sonner';
 import { useAuthUser } from '@/stores/auth-user.store';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';

@@ -15,7 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { CreditorDialog } from '@/modules/common/hoc/creditor-dialog';
 import { ProductSelection } from '@/modules/common/hoc/product-selection';
 import { useNetworkStore } from '@/stores/network.store';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { ArrowLeft, ChevronDownIcon, CirclePlus, Trash2Icon, Loader2 } from 'lucide-react';
 import { Fragment, useEffect, useMemo, useState } from 'react';
 import { useForm, useFormContext, UseFormReturn } from 'react-hook-form';
