@@ -1859,8 +1859,18 @@ export const apiUrls = {
     replenishment: {
         recommend: { url: '/api/company/replenishment/recommend', method: 'post' },
         save: { url: '/api/company/replenishment/save', method: 'post' },
+        get: { url: '/api/company/replenishment/get', method: 'post' },
+        all: { url: '/api/company/replenishment/all', method: 'post' },
         approve: { url: '/api/company/replenishment/approve', method: 'post' },
         conversionPayload: { url: '/api/company/replenishment/conversionPayload', method: 'post' },
+    },
+    replenishmentPolicy: {
+        create: { url: '/api/company/replenishmentPolicy/create', method: 'post' },
+        resolve: { url: '/api/company/replenishmentPolicy/resolve', method: 'post' },
+        all: { url: '/api/company/replenishmentPolicy/all', method: 'post' },
+        get: { url: '/api/company/replenishmentPolicy/get', method: 'post' },
+        update: { url: '/api/company/replenishmentPolicy/update', method: 'post' },
+        delete: { url: '/api/company/replenishmentPolicy/delete', method: 'post' },
     },
     invoiceChecking: {
         all: {

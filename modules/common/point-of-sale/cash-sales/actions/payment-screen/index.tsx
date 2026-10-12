@@ -898,7 +898,7 @@ import { useAuthUser } from '@/stores/auth-user.store';
 import { AppliedDiscountType, CashSaleCartItem } from '@/api-queries/point-of-sale/cash-sales';
 import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
 import LoyaltyPointsRedemption from '@/modules/common/hoc/loyalty-points-redemption';
-import { AppliedPromotionDetails, useAutoApplyPromotion, useValidatePromotion } from '@/api-queries/promotions';
+import { AppliedPromotionDetails, EvaluatePromotionData, useEvaluatePromotion } from '@/api-queries/promotions';
 import { EligiblePromotionsList } from '@/modules/common/hoc/eligible-promotions';
 import { Separator } from '@/components/ui/separator';
 
@@ -913,6 +913,7 @@ interface PaymentScreenProps {
     appliedPromotion: AppliedPromotionDetails | null;
     setAppliedPromotion: (val: AppliedPromotionDetails | null) => void;
     appliedPromotionDiscount: number;
+    companyDebtorId?: string;
 }
 
 interface PaymentEntryState {
@@ -938,6 +939,7 @@ export default function PaymentScreen({
     appliedPromotion,
     setAppliedPromotion,
     appliedPromotionDiscount,
+    companyDebtorId,
 }: PaymentScreenProps) {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
@@ -964,21 +966,38 @@ export default function PaymentScreen({
     const [loyaltyPointRes, setLoyaltyPointRes] = useState<LoyaltyPointRedemptionDetails | null>(null);
     const [isLoyaltyRedemptionOpen, setIsLoyaltyRedemptionOpen] = useState(false);
 
+    // Result of the server-side promotion evaluation for the whole cart. When present it is
+    // the source of truth for the promotion discount and the free-item offers.
+    const [evaluateData, setEvaluateData] = useState<EvaluatePromotionData | null>(null);
+
+    const promotionDiscount = useMemo(() => {
+        if (evaluateData) return Number(evaluateData.totalDiscount) || 0;
+        return Number(appliedPromotionDiscount) || 0;
+    }, [evaluateData, appliedPromotionDiscount]);
+
     const totalAppliedDiscount = useMemo(() => {
         const loyaltyDiscountAmount = loyaltyPointRes?.redeemableValue || 0;
         const couponVoucherSum = appliedDiscounts.reduce((sum, d) => sum + d.value, 0);
-        return manualDiscount + couponVoucherSum + loyaltyDiscountAmount + appliedPromotionDiscount;
+        return manualDiscount + couponVoucherSum + loyaltyDiscountAmount + promotionDiscount;
+    }, [manualDiscount, appliedDiscounts, loyaltyPointRes?.redeemableValue, promotionDiscount]);
+
+    const netAmountToPay = useMemo(() => {
+        // When the server has evaluated the basket, the payable base is its computed total
+        // (sum of the evaluated lineTotals). Payment-level discounts are then applied on top.
+        if (evaluateData && typeof evaluateData.total === 'number') {
+            const couponVoucherSum = appliedDiscounts.reduce((sum, d) => sum + d.value, 0);
+            const loyaltyDiscountAmount = loyaltyPointRes?.redeemableValue || 0;
+            return Math.max(0, evaluateData.total - manualDiscount - couponVoucherSum - loyaltyDiscountAmount);
+        }
+        return Math.max(0, cartTotal - totalAppliedDiscount);
     }, [
+        evaluateData,
+        cartTotal,
+        totalAppliedDiscount,
         manualDiscount,
         appliedDiscounts,
         loyaltyPointRes?.redeemableValue,
-        appliedPromotion,
-        appliedPromotionDiscount,
     ]);
-
-    const netAmountToPay = useMemo(() => {
-        return Math.max(0, cartTotal - totalAppliedDiscount);
-    }, [cartTotal, totalAppliedDiscount]);
 
     const handleManualDiscountChange = useCallback(
         (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1188,56 +1207,56 @@ export default function PaymentScreen({
         [cartTotal],
     );
 
-    const { mutate: autoApplyPromotions, isPending: isApplyPromotionPending } = useAutoApplyPromotion();
-    const { mutate: validatePromotion, isPending: isValidatePromotionPending } = useValidatePromotion();
+    const { mutate: evaluatePromotions, isPending: isEvaluatePromotionPending } = useEvaluatePromotion();
 
+    // Every cart row is sent under a stable lineKey so the server's evaluated lines and
+    // free-item offers can be mapped back onto the cart.
+    const evaluateItems = useMemo(
+        () =>
+            cartItems?.map((item, index) => ({
+                lineKey: `line-${index + 1}`,
+                companyStockDetailId: item.id,
+                quantity: item.quantity,
+                ...(item.selectedPricing?.companyStockPricingTypeId
+                    ? { companyStockPricingTypeId: item.selectedPricing.companyStockPricingTypeId }
+                    : {}),
+            })) ?? [],
+        [cartItems],
+    );
+
+    const evaluateItemsKey = useMemo(() => JSON.stringify(evaluateItems), [evaluateItems]);
+    const loyaltyCardNumber = loyaltyPointRes?.loyaltyCardNumber || '';
+
+    // A change to the cart composition invalidates any coupon/manual discount that was
+    // entered against the previous basket.
     useEffect(() => {
         setAppliedDiscounts([]);
         setManualDiscount(0);
+    }, [evaluateItemsKey]);
 
-        if (isOnline) {
-            autoApplyPromotions(
-                {
-                    items: cartItems?.map((item) => ({
-                        companyStockDetailId: item?.id,
-                        quantity: item.quantity,
-                    })),
-                    basketTotal: cartTotal,
-                },
-                {
-                    onSuccess: (data) => {
-                        const promotion = data?.data?.rows?.filter((promo) => promo.isAutoApplied)?.[0];
-
-                        if (promotion) {
-                            validatePromotion(
-                                {
-                                    items: cartItems?.map((item) => ({
-                                        companyStockDetailId: item?.id,
-                                        quantity: item.quantity,
-                                    })),
-                                    promotionId: promotion?.id,
-                                },
-                                {
-                                    onSuccess: (data) => {
-                                        onApplyPromotion(data.data);
-                                        toast.success(`"${promotion?.promotionDescription}" applied successfully`);
-                                    },
-                                    onError: (error) => {
-                                        // @ts-ignore
-                                        toast.error(error?.response.data.message || 'Internal Server Error!');
-                                    },
-                                },
-                            );
-                        }
-                    },
-                    onError: (error) => {
-                        // @ts-ignore
-                        toast.error(error?.response.data.message || 'Internal Server Error!');
-                    },
-                },
-            );
+    useEffect(() => {
+        if (!isOnline || evaluateItems.length === 0) {
+            setEvaluateData(null);
+            return;
         }
-    }, [cartTotal, isOnline]);
+
+        evaluatePromotions(
+            {
+                transactionType: 'POS',
+                ...(companyDebtorId ? { companyDebtorId } : {}),
+                ...(loyaltyCardNumber ? { loyaltyCardNumber } : {}),
+                items: evaluateItems,
+            },
+            {
+                onSuccess: (data) => {
+                    setEvaluateData(data?.data ?? null);
+                },
+                onError: () => {
+                    setEvaluateData(null);
+                },
+            },
+        );
+    }, [evaluateItemsKey, loyaltyCardNumber, companyDebtorId, isOnline, evaluatePromotions]);
 
     const handleRemoveApplied = useCallback((idToRemove: string) => {
         setAppliedDiscounts((prev) => prev.filter((discount) => discount.id !== idToRemove));
@@ -1324,6 +1343,7 @@ export default function PaymentScreen({
             manualDiscount,
             appliedDiscount: appliedDiscounts?.[0] || null,
             ...(loyaltyPointRes ? { loyaltyPointRes } : {}),
+            promotionEvaluation: evaluateData,
             isSplitPayment: isMultiPayment,
             payments,
         });
@@ -1337,6 +1357,7 @@ export default function PaymentScreen({
         manualDiscount,
         appliedDiscounts,
         loyaltyPointRes,
+        evaluateData,
         isMultiPayment,
         onPaymentSuccess,
     ]);
@@ -1355,9 +1376,7 @@ export default function PaymentScreen({
             const isCardInput = e.currentTarget.id.startsWith('cardAmount');
 
             if (isCashInput) {
-                const cardInput = container.querySelector<HTMLInputElement>(
-                    'input[id^="cardAmount-"]',
-                );
+                const cardInput = container.querySelector<HTMLInputElement>('input[id^="cardAmount-"]');
                 if (cardInput) {
                     cardInput.focus();
                     cardInput.select?.();
@@ -1381,9 +1400,7 @@ export default function PaymentScreen({
                 return;
             }
 
-            const fields = Array.from(
-                container.querySelectorAll<HTMLInputElement>('[data-payment-field="true"]'),
-            );
+            const fields = Array.from(container.querySelectorAll<HTMLInputElement>('[data-payment-field="true"]'));
             const currentIndex = fields.indexOf(e.currentTarget);
             if (currentIndex === -1) return;
 
@@ -1410,9 +1427,7 @@ export default function PaymentScreen({
             }
             const container = paymentFieldsContainerRef.current;
             if (!container) return;
-            const cashInput = container.querySelector<HTMLInputElement>(
-                'input[id^="cashAmount-"]',
-            );
+            const cashInput = container.querySelector<HTMLInputElement>('input[id^="cashAmount-"]');
             if (cashInput) {
                 e.preventDefault();
                 cashInput.focus();
@@ -1426,7 +1441,7 @@ export default function PaymentScreen({
     return (
         <div className={`flex ${screenHeight} w-full flex-col rounded-lg bg-white shadow-md`}>
             <div className="flex h-[calc(100%-73px)] min-h-0 flex-1">
-                <div className="flex w-1/2 min-h-0 flex-col overflow-y-auto border-r p-4 pb-0">
+                <div className="flex min-h-0 w-1/2 flex-col overflow-y-auto border-r p-4 pb-0">
                     <div className="border-b pb-4">
                         <h2 className="text-xl font-semibold">
                             Payment Method{checkedTenderIds.length > 1 ? 's' : ''}
@@ -1465,7 +1480,10 @@ export default function PaymentScreen({
                                                     <div className="mt-2 grid gap-2 pl-6">
                                                         {isCash && (
                                                             <>
-                                                                <Label htmlFor={`cashAmount-${tender.id}`} className="sr-only">
+                                                                <Label
+                                                                    htmlFor={`cashAmount-${tender.id}`}
+                                                                    className="sr-only"
+                                                                >
                                                                     Cash Amount
                                                                 </Label>
                                                                 <Input
@@ -1474,7 +1492,11 @@ export default function PaymentScreen({
                                                                     placeholder="Enter cash amount tendered"
                                                                     value={entry?.amount || ''}
                                                                     onChange={(e) =>
-                                                                        handleEntryChange(tender.id, 'amount', e.target.value)
+                                                                        handleEntryChange(
+                                                                            tender.id,
+                                                                            'amount',
+                                                                            e.target.value,
+                                                                        )
                                                                     }
                                                                     onKeyDown={handleFieldKeyDown}
                                                                     data-payment-field="true"
@@ -1491,7 +1513,10 @@ export default function PaymentScreen({
 
                                                         {isCard && (
                                                             <>
-                                                                <Label htmlFor={`cardAmount-${tender.id}`} className="sr-only">
+                                                                <Label
+                                                                    htmlFor={`cardAmount-${tender.id}`}
+                                                                    className="sr-only"
+                                                                >
                                                                     Amount
                                                                 </Label>
                                                                 <Input
@@ -1500,7 +1525,11 @@ export default function PaymentScreen({
                                                                     placeholder="Amount for this card"
                                                                     value={entry?.amount || ''}
                                                                     onChange={(e) =>
-                                                                        handleEntryChange(tender.id, 'amount', e.target.value)
+                                                                        handleEntryChange(
+                                                                            tender.id,
+                                                                            'amount',
+                                                                            e.target.value,
+                                                                        )
                                                                     }
                                                                     onKeyDown={handleFieldKeyDown}
                                                                     data-payment-field="true"
@@ -1511,7 +1540,10 @@ export default function PaymentScreen({
 
                                                         {isCheque && (
                                                             <>
-                                                                <Label htmlFor={`bankAccountNumber-${tender.id}`} className="sr-only">
+                                                                <Label
+                                                                    htmlFor={`bankAccountNumber-${tender.id}`}
+                                                                    className="sr-only"
+                                                                >
                                                                     Bank Account Number
                                                                 </Label>
                                                                 <Input
@@ -1519,13 +1551,20 @@ export default function PaymentScreen({
                                                                     placeholder="Bank Account Number"
                                                                     value={entry?.bankAccountNumber || ''}
                                                                     onChange={(e) =>
-                                                                        handleEntryChange(tender.id, 'bankAccountNumber', e.target.value)
+                                                                        handleEntryChange(
+                                                                            tender.id,
+                                                                            'bankAccountNumber',
+                                                                            e.target.value,
+                                                                        )
                                                                     }
                                                                     onKeyDown={handleFieldKeyDown}
                                                                     data-payment-field="true"
                                                                     className="h-8 text-base"
                                                                 />
-                                                                <Label htmlFor={`chequeReference-${tender.id}`} className="sr-only">
+                                                                <Label
+                                                                    htmlFor={`chequeReference-${tender.id}`}
+                                                                    className="sr-only"
+                                                                >
                                                                     Reference
                                                                 </Label>
                                                                 <Input
@@ -1533,7 +1572,11 @@ export default function PaymentScreen({
                                                                     placeholder="Reference"
                                                                     value={entry?.chequeReference || ''}
                                                                     onChange={(e) =>
-                                                                        handleEntryChange(tender.id, 'chequeReference', e.target.value)
+                                                                        handleEntryChange(
+                                                                            tender.id,
+                                                                            'chequeReference',
+                                                                            e.target.value,
+                                                                        )
                                                                     }
                                                                     onKeyDown={handleFieldKeyDown}
                                                                     data-payment-field="true"
@@ -1541,7 +1584,10 @@ export default function PaymentScreen({
                                                                 />
 
                                                                 {/* Amount field always visible for cheque */}
-                                                                <Label htmlFor={`chequeAmount-${tender.id}`} className="sr-only">
+                                                                <Label
+                                                                    htmlFor={`chequeAmount-${tender.id}`}
+                                                                    className="sr-only"
+                                                                >
                                                                     Amount
                                                                 </Label>
                                                                 <Input
@@ -1550,7 +1596,11 @@ export default function PaymentScreen({
                                                                     placeholder="Amount for this cheque"
                                                                     value={entry?.amount || ''}
                                                                     onChange={(e) =>
-                                                                        handleEntryChange(tender.id, 'amount', e.target.value)
+                                                                        handleEntryChange(
+                                                                            tender.id,
+                                                                            'amount',
+                                                                            e.target.value,
+                                                                        )
                                                                     }
                                                                     onKeyDown={handleFieldKeyDown}
                                                                     data-payment-field="true"
@@ -1587,11 +1637,21 @@ export default function PaymentScreen({
                     <div className="pt-2">
                         {isOnline && netAmountToPay !== 0 && (
                             <div className="flex w-full flex-wrap items-center justify-end gap-2">
-                                <Button type="button" variant="link" className="!m-0 !h-max !p-0 text-xs" onClick={() => setIsCouponSelectionModalOpen(true)}>
+                                <Button
+                                    type="button"
+                                    variant="link"
+                                    className="!m-0 !h-max !p-0 text-xs"
+                                    onClick={() => setIsCouponSelectionModalOpen(true)}
+                                >
                                     Select Coupon / Voucher
                                 </Button>
                                 <Separator orientation="vertical" className="!h-4 bg-blue-500" />
-                                <Button type="button" variant="link" className="!m-0 !h-max !p-0 text-xs" onClick={() => setIsLoyaltyRedemptionOpen(true)}>
+                                <Button
+                                    type="button"
+                                    variant="link"
+                                    className="!m-0 !h-max !p-0 text-xs"
+                                    onClick={() => setIsLoyaltyRedemptionOpen(true)}
+                                >
                                     Redeem Loyalty Points?
                                 </Button>
                             </div>
@@ -1610,9 +1670,13 @@ export default function PaymentScreen({
                                             quantity: item.quantity,
                                         }))}
                                         basketTotal={cartTotal}
-                                        appliedPromotionId={appliedPromotion?.promotion?.id || ''}
+                                        appliedPromotionId={
+                                            evaluateData?.freeItemOffers?.[0]?.promotionId ||
+                                            appliedPromotion?.promotion?.id ||
+                                            ''
+                                        }
                                         removePromotion={() => setAppliedPromotion(null)}
-                                        isParentLoading={isValidatePromotionPending || isApplyPromotionPending}
+                                        isParentLoading={isEvaluatePromotionPending}
                                     />
                                 )}
                             </div>
@@ -1620,10 +1684,12 @@ export default function PaymentScreen({
                     )}
                 </div>
 
-                <div className="flex w-1/2 min-h-0 flex-col overflow-y-auto p-4">
+                <div className="flex min-h-0 w-1/2 flex-col overflow-y-auto p-4">
                     <div className="grid flex-none gap-2">
                         <div className="space-y-1">
-                            <Label htmlFor="amountToPay" className="text-lg font-medium">Amount to Pay</Label>
+                            <Label htmlFor="amountToPay" className="text-lg font-medium">
+                                Amount to Pay
+                            </Label>
                             <Input
                                 id="amountToPay"
                                 value={`${currencySymbol} ${netAmountToPay.toFixed(2)}`}
@@ -1632,7 +1698,9 @@ export default function PaymentScreen({
                             />
                         </div>
                         <div className="space-y-1">
-                            <Label htmlFor="changeDue" className="text-lg font-medium">Change Due</Label>
+                            <Label htmlFor="changeDue" className="text-lg font-medium">
+                                Change Due
+                            </Label>
                             <Input
                                 id="changeDue"
                                 value={`${currencySymbol} ${paymentBreakdown.totalChangeDue.toFixed(2)}`}
@@ -1642,7 +1710,9 @@ export default function PaymentScreen({
                         </div>
 
                         <div className="space-y-1">
-                            <Label htmlFor="manualDiscountInput" className="text-lg font-medium">Add Discount</Label>
+                            <Label htmlFor="manualDiscountInput" className="text-lg font-medium">
+                                Add Discount
+                            </Label>
                             <Input
                                 id="manualDiscountInput"
                                 type="number"
@@ -1700,7 +1770,33 @@ export default function PaymentScreen({
                                         </li>
                                     ))}
 
-                                    {appliedPromotion && appliedPromotionDiscount > 0 && (
+                                    {evaluateData && promotionDiscount > 0 && (
+                                        <li className="flex items-center justify-between text-xs">
+                                            <span className="max-w-[65%] font-semibold whitespace-normal">
+                                                {evaluateData?.freeItemOffers?.[0]?.promotionName ||
+                                                    'Promotion Discount'}
+                                            </span>
+                                            <span className="flex items-center gap-1">
+                                                -{currencySymbol} {promotionDiscount.toFixed(2)}
+                                            </span>
+                                        </li>
+                                    )}
+
+                                    {evaluateData?.freeItemOffers?.flatMap((offer) =>
+                                        offer.rewardItems.map((reward, index) => (
+                                            <li
+                                                key={`${offer.promotionId}-${reward.companyStockDetailId}-${index}`}
+                                                className="flex items-center justify-between text-xs"
+                                            >
+                                                <span className="max-w-[65%] font-semibold whitespace-normal">
+                                                    Free: {reward.description || 'Reward item'} x{reward.freeQuantity}
+                                                </span>
+                                                <span className="font-semibold text-green-700">FREE</span>
+                                            </li>
+                                        )),
+                                    )}
+
+                                    {!evaluateData && appliedPromotion && appliedPromotionDiscount > 0 && (
                                         <li className="flex items-center justify-between text-xs">
                                             <span className="max-w-[65%] font-semibold whitespace-normal">
                                                 {appliedPromotion?.promotion?.promotionDescription} (

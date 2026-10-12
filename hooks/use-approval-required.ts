@@ -41,8 +41,7 @@ export interface ApprovalRequiredPayload {
 export const isApprovalRequiredError = (error: unknown): ApprovalRequiredInfo | null => {
     // @ts-ignore
     const response = error?.response as
-        | { status?: number; data?: { code?: string; data?: ApprovalRequiredPayload } }
-        | undefined;
+        { status?: number; data?: { code?: string; data?: ApprovalRequiredPayload } } | undefined;
 
     if (response?.status !== 428) return null;
 
@@ -106,6 +105,16 @@ export const isOverSupplyError = (error: unknown): boolean => {
     // @ts-ignore
     const response = error?.response as { status?: number; data?: { code?: string } } | undefined;
     return response?.status === 428 && response?.data?.code === 'OVER_SUPPLY_APPROVAL_REQUIRED';
+};
+
+// Reads the pending request id out of the flat over-supply 428 so the caller can save it
+// for status polling. The request must NOT be re-submitted while it is pending.
+export const getOverSupplyApprovalId = (error: unknown): string | null => {
+    // @ts-ignore
+    const response = error?.response as
+        { status?: number; data?: { code?: string; approvalRequestId?: string } } | undefined;
+    if (response?.status !== 428 || response?.data?.code !== 'OVER_SUPPLY_APPROVAL_REQUIRED') return null;
+    return response.data.approvalRequestId ?? null;
 };
 
 export const useApprovalRequired = () => {

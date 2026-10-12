@@ -11,6 +11,7 @@ import {
     useRemoveSupplierDeal,
     getSupplierDeals,
     useGetSupplierDealSummary,
+    normaliseSupplierDealSummary,
 } from '@/api-queries/goods-receiving/supplier-deals';
 import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
 import { toast } from 'sonner';
@@ -30,6 +31,9 @@ import moment from 'moment';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import ImportModule from '@/components/import-sheets/import-module';
 import ExportSheets from '@/components/export-sheets';
+
+const isDealExpired = (deal: SupplierDealDetails) =>
+    deal.isExpired ?? (deal.endDate ? moment(deal.endDate).isBefore(moment(), 'day') : false);
 
 const SupplierDeals = () => {
     const userGroupPermissions = useUsersPermissions();
@@ -106,7 +110,7 @@ const SupplierDeals = () => {
               ? { companyWarehouseId: activeUser.warehouseId }
               : {}),
     });
-    const summary = summaryQuery?.data?.data;
+    const summary = normaliseSupplierDealSummary(summaryQuery?.data?.data);
 
     const columns: ColumnDef<SupplierDealDetails>[] = [
         {
@@ -172,9 +176,7 @@ const SupplierDeals = () => {
             cell: ({ row }) => {
                 const endDate = row.original.endDate;
                 const daysToExpiry = row.original.daysToExpiry;
-                const isExpired =
-                    row.original.isExpired ??
-                    (endDate ? moment(endDate).isBefore(moment(), 'day') : false);
+                const isExpired = isDealExpired(row.original);
 
                 let badge: React.ReactNode = null;
                 if (isExpired) {
@@ -183,14 +185,26 @@ const SupplierDeals = () => {
                             Expired
                         </Badge>
                     );
-                } else if (daysToExpiry != null) {
-                    const urgent = daysToExpiry <= 7;
+                } else if (daysToExpiry != null && daysToExpiry >= 0 && daysToExpiry <= 30) {
+                    // Expiry severity windows: 0-7d red, 8-14d amber, 15-30d info.
+                    const { className, label } =
+                        daysToExpiry <= 7
+                            ? {
+                                  className: 'bg-red-100 text-red-700',
+                                  label: daysToExpiry === 0 ? 'Expiring today' : `Expiring soon · ${daysToExpiry}d`,
+                              }
+                            : daysToExpiry <= 14
+                              ? {
+                                    className: 'bg-amber-100 text-amber-800',
+                                    label: `${daysToExpiry} day${daysToExpiry === 1 ? '' : 's'} left`,
+                                }
+                              : {
+                                    className: 'bg-sky-100 text-sky-800',
+                                    label: `${daysToExpiry} days left`,
+                                };
                     badge = (
-                        <Badge
-                            variant="outline"
-                            className={urgent ? 'bg-orange-100 text-orange-800' : 'bg-amber-100 text-amber-800'}
-                        >
-                            {daysToExpiry === 0 ? 'Expires today' : `${daysToExpiry} day${daysToExpiry === 1 ? '' : 's'} left`}
+                        <Badge variant="outline" className={className}>
+                            {label}
                         </Badge>
                     );
                 }
@@ -211,7 +225,10 @@ const SupplierDeals = () => {
                     <Button
                         variant="ghost"
                         size="sm"
+                        disabled={isDealExpired(row.original)}
+                        title={isDealExpired(row.original) ? 'Expired deals cannot be used or edited' : 'Edit'}
                         onClick={(e) => {
+                            if (isDealExpired(row.original)) return;
                             if (
                                 hasPermission(userGroupPermissions, SYSTEM_MODULES.PROCESSING.SUPPLIER_DEALS.code, [
                                     SYSTEM_PERMISSIONS.UPDATE,
@@ -339,21 +356,19 @@ const SupplierDeals = () => {
                 <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-7">
                     {(
                         [
-                            ['Total Deals', summary?.totalDeals, 'text-foreground'],
-                            ['Active', summary?.activeDeals, 'text-emerald-700'],
-                            ['Expired', summary?.expiredDeals, 'text-red-700'],
-                            ['Expiring 30d', summary?.expiring30Days, 'text-amber-700'],
-                            ['Expiring 14d', summary?.expiring14Days, 'text-amber-700'],
-                            ['Expiring 7d', summary?.expiring7Days, 'text-orange-700'],
-                            ['Expiring 1d', summary?.expiring1Day, 'text-red-700'],
+                            ['Total Deals', summary.total, 'text-foreground'],
+                            ['Active', summary.active, 'text-emerald-700'],
+                            ['Expired', summary.expired, 'text-red-700'],
+                            ['Expiring 30d', summary.within30Days, 'text-amber-700'],
+                            ['Expiring 14d', summary.within14Days, 'text-amber-700'],
+                            ['Expiring 7d', summary.within7Days, 'text-orange-700'],
+                            ['Expiring 1d', summary.within1Days, 'text-red-700'],
                         ] as const
                     ).map(([label, value, tone]) => (
                         <Card key={label}>
                             <CardContent className="space-y-1 p-3">
-                                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</p>
-                                <p className={`font-mono text-lg font-semibold tabular-nums ${tone}`}>
-                                    {value ?? '—'}
-                                </p>
+                                <p className="text-muted-foreground text-[10px] tracking-wide uppercase">{label}</p>
+                                <p className={`font-mono text-lg font-semibold tabular-nums ${tone}`}>{value ?? '—'}</p>
                             </CardContent>
                         </Card>
                     ))}
@@ -394,18 +409,14 @@ const SupplierDeals = () => {
                             <label className="flex items-center gap-1.5 text-xs">
                                 <Checkbox
                                     checked={!!filters.activeOnly}
-                                    onCheckedChange={(checked) =>
-                                        setFilters({ ...filters, activeOnly: !!checked })
-                                    }
+                                    onCheckedChange={(checked) => setFilters({ ...filters, activeOnly: !!checked })}
                                 />
                                 Active only
                             </label>
                             <label className="flex items-center gap-1.5 text-xs">
                                 <Checkbox
                                     checked={!!filters.expiredOnly}
-                                    onCheckedChange={(checked) =>
-                                        setFilters({ ...filters, expiredOnly: !!checked })
-                                    }
+                                    onCheckedChange={(checked) => setFilters({ ...filters, expiredOnly: !!checked })}
                                 />
                                 Expired only
                             </label>

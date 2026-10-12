@@ -59,6 +59,8 @@ export const rewardItemsSchema = z.object({
     quantity: z.number().int('Quantity must be an integer').min(0, 'Quantity must be 0 or greater'),
     selectionOrder: z.number().optional(),
     isExcluded: z.boolean().optional(),
+    // Buy-X-Get-Y reward units are handed over free; the engine reads this flag.
+    isFree: z.boolean().optional(),
 });
 
 export const OFFER_TYPES = [
@@ -69,7 +71,11 @@ export const OFFER_TYPES = [
     'BUY_X_GET_CHEAPEST_FREE',
 ] as const;
 
+export type OfferType = (typeof OFFER_TYPES)[number];
+
 export const REWARD_SELECTION_RULES = ['CHEAPEST', 'MOST_EXPENSIVE', 'ANY'] as const;
+
+export type RewardSelectionRule = (typeof REWARD_SELECTION_RULES)[number];
 
 export interface PromotionDetails {
     id: string;
@@ -99,8 +105,10 @@ export interface PromotionDetails {
     freeQuantity: number;
     totalToPay: number;
     priceToPayPerItem: number;
+    minimumSpend: number;
     discountPercent: number;
     discountValue: number;
+    maximumDiscount?: number;
     progressiveScale: z.infer<typeof discountSchema>[];
     progressiveLevel: (typeof PROGRESSIVE_LEVELS)[number] | undefined;
     reoccurence: (typeof REOCCURENCE_TYPES)[number] | undefined;
@@ -230,8 +238,11 @@ export const promotionBaseSchema = z.object({
         .optional(),
     totalToPay: z.number().optional(),
     priceToPayPerItem: z.number().optional(),
+    minimumSpend: z.number().optional(),
     discountPercent: z.number().optional(),
     discountValue: z.number().optional(),
+    // BIAGDPT: ceiling applied to the percentage discount on the qualifying set.
+    maximumDiscount: z.number().optional(),
     progressiveScale: z.array(discountSchema).optional(),
     progressiveLevel: z.enum(PROGRESSIVE_LEVELS).optional(),
     reoccurence: z.enum(REOCCURENCE_TYPES).optional(),
@@ -453,15 +464,18 @@ export const useChangePromotionStatus = () => {
 
 // Promotion Evaluate
 //
-// Read-only preview of which promotions would apply to a candidate basket. Mirrors
-// what POS / Account Sale apply automatically, so an operator can check a promotion
-// setup without raising a sale.
+// Server-side calculation of the promotions that apply to a candidate basket. The POS
+// payment screen sends every cart line (identified by a client-generated lineKey) and uses
+// the returned totals, discounts and free-item offers as the source of truth for what the
+// customer pays.
 
 export const PROMOTION_EVALUATE_TRANSACTION_TYPES = ['POS', 'ACCOUNT_SALE'] as const;
 
 export const evaluatePromotionItemSchema = z.object({
+    lineKey: z.string().min(1, 'Line key is required'),
     companyStockDetailId: z.string().min(1, 'Product is required'),
     quantity: z.number().min(0, 'Quantity must be 0 or greater'),
+    companyStockPricingTypeId: z.string().optional(),
 });
 
 export const evaluatePromotionSchema = z.object({
@@ -469,19 +483,107 @@ export const evaluatePromotionSchema = z.object({
     companyDebtorId: z.string().optional(),
     companyWarehouseId: z.string().optional().nullable(),
     customerId: z.string().optional().nullable(),
+    loyaltyCardNumber: z.string().optional().nullable(),
     items: z.array(evaluatePromotionItemSchema).min(1, 'At least one product is required'),
 });
 
 export type EvaluatePromotionInput = z.infer<typeof evaluatePromotionSchema>;
 
+// A priced cart line echoed back with the lineKey it was sent under, so the client can map
+// the server's calculation back onto the matching cart row.
+export type EvaluatePromotionLine = {
+    lineKey: string;
+    companyStockDetailId?: string;
+    quantity: number;
+    unitPrice: number;
+    finalUnitPrice?: number;
+    lineSubtotal: number;
+    discountAmount: number;
+    lineTotal: number;
+    isFree?: boolean;
+    companyStockPricingId?: string;
+    companyStockPricingTypeId?: string;
+    promotionId?: string | null;
+    promotionName?: string | null;
+    promotionTypeCode?: string | null;
+    quantityDiscountId?: string | null;
+    requestedPromotionId?: string | null;
+    allocations?: EvaluatePromotionAllocation[];
+    promotionalPrice?: number;
+};
+
+export type EvaluatePromotionAllocation = {
+    lineKey: string;
+    companyStockDetailId?: string;
+    promotionId?: string;
+    promotionName?: string;
+    promotionTypeCode?: string;
+    rewardedQuantity?: number;
+    qualifiedByLineKeys?: string[];
+    thresholdQuantity?: number;
+    evaluatedQuantity?: number;
+    progressiveLevel?: string;
+    discountAmount?: number;
+    baseUnitPrice?: number;
+    finalUnitPrice?: number;
+};
+
+// A free / reward line the offer entitles the customer to. It may reference a different
+// product than the qualifying line (e.g. buy Figaro Oil, get Mahakosh Oil free).
+export type EvaluatePromotionRewardItem = {
+    companyStockDetailId: string;
+    companyStockPricingId?: string;
+    companyTaxRateId?: string | null;
+    itemCode?: string;
+    description?: string;
+    quantity: number;
+    freeQuantity: number;
+    isFree: boolean;
+    unitPrice: number;
+    discountAmount: number;
+    lineTotal: number;
+};
+
+export type EvaluatePromotionFreeItemOffer = {
+    promotionId: string;
+    promotionName: string;
+    promotionBatchCode?: string;
+    freeQuantityAvailable: number;
+    qualifiedByLineKeys: string[];
+    rewardItems: EvaluatePromotionRewardItem[];
+};
+
+export type EvaluatePromotionApplication = {
+    ruleType?: string;
+    ruleId?: string;
+    promotionId?: string;
+    promotionName?: string;
+    promotionTypeCode?: string;
+    priority?: number;
+    allowStacking?: boolean;
+    multiplier?: number;
+    totalDiscount?: number;
+    allocations?: EvaluatePromotionAllocation[];
+    explanation?: string;
+};
+
+export type EvaluatePromotionData = {
+    lines: EvaluatePromotionLine[];
+    applications?: EvaluatePromotionApplication[];
+    subtotal: number;
+    totalDiscount: number;
+    total: number;
+    freeItemOffers: EvaluatePromotionFreeItemOffer[];
+    explanation?: string[];
+    // Present on some responses alongside the calculated basket.
+    count?: number;
+    rows?: PromotionDetails[];
+};
+
 export type EvaluatePromotionResponse = {
     success: boolean;
     message: string;
-    data: {
-        count?: number;
-        rows?: PromotionDetails[];
-        [key: string]: unknown;
-    };
+    data: EvaluatePromotionData;
 };
 
 export async function evaluatePromotion(data: EvaluatePromotionInput): Promise<EvaluatePromotionResponse> {

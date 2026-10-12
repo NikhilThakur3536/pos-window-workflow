@@ -5,6 +5,10 @@ import moment from 'moment-timezone';
 import { z } from 'zod';
 import { StockDetails } from '../company/stock-details';
 import { useAuthUser } from '@/stores/auth-user.store';
+// 3044/3047/3141: rebate + price-match result fields shared with the supplier
+// allowance/commitment modules. Type-only imports so no runtime cycle is created.
+import type { RebateBreakdown } from './supplier-allowances';
+import type { GrvPriceMatchStatus, GrvPriceMatchSource } from './supplier-commitments';
 
 const validTimezones = moment.tz.names();
 
@@ -16,7 +20,7 @@ export const goodsReceivingBaseSchema = z.object({
     transactionType: z.string().min(1, 'Transaction type is required'),
     address: z.string().optional(),
     telephone: z.string().optional(),
-    originalInvoiceDate: z.string().optional(),           
+    originalInvoiceDate: z.string().optional(),
     grvCaptureDate: z.string().optional(),
     receivedDate: z.string().optional(),
     deliverToName: z.string().optional(),
@@ -147,6 +151,20 @@ export interface GoodsReceivingCartItem {
     sourceSupplierInvoiceId?: string;
     supplierInvoiceItemId?: string;
     invoicedQuantity?: number;
+
+    // 3044/3047/3141: rebate + price-match result returned per GRV line. The original
+    // captured cost (unitPrice) and tax are never modified; the rebate-adjusted cost
+    // is stored separately.
+    rebateAmount?: number;
+    effectiveUnitCost?: number;
+    rebateBreakdown?: RebateBreakdown[];
+    expectedUnitCost?: number | null;
+    matchSource?: GrvPriceMatchSource;
+    costVarianceAmount?: number;
+    costVariancePercent?: number;
+    priceMatchStatus?: GrvPriceMatchStatus;
+    priceMatchNotes?: string | null;
+    supplierDealId?: string | null;
 }
 
 export interface GoodsReceivingItem extends GoodsReceivingCartItem {
@@ -194,7 +212,7 @@ export interface GoodsReceivingDetails {
     id: string;
     createdAt: string;
     updatedAt: string;
-    pdfUrl:string;
+    pdfUrl: string;
     companyId: string;
     domainId: string;
     timezone: string;
@@ -228,6 +246,17 @@ export interface GoodsReceivingDetails {
     purchaseOrderId?: string;
     GoodsReceivingClaims?: GoodsReceivingClaim[];
     claimPrintDocuments?: ClaimPrintDocument[];
+
+    // 3044/3047: rebate-adjusted values calculated automatically on GRV create/update.
+    // The original goodsTotal / taxAmount are left unchanged.
+    grossValue?: number;
+    rebateValue?: number;
+    netPayableValue?: number;
+    rebateBreakdown?: RebateBreakdown[];
+    rebateCalculatedAt?: string;
+    // 3141: price-match result + linked purchase commitment for this GRV.
+    priceMatchStatus?: GrvPriceMatchStatus;
+    supplierPurchaseCommitmentId?: string | null;
 }
 
 export interface GetGoodsReceivingListResponse {

@@ -39,7 +39,7 @@ const SupplierDealAlertsScreen: React.FC = () => {
     const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
     const [includeExpired, setIncludeExpired] = useState(false);
 
-    const initialFilters = { acknowledged: '' };
+    const initialFilters = { acknowledged: 'false' };
 
     const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton } =
         useTableFilters<typeof initialFilters>(initialFilters);
@@ -111,7 +111,7 @@ const SupplierDealAlertsScreen: React.FC = () => {
                 return (
                     <div className="space-y-0.5">
                         <div className="font-medium">{stock?.description || '—'}</div>
-                        <div className="text-xs text-muted-foreground">{stock?.itemCode || ''}</div>
+                        <div className="text-muted-foreground text-xs">{stock?.itemCode || ''}</div>
                     </div>
                 );
             },
@@ -124,7 +124,7 @@ const SupplierDealAlertsScreen: React.FC = () => {
                 return (
                     <div className="space-y-0.5">
                         <div className="font-medium">{creditor?.name || '—'}</div>
-                        <div className="text-xs text-muted-foreground">{creditor?.accountNumber || ''}</div>
+                        <div className="text-muted-foreground text-xs">{creditor?.accountNumber || ''}</div>
                     </div>
                 );
             },
@@ -151,9 +151,7 @@ const SupplierDealAlertsScreen: React.FC = () => {
             header: 'Deal End Date',
             cell: ({ row }) => (
                 <div className="text-xs">
-                    <div>
-                        {row.original.dealEndDate ? moment(row.original.dealEndDate).format('DD MMM, YY') : '—'}
-                    </div>
+                    <div>{row.original.dealEndDate ? moment(row.original.dealEndDate).format('DD MMM, YY') : '—'}</div>
                     {row.original.daysToExpiry != null && (
                         <div className="text-muted-foreground">
                             {row.original.daysToExpiry < 0
@@ -206,17 +204,25 @@ const SupplierDealAlertsScreen: React.FC = () => {
                 <div className="flex flex-wrap items-end justify-between gap-2">
                     <div>
                         <h1 className="text-base font-semibold">Supplier Deal Alerts</h1>
-                        <p className="text-xs text-muted-foreground">
-                            Deals are flagged ahead of expiry using the {DEFAULT_SUPPLIER_DEAL_ALERT_WINDOWS.join(', ')} day
-                            alert windows. Generating alerts is safe to repeat — existing open alerts are not duplicated.
+                        <p className="text-muted-foreground text-xs">
+                            Deals are flagged ahead of expiry using the {DEFAULT_SUPPLIER_DEAL_ALERT_WINDOWS.join(', ')}{' '}
+                            day alert windows. Generating alerts is safe to repeat — existing open alerts are not
+                            duplicated.
                         </p>
                     </div>
                     <div className="flex items-center gap-2">
                         <label className="flex items-center gap-1.5 pb-2 text-xs">
-                            <Checkbox checked={includeExpired} onCheckedChange={(checked) => setIncludeExpired(!!checked)} />
+                            <Checkbox
+                                checked={includeExpired}
+                                onCheckedChange={(checked) => setIncludeExpired(!!checked)}
+                            />
                             Include expired
                         </label>
-                        <Button onClick={handleGenerate} disabled={generateMutation.isPending} className="flex items-center gap-2">
+                        <Button
+                            onClick={handleGenerate}
+                            disabled={generateMutation.isPending}
+                            className="flex items-center gap-2"
+                        >
                             {generateMutation.isPending ? (
                                 <Loader2 className="h-4 w-4 animate-spin" />
                             ) : (
@@ -230,30 +236,30 @@ const SupplierDealAlertsScreen: React.FC = () => {
                 <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                     <Card>
                         <CardContent className="space-y-1 p-4">
-                            <p className="text-xs uppercase tracking-wide text-muted-foreground">Total Alerts</p>
+                            <p className="text-muted-foreground text-xs tracking-wide uppercase">Total Alerts</p>
                             <p className="font-mono text-lg font-semibold tabular-nums">{summary?.total ?? '—'}</p>
                         </CardContent>
                     </Card>
                     <Card>
                         <CardContent className="space-y-1 p-4">
-                            <p className="text-xs uppercase tracking-wide text-muted-foreground">Open</p>
-                            <p className="font-mono text-lg font-semibold tabular-nums text-sky-700">
+                            <p className="text-muted-foreground text-xs tracking-wide uppercase">Open</p>
+                            <p className="font-mono text-lg font-semibold text-sky-700 tabular-nums">
                                 {summary?.unacknowledged ?? '—'}
                             </p>
                         </CardContent>
                     </Card>
                     <Card>
                         <CardContent className="space-y-1 p-4">
-                            <p className="text-xs uppercase tracking-wide text-muted-foreground">Acknowledged</p>
-                            <p className="font-mono text-lg font-semibold tabular-nums text-gray-600">
+                            <p className="text-muted-foreground text-xs tracking-wide uppercase">Acknowledged</p>
+                            <p className="font-mono text-lg font-semibold text-gray-600 tabular-nums">
                                 {summary?.acknowledged ?? '—'}
                             </p>
                         </CardContent>
                     </Card>
                     <Card>
                         <CardContent className="space-y-1 p-4">
-                            <p className="text-xs uppercase tracking-wide text-muted-foreground">Critical</p>
-                            <p className="font-mono text-lg font-semibold tabular-nums text-red-700">
+                            <p className="text-muted-foreground text-xs tracking-wide uppercase">Critical</p>
+                            <p className="font-mono text-lg font-semibold text-red-700 tabular-nums">
                                 {summary?.bySeverity?.CRITICAL ?? '—'}
                             </p>
                         </CardContent>
@@ -290,7 +296,7 @@ const SupplierDealAlertsScreen: React.FC = () => {
                             onClearClick={clearFilters}
                             showClearButton={showClearButton}
                         />
-                        <div className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <div className="text-muted-foreground ml-auto flex items-center gap-1.5 text-xs">
                             <BellRing className="h-3.5 w-3.5" />
                             Notifications are raised for the Administrator role.
                         </div>

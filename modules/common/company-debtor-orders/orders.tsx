@@ -76,11 +76,18 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import ApprovalDialog from '@/components/approval/ApprovalDialog';
-import OverrideReasonDialog from '@/components/approval/override-reason-dialog';
-import { useOverrideReason } from '@/hooks/use-override-reason';
-import { useApprovalRequired, isApprovalRequiredError, isOverSupplyError } from '@/hooks/use-approval-required';
+import MandatoryField from '@/components/dynamic-form/mandatory-fields';
+import {
+    useApprovalRequired,
+    isApprovalRequiredError,
+    isOverSupplyError,
+    getOverSupplyApprovalId,
+} from '@/hooks/use-approval-required';
+import { useGetOverSupplyApproval } from '@/api-queries/over-supply-approval';
+import { useQueryClient } from '@tanstack/react-query';
+import { apiUrls } from '@/api-queries';
 import { useAuthUser } from '@/stores/auth-user.store';
-import { generateUniqueInvoiceId } from '@/utils/helpers';
+import { generateUniqueInvoiceId, getApiKey } from '@/utils/helpers';
 
 const STATUS_BADGE: Record<string, { label: string; className: string }> = {
     REQUESTED: { label: 'Requested', className: 'bg-sky-100 text-sky-800' },
@@ -269,9 +276,8 @@ const Orders = () => {
                 };
                 // A fully dispatched order is waiting on the receiving store: admin/warehouse
                 // show "Awaiting Store Delivery" (the store sees it as DISPATCHED and acts).
-                const label = !isStoreUser && row.original.lifecycleStatus === 'DISPATCHED'
-                    ? 'Awaiting Store Delivery'
-                    : s.label;
+                const label =
+                    !isStoreUser && row.original.lifecycleStatus === 'DISPATCHED' ? 'Awaiting Store Delivery' : s.label;
                 return (
                     <Badge variant="outline" className={s.className}>
                         {label}
@@ -365,13 +371,18 @@ const Orders = () => {
                 const canConfirmDelivery = hasItemQuantities
                     ? isStoreUser && pendingDelivery.length > 0
                     : isStoreUser && ['PART_DISPATCHED', 'DISPATCHED'].includes(status);
-                const deliveryLabel = hasItemQuantities ? `Confirm Delivery (${deliveryOutstanding})` : 'Confirm Delivery';
+                const deliveryLabel = hasItemQuantities
+                    ? `Confirm Delivery (${deliveryOutstanding})`
+                    : 'Confirm Delivery';
 
                 // Final / terminal states never offer Allocate/Pick/Dispatch/Cancel.
-                const canCancel =
-                    !['DISPATCHED', 'DELIVERED', 'PART_DELIVERED', 'DELIVERED_WITH_EXCEPTION', 'CANCELLED'].includes(
-                        status,
-                    );
+                const canCancel = ![
+                    'DISPATCHED',
+                    'DELIVERED',
+                    'PART_DELIVERED',
+                    'DELIVERED_WITH_EXCEPTION',
+                    'CANCELLED',
+                ].includes(status);
 
                 return (
                     <div className="flex items-center justify-center gap-1">
@@ -1230,9 +1241,11 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
 
     const { approval, openApproval, closeApproval, setApproval } = useApprovalRequired();
     const postApprovalCtl = useApprovalRequired();
-    // Over-supply (428) is resolved by typing an override reason in a dialog, the
-    // same way the POS cash-sales screen asks for one, rather than a supervisor list.
-    const { overrideReasonOpen, askReason, closeOverrideReason } = useOverrideReason();
+    const queryClient = useQueryClient();
+    // Set when the backend answers a 428 OVER_SUPPLY_APPROVAL_REQUIRED. While it is set the
+    // allocate call is NOT re-submitted — the supervisor decides it and we only poll status.
+    const [overSupplyRequestId, setOverSupplyRequestId] = useState<string | null>(null);
+    const overSupplyStatusQuery = useGetOverSupplyApproval(overSupplyRequestId);
 
     const [responsibleUserDebtorId, setResponsibleUserDebtorId] = useState('');
     const { data: usersRes } = useGetUsers({
@@ -1263,7 +1276,11 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
 
     // Refresh the latest order so workflow actions always submit the current
     // lifecycleVersion (every action requires the latest version).
-    const { data: freshRes, isFetching: isRefreshing } = useGetCompanyDebtorOrderById(saleOrderId, companyDebtorId);
+    const {
+        data: freshRes,
+        isFetching: isRefreshing,
+        refetch: refetchOrder,
+    } = useGetCompanyDebtorOrderById(saleOrderId, companyDebtorId);
     const fresh = freshRes?.data || record;
     const version = fresh?.lifecycleVersion ?? record.lifecycleVersion ?? 0;
     const nextVersion = version + 1;
@@ -1359,6 +1376,28 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
 
     const allocKey = (line: ActionLine) => line.id || line.companyStockDetailId;
     const autoQty = (line: ActionLine) => allocQty[allocKey(line)] ?? line.quantity;
+    // Any line whose allocation quantity exceeds the quantity the store ordered needs a
+    // supervisor override. The reason field is shown up front so the 428 is not a surprise.
+    const hasOverSupply = allocLines.some((line) => autoQty(line) > qtyNumber(line.quantity));
+
+    // Watches the pending over-supply request. Approval auto-executes the allocation on
+    // the backend, so we never replay it here — we just reload the order and close. A
+    // rejection leaves the order untouched so the user can adjust and submit again.
+    useEffect(() => {
+        if (!overSupplyRequestId) return;
+        const decisionStatus = overSupplyStatusQuery.data?.data?.status;
+        if (decisionStatus === 'APPROVED') {
+            toast.success('Over-supply request approved. Reloading the order…');
+            setOverSupplyRequestId(null);
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.companyDebtorOrder)] });
+            refetchOrder();
+            onClose();
+        } else if (decisionStatus === 'REJECTED') {
+            toast.error('Over-supply request was rejected. Adjust the quantity or reason and submit again.');
+            setOverSupplyRequestId(null);
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [overSupplyStatusQuery.data, overSupplyRequestId]);
 
     // Once the fresh order arrives, default the dispatch/delivery lines to the quantity
     // still outstanding for THIS leg — never the full order quantity and never what a
@@ -1584,18 +1623,19 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
             .catch((error) => {
                 setIsPending(false);
 
-                // Over-supply is resolved by typing an override reason in a dialog,
-                // the way the POS cash-sales screen asks for its own override. The
-                // failed payload is kept so the retry resends it unchanged apart from
-                // the reason.
+                // Over-supply is decided by a supervisor, not resolved by re-sending the
+                // same call. Save the request id for status polling and stop — the allocate
+                // button stays disabled so no second request can be raised.
                 if (isOverSupplyError(error)) {
-                    askReason().then((reason) => {
-                        if (!reason) {
-                            toast.error('Over-supply needs an override reason. The action was not performed.');
-                            return;
-                        }
-                        run(reason);
-                    });
+                    const requestId = getOverSupplyApprovalId(error);
+                    if (requestId) {
+                        setOverSupplyRequestId(requestId);
+                        toast.info('Over-supply approval requested. Waiting for a supervisor to approve it.');
+                    } else {
+                        toast.error(
+                            'Over-supply needs a supervisor approval to continue. The action was not performed.',
+                        );
+                    }
                     return;
                 }
 
@@ -1629,30 +1669,17 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
             return toast.error('Enter a picked quantity for at least one item');
         if (kind === 'allocate' && allocMode === 'auto' && !allocLines.some((line) => autoQty(line) > 0))
             return toast.error('Enter an allocation quantity for at least one item');
-        if (kind === 'allocate' && allocMode === 'manual') {
-            if (!overrideReason.trim()) {
-                // The reason is collected in a dialog rather than an inline field,
-                // matching how the POS cash-sales screen asks for an override.
-                askReason().then((reason) => {
-                    if (!reason) {
-                        toast.error('A reason is required for a manual batch override');
-                        return;
-                    }
-                    setOverrideReason(reason);
-                    run(reason);
-                });
-                return;
-            }
-            for (const line of allocLines) {
-                const target = autoQty(line);
-                if (target <= 0) continue;
-                const allocated = allocRows
-                    .filter((r) => r.companyStockDetailId === line.companyStockDetailId)
-                    .reduce((sum, r) => sum + (r.quantity || 0), 0);
-                // if (allocated !== target)
-                //     return toast.error(
-                //         `Batch allocations for ${line.description || line.itemCode || 'an item'} must total ${target} (currently ${allocated})`,
-                //     );
+        if (kind === 'allocate') {
+            // A request is already with a supervisor — do not raise a second one.
+            if (overSupplyRequestId) return toast.info('An over-supply approval is already pending for this order.');
+            // Manual batches are always justified; over-supply is justified when the
+            // allocation exceeds what the store ordered.
+            if ((allocMode === 'manual' || hasOverSupply) && !overrideReason.trim()) {
+                return toast.error(
+                    hasOverSupply
+                        ? 'An override reason is required when allocating more than ordered'
+                        : 'A reason is required for a manual batch override',
+                );
             }
         }
         if (kind === 'dispatch' && !checkingSessionId) return toast.error('Generate and post the outgoing check first');
@@ -2163,17 +2190,51 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                                         </p>
                                     ) : null}
 
-                                    {allocMode === 'manual' ? (
-                                        <div>
+                                    {overSupplyRequestId ? (
+                                        <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                                            <div className="flex flex-wrap items-center justify-between gap-2">
+                                                <span>
+                                                    Over-supply approval pending. The allocation was not submitted. A
+                                                    supervisor with the override permission must approve this request
+                                                    before the order can be allocated.
+                                                </span>
+                                                <Button
+                                                    type="button"
+                                                    size="sm"
+                                                    variant="outline"
+                                                    disabled={overSupplyStatusQuery.isFetching}
+                                                    onClick={() => overSupplyStatusQuery.refetch()}
+                                                >
+                                                    {overSupplyStatusQuery.isFetching ? (
+                                                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                                    ) : (
+                                                        'Refresh status'
+                                                    )}
+                                                </Button>
+                                            </div>
+                                        </div>
+                                    ) : null}
+
+                                    {allocMode === 'manual' || hasOverSupply ? (
+                                        <div className="space-y-1">
+                                            <Label className="flex items-center gap-1 text-sm font-medium">
+                                                Override Reason <MandatoryField />
+                                            </Label>
+                                            <Input
+                                                value={overrideReason}
+                                                onChange={(e) => setOverrideReason(e.target.value)}
+                                                disabled={!!overSupplyRequestId}
+                                                placeholder={
+                                                    hasOverSupply
+                                                        ? 'Reason for allocating more than ordered'
+                                                        : 'Reason for the manual batch override'
+                                                }
+                                            />
                                             <p className="text-muted-foreground text-xs">
-                                                A reason is requested in a dialog when you submit, since the batch
-                                                allocation must be justified. Quantities are cumulative totals.
+                                                {hasOverSupply
+                                                    ? 'The requested quantity exceeds the ordered quantity. A reason is required and a supervisor must approve the over-supply before it is allocated.'
+                                                    : 'Manual batch allocation must be justified. The reason is sent with the allocation and may require supervisor approval.'}
                                             </p>
-                                            {overrideReason.trim() ? (
-                                                <p className="mt-1 text-xs text-muted-foreground">
-                                                    Reason: <span className="font-medium">{overrideReason}</span>
-                                                </p>
-                                            ) : null}
                                         </div>
                                     ) : null}
                                 </>
@@ -2223,8 +2284,8 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                     {kind === 'dispatch' && (
                         <div className="space-y-4">
                             <p className="text-muted-foreground text-xs">
-                                The outgoing check for this dispatch leg must be POSTED first. It is served
-                                read-only once posted — Confirm Dispatch is the only action left.
+                                The outgoing check for this dispatch leg must be POSTED first. It is served read-only
+                                once posted — Confirm Dispatch is the only action left.
                             </p>
                             <div className="flex items-end justify-between gap-3">
                                 <div className="min-w-[220px] flex-1">
@@ -2251,8 +2312,8 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                                         </div>
                                     ) : (
                                         <div className="bg-muted/40 text-muted-foreground mt-1 rounded-md border px-3 py-2 text-xs">
-                                            No posted check for this leg yet. Generate the template and complete
-                                            the checking flow.
+                                            No posted check for this leg yet. Generate the template and complete the
+                                            checking flow.
                                         </div>
                                     )}
                                 </div>
@@ -2338,8 +2399,8 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                                         </div>
                                     ) : (
                                         <div className="bg-muted/40 text-muted-foreground mt-1 rounded-md border px-3 py-2 text-xs">
-                                            No posted check for this leg yet. Generate the template and complete
-                                            the checking flow.
+                                            No posted check for this leg yet. Generate the template and complete the
+                                            checking flow.
                                         </div>
                                     )}
                                 </div>
@@ -2431,16 +2492,18 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                     <Button variant="outline" onClick={onClose}>
                         Cancel
                     </Button>
-                    <Button onClick={handleActions} disabled={isPending || isPostingCheck}>
-                        {isPending || isPostingCheck
-                            ? 'Submitting…'
-                            : kind === 'cancel'
-                              ? 'Cancel Order'
-                              : kind === 'dispatch'
-                                ? 'Confirm Dispatch'
-                                : kind === 'delivery'
-                                  ? 'Confirm Delivery'
-                                  : `Confirm ${ACTION_TITLES[kind]}`}
+                    <Button onClick={handleActions} disabled={isPending || isPostingCheck || !!overSupplyRequestId}>
+                        {overSupplyRequestId
+                            ? 'Awaiting Approval…'
+                            : isPending || isPostingCheck
+                              ? 'Submitting…'
+                              : kind === 'cancel'
+                                ? 'Cancel Order'
+                                : kind === 'dispatch'
+                                  ? 'Confirm Dispatch'
+                                  : kind === 'delivery'
+                                    ? 'Confirm Delivery'
+                                    : `Confirm ${ACTION_TITLES[kind]}`}
                     </Button>
                 </DialogFooter>
             </DialogContent>
@@ -2452,15 +2515,6 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                 allowedMethods={approval?.allowedMethods}
                 actionLabel={approval?.actionLabel}
                 onApproved={handleApproved}
-            />
-
-            <OverrideReasonDialog
-                open={overrideReasonOpen}
-                title="Over-Supply Override Required"
-                description="The requested quantity exceeds the remaining stock. Provide a reason for the supervisor to approve, or cancel to leave the action unperformed."
-                confirmLabel="Approve & Continue"
-                onConfirm={(reason) => closeOverrideReason(reason)}
-                onCancel={() => closeOverrideReason(null)}
             />
 
             <RecordCheckDialog

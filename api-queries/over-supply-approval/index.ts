@@ -38,10 +38,15 @@ export interface OverSupplyApprovalRecord {
     orderSource?: OverSupplyOrderSource | null;
     companyStockDetailId?: string | null;
     requestedQuantity?: number | null;
+    orderedQuantity?: number | null;
     availableQuantity?: number | null;
     note?: string | null;
     decisionNote?: string | null;
     requestedAt?: string;
+    requestedBy?: string | null;
+    requestedByName?: string | null;
+    requesterName?: string | null;
+    lifecycleVersion?: number | null;
     decidedAt?: string | null;
     decidedBy?: string | null;
     rejectedBy?: string | null;
@@ -134,7 +139,15 @@ export type OverSupplyDecideInput = z.infer<typeof overSupplyDecideSchema>;
 export interface OverSupplyDecideResponse {
     success: boolean;
     message: string;
-    data?: unknown;
+    data?: {
+        // When true the backend already replayed the original allocation/movement, so the
+        // caller must NOT re-submit. When false, reload the order/approval for state.
+        autoExecuted?: boolean;
+        autoExecutionError?: string | null;
+        approvalRequestId?: string;
+        status?: OverSupplyStatus;
+        [key: string]: unknown;
+    } | null;
 }
 
 export async function decideOverSupplyApproval(data: OverSupplyDecideInput): Promise<OverSupplyDecideResponse> {

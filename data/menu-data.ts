@@ -25,7 +25,7 @@ import {
     LifeBuoy,
     Megaphone,
     MessageCircle,
-MonitorDot,
+    MonitorDot,
     Command,
     QrCode,
     Receipt,
@@ -330,7 +330,8 @@ export const getMenuData = (
                           isMenuPermission(SYSTEM_MODULES.PROCESSING.STOCK_BATCH_ALLOCATION.code) ||
                           isMenuPermission(SYSTEM_MODULES.PROCESSING.AISLE_PICKLIST.code) ||
                           isMenuPermission(SYSTEM_MODULES.PROCESSING.PICKED_ORDERS.code) ||
-                          isMenuPermission(SYSTEM_MODULES.PROCESSING.STORE_INVENTORY_SALES_CONFIGURATION.code)
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.STORE_INVENTORY_SALES_CONFIGURATION.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDERS.OVER_SUPPLY_APPROVAL.code)
                               ? [
                                     {
                                         label: 'Company Debtor Orders',
@@ -401,7 +402,7 @@ export const getMenuData = (
                                                       },
                                                   ]
                                                 : []),
-...(isMenuPermission(
+                                            ...(isMenuPermission(
                                                 SYSTEM_MODULES.PROCESSING.STORE_INVENTORY_SALES_CONFIGURATION.code,
                                             )
                                                 ? [
@@ -409,6 +410,18 @@ export const getMenuData = (
                                                           label: 'Store Inventory & Sales Configuration',
                                                           href: '/processing/company-debtor-orders/store-inventory-sales-configuration',
                                                           icon: SlidersHorizontal,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDERS.OVER_SUPPLY_APPROVAL
+                                                    .code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Over-supply Approvals',
+                                                          href: '/processing/company-debtor-orders/over-supply-approvals',
+                                                          icon: ShieldCheck,
                                                       },
                                                   ]
                                                 : []),
@@ -485,12 +498,48 @@ export const getMenuData = (
                                     },
                                 ]
                               : []),
-                          ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.REPLENISHMENT_RECOMMENDATIONS.code)
+                          ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.REPLENISHMENT_RECOMMENDATIONS.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.REPLENISHMENT_RECOMMENDATIONS.POLICIES.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.REPLENISHMENT_RECOMMENDATIONS.SAVED_RUNS.code)
                               ? [
                                     {
                                         label: 'Replenishment Recommendations',
-                                        href: '/processing/replenishment',
                                         icon: PackageSearch,
+                                        subMenuItems: [
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.PROCESSING.REPLENISHMENT_RECOMMENDATIONS.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Recommendations',
+                                                          href: '/processing/replenishment',
+                                                          icon: PackageSearch,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.PROCESSING.REPLENISHMENT_RECOMMENDATIONS.SAVED_RUNS.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Saved Runs',
+                                                          href: '/processing/replenishment/history',
+                                                          icon: ScrollText,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.PROCESSING.REPLENISHMENT_RECOMMENDATIONS.POLICIES.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Policy Settings',
+                                                          href: '/processing/replenishment/policies',
+                                                          icon: Settings2,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
                                     },
                                 ]
                               : []),
@@ -584,8 +633,12 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_VARIANTS.code) ||
                           isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_RANGES.code) ||
                           isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.code) ||
-                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.STORE_CATEGORIES.code) ||
-                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.STORE_CATEGORY_ASSIGNMENTS.code) ||
+                          isMenuPermission(
+                              SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.STORE_CATEGORIES.code,
+                          ) ||
+                          isMenuPermission(
+                              SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.STORE_CATEGORY_ASSIGNMENTS.code,
+                          ) ||
                           isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.SKU_TAGS_MANAGEMENT.code)
                               ? [
                                     {
@@ -610,15 +663,26 @@ export const getMenuData = (
                                                       },
                                                   ]
                                                 : []),
-                                            ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.code) ||
-                                            isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.STORE_CATEGORIES.code) ||
-                                            isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.STORE_CATEGORY_ASSIGNMENTS.code)
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.code,
+                                            ) ||
+                                            isMenuPermission(
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.STORE_CATEGORIES
+                                                    .code,
+                                            ) ||
+                                            isMenuPermission(
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION
+                                                    .STORE_CATEGORY_ASSIGNMENTS.code,
+                                            )
                                                 ? [
                                                       {
                                                           label: 'Store Classification',
                                                           icon: BuildingIcon,
                                                           subMenuItems: [
-                                                              ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.STORE_CATEGORIES.code)
+                                                              ...(isMenuPermission(
+                                                                  SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION
+                                                                      .STORE_CATEGORIES.code,
+                                                              )
                                                                   ? [
                                                                         {
                                                                             label: 'Store Categories',
@@ -627,7 +691,10 @@ export const getMenuData = (
                                                                         },
                                                                     ]
                                                                   : []),
-                                                              ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.STORE_CATEGORY_ASSIGNMENTS.code)
+                                                              ...(isMenuPermission(
+                                                                  SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION
+                                                                      .STORE_CATEGORY_ASSIGNMENTS.code,
+                                                              )
                                                                   ? [
                                                                         {
                                                                             label: 'Store Category Assignments',
@@ -640,7 +707,9 @@ export const getMenuData = (
                                                       },
                                                   ]
                                                 : []),
-                                            ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.SKU_TAGS_MANAGEMENT.code)
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.SKU_TAGS_MANAGEMENT.code,
+                                            )
                                                 ? [
                                                       {
                                                           label: 'SKU Tags Management',
@@ -1375,7 +1444,8 @@ export const getMenuData = (
                           isMenuPermission(SYSTEM_MODULES.PROCESSING.STOCK_BATCH_ALLOCATION.code) ||
                           isMenuPermission(SYSTEM_MODULES.PROCESSING.AISLE_PICKLIST.code) ||
                           isMenuPermission(SYSTEM_MODULES.PROCESSING.PICKED_ORDERS.code) ||
-                          isMenuPermission(SYSTEM_MODULES.PROCESSING.STORE_INVENTORY_SALES_CONFIGURATION.code)
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.STORE_INVENTORY_SALES_CONFIGURATION.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDERS.OVER_SUPPLY_APPROVAL.code)
                               ? [
                                     {
                                         label: 'Company Debtor Orders',
@@ -1446,7 +1516,7 @@ export const getMenuData = (
                                                       },
                                                   ]
                                                 : []),
-...(isMenuPermission(
+                                            ...(isMenuPermission(
                                                 SYSTEM_MODULES.PROCESSING.STORE_INVENTORY_SALES_CONFIGURATION.code,
                                             )
                                                 ? [
@@ -1454,6 +1524,18 @@ export const getMenuData = (
                                                           label: 'Store Inventory & Sales Configuration',
                                                           href: '/processing/company-debtor-orders/store-inventory-sales-configuration',
                                                           icon: SlidersHorizontal,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.PROCESSING.COMPANY_DEBTOR_ORDERS.OVER_SUPPLY_APPROVAL
+                                                    .code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Over-supply Approvals',
+                                                          href: '/processing/company-debtor-orders/over-supply-approvals',
+                                                          icon: ShieldCheck,
                                                       },
                                                   ]
                                                 : []),
@@ -1521,12 +1603,48 @@ export const getMenuData = (
                                     },
                                 ]
                               : []),
-                          ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.REPLENISHMENT_RECOMMENDATIONS.code)
+                          ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.REPLENISHMENT_RECOMMENDATIONS.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.REPLENISHMENT_RECOMMENDATIONS.POLICIES.code) ||
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.REPLENISHMENT_RECOMMENDATIONS.SAVED_RUNS.code)
                               ? [
                                     {
                                         label: 'Replenishment Recommendations',
-                                        href: '/processing/replenishment',
                                         icon: PackageSearch,
+                                        subMenuItems: [
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.PROCESSING.REPLENISHMENT_RECOMMENDATIONS.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Recommendations',
+                                                          href: '/processing/replenishment',
+                                                          icon: PackageSearch,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.PROCESSING.REPLENISHMENT_RECOMMENDATIONS.SAVED_RUNS.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Saved Runs',
+                                                          href: '/processing/replenishment/history',
+                                                          icon: ScrollText,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.PROCESSING.REPLENISHMENT_RECOMMENDATIONS.POLICIES.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Policy Settings',
+                                                          href: '/processing/replenishment/policies',
+                                                          icon: Settings2,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
                                     },
                                 ]
                               : []),
@@ -1767,8 +1885,12 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_VARIANTS.code) ||
                           isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_RANGES.code) ||
                           isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.code) ||
-                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.STORE_CATEGORIES.code) ||
-                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.STORE_CATEGORY_ASSIGNMENTS.code) ||
+                          isMenuPermission(
+                              SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.STORE_CATEGORIES.code,
+                          ) ||
+                          isMenuPermission(
+                              SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.STORE_CATEGORY_ASSIGNMENTS.code,
+                          ) ||
                           isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.SKU_TAGS_MANAGEMENT.code)
                               ? [
                                     {
@@ -1793,15 +1915,26 @@ export const getMenuData = (
                                                       },
                                                   ]
                                                 : []),
-                                            ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.code) ||
-                                            isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.STORE_CATEGORIES.code) ||
-                                            isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.STORE_CATEGORY_ASSIGNMENTS.code)
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.code,
+                                            ) ||
+                                            isMenuPermission(
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.STORE_CATEGORIES
+                                                    .code,
+                                            ) ||
+                                            isMenuPermission(
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION
+                                                    .STORE_CATEGORY_ASSIGNMENTS.code,
+                                            )
                                                 ? [
                                                       {
                                                           label: 'Store Classification',
                                                           icon: BuildingIcon,
                                                           subMenuItems: [
-                                                              ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.STORE_CATEGORIES.code)
+                                                              ...(isMenuPermission(
+                                                                  SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION
+                                                                      .STORE_CATEGORIES.code,
+                                                              )
                                                                   ? [
                                                                         {
                                                                             label: 'Store Categories',
@@ -1810,7 +1943,10 @@ export const getMenuData = (
                                                                         },
                                                                     ]
                                                                   : []),
-                                                              ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.STORE_CATEGORY_ASSIGNMENTS.code)
+                                                              ...(isMenuPermission(
+                                                                  SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION
+                                                                      .STORE_CATEGORY_ASSIGNMENTS.code,
+                                                              )
                                                                   ? [
                                                                         {
                                                                             label: 'Store Category Assignments',
@@ -1823,7 +1959,9 @@ export const getMenuData = (
                                                       },
                                                   ]
                                                 : []),
-                                            ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.SKU_TAGS_MANAGEMENT.code)
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.STOCK.MAINTENANCE.SKU_TAGS_MANAGEMENT.code,
+                                            )
                                                 ? [
                                                       {
                                                           label: 'SKU Tags Management',

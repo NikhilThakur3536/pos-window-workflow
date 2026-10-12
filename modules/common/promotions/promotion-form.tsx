@@ -12,6 +12,8 @@ import {
     type PromotionDetails,
     type PromotionCreateSchema,
     type PromotionUpdateSchema,
+    type OfferType,
+    type RewardSelectionRule,
     promotionCreateSchema,
     promotionUpdateSchema,
     useCreatePromotion,
@@ -20,42 +22,101 @@ import {
 import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { toast } from 'sonner';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
-import { ShoppingCart, Tag, X, XIcon } from 'lucide-react';
+import { ShoppingCart, Tag, XIcon } from 'lucide-react';
 import { cleanDataPayload } from '@/utils/helpers';
 import { PromotionTypesDetails, useGetPromotionTypes } from '@/api-queries/promotions/types';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { useEffect, useState } from 'react';
 import SPItemsSelection from './types/items/sp-items-selection';
 import CommonItemsSelection from './types/items/common-items-selection';
+import RewardItemsSelection from './types/items/reward-items-selection';
 
 // Form Fields
-import B1G1FormFields from './types/2-b1g1/form-fields';
-import B1GDPFormFields from './types/3-b1gdp/form-fields';
-import B1GDVFormFields from './types/4-b1gdv/form-fields';
-import B1FRVFormFields from './types/5-b1frv/form-fields';
-import BIAGDPTFormFields from './types/9-biagdpt/form-fields';
-import BIAGDVTFormFields from './types/10-biagdvt/form-fields';
-import SRVGDVTFormFields from './types/11-srvgdvt/form-fields';
-import SRVGDPTFormFields from './types/12-srvgdpt/form-fields';
-import SRVGIAFormFields from './types/13-srvgia/form-fields';
-import BGFRVFormFields from './types/14-bgfrv/form-fields';
-import BGGDPGIFormFields from './types/15-bggdpgi/form-fields';
-import BGGDVGIFormFields from './types/16-bggdvgi/form-fields';
-import BMMGGRDFormFields from './types/18-bmmggrd/form-fields';
-import BMMGGPDFormFields from './types/19-bmmggpd/form-fields';
-import BIAGVFormFields from './types/20-biagv/form-fields';
-import BXGCFFormFields from './types/21-bxgcf/form-fields';
-import BAFRVFormFields from './types/22-bafrv/form-fields';
-import STVGDAFormFields from './types/23-stvgda/form-fields';
-import STVGDPFormFields from './types/24-stvgdp/form-fields';
 import CommonGroupsSelection from './types/items/common-groups-selection';
-import BMMGPRVFormFields from './types/25-bmmgprv/form-fields';
+import PromotionDynamicFields from './promotion-dynamic-fields';
 import { useAuthUser } from '@/stores/auth-user.store';
 
 interface PromotionFormProps {
     onClose: () => void;
     editData: PromotionDetails | null;
 }
+
+// Promotion types that use the offer-type payload scheme. For these the create/update
+// body is built explicitly so it matches the backend contract:
+//   - status must be ACTIVE (otherwise it saves as PENDING and is never applied);
+//   - the item quantity is the item's quantityGiven and is set to the header
+//     quantityToBuy (the engine reads the item value and ignores the header value);
+//   - progressiveLevel is NONE and no progressiveScale is sent.
+const EXACT_PAYLOAD_TYPE_CODES = ['SP', 'B1G1', 'BIAGDPT', 'BIAGDVT', 'BMF'];
+
+const toNumber = (value: unknown) => (typeof value === 'number' && !Number.isNaN(value) ? value : Number(value) || 0);
+
+const buildExactPromotionPayload = (
+    values: PromotionCreateSchema | PromotionUpdateSchema,
+    promotionCode: string | undefined,
+) => {
+    const quantityToBuy = toNumber(values.quantityToBuy);
+    const freeQuantity = toNumber(values.freeQuantity);
+
+    // The engine reads the item quantity, so mirror quantityToBuy onto every qualifying
+    // item (fall back to 1 when the type has no quantityToBuy, e.g. SP).
+    const itemQuantity = quantityToBuy > 0 ? quantityToBuy : 1;
+
+    const qualifyingItems = (values.qualifyingItems || []).map((item) => ({
+        companyStockDetailId: item.companyStockDetailId,
+        quantity: itemQuantity,
+        ...(toNumber(item.promotionalPrice) > 0 ? { promotionalPrice: toNumber(item.promotionalPrice) } : {}),
+    }));
+
+    const payload: Record<string, unknown> = {
+        promotionDescription: values.promotionDescription,
+        promotionBatchCode: values.promotionBatchCode,
+        promotionTypeId: values.promotionTypeId,
+        startDate: values.startDate,
+        endDate: values.endDate,
+        timezone: (values as PromotionCreateSchema).timezone,
+        status: values.status,
+        cashOnly: values.cashOnly,
+        loyaltyOnly: values.loyaltyOnly,
+        qualifyingItemsRule: values.qualifyingItemsRule,
+        progressiveLevel: 'NONE',
+        qualifyingItems,
+    };
+
+    // SP: Simple Price — a new unit price is carried on each item's promotionalPrice.
+    if (promotionCode === 'SP') return payload;
+
+    payload.quantityToBuy = quantityToBuy;
+
+    if (promotionCode === 'B1G1') {
+        payload.offerType = 'BUY_X_GET_Y_FREE' satisfies OfferType;
+        payload.rewardSelectionRule = 'CHEAPEST' satisfies RewardSelectionRule;
+        payload.freeQuantity = freeQuantity;
+        payload.rewardItems = (values.rewardItems || []).map((item) => ({
+            companyStockDetailId: item.companyStockDetailId,
+            quantity: freeQuantity > 0 ? freeQuantity : 1,
+            isFree: true,
+        }));
+    }
+
+    // BIAGDPT: Buy Item A Get Discount % On Total.
+    if (promotionCode === 'BIAGDPT') {
+        payload.discountPercent = toNumber(values.discountPercent);
+        payload.maximumDiscount = toNumber(values.maximumDiscount);
+    }
+
+    // BIAGDVT: Buy Item A Get Discount Value On Total.
+    if (promotionCode === 'BIAGDVT') {
+        payload.discountValue = toNumber(values.discountValue);
+    }
+
+    // BMF: Buy Minimum For — a total price for the qualifying set.
+    if (promotionCode === 'BMF') {
+        payload.totalToPay = toNumber(values.totalToPay);
+    }
+
+    return payload;
+};
 
 const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
     const createItemData = useCreatePromotion();
@@ -93,8 +154,23 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
             progressiveScale: editData?.progressiveScale || [],
             discountPercent: editData?.discountPercent || 0,
             discountValue: editData?.discountValue || 0,
+            maximumDiscount: editData?.maximumDiscount || 0,
             totalToPay: editData?.totalToPay || 0,
             priceToPayPerItem: editData?.priceToPayPerItem || 0,
+            minimumSpend: editData?.minimumSpend || 0,
+
+            // Reward items (Buy-X-Get-Y free items)
+            rewardItems: (
+                (editData as any)?.rewardItems ||
+                (editData as any)?.CompanyStockPromotionRewardItems ||
+                []
+            ).map((data: any) => ({
+                companyStockDetailId: data?.companyStockDetailId || data?.CompanyStockDetail?.id,
+                code: data?.CompanyStockDetail?.itemCode || data?.code,
+                description: data?.CompanyStockDetail?.description || data?.description,
+                quantity: data?.quantity ?? 1,
+                isFree: data?.isFree ?? true,
+            })),
 
             // Items
             qualifyingItems: editData?.CompanyStockPromotionItems
@@ -142,7 +218,11 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
     }, [promotionTypes, editData]);
 
     function onSubmit(values: PromotionCreateSchema | PromotionUpdateSchema) {
-        const payload = cleanDataPayload(values);
+        // Offer-type promotions (SP / B1G1 / BIAGDPT / BIAGDVT / BMF) need the exact
+        // contract payload; all other types keep the legacy shape.
+        const payload = EXACT_PAYLOAD_TYPE_CODES.includes(selectedPromotion?.code || '')
+            ? buildExactPromotionPayload(values, selectedPromotion?.code)
+            : cleanDataPayload(values);
 
         if (payload.startDate && payload.endDate && moment(payload.startDate).isAfter(payload.endDate)) {
             toast.error('Promotion Start date cannot be greater than end date.');
@@ -151,21 +231,24 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
 
         if (editData) {
             if (!editData.id) return toast.error('Promotion ID is required');
-            return updateItemData.mutate(payload as PromotionUpdateSchema, {
-                onSuccess: (data) => {
-                    if (data.success) {
-                        toast.success('Promotion updated successfully');
-                        form.reset();
-                        onClose();
-                    } else {
-                        toast.error('Promotion updation failed');
-                    }
+            return updateItemData.mutate(
+                { ...payload, companyStockPromotionId: editData.id } as PromotionUpdateSchema,
+                {
+                    onSuccess: (data) => {
+                        if (data.success) {
+                            toast.success('Promotion updated successfully');
+                            form.reset();
+                            onClose();
+                        } else {
+                            toast.error('Promotion updation failed');
+                        }
+                    },
+                    onError: (error) => {
+                        // @ts-ignore
+                        toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                    },
                 },
-                onError: (error) => {
-                    // @ts-ignore
-                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
-                },
-            });
+            );
         }
         createItemData.mutate(payload as PromotionCreateSchema, {
             onSuccess: (data) => {
@@ -196,11 +279,14 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                 reoccurence: 'STAGGERED',
                 discountPercent: 0,
                 discountValue: 0,
+                maximumDiscount: 0,
                 progressiveScale: [],
                 totalToPay: 0,
                 priceToPayPerItem: 0,
+                minimumSpend: 0,
                 qualifyingItems: [],
                 qualifyingGroups: [],
+                rewardItems: [],
             });
         }
     }, [promotionTypeId, isEditing]);
@@ -522,73 +608,17 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
 
                                         <div className="flex-1 overflow-hidden border-r-0 px-4">
                                             <div className="grid w-full grid-cols-3 items-start gap-3">
-                                                {selectedPromotion?.code === 'B1G1' ? (
-                                                    <B1G1FormFields control={control} key={promotionTypeId} />
-                                                ) : selectedPromotion?.code === 'B1GDP' ? (
-                                                    <B1GDPFormFields
-                                                        control={control}
-                                                        key={promotionTypeId}
-                                                        watch={watch}
-                                                        setValue={setValue}
-                                                    />
-                                                ) : selectedPromotion?.code === 'B1GDV' ? (
-                                                    <B1GDVFormFields
-                                                        control={control}
-                                                        key={promotionTypeId}
-                                                        watch={watch}
-                                                        setValue={setValue}
-                                                    />
-                                                ) : selectedPromotion?.code === 'B1FRV' ? (
-                                                    <B1FRVFormFields control={control} key={promotionTypeId} />
-                                                ) : selectedPromotion?.code === 'BIAGDPT' ? (
-                                                    <BIAGDPTFormFields control={control} key={promotionTypeId} />
-                                                ) : selectedPromotion?.code === 'BIAGDVT' ? (
-                                                    <BIAGDVTFormFields control={control} key={promotionTypeId} />
-                                                ) : selectedPromotion?.code === 'SRVGDVT' ? (
-                                                    <SRVGDVTFormFields control={control} key={promotionTypeId} />
-                                                ) : selectedPromotion?.code === 'SRVGDPT' ? (
-                                                    <SRVGDPTFormFields control={control} key={promotionTypeId} />
-                                                ) : selectedPromotion?.code === 'SRVGIA' ? (
-                                                    <SRVGIAFormFields control={control} key={promotionTypeId} />
-                                                ) : selectedPromotion?.code === 'BGFRV' ? (
-                                                    <BGFRVFormFields control={control} key={promotionTypeId} />
-                                                ) : selectedPromotion?.code === 'BGGDPGI' ? (
-                                                    <BGGDPGIFormFields control={control} key={promotionTypeId} />
-                                                ) : selectedPromotion?.code === 'BGGDVGI' ? (
-                                                    <BGGDVGIFormFields control={control} key={promotionTypeId} />
-                                                ) : selectedPromotion?.code === 'BMMGGRD' ? (
-                                                    <BMMGGRDFormFields control={control} key={promotionTypeId} />
-                                                ) : selectedPromotion?.code === 'BMMGGPD' ? (
-                                                    <BMMGGPDFormFields control={control} key={promotionTypeId} />
-                                                ) : selectedPromotion?.code === 'BIAGV' ? (
-                                                    <BIAGVFormFields control={control} key={promotionTypeId} />
-                                                ) : selectedPromotion?.code === 'BXGCF' ? (
-                                                    <BXGCFFormFields control={control} key={promotionTypeId} />
-                                                ) : selectedPromotion?.code === 'BAFRV' ? (
-                                                    <BAFRVFormFields control={control} key={promotionTypeId} />
-                                                ) : selectedPromotion?.code === 'STVGDA' ? (
-                                                    <STVGDAFormFields control={control} key={promotionTypeId} />
-                                                ) : selectedPromotion?.code === 'STVGDP' ? (
-                                                    <STVGDPFormFields control={control} key={promotionTypeId} />
-                                                ) : selectedPromotion?.code === 'BMMGPRV' ? (
-                                                    <BMMGPRVFormFields control={control} key={promotionTypeId} />
-                                                ) : null}
+                                                <PromotionDynamicFields
+                                                    key={promotionTypeId}
+                                                    control={control}
+                                                    watch={watch}
+                                                    setValue={setValue}
+                                                    type={selectedPromotion}
+                                                />
                                             </div>
                                         </div>
 
-                                        {selectedPromotion?.code === 'SRVGDVT' ||
-                                        selectedPromotion?.code === 'SRVGDPT' ? (
-                                            <div>
-                                                <div className="border-b border-gray-200">
-                                                    <div className="flex h-7 w-full items-center justify-between bg-white p-1"></div>
-                                                </div>
-
-                                                <div
-                                                    className="overflow-auto bg-gray-300"
-                                                    style={{ height: '19vh' }}
-                                                ></div>
-                                            </div>
-                                        ) : (
+                                        {selectedPromotion?.requiresQualifyingItems && (
                                             <div>
                                                 <div className="border-b border-gray-200">
                                                     <div className="flex w-full items-center justify-between bg-white p-1">
@@ -671,6 +701,34 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                                             }
                                                         />
                                                     )}
+                                                </div>
+                                            </div>
+                                        )}
+
+                                        {(selectedPromotion?.requiresRewardItems ||
+                                            selectedPromotion?.code === 'B1G1') && (
+                                            <div>
+                                                <div className="border-b border-gray-200">
+                                                    <div className="flex w-full items-center justify-between bg-white p-1">
+                                                        <div className="flex items-center gap-2">
+                                                            <ShoppingCart className="h-4 w-4 text-green-600" />
+                                                            <h2 className="text-sm font-semibold text-gray-900">
+                                                                Reward Items (Free)
+                                                            </h2>
+                                                        </div>
+                                                        <span className="px-2 py-2 text-xs text-gray-500">
+                                                            Products handed over free. For buy 1 get 1 of the same item,
+                                                            add that item here too.
+                                                        </span>
+                                                    </div>
+                                                </div>
+
+                                                <div className="overflow-auto" style={{ height: '15vh' }}>
+                                                    <RewardItemsSelection
+                                                        key={promotionTypeId}
+                                                        watch={watch}
+                                                        setValue={setValue}
+                                                    />
                                                 </div>
                                             </div>
                                         )}

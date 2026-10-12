@@ -23,6 +23,21 @@ export interface PromotionTypesDetails {
     typeName: string;
     typeDescription: string;
     code: string;
+    typeNumber?: number;
+    sequenceNumber?: number;
+    // Requirement flags: when a flag is true the matching field MUST be shown in the form;
+    // when false the field is omitted entirely.
+    requiresQuantityToBuy?: boolean;
+    requiresFreeQuantity?: boolean;
+    requiresDiscountPercent?: boolean;
+    requiresDiscountValue?: boolean;
+    requiresMaximumDiscount?: boolean;
+    requiresTotalToPay?: boolean;
+    requiresMinimumSpend?: boolean;
+    requiresPromotionalPrice?: boolean;
+    requiresProgressiveLevel?: boolean;
+    requiresQualifyingItems?: boolean;
+    requiresRewardItems?: boolean;
 }
 
 export interface GetPromotionTypeResponse {

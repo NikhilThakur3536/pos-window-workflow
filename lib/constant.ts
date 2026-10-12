@@ -83,12 +83,29 @@ export const SYSTEM_MODULES = {
             DISCREPANCY_REPORTS: { code: '50515' },
             DISCREPANCY_REASONS: { code: '50516' },
         },
-        COMPANY_DEBTOR_ORDERS: { code: '50510' },
+        COMPANY_DEBTOR_ORDERS: {
+            code: '50510',
+            // Supervisor/Admin approval of warehouse allocation above the ordered quantity.
+            OVER_SUPPLY_APPROVAL: { code: '50527' },
+        },
         COMPANY_DEBTOR_ORDER_SETUP: { code: '50511' },
         DELIVERY_SCHEDULE: { code: '50512' },
         DISPATCH_AND_RECEIPT: { code: '50513' },
         STOCK_BATCH_ALLOCATION: { code: '50514' },
-        REPLENISHMENT_RECOMMENDATIONS: { code: '50518' },
+        REPLENISHMENT_RECOMMENDATIONS: {
+            // Module code from spec 3060 (Processing -> Replenishment Recommendations).
+            // Security actions map onto module + submodules as follows:
+            //   REPLENISHMENT_VIEW          -> code (READ)
+            //   REPLENISHMENT_CALCULATE     -> code (CREATE)  — preview + save run
+            //   REPLENISHMENT_POLICY_MANAGE -> POLICIES (CREATE/UPDATE/DELETE)
+            //   REPLENISHMENT_APPROVE       -> APPROVAL (CREATE)
+            //   REPLENISHMENT_CONVERT       -> CONVERSION (CREATE)
+            code: '50560',
+            POLICIES: { code: '50523' },
+            SAVED_RUNS: { code: '50524' },
+            APPROVAL: { code: '50525' },
+            CONVERSION: { code: '50526' },
+        },
         AISLE_PICKLIST: { code: '50518' },
         PICKED_ORDERS: { code: '50522' },
         STORE_INVENTORY_SALES_CONFIGURATION: { code: '50575' },
@@ -323,7 +340,7 @@ export const COLOR_CODES_FOR_INVOICE_FORMS = {
 
 // Stock Maintenance Permissions
 export const STOCK_MAINTENANCE_PERMISSIONS = {
-  STORE_CATEGORY_MANAGE: 'STORE_CATEGORY_MANAGE',
-  STORE_CATEGORY_ASSIGN: 'STORE_CATEGORY_ASSIGN',
-  STOCK_ITEM_TAG_MANAGE: 'STOCK_ITEM_TAG_MANAGE',
+    STORE_CATEGORY_MANAGE: 'STORE_CATEGORY_MANAGE',
+    STORE_CATEGORY_ASSIGN: 'STORE_CATEGORY_ASSIGN',
+    STOCK_ITEM_TAG_MANAGE: 'STOCK_ITEM_TAG_MANAGE',
 } as const;

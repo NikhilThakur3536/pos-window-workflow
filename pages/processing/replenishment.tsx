@@ -1,7 +1,7 @@
 import { NextPageWithLayout } from '@/types';
 import PermissionGuard from '@/components/permission-guards/PermissionGuard';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
-import ReplenishmentScreen from '@/modules/common/processing/replenishment/replenishment';
+import ReplenishmentScreen from '@/modules/common/processing/replenishment';
 
 const ReplenishmentPage: NextPageWithLayout = () => (
     <PermissionGuard

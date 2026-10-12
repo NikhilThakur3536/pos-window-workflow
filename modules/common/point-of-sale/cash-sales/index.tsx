@@ -54,7 +54,7 @@ import { UserDetails } from '@/api-queries/user';
 import SupervisorLogin from '../../hoc/supervisor-login';
 import BarcodeScanner from '../../hoc/bar-code-scanner';
 import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
-import { AppliedPromotionDetails } from '@/api-queries/promotions';
+import { AppliedPromotionDetails, EvaluatePromotionData } from '@/api-queries/promotions';
 import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
 import {
     getStockDispositionById,
@@ -122,6 +122,9 @@ export interface PaymentSuccessType {
     appliedDiscount: AppliedDiscountType;
     isSplitPayment?: boolean;
     payments?: SplitPaymentEntry[];
+    // Full server-side promotion evaluation for the cart. When present it is the source of
+    // truth for the promotion discount and the free / reward lines appended to the order.
+    promotionEvaluation?: EvaluatePromotionData | null;
 }
 
 export default function POSScreen() {
@@ -423,8 +426,7 @@ export default function POSScreen() {
 
     const lineTotal = useMemo(() => calculateLineTotal(), [calculateLineTotal]);
 
-    const subtotal =
-        (quickAddExistingNstLine?.unitPrice ?? quickAddPrice?.priceInclusive ?? 0) * quickAddQuantity;
+    const subtotal = (quickAddExistingNstLine?.unitPrice ?? quickAddPrice?.priceInclusive ?? 0) * quickAddQuantity;
 
     const finalTotal = Math.max(0, subtotal - (quickAddExistingNstLine ? 0 : quickAddDiscount || 0));
 
@@ -518,29 +520,31 @@ export default function POSScreen() {
     //     [formProduct?.id],
     // );
 
-const formProductIdRef = useRef<string | null>(null);
-useEffect(() => { formProductIdRef.current = formProduct?.id ?? null; }, [formProduct]);
+    const formProductIdRef = useRef<string | null>(null);
+    useEffect(() => {
+        formProductIdRef.current = formProduct?.id ?? null;
+    }, [formProduct]);
 
-const handleSelectProductForForm = useCallback(
-    (product: StockDetails | null, companyStockPrice: CartItemPricingType | null) => {
-        if (!product || !companyStockPrice) return;
-        console.log('selected:', product, companyStockPrice); // fires once per selection
+    const handleSelectProductForForm = useCallback(
+        (product: StockDetails | null, companyStockPrice: CartItemPricingType | null) => {
+            if (!product || !companyStockPrice) return;
+            console.log('selected:', product, companyStockPrice); // fires once per selection
 
-        const sameProduct = formProductIdRef.current === product.id;
-        const { priceInclusive, priceExclusive } = companyStockPrice;
-        const taxRate = ((priceInclusive - priceExclusive) / priceExclusive) * 100;
+            const sameProduct = formProductIdRef.current === product.id;
+            const { priceInclusive, priceExclusive } = companyStockPrice;
+            const taxRate = ((priceInclusive - priceExclusive) / priceExclusive) * 100;
 
-        setFormProduct(product);
-        setFormQuantity((prev) => (sameProduct ? prev || 1 : 1));
-        setFormPrice(companyStockPrice);
-        setFormTaxRate(taxRate || 0);
-        setFormDiscount((prev) => (sameProduct ? prev || 0 : 0));
-        setFormComment((prev) => (sameProduct ? prev : ''));
-        setFormLineComment((prev) => (sameProduct ? prev : ''));
-        setScannedBarcode('');
-    },
-    [],
-);
+            setFormProduct(product);
+            setFormQuantity((prev) => (sameProduct ? prev || 1 : 1));
+            setFormPrice(companyStockPrice);
+            setFormTaxRate(taxRate || 0);
+            setFormDiscount((prev) => (sameProduct ? prev || 0 : 0));
+            setFormComment((prev) => (sameProduct ? prev : ''));
+            setFormLineComment((prev) => (sameProduct ? prev : ''));
+            setScannedBarcode('');
+        },
+        [],
+    );
 
     const addQuickItemToCart = useCallback(
         (product: StockDetails, pricing: CartItemPricingType, quantity: number = 1, discount: number = 0) => {
@@ -693,7 +697,12 @@ const handleSelectProductForForm = useCallback(
         if (!quickAddProduct || !quickAddPrice) return;
 
         // A manual / matrix discount is not allowed on an already-selected NST line.
-        addQuickItemToCart(quickAddProduct, quickAddPrice, quickAddQuantity, quickAddExistingNstLine ? 0 : quickAddDiscount);
+        addQuickItemToCart(
+            quickAddProduct,
+            quickAddPrice,
+            quickAddQuantity,
+            quickAddExistingNstLine ? 0 : quickAddDiscount,
+        );
 
         if (!barcodeSessionActive) {
             setBarcodeSessionActive(true);
@@ -706,7 +715,14 @@ const handleSelectProductForForm = useCallback(
         setQuickAddProduct(null);
         setQuickAddPrice(null);
         setQuickAddDiscount(0);
-    }, [quickAddProduct, quickAddPrice, quickAddQuantity, quickAddExistingNstLine, addQuickItemToCart, quickAddDiscount]);
+    }, [
+        quickAddProduct,
+        quickAddPrice,
+        quickAddQuantity,
+        quickAddExistingNstLine,
+        addQuickItemToCart,
+        quickAddDiscount,
+    ]);
 
     // const handleAddProductToCart = useCallback(async () => {
     //     if (!formProduct || !formPrice) {
@@ -1361,9 +1377,7 @@ const handleSelectProductForForm = useCallback(
             if (kind === 'PROMOTION') {
                 setAppliedPromotion(null);
                 setAppliedPromotionDiscount(0);
-                toast.error(
-                    'Discounted stock in this sale does not allow promotions. The promotion was removed.',
-                );
+                toast.error('Discounted stock in this sale does not allow promotions. The promotion was removed.');
                 return kind;
             }
             const refresh = async () => {
@@ -1439,8 +1453,61 @@ const handleSelectProductForForm = useCallback(
                 loyaltyPointRes,
                 isSplitPayment,
                 payments,
+                promotionEvaluation,
             } = paymentArgs;
             const selectedPromotion = appliedPromotion?.promotion;
+
+            // The evaluate endpoint prices the whole basket server-side. When the payment
+            // screen supplied its result, that is the promotion discount that was charged and
+            // its free-item offers are the reward lines that must be recorded on the order.
+            const evaluationDiscount = promotionEvaluation ? Number(promotionEvaluation.totalDiscount) || 0 : 0;
+            const evaluationPromotion = promotionEvaluation?.freeItemOffers?.[0];
+            const rewardLines: CashSaleCreateSchema['items'] = promotionEvaluation
+                ? (promotionEvaluation.freeItemOffers ?? []).flatMap((offer) =>
+                      offer.rewardItems.map((reward) => ({
+                          companyStockDetailId: reward.companyStockDetailId,
+                          companyStockPricingId: reward.companyStockPricingId || '',
+                          ...(reward.description ? { description: reward.description } : {}),
+                          quantity: 0,
+                          freeQuantity: reward.freeQuantity,
+                          isFree: true,
+                          unitPrice: reward.unitPrice,
+                          discount: reward.discountAmount,
+                          lineTotal: 0,
+                      })),
+                  )
+                : [];
+            const effectivePromotionDiscount = promotionEvaluation
+                ? evaluationDiscount
+                : Number(appliedPromotionDiscount) || 0;
+            const effectivePromotionId = evaluationPromotion?.promotionId || selectedPromotion?.id;
+            const effectivePromotionName =
+                evaluationPromotion?.promotionName || selectedPromotion?.promotionDescription;
+
+            // Overlay the server-evaluated price onto each cart line (matched by lineKey) so
+            // every downstream value — checkout line totals, totalPrice and the printed /
+            // offline lines — uses the evaluated lineTotal, discount and unit price rather
+            // than the client-side estimate.
+            const evaluationLineByKey = new Map((promotionEvaluation?.lines ?? []).map((line) => [line.lineKey, line]));
+            const effectiveCartItems = cartItems.map((item, index) => {
+                const line = evaluationLineByKey.get(`line-${index + 1}`);
+                if (!line) return item;
+                const isPromotionalPrice = line.promotionTypeCode === 'SP' || line.promotionTypeCode === 'BMF';
+                return {
+                    ...item,
+                    companyStockPricingId: line.companyStockPricingId || item.companyStockPricingId,
+                    unitPrice: typeof line.unitPrice === 'number' ? line.unitPrice : item.unitPrice,
+                    discount: typeof line.discountAmount === 'number' ? line.discountAmount : item.discount,
+                    lineTotal: typeof line.lineTotal === 'number' ? line.lineTotal : item.lineTotal,
+                    ...(isPromotionalPrice && typeof line.finalUnitPrice === 'number'
+                        ? { promotionalPrice: line.finalUnitPrice }
+                        : {}),
+                };
+            });
+            const evaluatedTotalPrice =
+                promotionEvaluation && typeof promotionEvaluation.total === 'number'
+                    ? promotionEvaluation.total
+                    : total;
 
             // Refresh every selected allocation before checkout. The list data on screen
             // can be stale, so the quantity and sellability are re-read from the API and
@@ -1480,7 +1547,7 @@ const handleSelectProductForForm = useCallback(
                 const documentDiscount =
                     Number(manualDiscount || 0) +
                     Number(loyaltyPointRes?.redeemableValue || 0) +
-                    Number(appliedPromotionDiscount || 0) +
+                    Number(effectivePromotionDiscount || 0) +
                     Number(appliedDiscount?.value || 0);
                 const required = await checkPricingOverride(documentDiscount);
                 if (required && !overrideReasonRef.current) {
@@ -1528,7 +1595,7 @@ const handleSelectProductForForm = useCallback(
             const livePayload: CashSaleCreateSchema = {
                 ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
                 ...(suspendedSaleId ? { suspendedSaleId } : {}),
-                totalPrice: total,
+                totalPrice: evaluatedTotalPrice,
                 ...(payments && payments.length > 0
                     ? {
                           payments: payments.map((payment) => ({
@@ -1582,56 +1649,64 @@ const handleSelectProductForForm = useCallback(
                             voucherAmount: appliedDiscount.value,
                         }
                       : {}),
-                items: cartItems.flatMap((item) => {
-                    const promotionType = appliedPromotion?.promotion?.CompanyStockPromotionType?.code;
-                    const isPromotionalPricePromotion = promotionType === 'SP' || promotionType === 'BMF';
+                items: [
+                    ...effectiveCartItems.flatMap((item) => {
+                        const promotionType = appliedPromotion?.promotion?.CompanyStockPromotionType?.code;
 
-                    const baseItem = {
-                        companyStockDetailId: item.id,
-                        // A scanned/NST line carries its own pricing record; the normal
-                        // line always has selectedPricing. Guard both so a standalone
-                        // discounted-stock line never dereferences a missing picker.
-                        companyStockPricingId: item.companyStockPricingId || item.selectedPricing?.id || '',
-                        companyTaxRateId: item.companyTaxRateId,
-                        quantity: item.quantity,
-                        unitPrice: item.unitPrice,
-                        ...(isPromotionalPricePromotion && item.promotionalPrice
-                            ? { promotionalPrice: item.promotionalPrice }
-                            : {}),
-                        lineTotal: item.lineTotal,
-                        discount: item.discount,
-                        comment: item.comment,
-                        lineComment: item.lineComment,
-                        ...(item.stockDispositionId
-                            ? {
-                                  stockDispositionId: item.stockDispositionId,
-                                  stockDispositionVersion: item.stockDispositionVersion,
-                              }
-                            : {}),
-                    };
+                        const baseItem = {
+                            companyStockDetailId: item.id,
+                            // A scanned/NST line carries its own pricing record; the normal
+                            // line always has selectedPricing. Guard both so a standalone
+                            // discounted-stock line never dereferences a missing picker.
+                            companyStockPricingId: item.companyStockPricingId || item.selectedPricing?.id || '',
+                            companyTaxRateId: item.companyTaxRateId,
+                            quantity: item.quantity,
+                            unitPrice: item.unitPrice,
+                            ...(item.promotionalPrice ? { promotionalPrice: item.promotionalPrice } : {}),
+                            lineTotal: item.lineTotal,
+                            discount: item.discount,
+                            comment: item.comment,
+                            lineComment: item.lineComment,
+                            ...(item.stockDispositionId
+                                ? {
+                                      stockDispositionId: item.stockDispositionId,
+                                      stockDispositionVersion: item.stockDispositionVersion,
+                                  }
+                                : {}),
+                        };
 
-                    if (selectedPromotion && promotionType === 'B1G1' && item.freeQuantity) {
-                        return [
-                            baseItem,
-                            {
-                                ...baseItem,
-                                freeQuantity: item.freeQuantity,
-                                quantity: 0,
-                                isFree: true,
-                            },
-                        ];
-                    }
+                        // The evaluate endpoint already returns the reward lines for the whole
+                        // basket, so the legacy same-line B1G1 expansion is skipped when an
+                        // evaluation is present to avoid double-counting the free item.
+                        if (
+                            !promotionEvaluation &&
+                            selectedPromotion &&
+                            promotionType === 'B1G1' &&
+                            item.freeQuantity
+                        ) {
+                            return [
+                                baseItem,
+                                {
+                                    ...baseItem,
+                                    freeQuantity: item.freeQuantity,
+                                    quantity: 0,
+                                    isFree: true,
+                                },
+                            ];
+                        }
 
-                    return [baseItem];
-                }),
+                        return [baseItem];
+                    }),
+                    ...rewardLines,
+                ],
                 ...(customerData ? { customer: customerData } : {}),
                 ...(selectedRep ? { representativeId: selectedRep?.id } : {}),
                 ...(supervisorDetails ? { approvedById: supervisorDetails?.id } : {}),
-                ...(selectedPromotion
+                ...(effectivePromotionId || effectivePromotionDiscount
                     ? {
-                          promotionId: selectedPromotion?.id,
-                          promotionName: selectedPromotion?.promotionDescription,
-                          promotionDiscountAmount: +appliedPromotionDiscount || 0,
+                          ...(effectivePromotionId ? { promotionId: effectivePromotionId } : {}),
+                          ...(effectivePromotionName ? { promotionName: effectivePromotionName } : {}),
+                          promotionDiscountAmount: effectivePromotionDiscount,
                       }
                     : {}),
             };
@@ -1690,7 +1765,7 @@ const handleSelectProductForForm = useCallback(
                             setPrintData({
                                 cashSales: payload,
                                 debtor: selectedDebtor,
-                                cartItems: cartItems.map((item) => {
+                                cartItems: effectiveCartItems.map((item) => {
                                     const {
                                         quantity,
                                         discount,
@@ -1734,7 +1809,7 @@ const handleSelectProductForForm = useCallback(
                                 ...(selectedDebtor ? { PosDebtor: selectedDebtor } : {}),
                                 id: generateUUIDForData(),
                                 PosTenderType: selectedPaymentMethod,
-                                PosCashSaleOrderItems: cartItems.map((item) => {
+                                PosCashSaleOrderItems: effectiveCartItems.map((item) => {
                                     const {
                                         quantity,
                                         discount,
@@ -2597,6 +2672,7 @@ const handleSelectProductForForm = useCallback(
                         appliedPromotion={appliedPromotion}
                         setAppliedPromotion={setAppliedPromotion}
                         appliedPromotionDiscount={appliedPromotionDiscount}
+                        companyDebtorId={selectedDebtor?.id}
                     />
                 ) : (
                     <div
@@ -2951,8 +3027,7 @@ const handleSelectProductForForm = useCallback(
                                             }
                                         }}
                                         value={
-                                            quickAddExistingNstLine?.unitPrice ??
-                                            (quickAddPrice?.priceInclusive || 0)
+                                            quickAddExistingNstLine?.unitPrice ?? (quickAddPrice?.priceInclusive || 0)
                                         }
                                         onChange={(e) => {
                                             if (!quickAddPrice) return;
@@ -2984,9 +3059,7 @@ const handleSelectProductForForm = useCallback(
                                         value={quickAddExistingNstLine ? 0 : quickAddDiscount}
                                         onChange={(e) =>
                                             setQuickAddDiscount(
-                                                quickAddExistingNstLine
-                                                    ? 0
-                                                    : Math.max(0, Number(e.target.value) || 0),
+                                                quickAddExistingNstLine ? 0 : Math.max(0, Number(e.target.value) || 0),
                                             )
                                         }
                                         onKeyDown={(e) => {

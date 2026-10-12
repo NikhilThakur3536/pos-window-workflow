@@ -428,7 +428,10 @@ const AssetEventForm = ({ open, onClose, asset }: AssetEventFormProps) => {
                                                         className="h-7 text-xs"
                                                         placeholder="0.00"
                                                         value={field.value ?? ''}
-                                                        onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
+                                                        onChange={(e) => {
+                                                            const n = e.target.valueAsNumber;
+                                                            field.onChange(Number.isNaN(n) ? undefined : n);
+                                                        }}
                                                     />
                                                 </FormControl>
                                                 <FormMessage className="text-[10px]" />
@@ -453,7 +456,10 @@ const AssetEventForm = ({ open, onClose, asset }: AssetEventFormProps) => {
                                                         className="h-7 text-xs"
                                                         placeholder="0.00"
                                                         value={field.value ?? ''}
-                                                        onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
+                                                        onChange={(e) => {
+                                                            const n = e.target.valueAsNumber;
+                                                            field.onChange(Number.isNaN(n) ? undefined : n);
+                                                        }}
                                                     />
                                                 </FormControl>
                                                 <FormMessage className="text-[10px]" />

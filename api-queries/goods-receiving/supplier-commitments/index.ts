@@ -433,6 +433,8 @@ export interface GrvPriceMatchDetails {
     rebateBreakdown?: RebateBreakdown[];
     rebateCalculatedAt?: string;
     items?: GrvPriceMatchItem[];
+    // Some deployments return the line breakdown as `rows`; keep both supported.
+    rows?: GrvPriceMatchItem[];
     [key: string]: unknown;
 }
 
@@ -442,9 +444,7 @@ export interface GrvPriceMatchGetResponse {
     data: GrvPriceMatchDetails;
 }
 
-export async function getGrvPriceMatch(data: {
-    goodsReceivingOrderId: string;
-}): Promise<GrvPriceMatchGetResponse> {
+export async function getGrvPriceMatch(data: { goodsReceivingOrderId: string }): Promise<GrvPriceMatchGetResponse> {
     return (
         await axiosInstance({
             url: apiUrls.creditorGoodsReceiving.priceMatch.get.url,

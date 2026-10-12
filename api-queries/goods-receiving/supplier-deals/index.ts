@@ -41,9 +41,9 @@ export interface SupplierDealDetails {
     createdAt: string;
     updatedAt: string;
     status: 'ACTIVE' | 'INACTIVE';
-    CompanyTaxRate?:{
-        taxRatePercent:string;
-    }
+    CompanyTaxRate?: {
+        taxRatePercent: string;
+    };
     companyStockId: string;
     companyCreditorId: string;
     companyDebtorId?: string;
@@ -232,17 +232,41 @@ export type SupplierDealSummaryFilters = {
 };
 
 export interface SupplierDealSummary {
+    // Preferred (per spec): totals plus a nested 30/14/7/1 day expiry breakdown.
+    total?: number;
+    active?: number;
+    expired?: number;
+    expiring?: {
+        within30Days?: number;
+        within14Days?: number;
+        within7Days?: number;
+        within1Days?: number;
+    };
+    // Legacy flat aliases kept for backward compatibility.
     totalDeals?: number;
     activeDeals?: number;
     expiredDeals?: number;
     expiringSoon?: number;
     expiringWithinDays?: number;
-    // Expiring counts for the 30, 14, 7 and 1 day windows.
     expiring30Days?: number;
     expiring14Days?: number;
     expiring7Days?: number;
     expiring1Day?: number;
     [key: string]: unknown;
+}
+
+// Normalises the summary so the cards read the same regardless of whether the
+// backend returns the nested `expiring.withinXDays` shape or the flat aliases.
+export function normaliseSupplierDealSummary(summary?: SupplierDealSummary) {
+    return {
+        total: summary?.total ?? summary?.totalDeals,
+        active: summary?.active ?? summary?.activeDeals,
+        expired: summary?.expired ?? summary?.expiredDeals,
+        within30Days: summary?.expiring?.within30Days ?? summary?.expiring30Days,
+        within14Days: summary?.expiring?.within14Days ?? summary?.expiring14Days,
+        within7Days: summary?.expiring?.within7Days ?? summary?.expiring7Days,
+        within1Days: summary?.expiring?.within1Days ?? summary?.expiring1Day,
+    };
 }
 
 export interface GetSupplierDealSummaryResponse {

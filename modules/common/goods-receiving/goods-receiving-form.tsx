@@ -63,6 +63,14 @@ import {
     DialogTitle,
 } from '@/components/ui/dialog';
 import { useGetSupplierInvoiceById, useGetSupplierInvoiceList } from '@/api-queries/supplier-invoices';
+import { useCalculateRebate } from '@/api-queries/goods-receiving/supplier-allowances';
+import type { RebateCalculationResponse } from '@/api-queries/goods-receiving/supplier-allowances';
+import {
+    useGetGrvPriceMatch,
+    useApproveGrvPriceMatch,
+    useDisputeGrvPriceMatch,
+} from '@/api-queries/goods-receiving/supplier-commitments';
+import type { GrvPriceMatchDetails, GrvPriceMatchItem } from '@/api-queries/goods-receiving/supplier-commitments';
 
 // 3067/3079: an unknown barcode queued during GRV building. Added via add-temp-item
 // against the created GRV id once the GRV is submitted. clientDocumentId is stable
@@ -134,6 +142,18 @@ const columns = [
     },
 ];
 
+// 3141: visual styling for the GRV price-match status values.
+const GRV_PRICE_MATCH_STATUS_CLASS: Record<string, string> = {
+    MATCHED: 'text-emerald-700',
+    WARNING: 'text-amber-600',
+    APPROVAL_REQUIRED: 'text-amber-700 font-semibold',
+    CLAIM_REQUIRED: 'text-blue-700 font-semibold',
+    DISPUTED: 'text-red-600 font-semibold',
+};
+
+const priceMatchStatusClass = (status: string) =>
+    `rounded bg-muted px-1 py-0.5 ${GRV_PRICE_MATCH_STATUS_CLASS[status] ?? 'text-muted-foreground'}`;
+
 interface GoodsReceivingFormProps {
     onClose: () => void;
     grvId?: string | null;
@@ -141,6 +161,10 @@ interface GoodsReceivingFormProps {
 
 export default function GoodsReceivingForm({ onClose, grvId: initialGrvId }: GoodsReceivingFormProps) {
     const createGRV = useCreateGoodsReceiving();
+
+    // 3141: the price-match endpoint is creditor-scoped, so the panel is only shown
+    // for company (creditor) GRVs, not debtor goods-receiving.
+    const isCompanyDebtorUser = useAuthUser((state) => state.user?.userType) === 'COMPANY-DEBTOR-USER';
 
     // Edit mode: open an already-created GRV to load + resolve its unresolved temp items.
     const [currentGrvId, setCurrentGrvId] = useState<string | null>(initialGrvId ?? null);
@@ -274,6 +298,17 @@ export default function GoodsReceivingForm({ onClose, grvId: initialGrvId }: Goo
                 taxRateId: row.taxRateId || '',
                 taxName: row.taxName || '',
                 taxPercent: row.taxPercent || 0,
+                // 3044/3047/3141: rebate + price-match result returned by the server.
+                rebateAmount: row.rebateAmount,
+                effectiveUnitCost: row.effectiveUnitCost,
+                rebateBreakdown: row.rebateBreakdown,
+                expectedUnitCost: row.expectedUnitCost,
+                matchSource: row.matchSource,
+                costVarianceAmount: row.costVarianceAmount,
+                costVariancePercent: row.costVariancePercent,
+                priceMatchStatus: row.priceMatchStatus,
+                priceMatchNotes: row.priceMatchNotes,
+                supplierDealId: row.supplierDealId,
             })),
         });
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -445,9 +480,7 @@ export default function GoodsReceivingForm({ onClose, grvId: initialGrvId }: Goo
 
     return (
         <div className={COLOR_CODES_FOR_INVOICE_FORMS?.GRV}>
-            <h1 className="px-4 py-2 text-2xl font-bold">
-                Goods Received Voucher{isEditMode ? ' - Open GRV' : ''}
-            </h1>
+            <h1 className="px-4 py-2 text-2xl font-bold">Goods Received Voucher{isEditMode ? ' - Open GRV' : ''}</h1>
 
             <Form {...form}>
                 <form onSubmit={form.handleSubmit(onSubmit)}>
@@ -491,24 +524,31 @@ export default function GoodsReceivingForm({ onClose, grvId: initialGrvId }: Goo
                 </div>
             </Form>
 
+            {/* 3141: price-match result for an existing GRV (edit mode). */}
+            {isEditMode && currentGrvId && !isCompanyDebtorUser && (
+                <GrvPriceMatchPanel grvId={currentGrvId} onRefreshGrv={() => grvQuery.refetch()} />
+            )}
+
             {showClaimPrintPrompt && (
-                <Dialog open={showClaimPrintPrompt} onOpenChange={(open) => !open && handleClaimPrintPromptAnswer(false)}>
+                <Dialog
+                    open={showClaimPrintPrompt}
+                    onOpenChange={(open) => !open && handleClaimPrintPromptAnswer(false)}
+                >
                     <DialogContent className="max-w-md">
                         <DialogHeader>
                             <DialogTitle>Supplier Deal Detected</DialogTitle>
                         </DialogHeader>
 
                         <div className="py-2 text-sm text-gray-700">
-                            An active supplier deal was found on the selected items. Do you want to raise this as a claim?
+                            An active supplier deal was found on the selected items. Do you want to raise this as a
+                            claim?
                         </div>
 
                         <DialogFooter className="flex justify-end gap-2">
                             <Button variant="outline" onClick={() => handleClaimPrintPromptAnswer(false)}>
                                 No
                             </Button>
-                            <Button onClick={() => handleClaimPrintPromptAnswer(true)}>
-                                Yes, Raise Claim
-                            </Button>
+                            <Button onClick={() => handleClaimPrintPromptAnswer(true)}>Yes, Raise Claim</Button>
                         </DialogFooter>
                     </DialogContent>
                 </Dialog>
@@ -521,17 +561,13 @@ export default function GoodsReceivingForm({ onClose, grvId: initialGrvId }: Goo
                             <DialogTitle>Print Invoice</DialogTitle>
                         </DialogHeader>
 
-                        <div className="py-2 text-sm text-gray-700">
-                            Do you want to print the invoice?
-                        </div>
+                        <div className="py-2 text-sm text-gray-700">Do you want to print the invoice?</div>
 
                         <DialogFooter className="flex justify-end gap-2">
                             <Button variant="outline" onClick={() => handlePrintPromptAnswer(false)}>
                                 No
                             </Button>
-                            <Button onClick={() => handlePrintPromptAnswer(true)}>
-                                Yes, Print
-                            </Button>
+                            <Button onClick={() => handlePrintPromptAnswer(true)}>Yes, Print</Button>
                         </DialogFooter>
                     </DialogContent>
                 </Dialog>
@@ -564,10 +600,7 @@ export default function GoodsReceivingForm({ onClose, grvId: initialGrvId }: Goo
             )}
 
             {/* 422 GRV_UNRESOLVED_BARCODE_ITEMS: show the returned unresolved item list */}
-            <Dialog
-                open={unresolved422Items !== null}
-                onOpenChange={(open) => !open && setUnresolved422Items(null)}
-            >
+            <Dialog open={unresolved422Items !== null} onOpenChange={(open) => !open && setUnresolved422Items(null)}>
                 <DialogContent className="max-w-md">
                     <DialogHeader>
                         <DialogTitle>Unresolved Barcode Items</DialogTitle>
@@ -829,7 +862,8 @@ function GRVDetailsForm() {
             return {
                 companyStockDetailId: invItem.companyStockDetailId,
                 companyTaxRateId: invItem.companyTaxRateId || invItem.CompanyStockDetail?.companyTaxRateId || '',
-                description: invItem.description || invItem.CompanyStockDetail?.description || invItem.skuCode || 'Product',
+                description:
+                    invItem.description || invItem.CompanyStockDetail?.description || invItem.skuCode || 'Product',
                 unitPrice,
                 originalUnitPrice: unitPrice,
                 quantity,
@@ -863,7 +897,7 @@ function GRVDetailsForm() {
             );
             form.setValue('email', details.CompanyCreditor?.emailAddress || '', { shouldValidate: true });
         }
-        
+
         form.setValue('supplierInvoiceNumber', details.invoiceNumber || '', { shouldValidate: true });
         mappedInvoiceRef.current = selectedInvoiceId;
         form.setValue('items', mappedItems, { shouldValidate: true });
@@ -901,14 +935,20 @@ function GRVDetailsForm() {
                 />
             </div>
             <div className="flex items-center gap-2">
-                <Label htmlFor="originalInvoiceDate" className="w-28 shrink-0 text-xs">Original Invoice Date</Label>
+                <Label htmlFor="originalInvoiceDate" className="w-28 shrink-0 text-xs">
+                    Original Invoice Date
+                </Label>
                 <FormField
                     control={form.control}
                     name="originalInvoiceDate"
                     render={({ field }) => (
                         <FormItem className="flex-grow">
                             <FormControl>
-                                <Input type="date" className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs" {...field} />
+                                <Input
+                                    type="date"
+                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                    {...field}
+                                />
                             </FormControl>
                             <FormMessage className="!-mt-2 !text-xs" />
                         </FormItem>
@@ -916,14 +956,22 @@ function GRVDetailsForm() {
                 />
             </div>
             <div className="flex items-center gap-2">
-                <Label htmlFor="grvCaptureDate" className="w-28 shrink-0 text-xs">GRV Capture Date</Label>
+                <Label htmlFor="grvCaptureDate" className="w-28 shrink-0 text-xs">
+                    GRV Capture Date
+                </Label>
                 <FormField
                     control={form.control}
                     name="grvCaptureDate"
                     render={({ field }) => (
                         <FormItem className="flex-grow">
                             <FormControl>
-                                <Input type="date" className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs" {...field} value={today} readOnly />
+                                <Input
+                                    type="date"
+                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                    {...field}
+                                    value={today}
+                                    readOnly
+                                />
                             </FormControl>
                             <FormMessage className="!-mt-2 !text-xs" />
                         </FormItem>
@@ -931,20 +979,28 @@ function GRVDetailsForm() {
                 />
             </div>
             <div className="flex items-center gap-2">
-                <Label htmlFor="receivedDate" className="w-28 shrink-0 text-xs">Received Date</Label>
+                <Label htmlFor="receivedDate" className="w-28 shrink-0 text-xs">
+                    Received Date
+                </Label>
                 <FormField
                     control={form.control}
                     name="receivedDate"
                     render={({ field }) => (
                         <FormItem className="flex-grow">
                             <FormControl>
-                                <Input type="date" className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs" {...field} value={today} readOnly />
+                                <Input
+                                    type="date"
+                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                    {...field}
+                                    value={today}
+                                    readOnly
+                                />
                             </FormControl>
                             <FormMessage className="!-mt-2 !text-xs" />
                         </FormItem>
                     )}
                 />
-            </div>  
+            </div>
 
             <div className="flex items-center gap-2">
                 <FormLabel className="w-28 shrink-0 text-xs">Delivery Method</FormLabel>
@@ -1071,12 +1127,21 @@ function GRVDetailsForm() {
             </div>
             <div className="flex items-center gap-2">
                 <FormLabel className="w-28 shrink-0 text-xs">Deliver To Name</FormLabel>
-                <FormField control={form.control} name="deliverToName" render={({ field }) => (
-                    <FormItem className="flex-grow">
-                        <FormControl><Input className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs" {...field} /></FormControl>
-                        <FormMessage className="!-mt-2 !text-xs" />
-                    </FormItem>
-                )} />
+                <FormField
+                    control={form.control}
+                    name="deliverToName"
+                    render={({ field }) => (
+                        <FormItem className="flex-grow">
+                            <FormControl>
+                                <Input
+                                    className="border-input h-7 rounded-md border bg-white px-2 py-1 text-xs"
+                                    {...field}
+                                />
+                            </FormControl>
+                            <FormMessage className="!-mt-2 !text-xs" />
+                        </FormItem>
+                    )}
+                />
             </div>
             <div className="space-y-2">
                 <FormLabel className="text-xs">Deliver To Address</FormLabel>
@@ -1143,9 +1208,23 @@ function TotalsForm() {
                     render={({ field }) => (
                         <FormItem className="flex-grow">
                             <FormControl>
-                                <RadioGroup onValueChange={(val) => field.onChange(val === 'yes')} value={field.value ? 'yes' : 'no'} className="flex space-x-4">
-                                    <FormItem className="flex items-center gap-3"><FormControl><RadioGroupItem value="yes" /></FormControl><FormLabel className="font-normal">Yes</FormLabel></FormItem>
-                                    <FormItem className="flex items-center gap-3"><FormControl><RadioGroupItem value="no" /></FormControl><FormLabel className="font-normal">No</FormLabel></FormItem>
+                                <RadioGroup
+                                    onValueChange={(val) => field.onChange(val === 'yes')}
+                                    value={field.value ? 'yes' : 'no'}
+                                    className="flex space-x-4"
+                                >
+                                    <FormItem className="flex items-center gap-3">
+                                        <FormControl>
+                                            <RadioGroupItem value="yes" />
+                                        </FormControl>
+                                        <FormLabel className="font-normal">Yes</FormLabel>
+                                    </FormItem>
+                                    <FormItem className="flex items-center gap-3">
+                                        <FormControl>
+                                            <RadioGroupItem value="no" />
+                                        </FormControl>
+                                        <FormLabel className="font-normal">No</FormLabel>
+                                    </FormItem>
                                 </RadioGroup>
                             </FormControl>
                             <FormMessage className="!-mt-2 !text-xs" />
@@ -1345,6 +1424,33 @@ function ItemsTable({
     const items = form.watch('items') || [];
     const invoiceLocked = !!form.watch('supplierInvoiceId');
 
+    // 3044/3047: best-effort rebate preview per line before the GRV is created. The
+    // rebate is calculated authoritatively on GRV create/update; this only shows the
+    // operator what to expect. Keyed by companyStockDetailId.
+    const calculateRebateMut = useCalculateRebate();
+    const [rebatePreviews, setRebatePreviews] = useState<Record<string, RebateCalculationResponse['data']>>({});
+
+    const refreshRebatePreview = async (companyStockDetailId: string, unitCost: number, quantity: number) => {
+        const creditorId = form.getValues('companyCreditorId') || '';
+        const warehouseId = form.getValues('warehouseId') || '';
+        if (!creditorId || !warehouseId || !companyStockDetailId) return;
+        try {
+            const res = await calculateRebateMut.mutateAsync({
+                companyCreditorId: creditorId,
+                companyStockDetailId,
+                companyWarehouseId: warehouseId,
+                unitCost,
+                quantity,
+                asOf: form.getValues('grvDate') || moment().format('YYYY-MM-DD'),
+            });
+            if (res?.data) {
+                setRebatePreviews((prev) => ({ ...prev, [companyStockDetailId]: res.data }));
+            }
+        } catch {
+            // Preview is best-effort; the authoritative rebate is applied on GRV create/update.
+        }
+    };
+
     useMemo(() => {
         const goodsTotal = items.reduce((sum, item) => sum + item.lineTotal, 0);
         const totalQuantity = items.reduce((sum, item) => sum + item.quantity + item.freeStock, 0);
@@ -1418,6 +1524,9 @@ function ItemsTable({
         form.setValue('items', [...currentItems, newItem]);
         setIsItemDialogOpen(false);
         setScannedBarcode('');
+
+        // 3044/3047: preview the supplier rebate for this line (best-effort).
+        void refreshRebatePreview(product.id, latestCost, quantity);
     };
 
     const handleSelectProduct = async (product: StockDetails) => {
@@ -1485,8 +1594,7 @@ function ItemsTable({
                             // 3078: baseStockQuantity (scannedPackageQuantity * baseQuantityPerScan)
                             // is the item quantity returned for a known scan.
                             const quantity =
-                                typeof result?.baseStockQuantity === 'number' &&
-                                result.baseStockQuantity > 0
+                                typeof result?.baseStockQuantity === 'number' && result.baseStockQuantity > 0
                                     ? result.baseStockQuantity
                                     : 1;
                             addProductToItems(product, quantity);
@@ -1508,7 +1616,9 @@ function ItemsTable({
                 onError: (error: any) => {
                     setIsScanning(false);
                     // Show the returned message; do not silently fall back to the product picker.
-                    toast.error(error?.response?.data?.message || 'Scan failed. Please retry or add the product manually.');
+                    toast.error(
+                        error?.response?.data?.message || 'Scan failed. Please retry or add the product manually.',
+                    );
                 },
             },
         );
@@ -1680,9 +1790,12 @@ function ItemsTable({
         // a follow-up so the entered quantity can never be reverted by an API hiccup.
         if ('quantity' in updates) {
             const companyCreditorId = form.getValues('companyCreditorId') || '';
-            if (!companyCreditorId) return;
-
             const committed = updatedItems[index] as GoodsReceivingCartItem;
+
+            // 3044/3047: keep the rebate preview in step with the new quantity (best-effort).
+            void refreshRebatePreview(committed.companyStockDetailId, committed.unitPrice, committed.quantity);
+
+            if (!companyCreditorId) return;
 
             getApplicableDiscount({
                 companyCreditorId,
@@ -1733,7 +1846,7 @@ function ItemsTable({
                 <div>
                     <div className="mb-2 flex w-full justify-end gap-2">
                         {invoiceLocked && (
-                            <span className="self-center text-xs text-muted-foreground">
+                            <span className="text-muted-foreground self-center text-xs">
                                 Items locked to the selected supplier invoice — quantity &amp; variance only.
                             </span>
                         )}
@@ -1743,8 +1856,7 @@ function ItemsTable({
                                     <span>
                                         <Button
                                             disabled={
-                                                invoiceLocked ||
-                                                (!form.watch('companyCreditorId') && !isCompanyDebtor)
+                                                invoiceLocked || (!form.watch('companyCreditorId') && !isCompanyDebtor)
                                             }
                                             onClick={() => setIsItemDialogOpen(true)}
                                             variant="outline"
@@ -1767,8 +1879,8 @@ function ItemsTable({
                     </div>
                     {grvId && unresolvedItems.length > 0 && (
                         <div className="mb-2 rounded-md border border-red-200 bg-red-50 p-2 text-xs text-red-700">
-                            {unresolvedItems.length} unresolved temporary barcode item(s) on this GRV. Link or create the
-                            product for each — the final GRV action stays locked while these remain.
+                            {unresolvedItems.length} unresolved temporary barcode item(s) on this GRV. Link or create
+                            the product for each — the final GRV action stays locked while these remain.
                         </div>
                     )}
                     <Table>
@@ -1788,6 +1900,8 @@ function ItemsTable({
                                         onUpdate={updateItem}
                                         onRemove={removeItem}
                                         locked={invoiceLocked}
+                                        rebatePreview={rebatePreviews[item.companyStockDetailId]}
+                                        currencySymbol={currencySymbol}
                                     />
 
                                     <FormField
@@ -1907,19 +2021,20 @@ function ItemsTable({
                     />
                 </div>
 
-                {(isItemDialogOpen || scannedBarcode || linkResolveTarget) && (!invoiceLocked || !!linkResolveTarget) && (
-                    <ProductSelection
-                        isOpen={isItemDialogOpen || !!linkResolveTarget}
-                        onClose={onProductSelectionClose}
-                        onSelectProduct={handleSelectProduct}
-                        companyDebtorId={companyCreditorId}
-                        key={companyCreditorId}
-                        isOnline={isOnline}
-                        scannedBarcode={scannedBarcode}
-                        setScannedBarcode={setScannedBarcode}
-                        isGRV={true}
-                    />
-                )}
+                {(isItemDialogOpen || scannedBarcode || linkResolveTarget) &&
+                    (!invoiceLocked || !!linkResolveTarget) && (
+                        <ProductSelection
+                            isOpen={isItemDialogOpen || !!linkResolveTarget}
+                            onClose={onProductSelectionClose}
+                            onSelectProduct={handleSelectProduct}
+                            companyDebtorId={companyCreditorId}
+                            key={companyCreditorId}
+                            isOnline={isOnline}
+                            scannedBarcode={scannedBarcode}
+                            setScannedBarcode={setScannedBarcode}
+                            isGRV={true}
+                        />
+                    )}
 
                 {pendingTempItems.length > 0 && (
                     <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3">
@@ -1933,11 +2048,16 @@ function ItemsTable({
                         </div>
                         <div className="mt-2 space-y-1">
                             {pendingTempItems.map((item) => (
-                                <div key={item.clientDocumentId} className="flex items-center justify-between gap-2 text-sm">
+                                <div
+                                    key={item.clientDocumentId}
+                                    className="flex items-center justify-between gap-2 text-sm"
+                                >
                                     <span className="font-mono text-xs font-medium text-amber-900">{item.barcode}</span>
                                     <span className="flex-1 truncate text-amber-800">
                                         {item.description || 'No description'}
-                                        {item.unitPrice != null ? ` · ${currencySymbol}${item.unitPrice.toFixed(2)}` : ''}
+                                        {item.unitPrice != null
+                                            ? ` · ${currencySymbol}${item.unitPrice.toFixed(2)}`
+                                            : ''}
                                     </span>
                                     <span className="text-amber-800">Qty {item.quantity}</span>
                                     <Button
@@ -2007,7 +2127,11 @@ function ItemsTable({
                         <Button type="button" variant="outline" onClick={() => setUnknownBarcode('')}>
                             Skip
                         </Button>
-                        <Button type="button" className="bg-blue-600 hover:bg-blue-700" onClick={handleQueuePendingBarcodeItem}>
+                        <Button
+                            type="button"
+                            className="bg-blue-600 hover:bg-blue-700"
+                            onClick={handleQueuePendingBarcodeItem}
+                        >
                             Add as Temporary Item
                         </Button>
                     </DialogFooter>
@@ -2078,8 +2202,8 @@ function ItemsTable({
                             />
                         </div>
                         <div className="rounded-md border border-blue-200 bg-blue-50 p-2 text-xs text-blue-700">
-                            3224: actions requiring supervisor approval stay unresolved until a supervisor approves via the
-                            popup, then the same request is resent with the approval token.
+                            3224: actions requiring supervisor approval stay unresolved until a supervisor approves via
+                            the popup, then the same request is resent with the approval token.
                         </div>
                     </div>
                     <DialogFooter className="gap-2">
@@ -2126,18 +2250,29 @@ function ProductList({
     onUpdate,
     onRemove,
     locked = false,
+    rebatePreview,
+    currencySymbol = '',
 }: {
     item: GoodsReceivingCartItem;
     index: number;
     onUpdate: (index: number, updates: Partial<GoodsReceivingCartItem>) => void;
     onRemove: (index: number) => void;
     locked?: boolean;
+    rebatePreview?: RebateCalculationResponse['data'];
+    currencySymbol?: string;
 }) {
     const [showSellingPrice, setShowSellingPrice] = useState(!!item.companyStockPricingTypeId);
     const companyStockPricingTypes = useCompanyStockPricingTypeList({})?.data?.data?.rows;
-    console.log("item",item)
     const isInvoiceProduct = item.invoicedQuantity != null || !!item.sourceSupplierInvoiceId || locked;
     const maxQuantity = isInvoiceProduct && item.invoicedQuantity != null ? item.invoicedQuantity : undefined;
+
+    // 3044/3047: prefer the value returned by the server (on an existing GRV) and fall
+    // back to the live calculate preview for a line being built.
+    const rebateAmount = item.rebateAmount ?? rebatePreview?.rebateAmount;
+    const effectiveUnitCost = item.effectiveUnitCost ?? rebatePreview?.effectiveUnitCost;
+    const expectedUnitCost = item.expectedUnitCost ?? rebatePreview?.expectedUnitCost ?? null;
+    const priceMatchStatus = item.priceMatchStatus ?? rebatePreview?.priceMatchStatus;
+    const hasRebateInfo = rebateAmount != null || effectiveUnitCost != null || priceMatchStatus != null;
     const handleSellingPriceToggle = (checked: boolean) => {
         if (locked) return;
         setShowSellingPrice(checked);
@@ -2163,7 +2298,34 @@ function ProductList({
         <>
             <TableRow>
                 <TableCell>{item.code}</TableCell>
-                <TableCell>{item.description}</TableCell>
+                <TableCell>
+                    <div>{item.description}</div>
+                    {hasRebateInfo && (
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px]">
+                            {rebateAmount != null && (
+                                <span className="font-medium text-emerald-700">
+                                    Rebate {currencySymbol}
+                                    {Number(rebateAmount).toFixed(2)}
+                                </span>
+                            )}
+                            {effectiveUnitCost != null && (
+                                <span className="text-emerald-700">
+                                    Net cost {currencySymbol}
+                                    {Number(effectiveUnitCost).toFixed(2)}
+                                </span>
+                            )}
+                            {expectedUnitCost != null && (
+                                <span className="text-muted-foreground">
+                                    Expected {currencySymbol}
+                                    {Number(expectedUnitCost).toFixed(2)}
+                                </span>
+                            )}
+                            {priceMatchStatus && (
+                                <span className={priceMatchStatusClass(priceMatchStatus)}>{priceMatchStatus}</span>
+                            )}
+                        </div>
+                    )}
+                </TableCell>
                 <TableCell>{(item.originalUnitPrice || item.unitPrice).toFixed(2)}</TableCell>
                 <TableCell>
                     <Input
@@ -2261,7 +2423,11 @@ function ProductList({
                 <TableCell>{((item.lineTotal || 0) * ((item.taxPercent || 0) / 100)).toFixed(2)}</TableCell>
                 <TableCell>
                     <div className="flex items-center justify-center">
-                        <Checkbox checked={showSellingPrice} disabled={locked} onCheckedChange={handleSellingPriceToggle} />
+                        <Checkbox
+                            checked={showSellingPrice}
+                            disabled={locked}
+                            onCheckedChange={handleSellingPriceToggle}
+                        />
                     </div>
                 </TableCell>
                 <TableCell>
@@ -2374,5 +2540,269 @@ function ProductList({
                 </TableRow>
             )}
         </>
+    );
+}
+
+// 3141: GRV price-matching and claims. Shows the complete price-match result returned
+// for a GRV and lets the operator approve or dispute a cost variance. The original GRV
+// cost and tax are never modified by the rebate-adjusted values shown here. Approve /
+// dispute may answer 428 APPROVAL_REQUIRED; the same request is then resent with the
+// supervisor approval token (sent as the X-Approval-Token header by the API layer).
+function GrvPriceMatchPanel({ grvId, onRefreshGrv }: { grvId: string; onRefreshGrv?: () => void }) {
+    const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
+    const { data, isLoading, refetch } = useGetGrvPriceMatch(grvId);
+    const approveMut = useApproveGrvPriceMatch();
+    const disputeMut = useDisputeGrvPriceMatch();
+
+    // 3224: owns its own approval cycle so it does not clash with the barcode-resolve one.
+    const { approval, openApproval, closeApproval, setApproval } = useApprovalRequired();
+    const pendingRef = useRef<{ action: 'approve' | 'dispute'; reason: string } | null>(null);
+
+    const [action, setAction] = useState<'approve' | 'dispute' | null>(null);
+    const [reason, setReason] = useState('');
+
+    const fmt = (value?: number | null) => `${currencySymbol}${Number(value ?? 0).toFixed(2)}`;
+
+    const run = async (actionType: 'approve' | 'dispute', reasonText: string, approvalToken?: string) => {
+        const mut = actionType === 'approve' ? approveMut : disputeMut;
+        try {
+            const res = await mut.mutateAsync({ goodsReceivingOrderId: grvId, reason: reasonText, approvalToken });
+            if (res?.success === false) {
+                toast.error(res.message || 'Action failed');
+                return;
+            }
+            toast.success(actionType === 'approve' ? 'Price variance approved' : 'Price variance disputed');
+            pendingRef.current = null;
+            setAction(null);
+            setReason('');
+            await refetch();
+            onRefreshGrv?.();
+        } catch (error) {
+            const info = isApprovalRequiredError(error);
+            if (info) {
+                pendingRef.current = { action: actionType, reason: reasonText };
+                setApproval({
+                    ...info,
+                    actionLabel: actionType === 'approve' ? 'Approve Price Variance' : 'Dispute Price Variance',
+                });
+            } else {
+                // @ts-ignore
+                toast.error(error?.response?.data?.message || 'Action failed');
+            }
+        }
+    };
+
+    const handleApproved = (token: string) => {
+        const pending = pendingRef.current;
+        if (!pending) {
+            closeApproval();
+            return;
+        }
+        void run(pending.action, pending.reason, token);
+    };
+
+    const handleConfirm = () => {
+        if (!action) return;
+        if (!reason.trim()) {
+            toast.error('Reason is required');
+            return;
+        }
+        void run(action, reason.trim());
+    };
+
+    if (isLoading) {
+        return <div className="text-muted-foreground mx-4 mt-4 text-xs">Loading price-match result…</div>;
+    }
+
+    const details: GrvPriceMatchDetails | undefined = data?.data;
+    if (!details) return null;
+
+    const lines: GrvPriceMatchItem[] = details.items || details.rows || [];
+    const busy = approveMut.isPending || disputeMut.isPending;
+    const actionable = !!details.priceMatchStatus && details.priceMatchStatus !== 'MATCHED';
+
+    return (
+        <div className="mx-4 mt-4 rounded-md border p-3">
+            <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-gray-700">Price Match &amp; Rebate</h3>
+                {details.priceMatchStatus && (
+                    <span className={priceMatchStatusClass(details.priceMatchStatus)}>{details.priceMatchStatus}</span>
+                )}
+            </div>
+
+            <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs md:grid-cols-4">
+                <div>
+                    Gross Invoice Value: <span className="font-medium">{fmt(details.grossValue)}</span>
+                </div>
+                <div>
+                    Rebate / Allowance: <span className="font-medium text-emerald-700">{fmt(details.rebateValue)}</span>
+                </div>
+                <div>
+                    Net Payable: <span className="font-medium">{fmt(details.netPayableValue)}</span>
+                </div>
+                <div>
+                    Calculated:{' '}
+                    <span className="font-medium">
+                        {details.rebateCalculatedAt
+                            ? moment(details.rebateCalculatedAt).format('YYYY-MM-DD HH:mm')
+                            : '-'}
+                    </span>
+                </div>
+                {details.supplierPurchaseCommitmentId && (
+                    <div className="col-span-2">
+                        Commitment:{' '}
+                        <span className="font-mono text-[11px]">{details.supplierPurchaseCommitmentId}</span>
+                    </div>
+                )}
+            </div>
+
+            {lines.length > 0 && (
+                <div className="mt-3 overflow-x-auto">
+                    <Table>
+                        <TableHeader>
+                            <TableRow>
+                                <TableHead>Item</TableHead>
+                                <TableHead>Unit Cost</TableHead>
+                                <TableHead>Expected</TableHead>
+                                <TableHead>Effective Cost</TableHead>
+                                <TableHead>Variance</TableHead>
+                                <TableHead>Rebate</TableHead>
+                                <TableHead>Source</TableHead>
+                                <TableHead>Status</TableHead>
+                            </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                            {lines.map((line, idx) => {
+                                const variance = line.costVarianceAmount ?? 0;
+                                return (
+                                    <TableRow key={line.companyStockDetailId || `pm-${idx}`}>
+                                        <TableCell className="font-mono text-[11px]">
+                                            {line.companyStockDetailId || '-'}
+                                        </TableCell>
+                                        <TableCell>{fmt(line.unitCost)}</TableCell>
+                                        <TableCell>
+                                            {line.expectedUnitCost != null ? fmt(line.expectedUnitCost) : '-'}
+                                        </TableCell>
+                                        <TableCell>
+                                            {line.effectiveUnitCost != null ? fmt(line.effectiveUnitCost) : '-'}
+                                        </TableCell>
+                                        <TableCell
+                                            className={
+                                                variance === 0
+                                                    ? ''
+                                                    : variance > 0
+                                                      ? 'font-semibold text-red-600'
+                                                      : 'text-green-600'
+                                            }
+                                        >
+                                            {variance === 0
+                                                ? fmt(0)
+                                                : `${variance > 0 ? '+' : ''}${fmt(variance)} (${Number(
+                                                      line.costVariancePercent ?? 0,
+                                                  ).toFixed(1)}%)`}
+                                        </TableCell>
+                                        <TableCell className="align-top text-emerald-700">
+                                            <div>{line.rebateAmount != null ? fmt(line.rebateAmount) : '-'}</div>
+                                            {!!line.rebateBreakdown?.length && (
+                                                <div className="mt-0.5 space-y-0.5">
+                                                    {line.rebateBreakdown.map((entry, bIdx) => (
+                                                        <div
+                                                            key={entry.allowanceId || `${bIdx}`}
+                                                            className="text-muted-foreground text-[10px] font-normal"
+                                                        >
+                                                            {entry.allowanceName || entry.allowanceCode || 'Allowance'}
+                                                            {entry.amount != null
+                                                                ? `: ${fmt(entry.amount)}`
+                                                                : entry.value != null
+                                                                  ? `: ${fmt(entry.value)}`
+                                                                  : ''}
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </TableCell>
+                                        <TableCell>{line.matchSource || '-'}</TableCell>
+                                        <TableCell>
+                                            {line.priceMatchStatus ? (
+                                                <span className={priceMatchStatusClass(line.priceMatchStatus)}>
+                                                    {line.priceMatchStatus}
+                                                </span>
+                                            ) : (
+                                                '-'
+                                            )}
+                                        </TableCell>
+                                    </TableRow>
+                                );
+                            })}
+                        </TableBody>
+                    </Table>
+                </div>
+            )}
+
+            {actionable && (
+                <div className="mt-3 flex justify-end gap-2">
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => {
+                            setAction('dispute');
+                            setReason('');
+                        }}
+                    >
+                        Dispute
+                    </Button>
+                    <Button
+                        type="button"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => {
+                            setAction('approve');
+                            setReason('');
+                        }}
+                    >
+                        Approve Variance
+                    </Button>
+                </div>
+            )}
+
+            <Dialog open={!!action} onOpenChange={(open) => !open && setAction(null)}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle>
+                            {action === 'approve' ? 'Approve Price Variance' : 'Dispute Price Variance'}
+                        </DialogTitle>
+                    </DialogHeader>
+                    <div className="space-y-2">
+                        <Label className="text-xs">Reason</Label>
+                        <Textarea
+                            value={reason}
+                            onChange={(e) => setReason(e.target.value)}
+                            rows={3}
+                            placeholder="Enter a reason"
+                        />
+                    </div>
+                    <DialogFooter className="gap-2">
+                        <Button type="button" variant="outline" onClick={() => setAction(null)}>
+                            Cancel
+                        </Button>
+                        <Button type="button" disabled={busy} onClick={handleConfirm}>
+                            {busy ? 'Submitting…' : 'Confirm'}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            <ApprovalDialog
+                open={openApproval}
+                onClose={closeApproval}
+                approvalRequestId={approval?.approvalRequestId}
+                allowedMethods={approval?.allowedMethods}
+                actionLabel={approval?.actionLabel}
+                approverGroupName={approval?.approverGroupName}
+                onApproved={handleApproved}
+            />
+        </div>
     );
 }
