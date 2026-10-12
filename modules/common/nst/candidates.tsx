@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { TooltipProvider, Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
-import { Box, Eye, Plus, QrCode } from 'lucide-react';
+import { Box, Eye, PackageX, Plus, QrCode } from 'lucide-react';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -36,12 +36,14 @@ import NSTExistingAllocationsDialog from './nst-existing-allocations-dialog';
 import { useDebtorList } from '@/api-queries/debtor';
 
 // Tabs per the spec: the batch lookup is a fuzzy 30-day window, grouped by kind. Damaged
-// stock is excluded here entirely — the manual rules drive damaged allocations.
-type CandidateTab = 'NEAR_EXPIRY' | 'EXPIRED' | 'ALL';
+// stock is a separate manual flow — it is not returned by the candidates endpoint — so the
+// Damaged tab shows a "Mark Damaged Stock" action instead of candidate rows.
+type CandidateTab = 'NEAR_EXPIRY' | 'EXPIRED' | 'ALL' | 'DAMAGED';
 const CANDIDATE_TABS: { value: CandidateTab; label: string }[] = [
     { value: 'NEAR_EXPIRY', label: 'Near Expiry' },
     { value: 'EXPIRED', label: 'Expired' },
     { value: 'ALL', label: 'All' },
+    { value: 'DAMAGED', label: 'Damaged Stock' },
 ];
 const DEFAULT_MAX_DAYS = '30';
 
@@ -71,17 +73,19 @@ const NSTCandidates = () => {
     const [viewAllocationsFor, setViewAllocationsFor] = useState<DispositionCandidate | null>(null);
     // True when the form was opened on a batch that already has an allocation.
     const [isAllocateMore, setIsAllocateMore] = useState(false);
+    // True when the form is the manual "Mark Damaged Stock" flow rather than a candidate.
+    const [isDamagedMode, setIsDamagedMode] = useState(false);
 
     const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data?.rows;
 
     // Omit companyDebtorId for company-level inventory, otherwise scope to the store.
-    // 'ALL' sends no dispositionType so the window contains near-expiry and expired alike.
+    // The Damaged tab does not use the candidates endpoint, so it falls back to ALL.
+    const candidateType: 'NEAR_EXPIRY' | 'EXPIRED' | 'ALL' =
+        appliedFilters.tab === 'DAMAGED' ? 'ALL' : appliedFilters.tab;
     const query = useGetDispositionCandidates({
         maxDays: Number(appliedFilters.maxDays) || 30,
         ...(appliedFilters?.companyDebtorId ? { companyDebtorId: appliedFilters.companyDebtorId } : {}),
-        ...(appliedFilters?.tab && appliedFilters.tab !== 'ALL'
-            ? { dispositionType: appliedFilters.tab as any }
-            : {}),
+        dispositionType: candidateType,
     });
 
     // Single list call so the action column knows whether the batch is already allocated.
@@ -331,71 +335,110 @@ const NSTCandidates = () => {
         setAppliedFilters({ search: '', tab: 'NEAR_EXPIRY', companyDebtorId: '', maxDays: DEFAULT_MAX_DAYS });
     };
 
+    const canCreate = hasPermission(
+        userGroupPermissions,
+        SYSTEM_MODULES.STOCK.MAINTENANCE.NST_MANAGEMENT.WORKSPACE.code,
+        [SYSTEM_PERMISSIONS.CREATE],
+    );
+
+    const openDamagedForm = () => {
+        if (!canCreate) {
+            setIsPermissionDeniedOpen(true);
+            return;
+        }
+        setIsDamagedMode(true);
+        setSelectedCandidate(null);
+        setIsAllocateMore(false);
+        setOpen(true);
+    };
+
+    const tabsBar = (
+        <div className="bg-background flex items-center gap-1 rounded-lg border p-0.5">
+            {CANDIDATE_TABS.map((t) => (
+                <Button
+                    key={t.value}
+                    type="button"
+                    size="sm"
+                    variant={filters.tab === t.value ? 'default' : 'ghost'}
+                    className="h-6 px-3 text-xs"
+                    onClick={() => setFilters({ ...filters, tab: t.value })}
+                >
+                    {t.label}
+                </Button>
+            ))}
+        </div>
+    );
+
     return (
         <PageLoader isLoading={isLoading}>
             <div className="space-y-2 p-3">
-                <div className="text-lg font-bold">NST Discount Recommendations</div>
+                <div className="text-lg font-bold">Discounted Stock</div>
 
-                <DataTable
-                    query={query}
-                    data={filtered}
-                    columns={columns}
-                    pagination={pagination}
-                    setPagination={setPagination}
-                    totalRowCount={totalRowCount}
-                >
-                    <div className="flex items-center justify-between">
-                        <div className="flex w-full items-center gap-2">
-                            {/* Kind tabs: near-expiry / expired / both (30 day window). */}
-                            <div className="flex items-center gap-1 rounded-lg border bg-background p-0.5">
-                                {CANDIDATE_TABS.map((t) => (
-                                    <Button
-                                        key={t.value}
-                                        type="button"
-                                        size="sm"
-                                        variant={filters.tab === t.value ? 'default' : 'ghost'}
-                                        className="h-6 px-3 text-xs"
-                                        onClick={() => setFilters({ ...filters, tab: t.value })}
-                                    >
-                                        {t.label}
-                                    </Button>
-                                ))}
-                            </div>
-                            <Input
-                                placeholder="Search product..."
-                                value={filters.search}
-                                onChange={(e) => setFilters({ ...filters, search: e.target.value })}
-                                onKeyDown={(e) => e.key === 'Enter' && applyFilters()}
-                                className="!max-w-sm"
-                            />
-                            <SelectPopover
-                                title="store"
-                                selectedValue={filters.companyDebtorId || null}
-                                options={(debtors || []).map((d) => ({ value: d.id, label: d.name }))}
-                                onSelect={(v) => setFilters({ ...filters, companyDebtorId: v || '' })}
-                            />
-                            <Input
-                                type="number"
-                                min={1}
-                                placeholder="Max days"
-                                value={filters.maxDays}
-                                onChange={(e) => setFilters({ ...filters, maxDays: e.target.value })}
-                                onKeyDown={(e) => e.key === 'Enter' && applyFilters()}
-                                className="!max-w-28"
-                            />
-                            <FilterActionButtons
-                                onApplyFilters={applyFilters}
-                                onClearClick={clearFilters}
-                                showClearButton={
-                                    !!appliedFilters.search ||
-                                    appliedFilters.tab !== 'NEAR_EXPIRY' ||
-                                    !!appliedFilters.companyDebtorId ||
-                                    appliedFilters.maxDays !== DEFAULT_MAX_DAYS
-                                }
-                            />
+                {appliedFilters.tab === 'DAMAGED' ? (
+                    <div className="space-y-3">
+                        {tabsBar}
+                        <div className="flex flex-col items-center justify-center gap-3 rounded-md border border-dashed p-10 text-center">
+                            <PackageX className="h-8 w-8 text-red-500" />
+                            <div className="text-sm font-medium">Damaged Stock</div>
+                            <p className="text-muted-foreground max-w-md text-xs">
+                                Damaged stock is not generated from near-expiry candidates. Select the product/batch,
+                                enter the damaged quantity and a reason, attach photos if needed, then create the
+                                discounted allocation.
+                            </p>
+                            <Button onClick={openDamagedForm} className="flex items-center gap-1">
+                                <Plus className="h-4 w-4" /> Mark Damaged Stock
+                            </Button>
                         </div>
                     </div>
-                </DataTable>
+                ) : (
+                    <DataTable
+                        query={query}
+                        data={filtered}
+                        columns={columns}
+                        pagination={pagination}
+                        setPagination={setPagination}
+                        totalRowCount={totalRowCount}
+                    >
+                        <div className="flex items-center justify-between">
+                            <div className="flex w-full items-center gap-2">
+                                {/* Kind tabs: near-expiry / expired / both (30 day window). */}
+                                {tabsBar}
+                                <Input
+                                    placeholder="Search product..."
+                                    value={filters.search}
+                                    onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+                                    onKeyDown={(e) => e.key === 'Enter' && applyFilters()}
+                                    className="!max-w-sm"
+                                />
+                                <SelectPopover
+                                    title="store"
+                                    selectedValue={filters.companyDebtorId || null}
+                                    options={(debtors || []).map((d) => ({ value: d.id, label: d.name }))}
+                                    onSelect={(v) => setFilters({ ...filters, companyDebtorId: v || '' })}
+                                />
+                                <Input
+                                    type="number"
+                                    min={1}
+                                    placeholder="Max days"
+                                    value={filters.maxDays}
+                                    onChange={(e) => setFilters({ ...filters, maxDays: e.target.value })}
+                                    onKeyDown={(e) => e.key === 'Enter' && applyFilters()}
+                                    className="!max-w-28"
+                                />
+                                <FilterActionButtons
+                                    onApplyFilters={applyFilters}
+                                    onClearClick={clearFilters}
+                                    showClearButton={
+                                        !!appliedFilters.search ||
+                                        appliedFilters.tab !== 'NEAR_EXPIRY' ||
+                                        !!appliedFilters.companyDebtorId ||
+                                        appliedFilters.maxDays !== DEFAULT_MAX_DAYS
+                                    }
+                                />
+                            </div>
+                        </div>
+                    </DataTable>
+                )}
             </div>
 
             {open && (
@@ -405,6 +448,7 @@ const NSTCandidates = () => {
                         setOpen(false);
                         setSelectedCandidate(null);
                         setIsAllocateMore(false);
+                        setIsDamagedMode(false);
                     }}
                     // Re-read the recommendations and the active allocations so a batch
                     // that is now fully allocated disappears instead of offering Allocate.
@@ -414,8 +458,9 @@ const NSTCandidates = () => {
                     }}
                     companyDebtorId={appliedFilters.companyDebtorId || undefined}
                     preselectedCandidate={selectedCandidate}
-                    candidateMode
+                    candidateMode={!isDamagedMode}
                     allocateMore={isAllocateMore}
+                    presetDispositionType={isDamagedMode ? 'DAMAGED' : undefined}
                 />
             )}
 

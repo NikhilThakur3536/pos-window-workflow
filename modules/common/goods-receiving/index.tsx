@@ -252,7 +252,7 @@ const GoodsReceiving = () => {
                         </DropdownMenuContent>
                     </DropdownMenu>
 
-                            <Button
+                            {/* <Button
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => onEditGrv(row.original.id)}
@@ -260,7 +260,7 @@ const GoodsReceiving = () => {
                                 title="Open GRV to resolve temporary barcode items"
                             >
                                 <Link2 className="h-4 w-4" /> Resolve
-                            </Button>
+                            </Button> */}
         </div>
     ),
 },

@@ -829,7 +829,7 @@ export const getMenuData = (
                                                           icon: Clock,
                                                       },
                                                       {
-                                                          label: 'Near-Expiry Candidates',
+                                                          label: 'Discounted Stock',
                                                           href: '/processing/nst/candidates',
                                                           icon: CalendarClock,
                                                       },
@@ -2057,7 +2057,7 @@ export const getMenuData = (
                                                           icon: Clock,
                                                       },
                                                       {
-                                                          label: 'Near-Expiry Candidates',
+                                                          label: 'Discounted Stock',
                                                           href: '/processing/nst/candidates',
                                                           icon: CalendarClock,
                                                       },

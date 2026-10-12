@@ -75,7 +75,7 @@ const buildExactPromotionPayload = (
         startDate: values.startDate,
         endDate: values.endDate,
         timezone: (values as PromotionCreateSchema).timezone,
-        status: values.status,
+        status: 'ACTIVE',
         cashOnly: values.cashOnly,
         loyaltyOnly: values.loyaltyOnly,
         qualifyingItemsRule: values.qualifyingItemsRule,

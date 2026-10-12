@@ -29,13 +29,32 @@ import { useDebtorList } from '@/api-queries/debtor';
 
 const statusColor: Record<string, string> = {
     ACTIVE: 'bg-green-100 text-green-700',
+    DRAFT: 'bg-amber-100 text-amber-700',
     PENDING_APPROVAL: 'bg-amber-100 text-amber-700',
-    APPROVED: 'bg-blue-100 text-blue-700',
+    APPROVED: 'bg-emerald-100 text-emerald-700',
     REJECTED: 'bg-red-100 text-red-700',
     CANCELLED: 'bg-gray-200 text-gray-600',
     WRITTEN_OFF: 'bg-purple-100 text-purple-700',
     RETURNED: 'bg-yellow-100 text-yellow-700',
     SOLD: 'bg-teal-100 text-teal-700',
+    SOLD_OUT: 'bg-slate-200 text-slate-700',
+};
+
+// Spec vocabulary: DRAFT / PENDING_APPROVAL read as "Approval Pending" (actions disabled),
+// ACTIVE / APPROVED read as "Ready for Sale", SOLD_OUT as "Sold Out" (Sell hidden).
+const statusLabel = (s?: string): string => {
+    switch (s) {
+        case 'DRAFT':
+        case 'PENDING_APPROVAL':
+            return 'Approval Pending';
+        case 'ACTIVE':
+        case 'APPROVED':
+            return 'Ready for Sale';
+        case 'SOLD_OUT':
+            return 'Sold Out';
+        default:
+            return (s || '').replace(/_/g, ' ');
+    }
 };
 
 /**
@@ -193,7 +212,9 @@ const NSTIndex = () => {
                             <div>
                                 Discount:{' '}
                                 <span className="font-medium text-green-600">
-                                    {d.discountType === 'PERCENTAGE' ? `${discountValue}%` : `${currencySymbol} ${fmt(discountValue)}`}
+                                    {d.discountType === 'PERCENTAGE'
+                                        ? `${discountValue}%`
+                                        : `${currencySymbol} ${fmt(discountValue)}`}
                                 </span>
                             </div>
                         ) : null}
@@ -262,7 +283,7 @@ const NSTIndex = () => {
             header: 'Approval',
             cell: ({ row }) => {
                 const d = row.original;
-                if (d.status === 'PENDING_APPROVAL')
+                if (d.status === 'PENDING_APPROVAL' || (d.status === 'DRAFT' && d.approvalStatus === 'PENDING'))
                     return <Badge className="bg-amber-100 text-xs text-amber-700">Approval required</Badge>;
 
                 // `approvedBy` is now a user id; the readable name lives in `approvedByUser`
@@ -293,7 +314,7 @@ const NSTIndex = () => {
             header: 'Status',
             cell: ({ row }) => {
                 const s = row.original.status as NSTStatus;
-                return <Badge className={`${statusColor[s] || 'bg-gray-100'} text-xs`}>{s.replace(/_/g, ' ')}</Badge>;
+                return <Badge className={`${statusColor[s] || 'bg-gray-100'} text-xs`}>{statusLabel(s)}</Badge>;
             },
         },
         {
@@ -316,7 +337,8 @@ const NSTIndex = () => {
             header: () => <div className="text-center">Actions</div>,
             cell: ({ row }) => (
                 <div className="flex items-center justify-center gap-1">
-                    {row.original.status === 'PENDING_APPROVAL' ? (
+                    {row.original.status === 'PENDING_APPROVAL' ||
+                    (row.original.status === 'DRAFT' && row.original.approvalStatus === 'PENDING') ? (
                         <Button
                             variant="ghost"
                             size="sm"
@@ -437,13 +459,15 @@ const NSTIndex = () => {
                                 selectedValue={filters.status || null}
                                 options={[
                                     'ACTIVE',
+                                    'DRAFT',
                                     'PENDING_APPROVAL',
                                     'APPROVED',
                                     'CANCELLED',
                                     'WRITTEN_OFF',
                                     'RETURNED',
                                     'SOLD',
-                                ].map((s) => ({ value: s, label: s.replace(/_/g, ' ') }))}
+                                    'SOLD_OUT',
+                                ].map((s) => ({ value: s, label: statusLabel(s) }))}
                                 onSelect={(v) => setFilters({ ...filters, status: v || '' })}
                             />
                             <SelectPopover

@@ -32,7 +32,21 @@ const TAB_COMPONENTS: Record<CompanyDebtorOrdersTab, ComponentType> = {
  * Renders a single Company Debtor Orders screen. There are no in-page tabs: each
  * screen has its own route and is reached from the sidebar menu.
  */
-const CompanyDebtorOrders = ({ initialTab = 'orders' }: { initialTab?: CompanyDebtorOrdersTab }) => {
+const CompanyDebtorOrders = ({
+    initialTab = 'orders',
+    initialOrderId,
+}: {
+    initialTab?: CompanyDebtorOrdersTab;
+    initialOrderId?: string;
+}) => {
+    if (initialTab === 'aisle-picklist') {
+        return (
+            <div className="m-6 space-y-3">
+                <AislePicklist initialOrderId={initialOrderId} />
+            </div>
+        );
+    }
+
     const Component = TAB_COMPONENTS[initialTab] ?? Orders;
 
     return (

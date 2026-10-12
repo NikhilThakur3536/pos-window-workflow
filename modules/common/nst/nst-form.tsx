@@ -50,6 +50,8 @@ interface NSTFormProps {
     onCompleted?: () => void;
     // The batch already has an allocation, so this is a top-up.
     allocateMore?: boolean;
+    // Preselect the disposition kind (e.g. the manual "Mark Damaged Stock" flow).
+    presetDispositionType?: 'NEAR_EXPIRY' | 'DAMAGED' | 'EXPIRED';
 }
 
 const NSTForm = ({
@@ -60,6 +62,7 @@ const NSTForm = ({
     candidateMode,
     onCompleted,
     allocateMore,
+    presetDispositionType,
 }: NSTFormProps) => {
     const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data?.rows;
     const inventories = useGetStockInventories({ limit: 100 })?.data?.data?.rows;
@@ -84,7 +87,7 @@ const NSTForm = ({
             // The batch and its expiry travel with the create for near-expiry / expired rows.
             batchNumber: preselectedCandidate ? candidateBatchNumber(preselectedCandidate) : undefined,
             expiryDate: preselectedCandidate?.expiryDate || undefined,
-            dispositionType: 'NEAR_EXPIRY',
+            dispositionType: presetDispositionType || 'NEAR_EXPIRY',
             sourceType: candidateMode ? 'AUTOMATIC' : 'MANUAL',
             allocatedQuantity: undefined,
             reason: candidateMode ? 'Automatic near-expiry candidate confirmed' : '',
@@ -108,7 +111,7 @@ const NSTForm = ({
                 // The batch and its expiry travel with the create for near-expiry / expired rows.
                 batchNumber: preselectedCandidate ? candidateBatchNumber(preselectedCandidate) : undefined,
                 expiryDate: preselectedCandidate?.expiryDate || undefined,
-                dispositionType: 'NEAR_EXPIRY',
+                dispositionType: presetDispositionType || 'NEAR_EXPIRY',
                 sourceType: candidateMode ? 'AUTOMATIC' : 'MANUAL',
                 allocatedQuantity: undefined,
                 reason: candidateMode ? 'Automatic near-expiry candidate confirmed' : '',
@@ -121,7 +124,9 @@ const NSTForm = ({
 
     // The selected inventory row is the candidate. Matching on the product alone would
     // surface another batch's expiry, which is what the spec calls out as wrong.
-    const matchedCandidate = candidates?.find((c) => c.companyStockInventoryId === watch('companyStockInventoryId'));
+    const matchedCandidate = candidateMode
+        ? candidates?.find((c) => c.companyStockInventoryId === watch('companyStockInventoryId'))
+        : undefined;
 
     // Files wait in local state: the upload endpoint needs the disposition id, which only
     // exists after create, so they cannot be sent with the create payload.
@@ -176,11 +181,23 @@ const NSTForm = ({
             return;
         }
 
+        // A candidate allocation must carry the exact pricing row it is discounting from.
+        // Sending blank pricing IDs would let the backend guess the price — never allowed.
+        if (candidateMode) {
+            const pricingCandidate =
+                matchedCandidate ??
+                candidates?.find((c) => c.companyStockInventoryId === values.companyStockInventoryId);
+            if (!pricingCandidate?.companyStockPricingId || !pricingCandidate?.companyStockPricingTypeId) {
+                toast.error('This batch is missing pricing information. Refresh the recommendations and try again.');
+                return;
+            }
+        }
         // photoUrls is not part of create; only the batch and reason travel with it.
         // The matched candidate carries the pricing the allocation must attach to.
-        const candidate =
-            matchedCandidate ??
-            candidates?.find((c) => c.companyStockInventoryId === values.companyStockInventoryId);
+        const candidate = candidateMode
+            ? (matchedCandidate ??
+              candidates?.find((c) => c.companyStockInventoryId === values.companyStockInventoryId))
+            : undefined;
         const payload = cleanDataPayload({
             ...values,
             ...(candidate?.companyStockPricingId ? { companyStockPricingId: candidate.companyStockPricingId } : {}),
@@ -206,20 +223,24 @@ const NSTForm = ({
         });
     }
 
-    const productOptions = candidates?.length
-        ? candidates.map((c) => {
-              const detail = candidateStockDetail(c);
-              const batch = candidateBatchNumber(c);
-              const days = c.remainingDays;
-              return {
-                  value: c.companyStockInventoryId,
-                  label: `${c.description || detail?.description || 'Product'} (${c.itemCode || detail?.itemCode || ''})${batch ? ` - Batch ${batch}` : ''}${c.expiryDate ? ` - Exp ${moment(c.expiryDate).format('DD MMM, YY')}` : ''}${days != null ? ` (${days}d)` : ''}`,
-              };
-          })
-        : (inventories || []).map((inv) => ({
-              value: inv.id,
-              label: `${inv.CompanyStockDetail?.description || 'Product'} (${inv.CompanyStockDetail?.itemCode || ''})${inv.batchNumber ? ` - Batch ${inv.batchNumber}` : ''}${inv.expiryDate ? ` - Exp ${moment(inv.expiryDate).format('DD MMM, YY')}` : ''}`,
-          })) || [];
+    // Candidate mode exposes the near-expiry/expired recommendations; the manual flows
+    // (including "Mark Damaged Stock") must pick a real inventory batch instead, because
+    // damaged stock is never sourced from the candidate window.
+    const productOptions =
+        candidateMode && candidates?.length
+            ? candidates.map((c) => {
+                  const detail = candidateStockDetail(c);
+                  const batch = candidateBatchNumber(c);
+                  const days = c.remainingDays;
+                  return {
+                      value: c.companyStockInventoryId,
+                      label: `${c.description || detail?.description || 'Product'} (${c.itemCode || detail?.itemCode || ''})${batch ? ` - Batch ${batch}` : ''}${c.expiryDate ? ` - Exp ${moment(c.expiryDate).format('DD MMM, YY')}` : ''}${days != null ? ` (${days}d)` : ''}`,
+                  };
+              })
+            : (inventories || []).map((inv) => ({
+                  value: inv.id,
+                  label: `${inv.CompanyStockDetail?.description || 'Product'} (${inv.CompanyStockDetail?.itemCode || ''})${inv.batchNumber ? ` - Batch ${inv.batchNumber}` : ''}${inv.expiryDate ? ` - Exp ${moment(inv.expiryDate).format('DD MMM, YY')}` : ''}`,
+              })) || [];
 
     const handleProductSelectField = (v?: string) => {
         fieldProductChange(v);
@@ -275,148 +296,266 @@ const NSTForm = ({
     return (
         <>
             <Dialog open={open} onOpenChange={onClose}>
-                <DialogContent className="max-h-[90vh] overflow-auto sm:max-w-[820px]" onWheel={(e) => e.stopPropagation()}>
-                <DialogHeader>
-                    <DialogTitle className="font-semibold">
-                        {allocateMore ? 'Allocate More NST Stock' : 'Create NST Allocation'}
-                    </DialogTitle>
-                </DialogHeader>
+                <DialogContent
+                    className="max-h-[90vh] overflow-auto sm:max-w-[820px]"
+                    onWheel={(e) => e.stopPropagation()}
+                >
+                    <DialogHeader>
+                        <DialogTitle className="font-semibold">
+                            {allocateMore ? 'Allocate More NST Stock' : 'Create NST Allocation'}
+                        </DialogTitle>
+                    </DialogHeader>
 
-                <Form {...form}>
-                    <form
-                        onSubmit={handleSubmit(onSubmit)}
-                        className="space-y-3 rounded-md border border-blue-500 bg-gray-100 p-3 text-xs"
-                    >
-                        <div className="grid grid-cols-3 items-start gap-3">
-                            <FormField
-                                control={control}
-                                name="companyDebtorId"
-                                render={({ field }) => (
-                                    <FormItem className="gap-1">
-                                        {/* Back-office only: an admin may target a store
+                    <Form {...form}>
+                        <form
+                            onSubmit={handleSubmit(onSubmit)}
+                            className="space-y-3 rounded-md border border-blue-500 bg-gray-100 p-3 text-xs"
+                        >
+                            <div className="grid grid-cols-3 items-start gap-3">
+                                <FormField
+                                    control={control}
+                                    name="companyDebtorId"
+                                    render={({ field }) => (
+                                        <FormItem className="gap-1">
+                                            {/* Back-office only: an admin may target a store
                                             explicitly. POS lookups never send this, they let
                                             the backend resolve the cashier's own scope. */}
-                                        <Label className="gap-1 text-xs">Store / Debtor</Label>
+                                            <Label className="gap-1 text-xs">Store / Debtor</Label>
+                                            <FormControl>
+                                                <SelectPopover
+                                                    title="debtor (store)"
+                                                    selectedValue={field.value}
+                                                    options={
+                                                        debtors
+                                                            ? debtors.map((d) => ({
+                                                                  value: d?.id,
+                                                                  label: `${d?.name} (${d?.accountNumber})`,
+                                                              }))
+                                                            : []
+                                                    }
+                                                    onSelect={field.onChange}
+                                                    selectClass="h-7 text-xs"
+                                                />
+                                            </FormControl>
+                                            <FormMessage className="text-[10px]" />
+                                        </FormItem>
+                                    )}
+                                />
+
+                                <FormField
+                                    control={control}
+                                    name="companyStockInventoryId"
+                                    render={({ field }) => (
+                                        <FormItem className="gap-1">
+                                            <Label className="gap-1 text-xs">
+                                                Product / Batch <MandatoryField parentFontSize />
+                                            </Label>
+                                            <FormControl>
+                                                <SelectPopover
+                                                    title="product"
+                                                    selectedValue={field.value}
+                                                    options={productOptions}
+                                                    onSelect={handleProductSelectField}
+                                                    selectClass="h-7 text-xs"
+                                                />
+                                            </FormControl>
+                                            <FormMessage className="text-[10px]" />
+                                        </FormItem>
+                                    )}
+                                />
+
+                                <FormField
+                                    control={control}
+                                    name="dispositionType"
+                                    render={({ field }) => (
+                                        <FormItem className="gap-1">
+                                            <Label className="gap-1 text-xs">
+                                                Disposition Type <MandatoryField parentFontSize />
+                                            </Label>
+                                            <FormControl>
+                                                <Select
+                                                    onValueChange={field.onChange}
+                                                    value={field.value}
+                                                    disabled={candidateMode}
+                                                >
+                                                    <SelectTrigger className="!h-7 text-xs">
+                                                        <SelectValue placeholder="Select type" />
+                                                    </SelectTrigger>
+                                                    <SelectContent>
+                                                        {NST_DISPOSITION_TYPES.map((t) => (
+                                                            <SelectItem key={t} value={t}>
+                                                                {t.replace(/_/g, ' ')}
+                                                            </SelectItem>
+                                                        ))}
+                                                    </SelectContent>
+                                                </Select>
+                                            </FormControl>
+                                            <FormMessage className="text-[10px]" />
+                                        </FormItem>
+                                    )}
+                                />
+
+                                <FormField
+                                    control={control}
+                                    name="sourceType"
+                                    render={({ field }) => (
+                                        <FormItem className="gap-1">
+                                            <Label className="gap-1 text-xs">
+                                                Source <MandatoryField parentFontSize />
+                                            </Label>
+                                            <FormControl>
+                                                <Select
+                                                    onValueChange={field.onChange}
+                                                    value={field.value}
+                                                    disabled={candidateMode}
+                                                >
+                                                    <SelectTrigger className="!h-7 text-xs">
+                                                        <SelectValue placeholder="Select source" />
+                                                    </SelectTrigger>
+                                                    <SelectContent>
+                                                        {NST_SOURCE_TYPES.map((t) => (
+                                                            <SelectItem key={t} value={t}>
+                                                                {t}
+                                                            </SelectItem>
+                                                        ))}
+                                                    </SelectContent>
+                                                </Select>
+                                            </FormControl>
+                                            <FormMessage className="text-[10px]" />
+                                        </FormItem>
+                                    )}
+                                />
+
+                                <FormField
+                                    control={control}
+                                    name="allocatedQuantity"
+                                    render={({ field }) => (
+                                        <FormItem className="gap-1">
+                                            <Label className="gap-1 text-xs">
+                                                Allocated Quantity <MandatoryField parentFontSize />
+                                            </Label>
+                                            <FormControl>
+                                                <Input
+                                                    type="number"
+                                                    {...field}
+                                                    value={field.value ?? ''}
+                                                    onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
+                                                    className="h-7 text-xs"
+                                                />
+                                            </FormControl>
+                                            <FormMessage className="text-[10px]" />
+                                        </FormItem>
+                                    )}
+                                />
+
+                                <FormField
+                                    control={control}
+                                    name="clientDocumentId"
+                                    render={({ field }) => (
+                                        <FormItem className="gap-1">
+                                            <Label className="gap-1 text-xs">Client Document ID</Label>
+                                            <FormControl>
+                                                <Input
+                                                    {...field}
+                                                    className="h-7 text-xs"
+                                                    placeholder="eg. offline-nst-0001"
+                                                />
+                                            </FormControl>
+                                            <FormMessage className="text-[10px]" />
+                                        </FormItem>
+                                    )}
+                                />
+                            </div>
+
+                            {/* Nothing renders until a batch is picked, so a stale expiry or
+                            "N/A" grid can never be mistaken for the selected batch. */}
+                            {matchedCandidate ? (
+                                <div className="rounded-md border bg-white p-2 text-xs">
+                                    <div className="mb-2 font-semibold text-blue-600">
+                                        {candidateMode ? 'Matched near-expiry candidate' : 'Candidate info'}
+                                    </div>
+                                    <div className="grid grid-cols-4 gap-2">
+                                        <div>
+                                            Available:{' '}
+                                            <span className="font-semibold">
+                                                {candidateAvailable(matchedCandidate)}
+                                            </span>
+                                        </div>
+                                        <div>
+                                            Batch:{' '}
+                                            <span className="font-semibold">
+                                                {candidateBatchNumber(matchedCandidate) || 'N/A'}
+                                            </span>
+                                        </div>
+                                        <div>
+                                            Expiry:{' '}
+                                            <span className="font-semibold">
+                                                {matchedCandidate.expiryDate
+                                                    ? moment(matchedCandidate.expiryDate).format('DD MMM, YY')
+                                                    : 'N/A'}
+                                                {matchedCandidate.remainingDays != null
+                                                    ? ` (${matchedCandidate.remainingDays}d)`
+                                                    : ''}
+                                            </span>
+                                        </div>
+                                        <div>
+                                            Discount:{' '}
+                                            <span className="font-semibold">
+                                                {candidateDiscountPct(matchedCandidate)}%
+                                            </span>
+                                        </div>
+                                        <div>
+                                            Suggested Price:{' '}
+                                            <span className="font-semibold">
+                                                {candidateDiscountedPrice(matchedCandidate) ?? 'N/A'}
+                                            </span>
+                                        </div>
+                                        <div>
+                                            Margin:{' '}
+                                            <span className="font-semibold">
+                                                {matchedCandidate.marginPercentage ?? 0}%
+                                            </span>
+                                        </div>
+                                        <div className="col-span-2">
+                                            Rule:{' '}
+                                            <span className="font-semibold">
+                                                {candidateRuleName(matchedCandidate) || 'N/A'}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            ) : null}
+
+                            {matchedCandidate?.canAllocate === false ? (
+                                <div className="rounded-md border border-red-200 bg-red-50 p-2 text-[11px] text-red-700">
+                                    {matchedCandidate.allocationBlockedReason ||
+                                        'This batch can no longer be allocated. Please refresh the recommendations.'}
+                                </div>
+                            ) : null}
+
+                            <FormField
+                                control={control}
+                                name="stockDispositionRuleId"
+                                render={({ field }) => (
+                                    <FormItem className="gap-1">
+                                        <Label className="gap-1 text-xs">Disposition Rule</Label>
                                         <FormControl>
                                             <SelectPopover
-                                                title="debtor (store)"
+                                                title="rule"
                                                 selectedValue={field.value}
                                                 options={
-                                                    debtors
-                                                        ? debtors.map((d) => ({
-                                                              value: d?.id,
-                                                              label: `${d?.name} (${d?.accountNumber})`,
-                                                          }))
+                                                    rules
+                                                        ? rules
+                                                              .filter((r) => r.status === 'ACTIVE')
+                                                              .map((r) => ({
+                                                                  value: r.id,
+                                                                  label: `${r.name} (${r.code})`,
+                                                              }))
                                                         : []
                                                 }
                                                 onSelect={field.onChange}
                                                 selectClass="h-7 text-xs"
-                                            />
-                                        </FormControl>
-                                        <FormMessage className="text-[10px]" />
-                                    </FormItem>
-                                )}
-                            />
-
-                            <FormField
-                                control={control}
-                                name="companyStockInventoryId"
-                                render={({ field }) => (
-                                    <FormItem className="gap-1">
-                                        <Label className="gap-1 text-xs">
-                                            Product / Batch <MandatoryField parentFontSize />
-                                        </Label>
-                                        <FormControl>
-                                            <SelectPopover
-                                                title="product"
-                                                selectedValue={field.value}
-                                                options={productOptions}
-                                                onSelect={handleProductSelectField}
-                                                selectClass="h-7 text-xs"
-                                            />
-                                        </FormControl>
-                                        <FormMessage className="text-[10px]" />
-                                    </FormItem>
-                                )}
-                            />
-
-                            <FormField
-                                control={control}
-                                name="dispositionType"
-                                render={({ field }) => (
-                                    <FormItem className="gap-1">
-                                        <Label className="gap-1 text-xs">
-                                            Disposition Type <MandatoryField parentFontSize />
-                                        </Label>
-                                        <FormControl>
-                                            <Select
-                                                onValueChange={field.onChange}
-                                                value={field.value}
                                                 disabled={candidateMode}
-                                            >
-                                                <SelectTrigger className="!h-7 text-xs">
-                                                    <SelectValue placeholder="Select type" />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    {NST_DISPOSITION_TYPES.map((t) => (
-                                                        <SelectItem key={t} value={t}>
-                                                            {t.replace(/_/g, ' ')}
-                                                        </SelectItem>
-                                                    ))}
-                                                </SelectContent>
-                                            </Select>
-                                        </FormControl>
-                                        <FormMessage className="text-[10px]" />
-                                    </FormItem>
-                                )}
-                            />
-
-                            <FormField
-                                control={control}
-                                name="sourceType"
-                                render={({ field }) => (
-                                    <FormItem className="gap-1">
-                                        <Label className="gap-1 text-xs">
-                                            Source <MandatoryField parentFontSize />
-                                        </Label>
-                                        <FormControl>
-                                            <Select
-                                                onValueChange={field.onChange}
-                                                value={field.value}
-                                                disabled={candidateMode}
-                                            >
-                                                <SelectTrigger className="!h-7 text-xs">
-                                                    <SelectValue placeholder="Select source" />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    {NST_SOURCE_TYPES.map((t) => (
-                                                        <SelectItem key={t} value={t}>
-                                                            {t}
-                                                        </SelectItem>
-                                                    ))}
-                                                </SelectContent>
-                                            </Select>
-                                        </FormControl>
-                                        <FormMessage className="text-[10px]" />
-                                    </FormItem>
-                                )}
-                            />
-
-                            <FormField
-                                control={control}
-                                name="allocatedQuantity"
-                                render={({ field }) => (
-                                    <FormItem className="gap-1">
-                                        <Label className="gap-1 text-xs">
-                                            Allocated Quantity <MandatoryField parentFontSize />
-                                        </Label>
-                                        <FormControl>
-                                            <Input
-                                                type="number"
-                                                {...field}
-                                                value={field.value ?? ''}
-                                                onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
-                                                className="h-7 text-xs"
                                             />
                                         </FormControl>
                                         <FormMessage className="text-[10px]" />
@@ -424,190 +563,81 @@ const NSTForm = ({
                                 )}
                             />
 
+                            <div>
+                                <Label className="text-xs">Photos</Label>
+                                <div className="mt-1 space-y-2">
+                                    <div className="flex items-center gap-2">
+                                        <Input
+                                            type="file"
+                                            multiple
+                                            accept={NST_PHOTO_ACCEPT_ATTR}
+                                            onChange={handlePhotoUpload}
+                                            className="h-7 text-xs"
+                                        />
+                                        {isUploadingPhoto ? (
+                                            <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+                                        ) : (
+                                            <Upload className="h-4 w-4 text-gray-400" />
+                                        )}
+                                    </div>
+                                    {pendingPhotos.length ? (
+                                        <div className="flex flex-wrap gap-2">
+                                            {pendingPhotos.map((file, i) => (
+                                                <div key={`${file.name}-${i}`} className="relative">
+                                                    <img
+                                                        src={URL.createObjectURL(file)}
+                                                        alt={`Disposition photo ${i + 1}`}
+                                                        className="h-12 w-12 rounded-md border object-cover"
+                                                    />
+                                                    <Button
+                                                        type="button"
+                                                        variant="ghost"
+                                                        size="sm"
+                                                        className="absolute -top-1 -right-1 h-4 w-4 rounded-full bg-red-600 p-0 text-white hover:bg-red-700"
+                                                        onClick={() => removePhoto(i)}
+                                                    >
+                                                        <X className="h-3 w-3" />
+                                                    </Button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    ) : null}
+                                </div>
+                            </div>
+
                             <FormField
                                 control={control}
-                                name="clientDocumentId"
+                                name="reason"
                                 render={({ field }) => (
                                     <FormItem className="gap-1">
-                                        <Label className="gap-1 text-xs">Client Document ID</Label>
+                                        <Label htmlFor="reason" className="text-xs">
+                                            Reason
+                                        </Label>
                                         <FormControl>
-                                            <Input
+                                            <Textarea
                                                 {...field}
-                                                className="h-7 text-xs"
-                                                placeholder="eg. offline-nst-0001"
+                                                className="border-input h-12 rounded-md border bg-white text-xs"
                                             />
                                         </FormControl>
-                                        <FormMessage className="text-[10px]" />
+                                        <FormMessage className="!-mt-2 !text-xs" />
                                     </FormItem>
                                 )}
                             />
-                        </div>
 
-                        {/* Nothing renders until a batch is picked, so a stale expiry or
-                            "N/A" grid can never be mistaken for the selected batch. */}
-                        {matchedCandidate ? (
-                            <div className="rounded-md border bg-white p-2 text-xs">
-                                <div className="mb-2 font-semibold text-blue-600">
-                                    {candidateMode ? 'Matched near-expiry candidate' : 'Candidate info'}
-                                </div>
-                                <div className="grid grid-cols-4 gap-2">
-                                    <div>
-                                        Available:{' '}
-                                        <span className="font-semibold">{candidateAvailable(matchedCandidate)}</span>
-                                    </div>
-                                    <div>
-                                        Batch:{' '}
-                                        <span className="font-semibold">
-                                            {candidateBatchNumber(matchedCandidate) || 'N/A'}
-                                        </span>
-                                    </div>
-                                    <div>
-                                        Expiry:{' '}
-                                        <span className="font-semibold">
-                                            {matchedCandidate.expiryDate
-                                                ? moment(matchedCandidate.expiryDate).format('DD MMM, YY')
-                                                : 'N/A'}
-                                            {matchedCandidate.remainingDays != null
-                                                ? ` (${matchedCandidate.remainingDays}d)`
-                                                : ''}
-                                        </span>
-                                    </div>
-                                    <div>
-                                        Discount:{' '}
-                                        <span className="font-semibold">{candidateDiscountPct(matchedCandidate)}%</span>
-                                    </div>
-                                    <div>
-                                        Suggested Price:{' '}
-                                        <span className="font-semibold">
-                                            {candidateDiscountedPrice(matchedCandidate) ?? 'N/A'}
-                                        </span>
-                                    </div>
-                                    <div>
-                                        Margin:{' '}
-                                        <span className="font-semibold">{matchedCandidate.marginPercentage ?? 0}%</span>
-                                    </div>
-                                    <div className="col-span-2">
-                                        Rule:{' '}
-                                        <span className="font-semibold">
-                                            {candidateRuleName(matchedCandidate) || 'N/A'}
-                                        </span>
-                                    </div>
-                                </div>
+                            <div className="flex justify-end gap-2 pt-2">
+                                <Button type="button" variant="outline" className="px-2 py-1 text-xs" onClick={onClose}>
+                                    Cancel
+                                </Button>
+                                <Button
+                                    type="submit"
+                                    className="bg-blue-600 px-3 py-1 text-xs hover:bg-blue-700"
+                                    disabled={create.isPending || matchedCandidate?.canAllocate === false}
+                                >
+                                    {create.isPending ? 'Creating...' : 'Create Allocation'}
+                                </Button>
                             </div>
-                        ) : null}
-
-                        {matchedCandidate?.canAllocate === false ? (
-                            <div className="rounded-md border border-red-200 bg-red-50 p-2 text-[11px] text-red-700">
-                                {matchedCandidate.allocationBlockedReason ||
-                                    'This batch can no longer be allocated. Please refresh the recommendations.'}
-                            </div>
-                        ) : null}
-
-                        <FormField
-                            control={control}
-                            name="stockDispositionRuleId"
-                            render={({ field }) => (
-                                <FormItem className="gap-1">
-                                    <Label className="gap-1 text-xs">Disposition Rule</Label>
-                                    <FormControl>
-                                        <SelectPopover
-                                            title="rule"
-                                            selectedValue={field.value}
-                                            options={
-                                                rules
-                                                    ? rules
-                                                          .filter((r) => r.status === 'ACTIVE')
-                                                          .map((r) => ({
-                                                              value: r.id,
-                                                              label: `${r.name} (${r.code})`,
-                                                          }))
-                                                    : []
-                                            }
-                                            onSelect={field.onChange}
-                                            selectClass="h-7 text-xs"
-                                            disabled={candidateMode}
-                                        />
-                                    </FormControl>
-                                    <FormMessage className="text-[10px]" />
-                                </FormItem>
-                            )}
-                        />
-
-                        <div>
-                            <Label className="text-xs">Photos</Label>
-                            <div className="mt-1 space-y-2">
-                                <div className="flex items-center gap-2">
-                                    <Input
-                                        type="file"
-                                        multiple
-                                        accept={NST_PHOTO_ACCEPT_ATTR}
-                                        onChange={handlePhotoUpload}
-                                        className="h-7 text-xs"
-                                    />
-                                    {isUploadingPhoto ? (
-                                        <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
-                                    ) : (
-                                        <Upload className="h-4 w-4 text-gray-400" />
-                                    )}
-                                </div>
-                                {pendingPhotos.length ? (
-                                    <div className="flex flex-wrap gap-2">
-                                        {pendingPhotos.map((file, i) => (
-                                            <div key={`${file.name}-${i}`} className="relative">
-                                                <img
-                                                    src={URL.createObjectURL(file)}
-                                                    alt={`Disposition photo ${i + 1}`}
-                                                    className="h-12 w-12 rounded-md border object-cover"
-                                                />
-                                                <Button
-                                                    type="button"
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    className="absolute -top-1 -right-1 h-4 w-4 rounded-full bg-red-600 p-0 text-white hover:bg-red-700"
-                                                    onClick={() => removePhoto(i)}
-                                                >
-                                                    <X className="h-3 w-3" />
-                                                </Button>
-                                            </div>
-                                        ))}
-                                    </div>
-                                ) : null}
-                            </div>
-                        </div>
-
-                        <FormField
-                            control={control}
-                            name="reason"
-                            render={({ field }) => (
-                                <FormItem className="gap-1">
-                                    <Label htmlFor="reason" className="text-xs">
-                                        Reason
-                                    </Label>
-                                    <FormControl>
-                                        <Textarea
-                                            {...field}
-                                            className="border-input h-12 rounded-md border bg-white text-xs"
-                                        />
-                                    </FormControl>
-                                    <FormMessage className="!-mt-2 !text-xs" />
-                                </FormItem>
-                            )}
-                        />
-
-                        <div className="flex justify-end gap-2 pt-2">
-                            <Button type="button" variant="outline" className="px-2 py-1 text-xs" onClick={onClose}>
-                                Cancel
-                            </Button>
-                            <Button
-                                type="submit"
-                                className="bg-blue-600 px-3 py-1 text-xs hover:bg-blue-700"
-                                disabled={create.isPending || matchedCandidate?.canAllocate === false}
-                            >
-                                {create.isPending ? 'Creating...' : 'Create Allocation'}
-                            </Button>
-                        </div>
-                    </form>
-                </Form>
+                        </form>
+                    </Form>
                 </DialogContent>
             </Dialog>
         </>

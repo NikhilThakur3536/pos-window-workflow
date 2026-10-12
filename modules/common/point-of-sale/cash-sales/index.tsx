@@ -1671,6 +1671,12 @@ export default function POSScreen() {
                                 ? {
                                       stockDispositionId: item.stockDispositionId,
                                       stockDispositionVersion: item.stockDispositionVersion,
+                                      // A discounted-stock line must name the exact pricing type it
+                                      // was allocated against, otherwise the backend re-prices it.
+                                      ...(() => {
+                                          const pricingTypeId = item.selectedPricing?.companyStockPricingTypeId;
+                                          return pricingTypeId ? { companyStockPricingTypeId: pricingTypeId } : {};
+                                      })(),
                                   }
                                 : {}),
                         };
@@ -2078,6 +2084,10 @@ export default function POSScreen() {
 
         const isPromotionalPricePromotion = selectedPromotionType === 'SP' || selectedPromotionType === 'BMF';
 
+        // NST columns only make sense once the basket actually carries a discounted-stock line.
+        // A plain sale must not show them at all.
+        const hasNstLine = cartItems.some((item) => !!item.stockDispositionId);
+
         // BIAGDPT
         const isDiscountPercent = (id: string) =>
             selectedPromotionType === 'BIAGDPT' &&
@@ -2125,67 +2135,77 @@ export default function POSScreen() {
                     </TooltipProvider>
                 ),
             },
-            {
-                key: 'nstbadge',
-                label: 'NST',
-                className: 'w-[110px]',
-                render: (item: CashSaleCartItem) =>
-                    item.stockDispositionId ? (
-                        <TooltipProvider>
-                            <Tooltip>
-                                <TooltipTrigger asChild>
-                                    <span className="inline-flex cursor-help items-center rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-700">
-                                        {(item.dispositionType || 'NST').replace(/_/g, ' ')}
-                                        {item.dispositionDiscountAmount != null
-                                            ? ` -${currencySymbol}${Number(item.dispositionDiscountAmount).toFixed(2)}`
-                                            : ''}
-                                    </span>
-                                </TooltipTrigger>
-                                <TooltipContent className="max-w-xs text-xs">
-                                    <div className="space-y-0.5">
-                                        {item.dispositionBatchNumber && <p>Batch: {item.dispositionBatchNumber}</p>}
-                                        {item.dispositionExpiryDate && (
-                                            <p>Expiry: {moment(item.dispositionExpiryDate).format('DD MMM, YY')}</p>
-                                        )}
-                                        {item.dispositionRemainingQuantity != null && (
-                                            <p>NST remaining: {item.dispositionRemainingQuantity}</p>
-                                        )}
-                                        {item.originalUnitPrice != null && (
-                                            <p>
-                                                Price: {currencySymbol}
-                                                {Number(item.originalUnitPrice).toFixed(2)} → {currencySymbol}
-                                                {Number(item.unitPrice).toFixed(2)}
-                                            </p>
-                                        )}
-                                        {item.dispositionReason && <p>Reason: {item.dispositionReason}</p>}
-                                    </div>
-                                </TooltipContent>
-                            </Tooltip>
-                        </TooltipProvider>
-                    ) : null,
-            },
-            {
-                key: 'nst',
-                label: 'NST',
-                className: 'w-[90px] text-center',
-                render: (item: CashSaleCartItem) =>
-                    showPaymentScreen ? null : (
-                        <Button
-                            type="button"
-                            variant={item.stockDispositionId ? 'secondary' : 'outline'}
-                            size="sm"
-                            className="h-6 px-2 text-[10px]"
-                            title={
-                                item.stockDispositionId
-                                    ? 'Change or remove the near-expiry allocation'
-                                    : 'Sell this line at the near-expiry price'
-                            }
-                            onClick={() => setNstPickerLine(item)}
-                        >
-                            {item.stockDispositionId ? 'Change' : 'NST'}
-                        </Button>
-                    ),
-            },
+            // Discounted-stock columns are only rendered while the sale contains an NST line.
+            ...(hasNstLine
+                ? [
+                      {
+                          key: 'nstbadge',
+                          label: 'NST',
+                          className: 'w-[110px]',
+                          render: (item: CashSaleCartItem) =>
+                              item.stockDispositionId ? (
+                                  <TooltipProvider>
+                                      <Tooltip>
+                                          <TooltipTrigger asChild>
+                                              <span className="inline-flex cursor-help items-center rounded-full bg-orange-100 px-2 py-0.5 text-[10px] font-semibold text-orange-700">
+                                                  {(item.dispositionType || 'NST').replace(/_/g, ' ')}
+                                                  {item.dispositionDiscountAmount != null
+                                                      ? ` -${currencySymbol}${Number(item.dispositionDiscountAmount).toFixed(2)}`
+                                                      : ''}
+                                              </span>
+                                          </TooltipTrigger>
+                                          <TooltipContent className="max-w-xs text-xs">
+                                              <div className="space-y-0.5">
+                                                  {item.dispositionBatchNumber && (
+                                                      <p>Batch: {item.dispositionBatchNumber}</p>
+                                                  )}
+                                                  {item.dispositionExpiryDate && (
+                                                      <p>
+                                                          Expiry:{' '}
+                                                          {moment(item.dispositionExpiryDate).format('DD MMM, YY')}
+                                                      </p>
+                                                  )}
+                                                  {item.dispositionRemainingQuantity != null && (
+                                                      <p>NST remaining: {item.dispositionRemainingQuantity}</p>
+                                                  )}
+                                                  {item.originalUnitPrice != null && (
+                                                      <p>
+                                                          Price: {currencySymbol}
+                                                          {Number(item.originalUnitPrice).toFixed(2)} → {currencySymbol}
+                                                          {Number(item.unitPrice).toFixed(2)}
+                                                      </p>
+                                                  )}
+                                                  {item.dispositionReason && <p>Reason: {item.dispositionReason}</p>}
+                                              </div>
+                                          </TooltipContent>
+                                      </Tooltip>
+                                  </TooltipProvider>
+                              ) : null,
+                      },
+                      {
+                          key: 'nst',
+                          label: 'NST',
+                          className: 'w-[90px] text-center',
+                          render: (item: CashSaleCartItem) =>
+                              showPaymentScreen ? null : (
+                                  <Button
+                                      type="button"
+                                      variant={item.stockDispositionId ? 'secondary' : 'outline'}
+                                      size="sm"
+                                      className="h-6 px-2 text-[10px]"
+                                      title={
+                                          item.stockDispositionId
+                                              ? 'Change or remove the near-expiry allocation'
+                                              : 'Sell this line at the near-expiry price'
+                                      }
+                                      onClick={() => setNstPickerLine(item)}
+                                  >
+                                      {item.stockDispositionId ? 'Change' : 'NST'}
+                                  </Button>
+                              ),
+                      },
+                  ]
+                : []),
             {
                 key: 'quantity',
                 label: 'Qty',

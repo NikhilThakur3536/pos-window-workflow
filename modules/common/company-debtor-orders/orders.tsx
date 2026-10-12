@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/router';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -64,6 +65,7 @@ import {
     AlertTriangle,
     History,
     FileText,
+    Route,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import OrderItemsEditor from './components/order-items-editor';
@@ -190,6 +192,7 @@ const findStoredCheckApprovalToken = (id: string): StoredCheckApproval | null =>
     loadStoredCheckApprovals().find((entry) => entry.id === id) || null;
 
 const Orders = () => {
+    const router = useRouter();
     const currentUser = useAuthUser((state) => state.user);
     const myDebtorId = currentUser?.companyDebtorId || '';
     const isStoreUser = currentUser?.userType === 'COMPANY-DEBTOR-USER';
@@ -383,6 +386,10 @@ const Orders = () => {
                     'DELIVERED_WITH_EXCEPTION',
                     'CANCELLED',
                 ].includes(status);
+                // A picklist is a sorted view of whatever has been allocated. Offer it once
+                // the order is scheduled but never for a cancelled/deleted order (nothing to
+                // walk). Unallocated lines still open — they show as "Location not assigned".
+                const canShowPicklist = !['REQUESTED', 'CANCELLED', 'DELETED'].includes(status);
 
                 return (
                     <div className="flex items-center justify-center gap-1">
@@ -446,6 +453,21 @@ const Orders = () => {
                                 onClick={() => openLifecycle(r, 'pick')}
                             >
                                 <ClipboardList className="h-4 w-4 text-amber-600" />
+                            </Button>
+                        )}
+                        {canShowPicklist && (
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0"
+                                title="Generate picklist"
+                                onClick={() =>
+                                    router.push(
+                                        `/processing/company-debtor-orders/aisle-picklist?orderId=${r.id}`,
+                                    )
+                                }
+                            >
+                                <Route className="h-4 w-4 text-teal-600" />
                             </Button>
                         )}
                         {canDispatch && (
