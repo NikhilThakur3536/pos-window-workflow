@@ -160,22 +160,36 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
             priceToPayPerItem: editData?.priceToPayPerItem || 0,
             minimumSpend: editData?.minimumSpend || 0,
 
-            // Reward items (Buy-X-Get-Y free items)
-            rewardItems: (
-                (editData as any)?.rewardItems ||
-                (editData as any)?.CompanyStockPromotionRewardItems ||
-                []
-            ).map((data: any) => ({
-                companyStockDetailId: data?.companyStockDetailId || data?.CompanyStockDetail?.id,
-                code: data?.CompanyStockDetail?.itemCode || data?.code,
-                description: data?.CompanyStockDetail?.description || data?.description,
-                quantity: data?.quantity ?? 1,
-                isFree: data?.isFree ?? true,
-            })),
+            // Offer-type fields echoed by the list/detail API
+            offerType: editData?.offerType as PromotionCreateSchema['offerType'],
+            rewardSelectionRule: editData?.rewardSelectionRule as PromotionCreateSchema['rewardSelectionRule'],
+            allowStacking: editData?.allowStacking,
+
+            // Reward items (Buy-X-Get-Y free items). The detail/list API returns every
+            // product under CompanyStockPromotionItems flagged by itemType, so split the
+            // REWARD lines out and prefill the legacy rewardItems field.
+            rewardItems: (() => {
+                const promotionItems = editData?.CompanyStockPromotionItems || [];
+                const detailRewardItems = (editData as any)?.rewardItems?.length
+                    ? (editData as any)?.rewardItems
+                    : promotionItems.filter((data) => data?.itemType === 'REWARD');
+                return (detailRewardItems || []).map((data: any) => ({
+                    companyStockDetailId: data?.companyStockDetailId || data?.CompanyStockDetail?.id,
+                    code: data?.CompanyStockDetail?.itemCode || data?.code,
+                    description: data?.CompanyStockDetail?.description || data?.description,
+                    quantity: data?.quantity ?? data?.quantityGiven ?? 1,
+                    isFree: data?.isFree ?? data?.itemType === 'REWARD',
+                    ...(data?.CompanyStockDetail?.companyTaxRateId || data?.companyTaxRateId
+                        ? {
+                              companyTaxRateId: data?.CompanyStockDetail?.companyTaxRateId || data?.companyTaxRateId,
+                          }
+                        : {}),
+                }));
+            })(),
 
             // Items
             qualifyingItems: editData?.CompanyStockPromotionItems
-                ? editData?.CompanyStockPromotionItems?.map((data) => ({
+                ? editData?.CompanyStockPromotionItems?.filter((data) => data?.itemType !== 'REWARD')?.map((data) => ({
                       companyStockDetailId: data?.CompanyStockDetail?.id,
                       code: data?.CompanyStockDetail?.itemCode,
                       description: data?.CompanyStockDetail?.description,
@@ -203,17 +217,30 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
         editData?.CompanyStockPromotionType || promotionTypes?.[0] || null,
     );
 
+    // When editing, decide from the promotion's own products which item grids must be
+    // shown, so a REWARD line always lands in "Reward Items (Free)" and a QUALIFYING
+    // line in "Promotion Items" even if the type's requirement flags omit them.
+    const promotionItems = editData?.CompanyStockPromotionItems || [];
+    const hasQualifyingItems = promotionItems.some((item) => item?.itemType !== 'REWARD');
+    const hasRewardItems = promotionItems.some((item) => item?.itemType === 'REWARD');
+
     useEffect(() => {
         if (promotionTypes) {
             let promotionType;
             if (editData) {
-                promotionType = editData?.CompanyStockPromotionType;
+                // Prefer the type fetched from the promotion-types API: it carries the
+                // requires* flags that drive the dynamic fields (Quantity to buy / Free
+                // quantity etc.). The type embedded in the list/detail response only has
+                // typeName/code, so it is used as a fallback.
+                promotionType =
+                    promotionTypes.find((type) => type.id === editData.promotionTypeId) ||
+                    editData?.CompanyStockPromotionType;
                 setValue('promotionTypeId', promotionType?.id);
-                setSelectedPromotion(promotionType);
+                setSelectedPromotion(promotionType || null);
             } else {
                 promotionType = promotionTypes?.[0];
                 setValue('promotionTypeId', promotionType?.id);
-                setSelectedPromotion(promotionType);
+                setSelectedPromotion(promotionType || null);
             }
         }
     }, [promotionTypes, editData]);
@@ -619,7 +646,8 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                             </div>
                                         </div>
 
-                                        {selectedPromotion?.requiresQualifyingItems && (
+                                        {(selectedPromotion?.requiresQualifyingItems ||
+                                            (isEditing && hasQualifyingItems)) && (
                                             <div className="shrink-0 overflow-hidden rounded-md border border-gray-200">
                                                 <div className="border-b border-gray-200">
                                                     <div className="flex w-full items-center justify-between bg-white p-1">
@@ -707,7 +735,8 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                         )}
 
                                         {(selectedPromotion?.requiresRewardItems ||
-                                            selectedPromotion?.code === 'B1G1') && (
+                                            selectedPromotion?.code === 'B1G1' ||
+                                            (isEditing && hasRewardItems)) && (
                                             <div className="shrink-0 overflow-hidden rounded-md border border-gray-200">
                                                 <div className="border-b border-gray-200">
                                                     <div className="flex w-full items-center justify-between bg-white p-1">

@@ -168,6 +168,66 @@ const Promotions = () => {
             },
         },
         {
+            accessorKey: 'CompanyStockPromotionItems',
+            header: (data) => <TableHeaderToggle {...data}>Products</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const items = row.original.CompanyStockPromotionItems || [];
+                if (!items.length) return <div className="text-xs text-gray-400">No items</div>;
+
+                // Only show the first two badges directly so a promotion with several
+                // products (e.g. B1G1 + extra reward lines) never spills onto new rows;
+                // the remaining products are collapsed into a +N summary badge.
+                const visibleItems = items.slice(0, 2);
+                const hiddenItems = items.slice(2);
+
+                const renderBadge = (item: (typeof items)[number], key: string) => {
+                    const isReward = item.itemType === 'REWARD' || item.isFree;
+                    const label = item.CompanyStockDetail?.description || item.CompanyStockDetail?.itemCode || 'N/A';
+                    return (
+                        <Badge
+                            key={key}
+                            title={
+                                isReward
+                                    ? `${item.CompanyStockDetail?.description} (free)`
+                                    : item.CompanyStockDetail?.description
+                            }
+                            className={
+                                isReward
+                                    ? 'border-green-300 bg-green-50 text-green-700'
+                                    : 'border-blue-200 bg-blue-50 text-blue-700'
+                            }
+                        >
+                            {isReward ? '+' : ''}
+                            {label}
+                        </Badge>
+                    );
+                };
+
+                return (
+                    <div className="flex max-w-[340px] flex-wrap items-center gap-1">
+                        {visibleItems.map((item, index) =>
+                            renderBadge(item, `${item.companyStockDetailId || item.CompanyStockDetail?.id}-${index}`),
+                        )}
+                        {hiddenItems.length > 0 && (
+                            <Badge
+                                title={hiddenItems
+                                    .map(
+                                        (item) =>
+                                            `${item.CompanyStockDetail?.description || item.CompanyStockDetail?.itemCode || 'N/A'}: ${
+                                                item.CompanyStockDetail?.description
+                                            }${item.itemType === 'REWARD' || item.isFree ? ' (free)' : ''}`,
+                                    )
+                                    .join('\n')}
+                                className="border-gray-300 bg-gray-50 text-gray-600"
+                            >
+                                +{hiddenItems.length} more
+                            </Badge>
+                        )}
+                    </div>
+                );
+            },
+        },
+        {
             id: 'actions',
             header: ({}) => <div className="text-center">Actions</div>,
             cell: ({ row }: { row: { original: PromotionDetails } }) => (
@@ -244,9 +304,7 @@ const Promotions = () => {
 
     const [openRetailPromotion, setOpenRetailPromotion] = useState(false);
 
-    const [importType, setImportType] = useState<
-        "simplePromotionWholesale" | "simplePromotionRetail" | null
-    >(null);
+    const [importType, setImportType] = useState<'simplePromotionWholesale' | 'simplePromotionRetail' | null>(null);
 
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Enter') handleApplyFilters();
@@ -348,9 +406,7 @@ const Promotions = () => {
                                     <>
                                         <DropdownMenu>
                                             <DropdownMenuTrigger asChild>
-                                                <Button variant="outline">
-                                                    Import Promotion
-                                                </Button>
+                                                <Button variant="outline">Import Promotion</Button>
                                             </DropdownMenuTrigger>
 
                                             <DropdownMenuContent align="end">
@@ -359,7 +415,7 @@ const Promotions = () => {
                                                         e.preventDefault();
                                                     }}
                                                     className="p-2"
-                                                >           
+                                                >
                                                     <div>
                                                         <ImportModule
                                                             module="Promotion_Wholesale"

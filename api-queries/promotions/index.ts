@@ -114,12 +114,19 @@ export interface PromotionDetails {
     progressiveLevel: (typeof PROGRESSIVE_LEVELS)[number] | undefined;
     reoccurence: (typeof REOCCURENCE_TYPES)[number] | undefined;
 
+    // Offer-type fields (B1G1 / buy-x-get-y family)
+    offerType?: string;
+    rewardSelectionRule?: string;
+    allowStacking?: boolean;
+
     // Items
     CompanyStockPromotionItems: {
         CompanyStockDetail: StockDetails;
         companyStockDetailId: string;
         quantityGiven: number;
         promotionalPrice: number;
+        itemType?: 'QUALIFYING' | 'REWARD';
+        isFree?: boolean;
     }[];
 
     // Groups
