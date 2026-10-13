@@ -64,7 +64,9 @@ const buildExactPromotionPayload = (
 
     const qualifyingItems = (values.qualifyingItems || []).map((item) => ({
         companyStockDetailId: item.companyStockDetailId,
-        quantity: itemQuantity,
+        // BMF keeps each row's own quantity (the "Quantity" column); other types
+        // mirror the header quantityToBuy onto every qualifying item.
+        quantity: promotionCode === 'BMF' ? Number(item.quantityGiven) || 1 : itemQuantity,
         ...(toNumber(item.promotionalPrice) > 0 ? { promotionalPrice: toNumber(item.promotionalPrice) } : {}),
     }));
 
@@ -111,9 +113,28 @@ const buildExactPromotionPayload = (
         payload.discountValue = toNumber(values.discountValue);
     }
 
-    // BMF: Buy Minimum For — a total price for the qualifying set.
+    // BMF: Buy Minimum For. In "All Items" mode the whole qualifying set is bought
+    // together, so the header Quantity to buy / Total to pay are the sums of the grid
+    // (quantity, quantity x promotionalPrice) and each item carries its own row
+    // quantity. In "Any Item" mode every row is an independent offer, so no common
+    // header totals are sent.
     if (promotionCode === 'BMF') {
-        payload.totalToPay = toNumber(values.totalToPay);
+        const isAnyItem = values.qualifyingItemsRule === 'ANY';
+        if (isAnyItem) {
+            delete payload.quantityToBuy;
+            delete payload.totalToPay;
+        } else {
+            const totalQuantity = (values.qualifyingItems || []).reduce(
+                (acc, item) => acc + (Number(item?.quantityGiven) || 0),
+                0,
+            );
+            const computedTotal = (values.qualifyingItems || []).reduce(
+                (acc, item) => acc + (Number(item?.quantityGiven) || 0) * (Number(item?.promotionalPrice) || 0),
+                0,
+            );
+            payload.quantityToBuy = totalQuantity;
+            payload.totalToPay = Number(computedTotal.toFixed(2));
+        }
     }
 
     return payload;
@@ -223,6 +244,29 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
     const promotionItems = editData?.CompanyStockPromotionItems || [];
     const hasQualifyingItems = promotionItems.some((item) => item?.itemType !== 'REWARD');
     const hasRewardItems = promotionItems.some((item) => item?.itemType === 'REWARD');
+
+    // BMF "All Items" mode: the header Quantity to buy / Total to pay are derived
+    // from the qualifying item grid (sum of quantities, sum of quantity x
+    // promotionalPrice) and computed automatically. In "Any Item" mode each row is an
+    // independent offer, so no common totals exist.
+    const selectedPromotionCode = selectedPromotion?.code;
+    const qualifyingItemsRule = watch('qualifyingItemsRule');
+    const watchedQualifyingItems = watch('qualifyingItems');
+    const bmfAllItems = selectedPromotionCode === 'BMF' && qualifyingItemsRule === 'ALL';
+
+    useEffect(() => {
+        if (selectedPromotionCode !== 'BMF' || !bmfAllItems) return;
+        const totalQuantity = (watchedQualifyingItems || []).reduce(
+            (acc, item) => acc + (Number(item?.quantityGiven) || 0),
+            0,
+        );
+        const computedTotal = (watchedQualifyingItems || []).reduce(
+            (acc, item) => acc + (Number(item?.quantityGiven) || 0) * (Number(item?.promotionalPrice) || 0),
+            0,
+        );
+        setValue('quantityToBuy', totalQuantity, { shouldValidate: false });
+        setValue('totalToPay', Number(computedTotal.toFixed(2)), { shouldValidate: false });
+    }, [selectedPromotionCode, bmfAllItems, watchedQualifyingItems, setValue]);
 
     useEffect(() => {
         if (promotionTypes) {
@@ -642,6 +686,7 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                                     watch={watch}
                                                     setValue={setValue}
                                                     type={selectedPromotion}
+                                                    bmfAllItems={bmfAllItems}
                                                 />
                                             </div>
                                         </div>

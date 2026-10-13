@@ -44,9 +44,7 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
     let customerData:
-        | CashSaleInvoiceType['cashSales']['customer']
-        | VoidSaleInvoiceType['voidSales']['customer']
-        | undefined;
+        CashSaleInvoiceType['cashSales']['customer'] | VoidSaleInvoiceType['voidSales']['customer'] | undefined;
 
     if (type === 'CASH') {
         customerData = (printData as CashSaleInvoiceType).cashSales.customer;
@@ -148,7 +146,10 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                             {new Date(invoiceDate).toLocaleString()}
                         </div>
 
-                        <div style={{ marginTop: '3px', fontSize: FS.small, fontWeight: FW.normal }} className="text-center">
+                        <div
+                            style={{ marginTop: '3px', fontSize: FS.small, fontWeight: FW.normal }}
+                            className="text-center"
+                        >
                             {createDashedLine()}
                         </div>
                     </div>
@@ -282,15 +283,12 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                                             style={{ fontSize: FS.small, fontWeight: FW.normal }}
                                         >
                                             {item.CompanyStockDetail.description}{' '}
-                                            {(item as CashSaleInvoiceType['cartItems'][number])?.isFree
-                                                ? '(Free)'
-                                                : ''}
+                                            {(item as CashSaleInvoiceType['cartItems'][number])?.isFree ? '(Free)' : ''}
                                             {item.stockDispositionId ? (
                                                 <>
                                                     <br />
                                                     <span style={{ fontSize: FS.tiny, fontWeight: FW.bold }}>
-                                                        NST{' '}
-                                                        {(item.dispositionType || '').replace(/_/g, ' ')}
+                                                        NST {(item.dispositionType || '').replace(/_/g, ' ')}
                                                         {item.originalUnitPrice != null
                                                             ? ` (was ${currencySymbol}${item.originalUnitPrice.toFixed(2)})`
                                                             : ''}
@@ -303,7 +301,12 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                                             className="p-0.5 text-right align-top break-words whitespace-normal"
                                             style={{ fontSize: FS.tiny, fontWeight: FW.normal }}
                                         >
-                                            {item?.selectedPricing?.priceExclusive?.toFixed(2) || '0.00'}
+                                            {item?.selectedPricing?.priceExclusive
+                                                ? item.selectedPricing.priceExclusive.toFixed(2)
+                                                : (
+                                                      Number(item.unitPrice ?? 0) /
+                                                      (1 + (Number(item?.taxPercent) || 0) / 100)
+                                                  ).toFixed(2)}
                                         </TableCell>
 
                                         <TableCell
@@ -323,7 +326,7 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                                             className="p-0.5 text-right align-top break-words whitespace-normal"
                                             style={{ fontSize: FS.tiny, fontWeight: FW.normal }}
                                         >
-                                            {item.unitPrice.toFixed(2) || '0.00'}
+                                            {(item?.selectedPricing?.priceInclusive ?? item.unitPrice).toFixed(2)}
                                             <br />x
                                             {(item as CashSaleInvoiceType['cartItems'][number])?.isFree
                                                 ? (item as CashSaleInvoiceType['cartItems'][number])?.freeQuantity
@@ -420,8 +423,7 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                                             </span>
                                         </div>
 
-                                        {cashSales.promotionDiscountAmount &&
-                                        +cashSales.promotionDiscountAmount > 0 ? (
+                                        {cashSales.promotionDiscountAmount && +cashSales.promotionDiscountAmount > 0 ? (
                                             <div
                                                 style={{
                                                     display: 'flex',
@@ -470,10 +472,7 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                                         )}
 
                                         {loyaltyDiscountAmount ? (
-                                            <div
-                                                className="flex justify-between"
-                                                style={{ fontWeight: FW.normal }}
-                                            >
+                                            <div className="flex justify-between" style={{ fontWeight: FW.normal }}>
                                                 <span className="flex max-w-[130px] items-start gap-1">
                                                     <span>• </span>Loyalty Discount:
                                                 </span>
@@ -609,16 +608,15 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                                         )}
 
                                         {cashSales.reference && (
-                                            <div style={{ fontSize: FS.small, marginTop: '3px', fontWeight: FW.normal }}>
+                                            <div
+                                                style={{ fontSize: FS.small, marginTop: '3px', fontWeight: FW.normal }}
+                                            >
                                                 Cheque Ref: {cashSales.reference}
                                             </div>
                                         )}
 
                                         {cashSales.cardNumber && (
-                                            <div
-                                                className="flex justify-between"
-                                                style={{ fontWeight: FW.normal }}
-                                            >
+                                            <div className="flex justify-between" style={{ fontWeight: FW.normal }}>
                                                 <span>Card</span>
                                                 {cashSales.cardNumber
                                                     .slice(0, 4)
@@ -651,7 +649,10 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                         </div>
                     )}
 
-                    <div className="text-center" style={{ fontSize: FS.small, marginTop: '8px', fontWeight: FW.normal }}>
+                    <div
+                        className="text-center"
+                        style={{ fontSize: FS.small, marginTop: '8px', fontWeight: FW.normal }}
+                    >
                         <div className="text-center" style={{ fontSize: FS.body }}>
                             {createDashedLine()}
                         </div>

@@ -25,6 +25,9 @@ interface PromotionDynamicFieldsProps {
     watch: UseFormWatch<PromotionFormValues>;
     setValue: UseFormSetValue<PromotionFormValues>;
     type?: PromotionTypesDetails | null;
+    // BMF "All Items" mode: the header Quantity to buy / Total to pay are derived
+    // from the item grid and shown read-only. In "Any Item" mode they are hidden.
+    bmfAllItems?: boolean;
 }
 
 type ScaleRow = { quantity?: number; discountPercent?: number; discountValue?: number };
@@ -35,10 +38,12 @@ const NumberField = ({
     control,
     name,
     label,
+    readOnly,
 }: {
     control: Control<PromotionFormValues>;
     name: NumericFieldName;
     label: string;
+    readOnly?: boolean;
 }) => (
     <div className="flex min-w-0 items-center gap-2">
         <Label className="shrink-0 text-xs font-medium">{label} :</Label>
@@ -55,6 +60,7 @@ const NumberField = ({
                             value={field.value as number}
                             name={field.name}
                             ref={field.ref}
+                            readOnly={readOnly}
                             onBlur={field.onBlur}
                             onChange={(e) => field.onChange(e.target.valueAsNumber || 0)}
                         />
@@ -201,14 +207,25 @@ const ProgressiveBlock = ({
 };
 
 // Renders only the field blocks whose requirement flag is true on the selected promotion type.
-const PromotionDynamicFields = ({ control, watch, setValue, type }: PromotionDynamicFieldsProps) => {
+const PromotionDynamicFields = ({
+    control,
+    watch,
+    setValue,
+    type,
+    bmfAllItems = false,
+}: PromotionDynamicFieldsProps) => {
     if (!type) return null;
 
     return (
         <>
-            {type.requiresQuantityToBuy && (
-                <NumberField control={control} name="quantityToBuy" label="Quantity to buy" />
-            )}
+            {type.code === 'BMF'
+                ? bmfAllItems && (
+                      // BMF "All Items": header Quantity to buy is the sum of the grid quantities.
+                      <NumberField control={control} name="quantityToBuy" label="Quantity to buy" readOnly />
+                  )
+                : type.requiresQuantityToBuy && (
+                      <NumberField control={control} name="quantityToBuy" label="Quantity to buy" />
+                  )}
             {type.requiresFreeQuantity && <NumberField control={control} name="freeQuantity" label="Free quantity" />}
             {type.requiresDiscountPercent && (
                 <NumberField control={control} name="discountPercent" label="% Discount" />
@@ -219,7 +236,14 @@ const PromotionDynamicFields = ({ control, watch, setValue, type }: PromotionDyn
             {(type.requiresMaximumDiscount || type.code === 'BIAGDPT') && (
                 <NumberField control={control} name="maximumDiscount" label="Maximum discount" />
             )}
-            {type.requiresTotalToPay && <NumberField control={control} name="totalToPay" label="Total to pay" />}
+            {type.code === 'BMF'
+                ? bmfAllItems && (
+                      // BMF "All Items": Total to pay is derived from the qualifying items
+                      // (sum of quantity x promotionalPrice), so it is read-only and computed
+                      // automatically. In "Any Item" mode there is no common total.
+                      <NumberField control={control} name="totalToPay" label="Total to pay" readOnly />
+                  )
+                : type.requiresTotalToPay && <NumberField control={control} name="totalToPay" label="Total to pay" />}
             {type.requiresMinimumSpend && <NumberField control={control} name="minimumSpend" label="Minimum spend" />}
             {type.requiresPromotionalPrice && (
                 <NumberField control={control} name="priceToPayPerItem" label="Price to pay each" />

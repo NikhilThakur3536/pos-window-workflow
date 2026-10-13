@@ -29,7 +29,7 @@ const CashSaleInvoice = ({ printData, isDuplicate = false }: CashSaleInvoiceType
     const { cartItems, cashRefund, invoiceDate } = printData;
     const customerData = cashRefund.customer;
     //@ts-ignore
-    const paymentMethod = cashRefund?.paymentSummary?.tenderType
+    const paymentMethod = cashRefund?.paymentSummary?.tenderType;
     const formatCurrency = (amount: number) => {
         return `${currencySymbol} ${amount ? amount.toFixed(2) : Number(0).toFixed(2)}`;
     };
@@ -93,7 +93,10 @@ const CashSaleInvoice = ({ printData, isDuplicate = false }: CashSaleInvoiceType
                             {new Date(invoiceDate).toLocaleString()}
                         </div>
 
-                        <div style={{ marginTop: '3px', fontSize: FS.small, fontWeight: FW.normal }} className="text-center">
+                        <div
+                            style={{ marginTop: '3px', fontSize: FS.small, fontWeight: FW.normal }}
+                            className="text-center"
+                        >
                             {createDashedLine()}
                         </div>
                     </div>
@@ -184,7 +187,12 @@ const CashSaleInvoice = ({ printData, isDuplicate = false }: CashSaleInvoiceType
                                             className="p-0.5 text-right align-top break-words whitespace-normal"
                                             style={{ fontSize: FS.tiny, fontWeight: FW.normal }}
                                         >
-                                            {item?.selectedPricing?.priceExclusive?.toFixed(2) || '0.00'}
+                                            {item?.selectedPricing?.priceExclusive
+                                                ? item.selectedPricing.priceExclusive.toFixed(2)
+                                                : (
+                                                      Number(item.unitPrice ?? 0) /
+                                                      (1 + (Number(item?.taxPercent) || 0) / 100)
+                                                  ).toFixed(2)}
                                         </TableCell>
 
                                         <TableCell
@@ -204,7 +212,7 @@ const CashSaleInvoice = ({ printData, isDuplicate = false }: CashSaleInvoiceType
                                             className="p-0.5 text-right align-top break-words whitespace-normal"
                                             style={{ fontSize: FS.tiny, fontWeight: FW.normal }}
                                         >
-                                            {item.unitPrice.toFixed(2) || '0.00'}
+                                            {(item?.selectedPricing?.priceInclusive ?? item.unitPrice).toFixed(2)}
                                             <br />x{item.quantity}
                                         </TableCell>
                                     </TableRow>
@@ -288,7 +296,9 @@ const CashSaleInvoice = ({ printData, isDuplicate = false }: CashSaleInvoiceType
                         {cashRefund.cardNumber && (
                             <div className="flex justify-between" style={{ fontWeight: FW.normal }}>
                                 <span>Card</span>
-                                <span>{cashRefund.cardNumber.slice(0, 4).padEnd(cashRefund.cardNumber.length, 'X')}</span>
+                                <span>
+                                    {cashRefund.cardNumber.slice(0, 4).padEnd(cashRefund.cardNumber.length, 'X')}
+                                </span>
                             </div>
                         )}
                     </div>
@@ -313,7 +323,10 @@ const CashSaleInvoice = ({ printData, isDuplicate = false }: CashSaleInvoiceType
                         </div>
                     </div>
 
-                    <div style={{ marginTop: '3px', fontSize: FS.small, fontWeight: FW.normal }} className="text-center">
+                    <div
+                        style={{ marginTop: '3px', fontSize: FS.small, fontWeight: FW.normal }}
+                        className="text-center"
+                    >
                         {createDashedLine()}
                     </div>
 
@@ -322,7 +335,10 @@ const CashSaleInvoice = ({ printData, isDuplicate = false }: CashSaleInvoiceType
                         <div style={{ fontWeight: FW.normal }}>{cashRefund.refundReason}</div>
                     </div>
 
-                    <div className="text-center" style={{ fontSize: FS.small, marginTop: '8px', fontWeight: FW.normal }}>
+                    <div
+                        className="text-center"
+                        style={{ fontSize: FS.small, marginTop: '8px', fontWeight: FW.normal }}
+                    >
                         <div className="text-center" style={{ fontSize: FS.body }}>
                             {createDashedLine()}
                         </div>
