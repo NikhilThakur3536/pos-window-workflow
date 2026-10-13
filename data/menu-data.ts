@@ -829,7 +829,7 @@ export const getMenuData = (
                                                           icon: Clock,
                                                       },
                                                       {
-                                                          label: 'Discounted Stock',
+                                                          label: 'Near-Expiry Candidates',
                                                           href: '/processing/nst/candidates',
                                                           icon: CalendarClock,
                                                       },
@@ -1962,7 +1962,7 @@ export const getMenuData = (
                                             ...(isMenuPermission(
                                                 SYSTEM_MODULES.STOCK.MAINTENANCE.SKU_TAGS_MANAGEMENT.code,
                                             )
-                                                ? [
+                                               ? [
                                                       {
                                                           label: 'SKU Tags Management',
                                                           href: '/stocks/maintenance/sku-tags-management',
@@ -2057,7 +2057,7 @@ export const getMenuData = (
                                                           icon: Clock,
                                                       },
                                                       {
-                                                          label: 'Discounted Stock',
+                                                          label: 'Near-Expiry Candidates',
                                                           href: '/processing/nst/candidates',
                                                           icon: CalendarClock,
                                                       },
