@@ -96,6 +96,7 @@ const buildExactPromotionPayload = (
             companyStockDetailId: item.companyStockDetailId,
             quantity: freeQuantity > 0 ? freeQuantity : 1,
             isFree: true,
+            ...(item.companyTaxRateId ? { companyTaxRateId: item.companyTaxRateId } : {}),
         }));
     }
 
@@ -332,8 +333,8 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                         </div>
                                     </div>
 
-                                    <div className="flex flex-1 flex-col overflow-y-auto">
-                                        <div className="overflow-hidden border-r-0">
+                                    <div className="flex flex-1 flex-col gap-2 overflow-y-auto">
+                                        <div className="shrink-0 overflow-hidden border-r-0">
                                             <div className="flex items-center gap-2 border-b border-gray-200 bg-white p-1">
                                                 <Tag className="h-4 w-4 text-green-600" />
                                                 <h2 className="text-sm font-semibold text-gray-900">
@@ -606,8 +607,8 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                             </div>
                                         </div>
 
-                                        <div className="flex-1 overflow-hidden border-r-0 px-4">
-                                            <div className="grid w-full grid-cols-3 items-start gap-3">
+                                        <div className="shrink-0 border-r-0 px-4 py-2">
+                                            <div className="grid w-full grid-cols-3 items-start gap-3 [&>*]:min-w-0">
                                                 <PromotionDynamicFields
                                                     key={promotionTypeId}
                                                     control={control}
@@ -619,7 +620,7 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                         </div>
 
                                         {selectedPromotion?.requiresQualifyingItems && (
-                                            <div>
+                                            <div className="shrink-0 overflow-hidden rounded-md border border-gray-200">
                                                 <div className="border-b border-gray-200">
                                                     <div className="flex w-full items-center justify-between bg-white p-1">
                                                         <div className="flex items-center gap-2">
@@ -707,7 +708,7 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
 
                                         {(selectedPromotion?.requiresRewardItems ||
                                             selectedPromotion?.code === 'B1G1') && (
-                                            <div>
+                                            <div className="shrink-0 overflow-hidden rounded-md border border-gray-200">
                                                 <div className="border-b border-gray-200">
                                                     <div className="flex w-full items-center justify-between bg-white p-1">
                                                         <div className="flex items-center gap-2">

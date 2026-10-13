@@ -53,6 +53,7 @@ const RewardItemsSelection = ({ watch, setValue }: RewardItemsSelection) => {
             description: product.description,
             quantity: 1,
             isFree: true,
+            companyTaxRateId: product.companyTaxRateId || undefined,
         };
 
         setValue('rewardItems', [...currentItems, newItem] as PromotionCreateSchema['rewardItems']);

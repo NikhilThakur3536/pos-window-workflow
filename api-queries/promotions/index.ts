@@ -61,6 +61,7 @@ export const rewardItemsSchema = z.object({
     isExcluded: z.boolean().optional(),
     // Buy-X-Get-Y reward units are handed over free; the engine reads this flag.
     isFree: z.boolean().optional(),
+    companyTaxRateId: z.string().optional().nullable(),
 });
 
 export const OFFER_TYPES = [

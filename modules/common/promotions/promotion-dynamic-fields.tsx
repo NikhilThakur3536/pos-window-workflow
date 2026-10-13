@@ -40,16 +40,16 @@ const NumberField = ({
     name: NumericFieldName;
     label: string;
 }) => (
-    <div className="flex items-center gap-2">
-        <Label className="text-xs font-medium">{label} :</Label>
+    <div className="flex min-w-0 items-center gap-2">
+        <Label className="shrink-0 text-xs font-medium">{label} :</Label>
         <FormField
             control={control}
             name={name as Path<PromotionFormValues>}
             render={({ field }) => (
-                <FormItem className="flex-1 gap-0">
+                <FormItem className="min-w-0 flex-1 gap-0">
                     <FormControl>
                         <Input
-                            className="h-6 flex-1 text-[11px]"
+                            className="h-6 w-full min-w-0 flex-1 text-[11px]"
                             type="number"
                             step={1}
                             value={field.value as number}
@@ -88,13 +88,13 @@ const ProgressiveBlock = ({
 
     return (
         <>
-            <div className="flex items-center gap-2">
-                <Label className="text-xs font-medium">Progressive Level: </Label>
+            <div className="flex min-w-0 items-center gap-2">
+                <Label className="shrink-0 text-xs font-medium">Progressive Level: </Label>
                 <FormField
                     control={control}
                     name="progressiveLevel"
                     render={({ field }) => (
-                        <FormItem className="flex-1 gap-0">
+                        <FormItem className="min-w-0 flex-1 gap-0">
                             <Select onValueChange={field.onChange} value={field.value}>
                                 <FormControl>
                                     <SelectTrigger className="h-6 text-[11px]">

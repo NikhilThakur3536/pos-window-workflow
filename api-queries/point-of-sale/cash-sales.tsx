@@ -208,6 +208,7 @@ export type CashSaleCustomerSchema = z.infer<typeof cashSaleCustomerSchema>;
 export const cartItemSchema = z.object({
     companyStockDetailId: z.string().min(1, 'Product is required'),
     companyStockPricingId: z.string().min(1, 'Invalid or no pricing found'),
+    companyTaxRateId: z.string().nullable().optional(),
     description: z.string().optional(),
     quantity: z.number().min(1, 'Quantity must be at least 1'),
     freeQuantity: z.number().optional(),

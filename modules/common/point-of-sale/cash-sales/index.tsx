@@ -1467,6 +1467,7 @@ export default function POSScreen() {
                       offer.rewardItems.map((reward) => ({
                           companyStockDetailId: reward.companyStockDetailId,
                           companyStockPricingId: reward.companyStockPricingId || '',
+                          companyTaxRateId: reward.companyTaxRateId,
                           ...(reward.description ? { description: reward.description } : {}),
                           quantity: 0,
                           freeQuantity: reward.freeQuantity,
