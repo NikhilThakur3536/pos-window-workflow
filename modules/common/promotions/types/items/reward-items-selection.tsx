@@ -9,6 +9,7 @@ import { StockDetails } from '@/api-queries/company/stock-details';
 import BarcodeScanner from '@/modules/common/hoc/bar-code-scanner';
 import { Plus, Trash2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
+import { useAuthUser } from '@/stores/auth-user.store';
 
 // Buy-X-Get-Y reward items (e.g. B1G1). The reward item is handed over free, so every
 // line added here is marked isFree. For "buy 1 get 1 of the same item" add the same
@@ -20,6 +21,7 @@ interface RewardItemsSelection {
 
 const RewardItemsSelection = ({ watch, setValue }: RewardItemsSelection) => {
     const isOnline = useNetworkStore((state) => state?.online);
+    const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
     const [isProductSelectionOpen, setIsProductSelectionOpen] = useState(false);
     const [scannedBarcode, setScannedBarcode] = useState<string>('');
 
@@ -47,10 +49,15 @@ const RewardItemsSelection = ({ watch, setValue }: RewardItemsSelection) => {
             return;
         }
 
+        const defaultPricing = product.pricingTypes?.find((pricing) => (pricing.priceInclusive ?? 0) > 0);
+
         const newItem = {
             companyStockDetailId: product.id,
             code: product.itemCode,
             description: product.description,
+            onHand: product.stockOnHand,
+            price: product.priceInclusive ?? defaultPricing?.priceInclusive,
+            priceExclusive: product.priceExclusive ?? defaultPricing?.priceExclusive,
             quantity: 1,
             isFree: true,
             companyTaxRateId: product.companyTaxRateId || undefined,
@@ -79,6 +86,7 @@ const RewardItemsSelection = ({ watch, setValue }: RewardItemsSelection) => {
                     <tr>
                         <th className="w-1/4 p-1 px-2 text-left font-medium">Code</th>
                         <th className="w-2/4 p-1 px-2 text-left font-medium">Description</th>
+                        <th className="p-1 px-2 text-left font-medium">Value (incl.)</th>
                         <th className="p-1 px-2 text-left font-medium">Free Qty</th>
                         <th className="w-10 p-1 px-2 text-right font-medium">
                             <Button
@@ -101,7 +109,7 @@ const RewardItemsSelection = ({ watch, setValue }: RewardItemsSelection) => {
                 <tbody>
                     {!rewardItems || rewardItems.length === 0 ? (
                         <tr>
-                            <td colSpan={4} className="p-4 text-center">
+                            <td colSpan={5} className="p-4 text-center">
                                 <p className="text-xs text-gray-500 italic">No reward items added yet</p>
                                 <Button
                                     type="button"
@@ -120,6 +128,10 @@ const RewardItemsSelection = ({ watch, setValue }: RewardItemsSelection) => {
                             <tr key={index} className="border-b bg-white hover:bg-gray-50">
                                 <td className="p-1 px-2 text-xs">{(item as any).code}</td>
                                 <td className="p-1 px-2 text-xs">{(item as any).description}</td>
+                                <td className="p-1 px-2 text-xs">
+                                    {currencySymbol}{' '}
+                                    {((item as any)?.price != null ? Number((item as any).price) : 0).toFixed(2)}
+                                </td>
                                 <td className="p-1 px-2">
                                     <Input
                                         type="number"

@@ -147,6 +147,10 @@ export interface StockDetails {
     company: Company;
     CompanyStockPricing: CompanyStockPricing[];
     pricingTypes: CartItemPricingType[];
+    // Flattened default pricing echoed by the promotion detail/list API.
+    priceInclusive?: number;
+    priceExclusive?: number;
+    unitPrice?: number;
     costTypes: CompanyStockCostType;
     categoryId: string;
     category: CategoryDetails;

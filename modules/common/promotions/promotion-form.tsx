@@ -198,6 +198,9 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                     companyStockDetailId: data?.companyStockDetailId || data?.CompanyStockDetail?.id,
                     code: data?.CompanyStockDetail?.itemCode || data?.code,
                     description: data?.CompanyStockDetail?.description || data?.description,
+                    onHand: data?.CompanyStockDetail?.stockOnHand,
+                    price: data?.CompanyStockDetail?.priceInclusive,
+                    priceExclusive: data?.CompanyStockDetail?.priceExclusive,
                     quantity: data?.quantity ?? data?.quantityGiven ?? 1,
                     isFree: data?.isFree ?? data?.itemType === 'REWARD',
                     ...(data?.CompanyStockDetail?.companyTaxRateId || data?.companyTaxRateId
@@ -214,6 +217,15 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                       companyStockDetailId: data?.CompanyStockDetail?.id,
                       code: data?.CompanyStockDetail?.itemCode,
                       description: data?.CompanyStockDetail?.description,
+                      onHand: data?.CompanyStockDetail?.stockOnHand,
+                      price:
+                          data?.CompanyStockDetail?.priceInclusive ??
+                          data?.CompanyStockDetail?.pricingTypes?.find((pricing) => (pricing.priceInclusive ?? 0) > 0)
+                              ?.priceInclusive,
+                      priceExclusive:
+                          data?.CompanyStockDetail?.priceExclusive ??
+                          data?.CompanyStockDetail?.pricingTypes?.find((pricing) => (pricing.priceInclusive ?? 0) > 0)
+                              ?.priceExclusive,
                       ...(data?.promotionalPrice ? { promotionalPrice: data?.promotionalPrice } : {}),
                       ...(data?.quantityGiven ? { quantityGiven: data?.quantityGiven } : {}),
                   }))

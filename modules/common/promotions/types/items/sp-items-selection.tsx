@@ -62,6 +62,7 @@ const SPItemsSelection = ({ watch, setValue, isQuantityCol = false }: SPItemsSel
             description: product.description,
             onHand: product.stockOnHand,
             price: companyStockPrice?.priceInclusive,
+            priceExclusive: companyStockPrice?.priceExclusive,
             promotionalPrice: 0,
             ...(isQuantityCol && { quantityGiven: 0 }),
         };
@@ -99,7 +100,7 @@ const SPItemsSelection = ({ watch, setValue, isQuantityCol = false }: SPItemsSel
                         <th className="w-2/8 p-1 px-2 text-left font-medium">Code</th>
                         <th className="w-3/8 p-1 px-2 text-left font-medium">Description</th>
                         <th className="w-1/8 p-1 px-2 text-left font-medium">On Hand</th>
-                        <th className="w-1/8 p-1 px-2 text-left font-medium">Price (incl.)</th>
+                        <th className="w-1/8 p-1 px-2 text-left font-medium">Price (incl./excl.)</th>
                         {isQuantityCol && <th className="p-1 px-2 text-left font-medium">Quantity</th>}
                         <th className="w-1/8 p-1 px-2 text-left font-medium">Promotion Price</th>
                         <th className="w-10 p-1 px-2 text-right font-medium">
@@ -148,7 +149,14 @@ const SPItemsSelection = ({ watch, setValue, isQuantityCol = false }: SPItemsSel
                                     {item.onHand}
                                 </td>
                                 <td className="p-1 px-2 text-xs">
-                                    {currencySymbol} {item.price?.toFixed(2)}
+                                    <div>
+                                        {currencySymbol} {Number(item.price ?? 0).toFixed(2)}
+                                    </div>
+                                    {item.priceExclusive != null && (
+                                        <div className="text-[10px] text-gray-500">
+                                            excl {currencySymbol} {Number(item.priceExclusive).toFixed(2)}
+                                        </div>
+                                    )}
                                 </td>
                                 {isQuantityCol && (
                                     <td className="p-1 px-2">
