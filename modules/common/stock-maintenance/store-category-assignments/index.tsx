@@ -1,24 +1,28 @@
 'use client';
 
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Checkbox } from '@/components/ui/checkbox';
 import { PageLoader } from '@/components/custom-components/PageLoader';
+import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
 import SelectPopover from '@/components/select-popover';
 import { DataTable } from '@/components/dynamic-table/data-table';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import {
     useAssignStoreCategory,
+    useDeleteStoreCategoryAssignment,
+    useEditStoreCategoryAssignment,
+    useGetStoreCategoryAssignment,
     useGetStoreCategoryAssignments,
     useGetStoreCategoryList,
     type StoreCategoryAssignment,
 } from '@/api-queries/store-category';
 import { useDebtorList } from '@/api-queries/debtor';
-import { Plus, Save } from 'lucide-react';
+import { Pencil, Plus, Save, Trash2 } from 'lucide-react';
 import { type ColumnDef } from '@tanstack/react-table';
 import { toast } from 'sonner';
 
@@ -30,6 +34,8 @@ const StoreCategoryAssignments = () => {
     const [effectiveFrom, setEffectiveFrom] = useState(new Date().toISOString().slice(0, 10));
     const [effectiveTo, setEffectiveTo] = useState('');
     const [isPrimary, setIsPrimary] = useState(true);
+    const [editTarget, setEditTarget] = useState<StoreCategoryAssignment | null>(null);
+    const [deleteTarget, setDeleteTarget] = useState<StoreCategoryAssignment | null>(null);
 
 
     const categoriesQuery = useGetStoreCategoryList({ status: 'ACTIVE', limit: 200 });
@@ -62,9 +68,27 @@ const StoreCategoryAssignments = () => {
 
 
     const assignMutation = useAssignStoreCategory();
+    const editMutation = useEditStoreCategoryAssignment();
+    const deleteMutation = useDeleteStoreCategoryAssignment();
+
+    const editAssignmentQuery = useGetStoreCategoryAssignment(editTarget?.id ?? null);
+    const isEdit = !!editTarget;
+
+    useEffect(() => {
+        const assignment = editAssignmentQuery.data?.data;
+        if (!editTarget || !assignment) return;
+        setCompanyDebtorId(assignment.companyDebtorId ?? '');
+        setStoreCategoryId(assignment.storeCategoryId ?? '');
+        setEffectiveFrom(assignment.effectiveFrom ? assignment.effectiveFrom.slice(0, 10) : '');
+        setEffectiveTo(assignment.effectiveTo ? assignment.effectiveTo.slice(0, 10) : '');
+        setIsPrimary(assignment.isPrimary ?? true);
+        setAssignOpen(true);
+    }, [editAssignmentQuery.data, editTarget]);
 
 
     const resetAssignForm = () => {
+        setEditTarget(null);
+        setCompanyDebtorId('');
         setStoreCategoryId('');
         setEffectiveFrom(new Date().toISOString().slice(0, 10));
         setEffectiveTo('');
@@ -78,7 +102,12 @@ const StoreCategoryAssignments = () => {
     };
 
 
-    const handleAssign = () => {
+    const handleEdit = (assignment: StoreCategoryAssignment) => {
+        setEditTarget(assignment);
+    };
+
+
+    const handleSubmit = () => {
         if (!companyDebtorId) {
             toast.error('Select a store');
             return;
@@ -87,12 +116,46 @@ const StoreCategoryAssignments = () => {
             toast.error('Select a category');
             return;
         }
+
+        const effectiveFromValue = effectiveFrom
+            ? new Date(`${effectiveFrom}T00:00:00.000Z`).toISOString()
+            : undefined;
+        const effectiveToValue = effectiveTo ? new Date(`${effectiveTo}T00:00:00.000Z`).toISOString() : null;
+
+        if (isEdit && editTarget) {
+            editMutation.mutate(
+                {
+                    id: editTarget.id,
+                    storeCategoryId,
+                    effectiveFrom: effectiveFromValue,
+                    effectiveTo: effectiveToValue,
+                    isPrimary,
+                },
+                {
+                    onSuccess: (response) => {
+                        if (response.success) {
+                            toast.success('Assignment updated');
+                            resetAssignForm();
+                            setAssignOpen(false);
+                        } else {
+                            toast.error(response.message || 'Update failed');
+                        }
+                    },
+                    onError: (error) => {
+                        // @ts-ignore
+                        toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                    },
+                },
+            );
+            return;
+        }
+
         assignMutation.mutate(
             {
                 storeCategoryId,
                 companyDebtorId,
-                effectiveFrom: effectiveFrom ? new Date(`${effectiveFrom}T00:00:00.000Z`).toISOString() : undefined,
-                effectiveTo: effectiveTo ? new Date(`${effectiveTo}T00:00:00.000Z`).toISOString() : null,
+                effectiveFrom: effectiveFromValue,
+                effectiveTo: effectiveToValue,
                 isPrimary,
             },
             {
@@ -113,6 +176,24 @@ const StoreCategoryAssignments = () => {
         );
     };
 
+
+    const handleDelete = () => {
+        if (!deleteTarget?.id) return;
+        deleteMutation.mutate(deleteTarget.id, {
+            onSuccess: (response) => {
+                if (response.success) {
+                    toast.success('Assignment deleted');
+                    setDeleteTarget(null);
+                } else {
+                    toast.error(response.message || 'Delete failed');
+                }
+            },
+            onError: (error) => {
+                // @ts-ignore
+                toast.error(error?.response?.data?.message || 'Internal Server Error!');
+            },
+        });
+    };
 
     const formatDate = (value?: string | null) => {
         if (!value) return '—';
@@ -185,6 +266,32 @@ const StoreCategoryAssignments = () => {
                 );
             },
         },
+        {
+            id: 'actions',
+            header: () => <div className="text-right">Actions</div>,
+            cell: ({ row }) => (
+                <div className="flex justify-end gap-1">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 w-8 p-0"
+                        title="Edit assignment"
+                        onClick={() => handleEdit(row.original)}
+                    >
+                        <Pencil className="h-4 w-4 text-blue-600" />
+                    </Button>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 w-8 p-0"
+                        title="Delete assignment"
+                        onClick={() => setDeleteTarget(row.original)}
+                    >
+                        <Trash2 className="h-4 w-4 text-red-500" />
+                    </Button>
+                </div>
+            ),
+        },
     ];
 
 
@@ -235,7 +342,7 @@ const StoreCategoryAssignments = () => {
             >
                 <DialogContent className="sm:max-w-[520px]">
                     <DialogHeader>
-                        <DialogTitle>Assign Category to Store</DialogTitle>
+                        <DialogTitle>{isEdit ? 'Edit Category Assignment' : 'Assign Category to Store'}</DialogTitle>
                     </DialogHeader>
 
 
@@ -247,6 +354,7 @@ const StoreCategoryAssignments = () => {
                                 onlyTitle="Select store"
                                 selectedValue={companyDebtorId}
                                 options={storeOptions}
+                                disabled={isEdit}
                                 onSelect={(value) => setCompanyDebtorId(String(value || ''))}
                             />
                         </div>
@@ -298,15 +406,30 @@ const StoreCategoryAssignments = () => {
                         <Button
                             type="button"
                             className="bg-blue-600 hover:bg-blue-700"
-                            disabled={assignMutation.isPending}
-                            onClick={handleAssign}
+                            disabled={assignMutation.isPending || editMutation.isPending}
+                            onClick={handleSubmit}
                         >
                             <Save className="mr-1 h-4 w-4" />
-                            {assignMutation.isPending ? 'Assigning...' : 'Assign'}
+                            {assignMutation.isPending || editMutation.isPending
+                                ? isEdit
+                                    ? 'Updating...'
+                                    : 'Assigning...'
+                                : isEdit
+                                  ? 'Update'
+                                  : 'Assign'}
                         </Button>
                     </div>
                 </DialogContent>
             </Dialog>
+
+            <DeleteConfirmation
+                open={!!deleteTarget}
+                onClose={() => setDeleteTarget(null)}
+                onConfirm={handleDelete}
+                description={`Delete the ${deleteTarget?.storeCategory?.name || 'selected'} category assignment from ${
+                    deleteTarget?.companyDebtor?.name || 'this store'
+                }?`}
+            />
         </PageLoader>
     );
 };

@@ -164,6 +164,7 @@ export const cartItemSchema = z.object({
     companyStockPricingId: z.string().min(1, 'Invalid or no pricing found'),
     companyStockPricingTypeId: z.string().min(1, 'Invalid or no pricing found'),
     quantity: z.number().min(1, 'Quantity must be at least 1'),
+    baseUnitPrice: z.number().nonnegative().optional(),
     unitPrice: z.number().nonnegative(),
     promotionalPrice: z.number().nonnegative().optional(),
     isFree: z.boolean().optional(),
@@ -171,6 +172,21 @@ export const cartItemSchema = z.object({
     discount: z.number().optional(),
     lineTotal: z.number().nonnegative(),
 });
+
+export const promotionApplicationSchema = z
+    .object({
+        ruleType: z.string().optional(),
+        ruleId: z.string().optional(),
+        promotionId: z.string().optional(),
+        promotionName: z.string().optional(),
+        promotionTypeCode: z.string().optional(),
+        priority: z.number().optional(),
+        allowStacking: z.boolean().optional(),
+        multiplier: z.number().optional(),
+        totalDiscount: z.number().optional(),
+        explanation: z.string().optional(),
+    })
+    .passthrough();
 
 export const quotationBaseSchema = z.object({
     // Document Details
@@ -207,6 +223,7 @@ export const quotationBaseSchema = z.object({
     promotionId: z.string().optional(),
     promotionName: z.string().optional(),
     promotionDiscountAmount: z.number().optional(),
+    promotionApplications: z.array(promotionApplicationSchema).optional(),
     taxAmount: z.number().min(0, 'Tax amount cannot be negative'),
     totalQuantity: z.number().min(0, 'Total quantity cannot be negative'),
     items: z.array(cartItemSchema).min(1, 'At least one product must be selected'),

@@ -215,11 +215,11 @@ export default function POSScreen() {
     // Turns a chosen allocation into the exact fields the backend expects on that item.
     const buildDispositionAttach = useCallback((d: StockDisposition, baseUnitPrice: number) => {
         if (!isSellableNST(d)) return null;
-        // unitPrice must equal the backend's discountedUnitPrice, so prefer it verbatim.
-        const discountedPrice =
-            d.discountedUnitPrice ??
-            d.unitPrice ??
-            Math.round(baseUnitPrice * (1 - (d.discountPercentage ?? 0) / 100) * 100) / 100;
+        // The backend owns the discounted price. Use its allocation price verbatim and
+        // never recompute it from the rule's discount, so the line can never disagree
+        // with what approval priced. No price means the batch cannot be sold.
+        const discountedPrice = d.discountedUnitPrice ?? d.unitPrice;
+        if (discountedPrice == null || discountedPrice <= 0) return null;
         return {
             stockDispositionId: d.id,
             stockDispositionVersion: nstVersion(d),
@@ -2578,6 +2578,11 @@ export default function POSScreen() {
             }
             if (!isSellableNST(fresh) || (fresh.remainingQuantity ?? 0) <= 0) {
                 toast.error(nstNotSellableReason(fresh));
+                return;
+            }
+            const price = fresh.discountedUnitPrice ?? fresh.unitPrice;
+            if (price == null || price <= 0) {
+                toast.error('This discounted-stock record has no sellable price.');
                 return;
             }
             applyDispositionToLine(line, fresh);

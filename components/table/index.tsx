@@ -27,6 +27,8 @@ type TableContentProps<TData, TQuery> = {
     columns: ColumnDef<TData>[];
     onRowClick?: (row: Row<TData>) => void;
     rowClassName?: (rowData: TData, row: Row<TData>) => string;
+    // Shown in place of the default "No results." when the table has no rows.
+    emptyMessage?: ReactNode;
 };
 
 export function TableContent<TData, TQuery>({
@@ -35,6 +37,7 @@ export function TableContent<TData, TQuery>({
     columns,
     onRowClick,
     rowClassName,
+    emptyMessage,
 }: TableContentProps<TData, TQuery>) {
     const isOnline = useNetworkStore((state) => state.online);
 
@@ -100,7 +103,7 @@ export function TableContent<TData, TQuery>({
                             <TableRow>
                                 {isOnline ? (
                                     <TableCell colSpan={columns.length} className="h-24 text-center">
-                                        No results.
+                                        {emptyMessage ?? 'No results.'}
                                     </TableCell>
                                 ) : (
                                     <TableCell colSpan={columns.length}>

@@ -143,6 +143,9 @@ interface DataTableProps<TData, TQuery> {
     viewColumns?: boolean;
     children?: ReactNode;
     rowClassName?: (rowData: TData, row: Row<TData>) => string;
+    // Replaces the default "No results." row so a screen can explain why the list is
+    // empty (e.g. no stock for the selected pricing type) instead of a generic message.
+    emptyMessage?: ReactNode;
     // Optional stable row identity. Without it react-table falls back to the row
     // index, so a row can get a new key when the page/filter changes and its cells
     // remount (which drops focus from any input the user is typing in).
@@ -169,6 +172,7 @@ export function DataTable<TData, TQuery>({
     rowClassName,
     children,
     getRowId,
+    emptyMessage,
 }: DataTableProps<TData, TQuery>) {
     // Memoize the table state to prevent unnecessary re-renders. When the
     // caller does not pass `pagination`/`setPagination` (client-side,
@@ -232,6 +236,7 @@ export function DataTable<TData, TQuery>({
                 columns={columns}
                 onRowClick={onRowClick}
                 rowClassName={rowClassName}
+                emptyMessage={emptyMessage}
             />
 
             <div className="flex items-center justify-between pb-4">

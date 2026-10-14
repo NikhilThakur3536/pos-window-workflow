@@ -44,8 +44,9 @@ interface PromotionFormProps {
 // Promotion types that use the offer-type payload scheme. For these the create/update
 // body is built explicitly so it matches the backend contract:
 //   - status must be ACTIVE (otherwise it saves as PENDING and is never applied);
-//   - the item quantity is the item's quantityGiven and is set to the header
-//     quantityToBuy (the engine reads the item value and ignores the header value);
+//   - the engine reads the item quantity, so each qualifying item carries a quantity:
+//     BMF / BIAGDPT / BIAGDVT use the row's required quantity, the rest mirror the
+//     header quantityToBuy;
 //   - progressiveLevel is NONE and no progressiveScale is sent.
 const EXACT_PAYLOAD_TYPE_CODES = ['SP', 'B1G1', 'BIAGDPT', 'BIAGDVT', 'BMF'];
 
@@ -62,13 +63,17 @@ const buildExactPromotionPayload = (
     // item (fall back to 1 when the type has no quantityToBuy, e.g. SP).
     const itemQuantity = quantityToBuy > 0 ? quantityToBuy : 1;
 
-    const qualifyingItems = (values.qualifyingItems || []).map((item) => ({
-        companyStockDetailId: item.companyStockDetailId,
-        // BMF keeps each row's own quantity (the "Quantity" column); other types
-        // mirror the header quantityToBuy onto every qualifying item.
-        quantity: promotionCode === 'BMF' ? Number(item.quantityGiven) || 1 : itemQuantity,
-        ...(toNumber(item.promotionalPrice) > 0 ? { promotionalPrice: toNumber(item.promotionalPrice) } : {}),
-    }));
+    const qualifyingItems = (values.qualifyingItems || []).map((item) => {
+        // BMF / BIAGDPT / BIAGDVT carry each row's own required quantity (the grid
+        // "Quantity" column); the other offer types mirror the header quantityToBuy.
+        const usesRowQuantity = promotionCode === 'BMF' || promotionCode === 'BIAGDPT' || promotionCode === 'BIAGDVT';
+        const rowQuantity = Number(item.quantityGiven) > 0 ? Number(item.quantityGiven) : itemQuantity;
+        return {
+            companyStockDetailId: item.companyStockDetailId,
+            quantity: usesRowQuantity ? rowQuantity : itemQuantity,
+            ...(toNumber(item.promotionalPrice) > 0 ? { promotionalPrice: toNumber(item.promotionalPrice) } : {}),
+        };
+    });
 
     const payload: Record<string, unknown> = {
         promotionDescription: values.promotionDescription,
@@ -85,50 +90,35 @@ const buildExactPromotionPayload = (
         qualifyingItems,
     };
 
-    // SP: Simple Price — a new unit price is carried on each item's promotionalPrice.
-    if (promotionCode === 'SP') return payload;
-
-    payload.quantityToBuy = quantityToBuy;
-
+    // Type-specific header fields. SP (Simple Price) sends none: the new unit price is
+    // carried on each item's promotionalPrice. Reward items (if any) are appended below.
     if (promotionCode === 'B1G1') {
+        payload.quantityToBuy = quantityToBuy;
         payload.offerType = 'BUY_X_GET_Y_FREE' satisfies OfferType;
         payload.rewardSelectionRule = 'CHEAPEST' satisfies RewardSelectionRule;
         payload.freeQuantity = freeQuantity;
-        payload.rewardItems = (values.rewardItems || []).map((item) => ({
-            companyStockDetailId: item.companyStockDetailId,
-            quantity: freeQuantity > 0 ? freeQuantity : 1,
-            isFree: true,
-            ...(item.companyTaxRateId ? { companyTaxRateId: item.companyTaxRateId } : {}),
-        }));
-    }
-
-    // BIAGDPT: Buy Item A Get Discount % On Total.
-    if (promotionCode === 'BIAGDPT') {
+    } else if (promotionCode === 'BIAGDPT') {
+        // BIAGDPT: Buy Item A Get Discount % On Total.
+        payload.quantityToBuy = quantityToBuy;
         payload.discountPercent = toNumber(values.discountPercent);
         payload.maximumDiscount = toNumber(values.maximumDiscount);
-    }
-
-    // BIAGDVT: Buy Item A Get Discount Value On Total.
-    if (promotionCode === 'BIAGDVT') {
+    } else if (promotionCode === 'BIAGDVT') {
+        // BIAGDVT: Buy Item A Get Discount Value On Total.
+        payload.quantityToBuy = quantityToBuy;
         payload.discountValue = toNumber(values.discountValue);
-    }
-
-    // BMF: Buy Minimum For. In "All Items" mode the whole qualifying set is bought
-    // together, so the header Quantity to buy / Total to pay are the sums of the grid
-    // (quantity, quantity x promotionalPrice) and each item carries its own row
-    // quantity. In "Any Item" mode every row is an independent offer, so no common
-    // header totals are sent.
-    if (promotionCode === 'BMF') {
-        const isAnyItem = values.qualifyingItemsRule === 'ANY';
-        if (isAnyItem) {
+    } else if (promotionCode === 'BMF') {
+        // BMF: Buy Minimum For. In "All Items" mode (and a single alternative item) the
+        // whole set is bought together, so the header Quantity to buy / Total to pay are
+        // the sums of the grid (quantity, quantity x promotionalPrice) and each item
+        // carries its own row quantity. In "Any Item" mode with several rows every row is
+        // an independent offer, so no common header totals are sent.
+        const items = values.qualifyingItems || [];
+        if (values.qualifyingItemsRule === 'ANY' && items.length > 1) {
             delete payload.quantityToBuy;
             delete payload.totalToPay;
         } else {
-            const totalQuantity = (values.qualifyingItems || []).reduce(
-                (acc, item) => acc + (Number(item?.quantityGiven) || 0),
-                0,
-            );
-            const computedTotal = (values.qualifyingItems || []).reduce(
+            const totalQuantity = items.reduce((acc, item) => acc + (Number(item?.quantityGiven) || 0), 0);
+            const computedTotal = items.reduce(
                 (acc, item) => acc + (Number(item?.quantityGiven) || 0) * (Number(item?.promotionalPrice) || 0),
                 0,
             );
@@ -137,12 +127,24 @@ const buildExactPromotionPayload = (
         }
     }
 
+    // Reward items are handed over free. B1G1 sizes them from the header free quantity;
+    // any other offer type keeps the row's own quantity. Sent whenever present so an
+    // update always carries the complete rewardItems array.
+    const rewardItems = (values.rewardItems || []).map((item) => ({
+        companyStockDetailId: item.companyStockDetailId,
+        quantity: promotionCode === 'B1G1' ? (freeQuantity > 0 ? freeQuantity : 1) : Number(item.quantity) || 1,
+        isFree: true,
+        ...(item.companyTaxRateId ? { companyTaxRateId: item.companyTaxRateId } : {}),
+    }));
+    if (rewardItems.length > 0) payload.rewardItems = rewardItems;
+
     return payload;
 };
 
 const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
     const createItemData = useCreatePromotion();
     const updateItemData = useUpdatePromotion();
+    const isSaving = createItemData.isPending || updateItemData.isPending;
 
     const isCompanyDebtor = useAuthUser((state) => state.user?.userType) === 'COMPANY-DEBTOR-USER';
 
@@ -257,28 +259,37 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
     const hasQualifyingItems = promotionItems.some((item) => item?.itemType !== 'REWARD');
     const hasRewardItems = promotionItems.some((item) => item?.itemType === 'REWARD');
 
-    // BMF "All Items" mode: the header Quantity to buy / Total to pay are derived
-    // from the qualifying item grid (sum of quantities, sum of quantity x
-    // promotionalPrice) and computed automatically. In "Any Item" mode each row is an
-    // independent offer, so no common totals exist.
+    // BMF header "Quantity to buy" / "Total to pay" are derived from the qualifying item
+    // grid (sum of quantities, sum of quantity x promotionalPrice) and computed
+    // automatically. This is shown as a read-only summary in "All Items" mode and when
+    // there is a single "Any Item". With several "Any Item" rows every row is its own
+    // offer, so there is no common header and the Create action is blocked until the
+    // bundle engine supports it.
     const selectedPromotionCode = selectedPromotion?.code;
     const qualifyingItemsRule = watch('qualifyingItemsRule');
     const watchedQualifyingItems = watch('qualifyingItems');
-    const bmfAllItems = selectedPromotionCode === 'BMF' && qualifyingItemsRule === 'ALL';
+    const qualifyingItemsCount = (watchedQualifyingItems || []).length;
+    const bmfShowHeader =
+        selectedPromotionCode === 'BMF' && (qualifyingItemsRule === 'ALL' || qualifyingItemsCount <= 1);
+    const bmfMultiAny = selectedPromotionCode === 'BMF' && qualifyingItemsRule === 'ANY' && qualifyingItemsCount > 1;
 
     useEffect(() => {
-        if (selectedPromotionCode !== 'BMF' || !bmfAllItems) return;
-        const totalQuantity = (watchedQualifyingItems || []).reduce(
-            (acc, item) => acc + (Number(item?.quantityGiven) || 0),
-            0,
-        );
-        const computedTotal = (watchedQualifyingItems || []).reduce(
+        if (selectedPromotionCode !== 'BMF' || !bmfShowHeader) return;
+        const items = watchedQualifyingItems || [];
+        const totalQuantity = items.reduce((acc, item) => acc + (Number(item?.quantityGiven) || 0), 0);
+        const computedTotal = items.reduce(
             (acc, item) => acc + (Number(item?.quantityGiven) || 0) * (Number(item?.promotionalPrice) || 0),
             0,
         );
         setValue('quantityToBuy', totalQuantity, { shouldValidate: false });
         setValue('totalToPay', Number(computedTotal.toFixed(2)), { shouldValidate: false });
-    }, [selectedPromotionCode, bmfAllItems, watchedQualifyingItems, setValue]);
+    }, [selectedPromotionCode, bmfShowHeader, watchedQualifyingItems, setValue]);
+
+    // Open Ended promotions have no end date; keep the field cleared and disabled.
+    const openEnded = watch('openEnded');
+    useEffect(() => {
+        if (openEnded) setValue('endDate', '');
+    }, [openEnded, setValue]);
 
     useEffect(() => {
         if (promotionTypes) {
@@ -302,6 +313,13 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
     }, [promotionTypes, editData]);
 
     function onSubmit(values: PromotionCreateSchema | PromotionUpdateSchema) {
+        // BMF with several alternative items has no single common offer yet; the bundle
+        // engine must support it first, so block saving instead of sending dummy totals.
+        if (bmfMultiAny) {
+            toast.error('Multiple alternative BMF items are not supported yet');
+            return;
+        }
+
         // Offer-type promotions (SP / B1G1 / BIAGDPT / BIAGDVT / BMF) need the exact
         // contract payload; all other types keep the legacy shape.
         const payload = EXACT_PAYLOAD_TYPE_CODES.includes(selectedPromotion?.code || '')
@@ -575,12 +593,13 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                                                             <Input
                                                                                 type="date"
                                                                                 className="h-6 w-max text-[11px]"
+                                                                                disabled={openEnded}
                                                                                 {...field}
                                                                             />
                                                                         )}
                                                                     />
 
-                                                                    {watch('endDate') ? (
+                                                                    {watch('endDate') && !openEnded ? (
                                                                         <Button
                                                                             type="button"
                                                                             variant="ghost"
@@ -698,7 +717,8 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                                     watch={watch}
                                                     setValue={setValue}
                                                     type={selectedPromotion}
-                                                    bmfAllItems={bmfAllItems}
+                                                    bmfShowHeader={bmfShowHeader}
+                                                    bmfMultiAny={bmfMultiAny}
                                                 />
                                             </div>
                                         </div>
@@ -783,7 +803,9 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                                             isQuantityCol={
                                                                 selectedPromotion?.code === 'BGFRV' ||
                                                                 selectedPromotion?.code === 'BGGDPGI' ||
-                                                                selectedPromotion?.code === 'BGGDVGI'
+                                                                selectedPromotion?.code === 'BGGDVGI' ||
+                                                                selectedPromotion?.code === 'BIAGDPT' ||
+                                                                selectedPromotion?.code === 'BIAGDVT'
                                                             }
                                                         />
                                                     )}
@@ -829,8 +851,18 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                 <Button type="button" variant="outline" onClick={onClose}>
                                     Cancel
                                 </Button>
-                                <Button type="submit" className="bg-blue-600 hover:bg-blue-700">
-                                    {editData ? 'Update Promotion' : 'Create Promotion'}
+                                <Button
+                                    type="submit"
+                                    disabled={isSaving || bmfMultiAny}
+                                    className="bg-blue-600 hover:bg-blue-700"
+                                >
+                                    {isSaving
+                                        ? editData
+                                            ? 'Updating...'
+                                            : 'Creating...'
+                                        : editData
+                                          ? 'Update Promotion'
+                                          : 'Create Promotion'}
                                 </Button>
                             </div>
                         )}

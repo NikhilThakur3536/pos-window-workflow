@@ -1605,7 +1605,12 @@ import {
     type AccountSaleApprovalTokens,
 } from '@/api-queries/point-of-sale/account-sales/account-sales';
 import { useResolvePricingMatrix } from '@/api-queries/pricing-policy';
-import { SaleOrderCreateSchema, useCreateSaleOrder } from '@/api-queries/point-of-sale/account-sales/sale-order';
+import {
+    SaleOrderCreateSchema,
+    useCreateSaleOrder,
+    useGetSaleOrderById,
+    type SaleOrdersDetails,
+} from '@/api-queries/point-of-sale/account-sales/sale-order';
 import { QuotationCreateSchema, useCreateQuotation } from '@/api-queries/point-of-sale/account-sales/quotations';
 import { CompanyStockDetailsListResponse, StockDetails } from '@/api-queries/company/stock-details';
 import { CartItemPricingType } from '@/api-queries/point-of-sale';
@@ -1628,7 +1633,6 @@ import {
 } from '@/api-queries/point-of-sale/account-sales/types';
 import { UserDetails } from '@/api-queries/user';
 import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
-import { AppliedPromotionDetails, useAutoApplyPromotion, useValidatePromotion } from '@/api-queries/promotions';
 import {
     getStockDispositionById,
     isSellableNST,
@@ -1651,6 +1655,13 @@ import { useOverrideReason } from '@/hooks/use-override-reason';
 import { useCheckCashOfficePaymentRouting, CashOfficePaymentRoutingResult } from '@/api-queries/cash-office';
 import { useRouter } from 'next/router';
 
+import {
+    AppliedPromotionDetails,
+    EvaluatePromotionData,
+    EvaluatePromotionLine,
+    useEvaluatePromotion,
+} from '@/api-queries/promotions';
+
 // ADDED: mirrors the shape used by the (now removed) inline COD block in InvoiceDetailsForm
 interface PaymentSplitRow {
     rowId: string;
@@ -1660,6 +1671,15 @@ interface PaymentSplitRow {
     amount: string;
     remarks: string;
 }
+
+// A cart row enriched with the server-evaluated values used for display only.
+type AccountSaleDisplayItem = AccountSaleCartItem & {
+    evaluationLine?: EvaluatePromotionLine;
+    evaluatedPromotionalPrice?: number;
+    evaluatedLineTotal?: number;
+    evaluatedDiscount?: number;
+    evaluatedFreeQuantity?: number;
+};
 
 function LineDiscountInput({ value, onCommit }: { value: number; onCommit: (discount: number) => void }) {
     const isFocusedRef = useRef(false);
@@ -1755,6 +1775,14 @@ const AccountSales = () => {
     } | null>(null);
 
     const cartItemsRef = useRef<AccountSaleCartItem[]>([]);
+
+    // Server-side promotion evaluation. The backend prices the whole basket and returns the
+    // applicable promotions, discounts and free-item offers; the client only maps them onto
+    // the cart and forwards them on create. A monotonically increasing id discards responses
+    // from a superseded request so a slow reply can never overwrite a newer cart state.
+    const { mutate: evaluatePromotions } = useEvaluatePromotion();
+    const evaluateRequestIdRef = useRef(0);
+    const [evaluation, setEvaluation] = useState<EvaluatePromotionData | null>(null);
 
     function useDocumentForm(asType: keyof typeof accountSaleSchemaMap) {
         const schema = accountSaleSchemaMap[asType];
@@ -1877,9 +1905,180 @@ const AccountSales = () => {
         setIsDebtorSelected(!!companyDebtorId);
     }, [companyDebtorId]);
 
+    // --------------------------------------- SERVER PROMOTION EVALUATION ---------------------------------------
+    // Each cart row is sent under a stable lineKey so the evaluated lines, applications and
+    // free-item offers can be mapped back onto the matching cart row. Only the composition
+    // (id, quantity, pricing type) is part of the key, so overlaying evaluated display values
+    // onto the cart never re-triggers the request.
+    const evaluateItems = useMemo(
+        () =>
+            cartItems.map((item, index) => ({
+                lineKey: `line-${index + 1}`,
+                companyStockDetailId: item.id,
+                quantity: item.quantity,
+                ...(item.companyStockPricingTypeId
+                    ? { companyStockPricingTypeId: item.companyStockPricingTypeId }
+                    : {}),
+            })),
+        [cartItems],
+    );
+    const evaluateItemsKey = useMemo(() => JSON.stringify(evaluateItems), [evaluateItems]);
+    const loyaltyCardNumber = loyaltyPointRes?.loyaltyCardNumber || '';
+
+    useEffect(() => {
+        if (!isOnline || !companyDebtorId || evaluateItems.length === 0) {
+            setEvaluation(null);
+            return;
+        }
+
+        const requestId = ++evaluateRequestIdRef.current;
+        const timer = setTimeout(() => {
+            evaluatePromotions(
+                {
+                    transactionType: 'ACCOUNT_SALE',
+                    companyDebtorId,
+                    ...(authUser?.warehouseId ? { companyWarehouseId: authUser.warehouseId } : {}),
+                    ...(loyaltyCardNumber ? { loyaltyCardNumber } : {}),
+                    items: evaluateItems,
+                },
+                {
+                    onSuccess: (data) => {
+                        if (requestId !== evaluateRequestIdRef.current) return;
+                        setEvaluation(data?.data ?? null);
+                    },
+                    onError: () => {
+                        if (requestId !== evaluateRequestIdRef.current) return;
+                        setEvaluation(null);
+                    },
+                },
+            );
+        }, 300);
+
+        return () => clearTimeout(timer);
+    }, [evaluateItemsKey, companyDebtorId, loyaltyCardNumber, isOnline, authUser?.warehouseId, evaluatePromotions]);
+
+    const evaluationLineByKey = useMemo(
+        () => new Map((evaluation?.lines ?? []).map((line) => [line.lineKey, line])),
+        [evaluation],
+    );
+    const evaluationDiscount = evaluation ? Number(evaluation.totalDiscount) || 0 : 0;
+    const evaluationApplications = evaluation?.applications ?? [];
+    const evaluationOffer = evaluation?.freeItemOffers?.[0];
+    const evaluationPromotionId = evaluationOffer?.promotionId || evaluationApplications[0]?.promotionId;
+    const evaluationPromotionName = evaluationOffer?.promotionName || evaluationApplications[0]?.promotionName;
+    const hasFreeRewards = (evaluation?.freeItemOffers?.length ?? 0) > 0;
+
+    // The server's total discount is authoritative; the manual dialog no longer feeds totals.
+    useEffect(() => {
+        setAppliedPromotionDiscount(evaluationDiscount);
+    }, [evaluationDiscount]);
+
+    // Free quantity the evaluated offers grant, keyed by the rewarded product so a line can
+    // show its own free units (buy A get B free shows on B, buy-1-get-1 on A).
+    const freeQtyByProduct = useMemo(() => {
+        const map = new Map<string, number>();
+        (evaluation?.freeItemOffers ?? []).forEach((offer) => {
+            offer.rewardItems.forEach((reward) => {
+                map.set(
+                    reward.companyStockDetailId,
+                    (map.get(reward.companyStockDetailId) || 0) + (reward.freeQuantity || 0),
+                );
+            });
+        });
+        return map;
+    }, [evaluation]);
+
+    // Display-only overlay: evaluated prices/totals/free-units are shown without mutating the
+    // cart, so the manual discount input and the evaluate request keep using the base values.
+    const cartItemsForDisplay = useMemo(
+        () =>
+            cartItems.map((item, index) => {
+                const line = evaluationLineByKey.get(`line-${index + 1}`);
+                const isPromoPrice = line?.promotionTypeCode === 'SP' || line?.promotionTypeCode === 'BMF';
+                return {
+                    ...item,
+                    evaluationLine: line,
+                    evaluatedPromotionalPrice: isPromoPrice ? (line?.finalUnitPrice ?? undefined) : undefined,
+                    evaluatedLineTotal: line?.lineTotal ?? item.lineTotal,
+                    evaluatedDiscount: line?.discountAmount ?? item.discount,
+                    evaluatedFreeQuantity: freeQtyByProduct.get(item.id) || 0,
+                };
+            }),
+        [cartItems, evaluationLineByKey, freeQtyByProduct],
+    );
+    // --------------------------------------- END SERVER PROMOTION EVALUATION ---------------------------------------
+
+    // --------------------------------------- CREATE INVOICE FROM SALE ORDER ---------------------------------------
+    // When routed here from a POS sale order ("Create Invoice"), the order id arrives as a
+    // query param. The order is loaded once and its debtor and lines are prefilled; each line
+    // keeps its own salesOrderItemId so the backend links the invoiced line back to the order
+    // (and marks it invoiced) instead of using a separate update call.
+    const sourceSaleOrderId = typeof router.query.saleOrderId === 'string' ? router.query.saleOrderId : '';
+    const prefilledSaleOrderRef = useRef<string | null>(null);
+    const { data: sourceSaleOrderRes } = useGetSaleOrderById(sourceSaleOrderId);
+
+    useEffect(() => {
+        const order: SaleOrdersDetails | undefined = sourceSaleOrderRes?.data;
+        if (!sourceSaleOrderId || !order || prefilledSaleOrderRef.current === sourceSaleOrderId) return;
+        prefilledSaleOrderRef.current = sourceSaleOrderId;
+
+        if (order.CompanyDebtor) {
+            const debtor = order.CompanyDebtor;
+            setSelectedDebtor(debtor);
+            setValue('companyDebtorId', debtor.id);
+            setValue('name', debtor.name || '');
+            setValue('address', debtor.postalAddress || debtor.deliveryAddress || '');
+            setValue('telephone', debtor.cellphoneNumber || '');
+            setValue('email', debtor.emailAddress || '');
+            setValue('taxNumber', Number(debtor.preferredTaxRate) || 0);
+        }
+
+        if (order.orderNumber) setValue('orderNumber', order.orderNumber);
+        if (order.internalOrderNo) setValue('internalOrderNo', order.internalOrderNo);
+        if (order.deliveryMethod) setValue('deliveryMethod', order.deliveryMethod);
+        if (order.deliveryNoteNumber) setValue('deliveryNoteNumber', order.deliveryNoteNumber);
+        if (order.representativeId) setValue('representativeId', order.representativeId);
+        if (order.SalesRepresentative) setSelectedRep(order.SalesRepresentative);
+
+        const prefilledItems = (order.salesOrderItems ?? []).flatMap((soItem) => {
+            const detail = soItem.CompanyStockDetail;
+            if (!detail?.id) return [];
+            const unitPrice = soItem.unitPrice ?? 0;
+            const quantity = soItem.quantity || 1;
+            const pricingType = soItem.type || { name: '' };
+            const selectedPricing: CartItemPricingType = {
+                id: soItem.companyStockPricingId || '',
+                companyStockPricingTypeId: soItem.companyStockPricingTypeId || '',
+                priceInclusive: unitPrice,
+                priceExclusive: unitPrice,
+                type: pricingType,
+            };
+            return [
+                {
+                    ...detail,
+                    quantity,
+                    discount: soItem.discount || 0,
+                    unitPrice,
+                    lineTotal: unitPrice * quantity - (soItem.discount || 0),
+                    companyStockPricingId: soItem.companyStockPricingId,
+                    companyStockPricingTypeId: soItem.companyStockPricingTypeId,
+                    type: pricingType,
+                    selectedPricing,
+                    salesOrderItemId: soItem.id || soItem.salesOrderItemId,
+                } as AccountSaleCartItem,
+            ];
+        });
+
+        setCartItemsAndRef(prefilledItems);
+    }, [sourceSaleOrderRes, sourceSaleOrderId, setValue]);
+    // --------------------------------------- END CREATE INVOICE FROM SALE ORDER ---------------------------------------
+
     const isCodDebtor = useMemo(() => {
         const terms = `${(selectedDebtor as any)?.terms || ''}`.trim().toUpperCase();
-        const paymentMethod = `${(selectedDebtor as any)?.CompanyCreditorSetting?.paymentMethod || (selectedDebtor as any)?.paymentMethod || ''}`.trim().toUpperCase();
+        const paymentMethod =
+            `${(selectedDebtor as any)?.CompanyCreditorSetting?.paymentMethod || (selectedDebtor as any)?.paymentMethod || ''}`
+                .trim()
+                .toUpperCase();
         return (
             terms === 'COD' ||
             terms === 'C.O.D' ||
@@ -1983,15 +2182,15 @@ const AccountSales = () => {
         }
 
         try {
-const response = await pricingMatrixMutation.mutateAsync({
-                    transactionType: 'ACCOUNT_SALE',
-                    companyDebtorId: debtorId,
-                    ...(authUser?.warehouseId ? { companyWarehouseId: authUser.warehouseId } : {}),
-                    ...(authUser?.id ? { userId: authUser.id } : {}),
-                    ...(authUser?.companyUserGroups?.[0]?.groupId
-                        ? { groupId: authUser.companyUserGroups[0].groupId }
-                        : {}),
-                    discountAmount: items.reduce((sum, item) => sum + (item.discount || 0), 0),
+            const response = await pricingMatrixMutation.mutateAsync({
+                transactionType: 'ACCOUNT_SALE',
+                companyDebtorId: debtorId,
+                ...(authUser?.warehouseId ? { companyWarehouseId: authUser.warehouseId } : {}),
+                ...(authUser?.id ? { userId: authUser.id } : {}),
+                ...(authUser?.companyUserGroups?.[0]?.groupId
+                    ? { groupId: authUser.companyUserGroups[0].groupId }
+                    : {}),
+                discountAmount: items.reduce((sum, item) => sum + (item.discount || 0), 0),
                 items: items.map((item) => ({
                     companyStockDetailId: item.id,
                     ...(item.companyStockPricingId ? { companyStockPricingId: item.companyStockPricingId } : {}),
@@ -2074,9 +2273,6 @@ const response = await pricingMatrixMutation.mutateAsync({
               ? watch('quotationInclusive') === 'Yes'
               : watch('invoiceInclusive') === 'Yes';
 
-    const { mutate: autoApplyPromotions, isPending: isApplyPromotionPending } = useAutoApplyPromotion();
-    const { mutate: validatePromotion, isPending: isValidatePromotionPending } = useValidatePromotion();
-
     // A normal sale never touches the NST API. The allocation is loaded only when the
     // cashier picks the near-expiry option on a line, and re-checked before submit.
     // companyDebtorId is not sent to the lookup so the backend resolves the user's store scope.
@@ -2102,12 +2298,15 @@ const response = await pricingMatrixMutation.mutateAsync({
             prevItems.map((item) => {
                 if (item.id !== line.id || item.selectedSerialNumber !== line.selectedSerialNumber) return item;
                 const baseUnitPrice = item.originalUnitPrice ?? item.selectedPricing?.priceInclusive ?? item.unitPrice;
-                if (!d || !isSellableNST(d)) {
-                    const unitPrice = baseUnitPrice;
+                // The backend owns the discounted price. When it has not priced the
+                // allocation there is nothing safe to attach, so clear the line rather
+                // than recompute the price from the rule's discount.
+                const unitPrice = d ? (d.discountedUnitPrice ?? d.unitPrice) : undefined;
+                if (!d || !isSellableNST(d) || unitPrice == null || unitPrice <= 0) {
                     return {
                         ...item,
-                        unitPrice,
-                        lineTotal: unitPrice * item.quantity,
+                        unitPrice: baseUnitPrice,
+                        lineTotal: baseUnitPrice * item.quantity,
                         stockDispositionId: undefined,
                         stockDispositionVersion: undefined,
                         dispositionType: undefined,
@@ -2116,11 +2315,6 @@ const response = await pricingMatrixMutation.mutateAsync({
                         dispositionAllowPromotionStacking: undefined,
                     };
                 }
-                // unitPrice must equal the backend's discountedUnitPrice, so prefer it verbatim.
-                const unitPrice =
-                    d.discountedUnitPrice ??
-                    d.unitPrice ??
-                    Math.round(baseUnitPrice * (1 - (d.discountPercentage ?? 0) / 100) * 100) / 100;
                 return {
                     ...item,
                     unitPrice,
@@ -2151,6 +2345,15 @@ const response = await pricingMatrixMutation.mutateAsync({
                 if (res?.data) fresh = res.data;
             } catch {
                 // Keep the picked row; the pre-checkout re-check still validates it.
+            }
+            if (!isSellableNST(fresh) || (fresh.remainingQuantity ?? 0) <= 0) {
+                toast.error(nstNotSellableReason(fresh));
+                return;
+            }
+            const price = fresh.discountedUnitPrice ?? fresh.unitPrice;
+            if (price == null || price <= 0) {
+                toast.error('This discounted-stock record has no sellable price.');
+                return;
             }
             applyDispositionToLine(line, fresh);
         },
@@ -2214,63 +2417,17 @@ const response = await pricingMatrixMutation.mutateAsync({
             selectedPricing: companyStockPrice,
         };
 
-        let updatedCartItems: AccountSaleCartItem[] = [];
         setCartItemsAndRef((prevItems) => {
             const alreadyExists = prevItems.find((item) => item.id === product.id && !item.selectedSerialNumber);
             if (alreadyExists) {
-                updatedCartItems = prevItems;
                 return prevItems;
             }
-            updatedCartItems = [...prevItems, newCartItem];
-            return updatedCartItems;
+            return [...prevItems, newCartItem];
         });
 
         await Promise.resolve();
-
-        // A rule with allowPromotionStacking = false must not be discounted twice, so the
-        // basket is skipped entirely once any selected allocation blocks stacking.
-        if (!discountAmount && isOnline && !nstBlocksPromotionsRef.current) {
-            autoApplyPromotions(
-                {
-                    items: updatedCartItems.map((item) => ({
-                        companyStockDetailId: item?.id,
-                        quantity: item.quantity,
-                    })),
-                    basketTotal: goodsTotal,
-                },
-                {
-                    onSuccess: (data) => {
-                        const promotion = data?.data?.rows?.filter((promo) => promo.isAutoApplied)?.[0];
-
-                        if (promotion) {
-                            validatePromotion(
-                                {
-                                    items: updatedCartItems.map((item) => ({
-                                        companyStockDetailId: item?.id,
-                                        quantity: item.quantity,
-                                    })),
-                                    promotionId: promotion?.id,
-                                },
-                                {
-                                    onSuccess: (data) => {
-                                        handleApplyPromotion(data.data, updatedCartItems);
-                                        toast.success(`"${promotion?.promotionDescription}" applied successfully`);
-                                    },
-                                    onError: (error) => {
-                                        // @ts-ignore
-                                        toast.error(error?.response.data.message || 'Internal Server Error!');
-                                    },
-                                },
-                            );
-                        }
-                    },
-                    onError: (error) => {
-                        // @ts-ignore
-                        toast.error(error?.response?.data?.message || 'Internal Server Error!');
-                    },
-                },
-            );
-        }
+        // Promotions are resolved server-side by the evaluate effect, which reacts to the
+        // cart composition change above; nothing is applied client-side here.
     };
 
     // Barcode Scan
@@ -2462,9 +2619,7 @@ const response = await pricingMatrixMutation.mutateAsync({
         if (item.stockDispositionId && item.dispositionRemainingQuantity != null) {
             if (newQuantity > item.dispositionRemainingQuantity) {
                 effectiveQuantity = Math.max(item.dispositionRemainingQuantity, 0);
-                toast.warning(
-                    `Only ${effectiveQuantity} remaining on this discounted-stock line. Quantity updated.`,
-                );
+                toast.warning(`Only ${effectiveQuantity} remaining on this discounted-stock line. Quantity updated.`);
             }
         }
         // A near-expiry line already carries the discounted price, so no other discount
@@ -2529,51 +2684,10 @@ const response = await pricingMatrixMutation.mutateAsync({
                     });
 
                     setCartItemsAndRef(updatedCartItemsWithDiscount);
-                } else if (isOnline && !nstBlocksPromotionsRef.current) {
+                } else {
+                    // Promotions are resolved server-side by the evaluate effect, which
+                    // reacts to the quantity change applied here.
                     setCartItemsAndRef(updatedCartItems);
-
-                    autoApplyPromotions(
-                        {
-                            items: updatedCartItems.map((cartItem) => ({
-                                companyStockDetailId: cartItem.id,
-                                quantity: cartItem.quantity,
-                            })),
-                            basketTotal: goodsTotal,
-                        },
-                        {
-                            onSuccess: (data) => {
-                                const promotion = data?.data?.rows?.filter((promo) => promo.isAutoApplied)?.[0];
-
-                                if (promotion) {
-                                    validatePromotion(
-                                        {
-                                            items: updatedCartItems.map((item) => ({
-                                                companyStockDetailId: item?.id,
-                                                quantity: item.quantity,
-                                            })),
-                                            promotionId: promotion?.id,
-                                        },
-                                        {
-                                            onSuccess: (data) => {
-                                                handleApplyPromotion(data.data, updatedCartItems);
-                                                toast.success(
-                                                    `"${promotion?.promotionDescription}" applied successfully`,
-                                                );
-                                            },
-                                            onError: (error) => {
-                                                // @ts-ignore
-                                                toast.error(error?.response.data.message || 'Internal Server Error!');
-                                            },
-                                        },
-                                    );
-                                }
-                            },
-                            onError: (error) => {
-                                // @ts-ignore
-                                toast.error(error?.response?.data?.message || 'Internal Server Error!');
-                            },
-                        },
-                    );
                 }
             } finally {
                 setIsLoading(false);
@@ -2651,10 +2765,15 @@ const response = await pricingMatrixMutation.mutateAsync({
 
     const totalQuantity = useMemo(() => cartItems.reduce((sum, item) => sum + item.quantity, 0), [cartItems]);
 
-    const totalFreeQuantity = useMemo(
-        () => cartItems.reduce((sum, item) => sum + (item?.freeQuantity || 0), 0),
-        [cartItems, appliedPromotion],
-    );
+    const totalFreeQuantity = useMemo(() => {
+        if (evaluation?.freeItemOffers?.length) {
+            return evaluation.freeItemOffers.reduce(
+                (sum, offer) => sum + offer.rewardItems.reduce((s, reward) => s + (reward.freeQuantity || 0), 0),
+                0,
+            );
+        }
+        return cartItems.reduce((sum, item) => sum + (item?.freeQuantity || 0), 0);
+    }, [cartItems, evaluation]);
 
     useEffect(() => {
         const loyaltyDiscountAmount = loyaltyPointRes?.redeemableValue || 0;
@@ -2834,8 +2953,6 @@ const response = await pricingMatrixMutation.mutateAsync({
         const selectedPromotion = appliedPromotion?.promotion;
         const selectedPromotionType = appliedPromotion?.promotion?.CompanyStockPromotionType?.code;
 
-        const isDiscountAmount = selectedPromotion && appliedPromotionDiscount;
-
         const isDiscountPercent = (id: string) =>
             selectedPromotionType === 'BIAGDPT' &&
             selectedPromotion?.CompanyStockPromotionItems?.find((data) => data?.companyStockDetailId === id);
@@ -2864,7 +2981,7 @@ const response = await pricingMatrixMutation.mutateAsync({
                                 <Button
                                     variant="outline"
                                     size="sm"
-                                    className="h-6 whitespace-nowrap px-2 text-xs"
+                                    className="h-6 px-2 text-xs whitespace-nowrap"
                                     onClick={() => setNstAllOpen(true)}
                                 >
                                     Add Discounted Stock
@@ -3043,20 +3160,18 @@ const response = await pricingMatrixMutation.mutateAsync({
                         </div>
                     ),
             },
-            ...(appliedPromotion
+            ...(hasFreeRewards || appliedPromotion
                 ? [
                       {
                           key: 'freeQuantity',
                           label: 'Free',
                           className: 'w-[100px] text-center',
-                          render: (item: AccountSaleCartItem) =>
-                              appliedPromotion ? (
-                                  item.isNewRow ? (
-                                      <div className="font-bold text-green-700">{watch('totalFreeQuantity')}</div>
-                                  ) : (
-                                      <div className="font-bold text-green-700">{item.freeQuantity || 0}</div>
-                                  )
-                              ) : null,
+                          render: (item: AccountSaleDisplayItem) =>
+                              item.isNewRow ? (
+                                  <div className="font-bold text-green-700">{watch('totalFreeQuantity')}</div>
+                              ) : (
+                                  <div className="font-bold text-green-700">{item.evaluatedFreeQuantity || 0}</div>
+                              ),
                       },
                   ]
                 : []),
@@ -3064,20 +3179,18 @@ const response = await pricingMatrixMutation.mutateAsync({
                 key: 'unitPrice',
                 label: 'Product Price (incl.)',
                 className: 'w-[80px] text-right',
-                render: (item: AccountSaleCartItem) =>
+                render: (item: AccountSaleDisplayItem) =>
                     item.isNewRow ? null : (
                         <>
                             <Input
                                 type="number"
-                                value={item?.promotionalPrice || item?.unitPrice}
+                                value={item?.evaluatedPromotionalPrice || item?.unitPrice}
                                 readOnly
                                 className="h-6 w-full p-0 text-right text-xs"
                             />
 
-                            {selectedPromotion && item.promotionalPrice ? (
-                                <div
-                                    className={`${appliedPromotion && item.promotionalPrice ? 'mt-1 w-full text-right text-xs text-gray-500 line-through' : ''}`}
-                                >
+                            {item.evaluatedPromotionalPrice ? (
+                                <div className="mt-1 w-full text-right text-xs text-gray-500 line-through">
                                     {currencySymbol} {(item?.unitPrice || 0.0).toFixed(2)}
                                 </div>
                             ) : null}
@@ -3137,13 +3250,13 @@ const response = await pricingMatrixMutation.mutateAsync({
                 key: 'lineTotal',
                 label: 'Total',
                 className: 'w-[80px] text-right font-semibold',
-                render: (item: AccountSaleCartItem) =>
+                render: (item: AccountSaleDisplayItem) =>
                     item.isNewRow ? (
                         <>
                             <div className={`h-6 w-full justify-end text-sm font-semibold`}>
                                 {currencySymbol} {watch('goodsTotal')}
                             </div>
-                            {appliedPromotion && appliedPromotionDiscount ? (
+                            {appliedPromotionDiscount ? (
                                 <div className={`h-6 w-full justify-end text-xs text-gray-500 line-through`}>
                                     {currencySymbol} {watch('goodsTotal') + appliedPromotionDiscount}
                                 </div>
@@ -3151,31 +3264,20 @@ const response = await pricingMatrixMutation.mutateAsync({
                         </>
                     ) : (
                         <>
-                            {selectedPromotion ? (
-                                <>
-                                    {item.promotionalPrice ? (
-                                        <div className="text-green-700">
-                                            {currencySymbol}{' '}
-                                            {(item?.promotionalPrice * item.quantity - item.discount || 0.0).toFixed(2)}
-                                        </div>
-                                    ) : null}
-
-                                    {isDiscountPercent(item.id) ? (
-                                        <div className="text-green-700">
-                                            {currencySymbol} {item.lineTotal * (1 - discountPercent)}
-                                        </div>
-                                    ) : null}
-                                </>
-                            ) : null}
+                            {(item.evaluatedPromotionalPrice || (item.evaluationLine?.discountAmount ?? 0) > 0) && (
+                                <div className="text-green-700">
+                                    {currencySymbol} {(item.evaluatedLineTotal || 0).toFixed(2)}
+                                </div>
+                            )}
 
                             <div
                                 className={`${
-                                    selectedPromotion && (item.promotionalPrice || isDiscountPercent(item.id))
+                                    item.evaluatedPromotionalPrice || (item.evaluationLine?.discountAmount ?? 0) > 0
                                         ? 'text-xs text-gray-500 line-through'
                                         : ''
                                 }`}
                             >
-                                {currencySymbol} {item.lineTotal?.toFixed()}
+                                {currencySymbol} {(item.unitPrice * item.quantity - (item.discount || 0)).toFixed()}
                             </div>
                         </>
                     ),
@@ -3211,12 +3313,13 @@ const response = await pricingMatrixMutation.mutateAsync({
         taxAmount,
         appliedPromotion,
         appliedPromotionDiscount,
+        hasFreeRewards,
     ]);
 
     const displayCartItems = useMemo(() => {
         if (isDebtorSelected) {
             return [
-                ...cartItems,
+                ...cartItemsForDisplay,
                 {
                     id: '',
                     description: '',
@@ -3232,8 +3335,8 @@ const response = await pricingMatrixMutation.mutateAsync({
                 },
             ];
         }
-        return cartItems;
-    }, [cartItems, isDebtorSelected]);
+        return cartItemsForDisplay;
+    }, [cartItemsForDisplay, isDebtorSelected]);
 
     const resetFormAndStatesAfterSubmission = (form: UseFormReturn<AnyAccountSale>) => {
         form.reset();
@@ -3277,9 +3380,7 @@ const response = await pricingMatrixMutation.mutateAsync({
             if (kind === 'PROMOTION') {
                 setAppliedPromotion(null);
                 setAppliedPromotionDiscount(0);
-                toast.error(
-                    'Discounted stock in this sale does not allow promotions. The promotion was removed.',
-                );
+                toast.error('Discounted stock in this sale does not allow promotions. The promotion was removed.');
                 return kind;
             }
             const refresh = async () => {
@@ -3293,9 +3394,7 @@ const response = await pricingMatrixMutation.mutateAsync({
                         const d = res?.data;
                         if (!d) continue;
                         if (!isSellableNST(d) || (d.remainingQuantity ?? 0) <= 0) {
-                            setCartItemsAndRef((prevItems) =>
-                                prevItems.filter((i) => i.stockDispositionId !== d.id),
-                            );
+                            setCartItemsAndRef((prevItems) => prevItems.filter((i) => i.stockDispositionId !== d.id));
                             toast.error(
                                 kind === 'UNAVAILABLE'
                                     ? 'A discounted-stock item is no longer available and was removed.'
@@ -3341,51 +3440,74 @@ const response = await pricingMatrixMutation.mutateAsync({
         const cleanedPayload: Partial<AnyAccountSale> = cleanDataPayload(values);
         delete (cleanedPayload as any).terminalId;
 
-        const selectedPromotion = appliedPromotion?.promotion;
+        // The server evaluation is authoritative. The manual "Apply Promotion" dialog is
+        // display-only and must never contribute a second discount or promotion to the payload.
+        const selectedPromotionPayload =
+            evaluationPromotionId || evaluationDiscount || evaluationApplications.length
+                ? {
+                      ...(evaluationPromotionId ? { promotionId: evaluationPromotionId } : {}),
+                      ...(evaluationPromotionName ? { promotionName: evaluationPromotionName } : {}),
+                      promotionDiscountAmount: evaluationDiscount,
+                      ...(evaluationApplications.length
+                          ? { promotionApplications: evaluationApplications as any }
+                          : {}),
+                  }
+                : {};
 
-        const selectedPromotionPayload = selectedPromotion
-            ? {
-                  promotionId: selectedPromotion?.id,
-                  promotionName: selectedPromotion?.promotionDescription,
-                  promotionDiscountAmount: appliedPromotionDiscount || 0,
-              }
-            : {};
+        // goodsTotal is the GROSS basket sum (pre-discount). The discounts travel in their own
+        // header fields (discountAmount / loyaltyDiscountAmount / promotionDiscountAmount) so the
+        // backend never subtracts a promotion twice.
+        const grossGoodsTotal = +values.items
+            .reduce((sum, item) => sum + (item.unitPrice || 0) * item.quantity, 0)
+            .toFixed(2);
 
         function cartItemsWithFreeQuantity() {
-            return values.items.flatMap((item) => {
-                const promotionType = appliedPromotion?.promotion?.CompanyStockPromotionType?.code;
-                const cartItem = cartItems.find((data) => data?.id === item.companyStockDetailId);
+            const baseItems = values.items.flatMap((item, index) => {
+                const cartItem = cartItems[index];
+                const line = evaluationLineByKey.get(`line-${index + 1}`);
+                const linePromotionType = line?.promotionTypeCode;
+                const isPromotionalPricePromotion = linePromotionType === 'SP' || linePromotionType === 'BMF';
+                const promotionalPrice = isPromotionalPricePromotion
+                    ? (line?.finalUnitPrice ?? line?.unitPrice)
+                    : undefined;
 
-                const isPromotionalPricePromotion = promotionType === 'SP' || promotionType === 'BMF';
-
-                const baseItem = {
-                    ...item,
-                    companyTaxRateId: cartItem?.companyTaxRateId || '',
-                    ...(isPromotionalPricePromotion && item.promotionalPrice
-                        ? { promotionalPrice: item.promotionalPrice }
-                        : {}),
-                };
-
-                if (selectedPromotion && promotionType === 'B1G1' && cartItem && cartItem.freeQuantity) {
-                    return [
-                        baseItem,
-                        {
-                            ...baseItem,
-                            freeQuantity: cartItem.freeQuantity,
-                            quantity: 0,
-                            isFree: true,
-                        },
-                    ];
-                }
-
-                return [baseItem];
+                return [
+                    {
+                        ...item,
+                        companyTaxRateId: cartItem?.companyTaxRateId || '',
+                        baseUnitPrice: cartItem?.selectedPricing?.priceInclusive ?? item.unitPrice,
+                        ...(cartItem?.salesOrderItemId ? { salesOrderItemId: cartItem.salesOrderItemId } : {}),
+                        ...(promotionalPrice !== undefined ? { promotionalPrice } : {}),
+                    },
+                ];
             });
+
+            // Free reward lines the evaluated offers entitle the customer to. They are recorded
+            // at zero payable and never added into goodsTotal or the payable header discount.
+            const rewardLines: AccountSaleCreateSchema['items'] = (evaluation?.freeItemOffers ?? []).flatMap((offer) =>
+                offer.rewardItems.map((reward) => ({
+                    companyStockDetailId: reward.companyStockDetailId,
+                    companyStockPricingId: reward.companyStockPricingId || '',
+                    companyStockPricingTypeId: reward.companyStockPricingId || '',
+                    companyTaxRateId: reward.companyTaxRateId || '',
+                    ...(reward.description ? { description: reward.description } : {}),
+                    quantity: 0,
+                    freeQuantity: reward.freeQuantity,
+                    isFree: true,
+                    unitPrice: reward.unitPrice,
+                    discount: reward.discountAmount,
+                    lineTotal: 0,
+                })),
+            );
+
+            return [...baseItems, ...rewardLines];
         }
 
         if ('invoiceDate' in values) {
             const asValues = cleanedPayload as AccountSaleCreateSchema;
             const createPayload = {
                 ...asValues,
+                goodsTotal: grossGoodsTotal,
                 items: cartItemsWithFreeQuantity(),
                 ...(loyaltyPointRes?.loyaltyCardNumber
                     ? { loyaltyCardNumber: loyaltyPointRes?.loyaltyCardNumber }
@@ -3466,7 +3588,7 @@ const response = await pricingMatrixMutation.mutateAsync({
                                     quantity,
                                     discount,
                                     unitPrice,
-                                    ...(selectedPromotion ? { freeQuantity, isFree, promotionalPrice } : {}),
+                                    ...(hasFreeRewards ? { freeQuantity, isFree, promotionalPrice } : {}),
                                     lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
                                     companyStockPricingId,
                                     type: item?.type,
@@ -3504,7 +3626,7 @@ const response = await pricingMatrixMutation.mutateAsync({
                                     quantity,
                                     discount,
                                     unitPrice,
-                                    ...(selectedPromotion ? { freeQuantity, isFree, promotionalPrice } : {}),
+                                    ...(hasFreeRewards ? { freeQuantity, isFree, promotionalPrice } : {}),
                                     lineTotal: item?.unitPrice * item.quantity - item.discount || 0,
                                     companyStockPricingId,
                                     type: item?.type,
@@ -3597,6 +3719,7 @@ const response = await pricingMatrixMutation.mutateAsync({
             createSaleOrder(
                 {
                     ...soValues,
+                    goodsTotal: grossGoodsTotal,
                     ...(supervisorDetails ? { approvedById: supervisorDetails?.id } : {}),
                     ...selectedPromotionPayload,
                     items: cartItemsWithFreeQuantity(),
@@ -3629,6 +3752,7 @@ const response = await pricingMatrixMutation.mutateAsync({
             createQuotation(
                 {
                     ...pqValues,
+                    goodsTotal: grossGoodsTotal,
                     ...(supervisorDetails ? { approvedById: supervisorDetails?.id } : {}),
                     ...selectedPromotionPayload,
                     items: cartItemsWithFreeQuantity(),
@@ -3800,71 +3924,18 @@ const response = await pricingMatrixMutation.mutateAsync({
     };
 
     // Promotions
-    function handleApplyPromotion(appliedPromo: AppliedPromotionDetails, currentCartItems?: AccountSaleCartItem[]) {
+    function handleApplyPromotion(appliedPromo: AppliedPromotionDetails) {
         // A rule with allowPromotionStacking = false cannot be discounted twice; the
         // backend rejects the basket, so the promotion is refused up front.
         if (nstBlocksPromotionsRef.current) {
             toast.error('A near-expiry item in this sale does not allow promotion stacking.');
             return;
         }
+        // The server evaluation is authoritative for pricing and totals. The manual dialog
+        // only records which promotion the operator selected so its badge stays visible; it
+        // never re-prices the cart or adds a second discount.
         setAppliedPromotion(appliedPromo);
-
-        const itemsToUse = currentCartItems ?? cartItemsRef.current;
-
-        const selectedPromotion = appliedPromo?.promotion;
-        const promotionType = selectedPromotion?.CompanyStockPromotionType?.code;
-        const qualifyingItems = selectedPromotion?.CompanyStockPromotionItems;
-
-        let appliedDiscountAmount = 0;
-        const freeQuantity = selectedPromotion?.freeQuantity;
-
-        const updatedItems = itemsToUse.map((item) => {
-            let updatedItem = { ...item };
-
-            if (promotionType !== 'SP' && promotionType !== 'BMF') {
-                delete updatedItem.promotionalPrice;
-            }
-
-            if (promotionType !== 'B1G1') {
-                delete updatedItem.freeQuantity;
-            }
-
-            const promotionalItem = qualifyingItems?.find((qual) => qual?.companyStockDetailId === item.id);
-
-            if (promotionalItem && (promotionType === 'SP' || promotionType === 'BMF')) {
-                const promotionalPrice = +promotionalItem.promotionalPrice || 0;
-                appliedDiscountAmount += (item.unitPrice - promotionalPrice) * item.quantity;
-                updatedItem.promotionalPrice = promotionalPrice;
-            }
-
-            if (promotionalItem && promotionType === 'B1G1') {
-                updatedItem.freeQuantity = freeQuantity;
-            }
-
-            if (promotionType === 'B1FRV') {
-            }
-
-            if (promotionalItem && promotionType === 'BIAGDPT') {
-                const percent = (selectedPromotion?.discountPercent || 0) / 100;
-                appliedDiscountAmount += (item.unitPrice * item.quantity - item.discount) * percent;
-            }
-
-            if (promotionType === 'BIAGDVT') {
-                appliedDiscountAmount = selectedPromotion?.discountValue || 0;
-            }
-
-            return updatedItem;
-        });
-
-        setCartItemsAndRef(updatedItems);
-        setAppliedPromotionDiscount(appliedDiscountAmount);
     }
-
-    useEffect(() => {
-        if (!appliedPromotion) {
-            setAppliedPromotionDiscount(0);
-        }
-    }, [appliedPromotion]);
 
     return (
         <PageLoader isLoading={isAccountSalePending || isQuotationPending || isSaleOrderPending}>
@@ -3933,22 +4004,27 @@ const response = await pricingMatrixMutation.mutateAsync({
                                         </Button>
                                     )}
 
-                                    {appliedPromotion ? (
+                                    {evaluationPromotionName || appliedPromotion ? (
                                         <div className="flex !h-max items-center gap-2">
                                             <div className="w-28 shrink-0 text-xs"></div>
 
                                             <div className="mt-2 flex w-full items-center justify-end">
                                                 <Badge className="gap-2 bg-green-600 text-xs">
-                                                    {appliedPromotion?.promotion?.promotionDescription} (
-                                                    {appliedPromotion?.promotion?.promotionBatchCode})
-                                                    <Button
-                                                        variant="ghost"
-                                                        size="icon"
-                                                        onClick={() => setAppliedPromotion(null)}
-                                                        className="h-max w-max !p-0 text-red-700 hover:bg-transparent"
-                                                    >
-                                                        <X size="sm" />
-                                                    </Button>
+                                                    {evaluationPromotionName ||
+                                                        appliedPromotion?.promotion?.promotionDescription}
+                                                    {appliedPromotion?.promotion?.promotionBatchCode
+                                                        ? ` (${appliedPromotion.promotion.promotionBatchCode})`
+                                                        : ''}
+                                                    {appliedPromotion ? (
+                                                        <Button
+                                                            variant="ghost"
+                                                            size="icon"
+                                                            onClick={() => setAppliedPromotion(null)}
+                                                            className="h-max w-max !p-0 text-red-700 hover:bg-transparent"
+                                                        >
+                                                            <X size="sm" />
+                                                        </Button>
+                                                    ) : null}
                                                 </Badge>
                                             </div>
                                         </div>

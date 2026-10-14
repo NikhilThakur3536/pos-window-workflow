@@ -81,6 +81,9 @@ export interface AccountSaleCartItemBase {
     isDiscountOverride?: boolean;
     priceOverride?: boolean;
     isPriceOverride?: boolean;
+    // Set when the line was loaded from a POS sale order (Create Invoice flow) so the
+    // submitted line carries the originating sale order item id.
+    salesOrderItemId?: string;
 }
 
 export type AccountSaleCartItem = AccountSaleCartItemBase & StockDetails;
@@ -191,6 +194,9 @@ export const cartItemSchema = z.object({
     companyStockPricingId: z.string().min(1, 'Invalid or no pricing found'),
     companyStockPricingTypeId: z.string().min(1, 'Invalid or no pricing found'),
     quantity: z.number().min(1, 'Quantity must be at least 1'),
+    // The un-discounted list price. Kept separate from unitPrice so the header goodsTotal
+    // stays gross when a server-evaluated promotion reduces the payable line price.
+    baseUnitPrice: z.number().nonnegative().optional(),
     unitPrice: z.number().nonnegative(),
     promotionalPrice: z.number().nonnegative().optional(),
     isFree: z.boolean().optional(),
@@ -199,7 +205,28 @@ export const cartItemSchema = z.object({
     lineTotal: z.number().nonnegative(),
     stockDispositionId: z.string().optional(),
     stockDispositionVersion: z.number().optional(),
+    // When this invoice line was created from a POS sale order, the originating sale order
+    // item id links the invoiced line back so the backend can mark it invoiced.
+    salesOrderItemId: z.string().optional(),
 });
+
+// The promotion applications returned by /promotions/evaluate, forwarded verbatim to the
+// create endpoint so the backend records exactly what was applied. passthrough keeps any
+// engine-only fields the client does not model.
+export const promotionApplicationSchema = z
+    .object({
+        ruleType: z.string().optional(),
+        ruleId: z.string().optional(),
+        promotionId: z.string().optional(),
+        promotionName: z.string().optional(),
+        promotionTypeCode: z.string().optional(),
+        priority: z.number().optional(),
+        allowStacking: z.boolean().optional(),
+        multiplier: z.number().optional(),
+        totalDiscount: z.number().optional(),
+        explanation: z.string().optional(),
+    })
+    .passthrough();
 
 export const paymentSchema = z.object({
     tenderTypeId: z.string().min(1, 'Tender type is required'),
@@ -247,6 +274,7 @@ export const accountSaleBaseSchema = z.object({
     promotionId: z.string().optional(),
     promotionName: z.string().optional(),
     promotionDiscountAmount: z.number().optional(),
+    promotionApplications: z.array(promotionApplicationSchema).optional(),
     taxAmount: z.number().min(0, 'Tax amount cannot be negative'),
     totalQuantity: z.number().min(0, 'Total quantity cannot be negative'),
     totalFreeQuantity: z.number().min(0, 'Total quantity cannot be negative'),

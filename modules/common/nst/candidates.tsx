@@ -34,6 +34,7 @@ import {
 import NSTForm from './nst-form';
 import NSTExistingAllocationsDialog from './nst-existing-allocations-dialog';
 import { useDebtorList } from '@/api-queries/debtor';
+import { useCompanyStockPricingTypeList } from '@/api-queries/company/stock-pricing-type';
 
 // Tabs per the spec: the batch lookup is a fuzzy 30-day window, grouped by kind. Damaged
 // stock is a separate manual flow — it is not returned by the candidates endpoint — so the
@@ -57,6 +58,7 @@ const NSTCandidates = () => {
         search: string;
         tab: CandidateTab;
         companyDebtorId: string;
+        companyStockPricingTypeId: string;
         maxDays: string;
     }>({
         search: '',
@@ -64,6 +66,7 @@ const NSTCandidates = () => {
         // fixed 30 day window (spec) instead of the old unbounded measurement.
         tab: 'NEAR_EXPIRY',
         companyDebtorId: '',
+        companyStockPricingTypeId: '',
         maxDays: DEFAULT_MAX_DAYS,
     });
     const [appliedFilters, setAppliedFilters] = useState(filters);
@@ -77,6 +80,7 @@ const NSTCandidates = () => {
     const [isDamagedMode, setIsDamagedMode] = useState(false);
 
     const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data?.rows;
+    const pricingTypeList = useCompanyStockPricingTypeList({})?.data?.data?.rows;
 
     // Omit companyDebtorId for company-level inventory, otherwise scope to the store.
     // The Damaged tab does not use the candidates endpoint, so it falls back to ALL.
@@ -85,6 +89,9 @@ const NSTCandidates = () => {
     const query = useGetDispositionCandidates({
         maxDays: Number(appliedFilters.maxDays) || 30,
         ...(appliedFilters?.companyDebtorId ? { companyDebtorId: appliedFilters.companyDebtorId } : {}),
+        ...(appliedFilters?.companyStockPricingTypeId
+            ? { companyStockPricingTypeId: appliedFilters.companyStockPricingTypeId }
+            : {}),
         dispositionType: candidateType,
     });
 
@@ -331,8 +338,20 @@ const NSTCandidates = () => {
 
     const applyFilters = () => setAppliedFilters(filters);
     const clearFilters = () => {
-        setFilters({ search: '', tab: 'NEAR_EXPIRY', companyDebtorId: '', maxDays: DEFAULT_MAX_DAYS });
-        setAppliedFilters({ search: '', tab: 'NEAR_EXPIRY', companyDebtorId: '', maxDays: DEFAULT_MAX_DAYS });
+        setFilters({
+            search: '',
+            tab: 'NEAR_EXPIRY',
+            companyDebtorId: '',
+            companyStockPricingTypeId: '',
+            maxDays: DEFAULT_MAX_DAYS,
+        });
+        setAppliedFilters({
+            search: '',
+            tab: 'NEAR_EXPIRY',
+            companyDebtorId: '',
+            companyStockPricingTypeId: '',
+            maxDays: DEFAULT_MAX_DAYS,
+        });
     };
 
     const canCreate = hasPermission(
@@ -361,7 +380,14 @@ const NSTCandidates = () => {
                     size="sm"
                     variant={filters.tab === t.value ? 'default' : 'ghost'}
                     className="h-6 px-3 text-xs"
-                    onClick={() => setFilters({ ...filters, tab: t.value })}
+                    onClick={() => {
+                        // Apply the tab straight away and keep every other filter intact, so
+                        // flipping to Damaged (and back) never drops the search/store/max-days
+                        // selection or leaves the list stuck off-screen.
+                        const next = { ...filters, tab: t.value };
+                        setFilters(next);
+                        setAppliedFilters(next);
+                    }}
                 >
                     {t.label}
                 </Button>
@@ -398,6 +424,11 @@ const NSTCandidates = () => {
                         pagination={pagination}
                         setPagination={setPagination}
                         totalRowCount={totalRowCount}
+                        // Only explain the pricing-type scope when the endpoint itself
+                        // returned nothing (an empty search still reads as "No results.").
+                        emptyMessage={
+                            visibleCandidates.length === 0 ? 'No NST items available for this pricing type.' : undefined
+                        }
                     >
                         <div className="flex items-center justify-between">
                             <div className="flex w-full items-center gap-2">
@@ -416,6 +447,21 @@ const NSTCandidates = () => {
                                     options={(debtors || []).map((d) => ({ value: d.id, label: d.name }))}
                                     onSelect={(v) => setFilters({ ...filters, companyDebtorId: v || '' })}
                                 />
+                                <SelectPopover
+                                    title="pricing type"
+                                    selectedValue={filters.companyStockPricingTypeId || null}
+                                    options={(pricingTypeList || []).map((p) => ({
+                                        value: p.id,
+                                        label: p.name || p.code || p.id,
+                                    }))}
+                                    // Apply straight away (like the kind tabs) so the candidates
+                                    // reload for the chosen price list without a second click.
+                                    onSelect={(v) => {
+                                        const next = { ...filters, companyStockPricingTypeId: v || '' };
+                                        setFilters(next);
+                                        setAppliedFilters(next);
+                                    }}
+                                />
                                 <Input
                                     type="number"
                                     min={1}
@@ -432,6 +478,7 @@ const NSTCandidates = () => {
                                         !!appliedFilters.search ||
                                         appliedFilters.tab !== 'NEAR_EXPIRY' ||
                                         !!appliedFilters.companyDebtorId ||
+                                        !!appliedFilters.companyStockPricingTypeId ||
                                         appliedFilters.maxDays !== DEFAULT_MAX_DAYS
                                     }
                                 />
@@ -461,6 +508,9 @@ const NSTCandidates = () => {
                     candidateMode={!isDamagedMode}
                     allocateMore={isAllocateMore}
                     presetDispositionType={isDamagedMode ? 'DAMAGED' : undefined}
+                    // Hand the already-loaded rows to the dialog so the selected product's
+                    // rule/pricing resolve immediately from this list.
+                    candidates={candidates}
                 />
             )}
 

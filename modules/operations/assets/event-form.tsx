@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { useForm, type Resolver } from 'react-hook-form';
 import { toast } from 'sonner';
 import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
-import { cleanDataPayload, generateUUIDForData } from '@/utils/helpers';
+import { cleanDataPayload } from '@/utils/helpers';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -58,15 +58,11 @@ const AssetEventForm = ({ open, onClose, asset }: AssetEventFormProps) => {
 
     const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED', limit: 200 })?.data?.data?.rows;
     const warehousesRes = useGetWarehouses({ limit: 100 })?.data?.data;
-    const warehouses: { id: string; name: string }[] = Array.isArray(warehousesRes)
-        ? (warehousesRes as { id: string; name: string }[])
-        : ((warehousesRes as { rows?: { id: string; name: string }[] } | undefined)?.rows || []);
-
-    const [clientEventId, setClientEventId] = useState(generateUUIDForData());
-
+    const warehouses: { id: string; warehouse: string }[] = Array.isArray(warehousesRes)
+        ? (warehousesRes as { id: string; warehouse: string }[])
+        : ((warehousesRes as { rows?: { id: string; warehouse: string }[] } | undefined)?.rows || []);
     useEffect(() => {
         if (open) {
-            setClientEventId(generateUUIDForData());
             form.reset();
         }
     }, [open]);
@@ -76,6 +72,7 @@ const AssetEventForm = ({ open, onClose, asset }: AssetEventFormProps) => {
         defaultValues: {
             companyAssetId: asset?.id || '',
             eventType: '' as AssetEventType,
+            clientEventId: '',
             toHeadOffice: false,
             isWarrantyCovered: false,
             notes: '',
@@ -84,6 +81,12 @@ const AssetEventForm = ({ open, onClose, asset }: AssetEventFormProps) => {
 
     const { handleSubmit, control, watch, setValue } = form;
     const eventType = watch('eventType');
+
+    // clientEventId carries the selected event type enum (e.g. "ASSIGN").
+    // It lives in form state so the Zod resolver sees it during validation.
+    useEffect(() => {
+        setValue('clientEventId', eventType || '');
+    }, [eventType, setValue]);
 
     const userOptions = users.map((u) => ({
         value: u.id,
@@ -96,12 +99,15 @@ const AssetEventForm = ({ open, onClose, asset }: AssetEventFormProps) => {
     }));
 
     const storeOptions = (debtors || []).map((d) => ({ value: d.id, label: d.name }));
-    const warehouseOptions = (warehouses || []).map((w) => ({ value: w.id, label: w.name }));
+    const warehouseOptions = (warehouses || []).map((w) => ({
+        value: w.id,
+        label: (w.warehouse || '').trim(),
+    }));
 
     function onSubmit(values: AssetEventCreateSchema) {
         const payload = cleanDataPayload({
             ...values,
-            clientEventId,
+            clientEventId: values.eventType,
         }) as Partial<AssetEventCreateSchema>;
 
         // The API expects ISO datetimes for schedule/complete dates.
@@ -132,7 +138,13 @@ const AssetEventForm = ({ open, onClose, asset }: AssetEventFormProps) => {
                 </DialogHeader>
 
                 <Form {...form}>
-                    <form onSubmit={handleSubmit(onSubmit)} className="space-y-3 rounded-md border border-blue-500 bg-gray-100 p-3 text-xs">
+                    <form
+                        onSubmit={handleSubmit(onSubmit, (errors) => {
+                            console.log('Validation errors:', errors);
+                            toast.error('Please fix the highlighted fields');
+                        })}
+                        className="space-y-3 rounded-md border border-blue-500 bg-gray-100 p-3 text-xs"
+                    >
                         <div className="grid grid-cols-3 items-start gap-3">
                             {!asset ? (
                                 <FormField

@@ -36,6 +36,10 @@ export interface CartItemReponse {
 }
 
 export interface SaleOrderCartItemBase {
+    // The sale order item id. When a sale order is invoiced, this is sent as
+    // salesOrderItemId on the matching invoice line so the backend can mark it invoiced.
+    id?: string;
+    salesOrderItemId?: string;
     quantity: number;
     selectedSerialNumber?: string;
     discount: number;
@@ -70,7 +74,7 @@ export interface SaleOrderInvoiceType {
 
 export interface SaleOrdersDetails extends SaleOrderCreateSchema {
     id: string;
-    pdfUrl?:string;
+    pdfUrl?: string;
     CompanyDebtor: CompanyCreditor;
     salesOrderItems: SaleOrderInvoiceCartItem;
     representativeId?: string;
@@ -154,6 +158,7 @@ export const useGetSaleOrderById = (id: string) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.saleOrders), id],
         queryFn: async () => await getSaleOrderById(id),
+        enabled: !!id,
     });
 };
 
@@ -164,6 +169,7 @@ export const cartItemSchema = z.object({
     companyStockPricingId: z.string().min(1, 'Invalid or no pricing found'),
     companyStockPricingTypeId: z.string().min(1, 'Invalid or no pricing found'),
     quantity: z.number().min(1, 'Quantity must be at least 1'),
+    baseUnitPrice: z.number().nonnegative().optional(),
     unitPrice: z.number().nonnegative(),
     promotionalPrice: z.number().nonnegative().optional(),
     isFree: z.boolean().optional(),
@@ -171,6 +177,21 @@ export const cartItemSchema = z.object({
     discount: z.number().optional(),
     lineTotal: z.number().nonnegative(),
 });
+
+export const promotionApplicationSchema = z
+    .object({
+        ruleType: z.string().optional(),
+        ruleId: z.string().optional(),
+        promotionId: z.string().optional(),
+        promotionName: z.string().optional(),
+        promotionTypeCode: z.string().optional(),
+        priority: z.number().optional(),
+        allowStacking: z.boolean().optional(),
+        multiplier: z.number().optional(),
+        totalDiscount: z.number().optional(),
+        explanation: z.string().optional(),
+    })
+    .passthrough();
 
 export const saleOrderBaseSchema = z.object({
     // Document Details
@@ -208,6 +229,7 @@ export const saleOrderBaseSchema = z.object({
     promotionId: z.string().optional(),
     promotionName: z.string().optional(),
     promotionDiscountAmount: z.number().optional(),
+    promotionApplications: z.array(promotionApplicationSchema).optional(),
     taxAmount: z.number().min(0, 'Tax amount cannot be negative'),
     totalQuantity: z.number().min(0, 'Total quantity cannot be negative'),
     items: z.array(cartItemSchema).min(1, 'At least one product must be selected'),

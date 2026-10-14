@@ -2947,6 +2947,9 @@ export const apiUrls = {
         get: { url: '/api/company/storeCategory/get', method: 'post' },
         assign: { url: '/api/company/storeCategory/assign', method: 'post' },
         assignmentsList: { url: '/api/company/storeCategory/assignments/list', method: 'post' },
+        assignmentsGet: { url: '/api/company/storeCategory/assignments/get', method: 'post' },
+        assignmentsEdit: { url: '/api/company/storeCategory/assignments/edit', method: 'post' },
+        assignmentsDelete: { url: '/api/company/storeCategory/assignments/delete', method: 'post' },
     },
     stockItemTag: {
         save: { url: '/api/company/stockItemTag/save', method: 'post' },

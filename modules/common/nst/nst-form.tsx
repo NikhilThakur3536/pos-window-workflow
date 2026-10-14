@@ -52,6 +52,9 @@ interface NSTFormProps {
     allocateMore?: boolean;
     // Preselect the disposition kind (e.g. the manual "Mark Damaged Stock" flow).
     presetDispositionType?: 'NEAR_EXPIRY' | 'DAMAGED' | 'EXPIRED';
+    // The already-loaded candidate list from the parent screen. When supplied the form
+    // resolves the selected product's rule/pricing from it.
+    candidates?: DispositionCandidate[];
 }
 
 const NSTForm = ({
@@ -63,6 +66,7 @@ const NSTForm = ({
     onCompleted,
     allocateMore,
     presetDispositionType,
+    candidates: candidatesProp,
 }: NSTFormProps) => {
     const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data?.rows;
     const inventories = useGetStockInventories({ limit: 100 })?.data?.data?.rows;
@@ -72,10 +76,15 @@ const NSTForm = ({
 
     const rules = useGetDispositionRules({})?.data?.data;
 
-    const candidates = useGetDispositionCandidates({
+    // The disposition candidates API stays in place exactly as before. The rows the screen
+    // already loaded are preferred so the selected product's rule/pricing resolve without
+    // waiting on (or depending on) this lookup; the fetched list is the fallback.
+    const fetchedCandidates = useGetDispositionCandidates({
         ...(companyDebtorId ? { companyDebtorId } : {}),
         maxDays: 30,
     })?.data?.data;
+
+    const candidates = candidatesProp?.length ? candidatesProp : fetchedCandidates;
 
     const form = useForm<StockDispositionCreateSchema>({
         resolver: zodResolver(stockDispositionCreateSchema),
@@ -87,7 +96,9 @@ const NSTForm = ({
             // The batch and its expiry travel with the create for near-expiry / expired rows.
             batchNumber: preselectedCandidate ? candidateBatchNumber(preselectedCandidate) : undefined,
             expiryDate: preselectedCandidate?.expiryDate || undefined,
-            dispositionType: presetDispositionType || 'NEAR_EXPIRY',
+            // The disposition type comes from the candidate's own dispositionType (e.g. "EXPIRED"),
+            // never from the rule object's code.
+            dispositionType: preselectedCandidate?.dispositionType || presetDispositionType || 'NEAR_EXPIRY',
             sourceType: candidateMode ? 'AUTOMATIC' : 'MANUAL',
             allocatedQuantity: undefined,
             reason: candidateMode ? 'Automatic near-expiry candidate confirmed' : '',
@@ -111,7 +122,7 @@ const NSTForm = ({
                 // The batch and its expiry travel with the create for near-expiry / expired rows.
                 batchNumber: preselectedCandidate ? candidateBatchNumber(preselectedCandidate) : undefined,
                 expiryDate: preselectedCandidate?.expiryDate || undefined,
-                dispositionType: presetDispositionType || 'NEAR_EXPIRY',
+                dispositionType: preselectedCandidate?.dispositionType || presetDispositionType || 'NEAR_EXPIRY',
                 sourceType: candidateMode ? 'AUTOMATIC' : 'MANUAL',
                 allocatedQuantity: undefined,
                 reason: candidateMode ? 'Automatic near-expiry candidate confirmed' : '',
@@ -200,6 +211,8 @@ const NSTForm = ({
             : undefined;
         const payload = cleanDataPayload({
             ...values,
+            // The candidate's own dispositionType (e.g. "EXPIRED") is what gets sent.
+            ...(candidate?.dispositionType ? { dispositionType: candidate.dispositionType } : {}),
             ...(candidate?.companyStockPricingId ? { companyStockPricingId: candidate.companyStockPricingId } : {}),
             ...(candidate?.companyStockPricingTypeId
                 ? { companyStockPricingTypeId: candidate.companyStockPricingTypeId }
@@ -256,6 +269,11 @@ const NSTForm = ({
             form.setValue('companyStockDetailId', candidate.companyStockDetailId);
         } else if (inventory?.companyStockDetailId) {
             form.setValue('companyStockDetailId', inventory.companyStockDetailId);
+        }
+        // The disposition type is the candidate's own dispositionType (e.g. "EXPIRED"),
+        // not the rule object's code.
+        if (candidate?.dispositionType) {
+            form.setValue('dispositionType', candidate.dispositionType, { shouldValidate: true });
         }
         // The rule, batch and expiry come from the candidate, never from another batch.
         const ruleId = candidateRuleId(candidate);

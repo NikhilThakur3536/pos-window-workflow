@@ -118,6 +118,13 @@ const NSTActionsDialog = ({ open, onClose, disposition, action }: NSTActionsDial
     const onSubmit = (values: ActionValues) => {
         if (!disposition) return;
 
+        // Approve travels through the same submit path as the other actions so the
+        // reason typed in the dialog is validated and sent, and Confirm always fires.
+        if (isApprove) {
+            startApprove();
+            return;
+        }
+
         const payload = {
             id: disposition.id,
             ...(disposition.companyDebtorId ? { companyDebtorId: disposition.companyDebtorId } : {}),
@@ -186,10 +193,20 @@ const NSTActionsDialog = ({ open, onClose, disposition, action }: NSTActionsDial
                                 </div>
                             </div>
                         ) : (
-                            <p className="text-xs">
-                                This NST allocation requires supervisor approval. Completing this action will open the
-                                supervisor approval flow.
-                            </p>
+                            <div className="space-y-3">
+                                <p className="text-xs">
+                                    This NST allocation requires supervisor approval. Completing this action will open
+                                    the supervisor approval flow.
+                                </p>
+                                <div>
+                                    <Label className="text-xs">Reason</Label>
+                                    <Textarea
+                                        {...form.register('reason')}
+                                        className="h-16 text-xs"
+                                        placeholder="Enter reason for approval"
+                                    />
+                                </div>
+                            </div>
                         )}
 
                         <DialogFooter>
@@ -197,12 +214,9 @@ const NSTActionsDialog = ({ open, onClose, disposition, action }: NSTActionsDial
                                 Cancel
                             </Button>
                             <Button
-                                type={isApprove ? 'button' : 'submit'}
+                                type="submit"
                                 className="bg-blue-600 hover:bg-blue-700"
                                 disabled={isApprove ? approveMut.isPending : false}
-                                onClick={() => {
-                                    if (isApprove) startApprove();
-                                }}
                             >
                                 {isApprove && approveMut.isPending ? 'Approving…' : 'Confirm'}
                             </Button>

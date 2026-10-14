@@ -48,6 +48,9 @@ const approvalFormSchema = z
 
 type ApprovalFormValues = z.infer<typeof approvalFormSchema>;
 
+// ADDED: stable default reference (created once, not on every render)
+const DEFAULT_ALLOWED_METHODS: AuthMethod[] = ['PASSWORD', 'FINGERPRINT'];
+
 export interface ApprovalDialogProps {
     open: boolean;
     onClose: () => void;
@@ -65,7 +68,7 @@ const ApprovalDialog = ({
     onClose,
     approvalRequestId,
     approvals,
-    allowedMethods = ['PASSWORD', 'FINGERPRINT'],
+    allowedMethods = DEFAULT_ALLOWED_METHODS, // CHANGED: was an inline array literal
     actionLabel,
     approverGroupName,
     scopeLabel,
@@ -77,6 +80,9 @@ const ApprovalDialog = ({
 
     const approveMutation = useApproveApproval();
 
+    // ADDED: string key so the effect only re-runs when the methods actually change
+    const allowedMethodsKey = allowedMethods.join(',');
+
     useEffect(() => {
         if (open) {
             const available = allowedMethods && allowedMethods.length ? allowedMethods : (['PASSWORD', 'FINGERPRINT'] as AuthMethod[]);
@@ -86,7 +92,7 @@ const ApprovalDialog = ({
             setFingerprintError(null);
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [open, allowedMethods]);
+    }, [open, allowedMethodsKey]); // CHANGED: was [open, allowedMethods]
 
     const form = useForm<ApprovalFormValues>({
         resolver: zodResolver(approvalFormSchema),

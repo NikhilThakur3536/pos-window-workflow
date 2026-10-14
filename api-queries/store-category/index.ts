@@ -158,6 +158,15 @@ export interface AssignStoreCategoryInput {
     isPrimary?: boolean;
 }
 
+export interface EditStoreCategoryAssignmentInput {
+    id: string;
+    storeCategoryId?: string;
+    companyDebtorId?: string;
+    effectiveFrom?: string;
+    effectiveTo?: string | null;
+    isPrimary?: boolean;
+}
+
 export interface StoreCategoryAssignmentListProps {
     // Omit to load assignments across every store.
     companyDebtorId?: string;
@@ -171,6 +180,12 @@ export interface GetStoreCategoryAssignmentsResponse {
         count: number;
         rows: StoreCategoryAssignment[];
     };
+}
+
+export interface GetStoreCategoryAssignmentResponse {
+    success: boolean;
+    message: string;
+    data?: StoreCategoryAssignment | null;
 }
 
 export async function assignStoreCategory(
@@ -211,5 +226,65 @@ export const useGetStoreCategoryAssignments = (props: StoreCategoryAssignmentLis
     return useQuery({
         queryKey: [getApiKey(apiUrls.storeCategory), 'assignments', props],
         queryFn: async () => await getStoreCategoryAssignments(props),
+    });
+};
+
+export async function getStoreCategoryAssignment(id: string): Promise<GetStoreCategoryAssignmentResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.storeCategory.assignmentsGet.url,
+            method: apiUrls.storeCategory.assignmentsGet.method,
+            data: { id },
+        })
+    ).data;
+}
+
+export const useGetStoreCategoryAssignment = (id: string | null) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.storeCategory), 'assignments', 'get', id],
+        queryFn: async () => await getStoreCategoryAssignment(id as string),
+        enabled: !!id,
+    });
+};
+
+export async function editStoreCategoryAssignment(
+    data: EditStoreCategoryAssignmentInput,
+): Promise<MutateStoreCategoryResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.storeCategory.assignmentsEdit.url,
+            method: apiUrls.storeCategory.assignmentsEdit.method,
+            data,
+        })
+    ).data;
+}
+
+export const useEditStoreCategoryAssignment = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: editStoreCategoryAssignment,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.storeCategory)] });
+        },
+    });
+};
+
+export async function deleteStoreCategoryAssignment(id: string): Promise<MutateStoreCategoryResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.storeCategory.assignmentsDelete.url,
+            method: apiUrls.storeCategory.assignmentsDelete.method,
+            data: { id },
+        })
+    ).data;
+}
+
+export const useDeleteStoreCategoryAssignment = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: deleteStoreCategoryAssignment,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.storeCategory)] });
+        },
     });
 };

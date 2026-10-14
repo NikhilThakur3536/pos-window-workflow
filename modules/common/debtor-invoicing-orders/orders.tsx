@@ -41,7 +41,7 @@ import { useNetworkStore } from '@/stores/network.store';
 import { useInvoiceCountState } from '@/stores/invoice-count.store';
 import { generateInvoiceNumber } from '@/utils/helpers';
 import moment from 'moment-timezone';
-import { useGetStockDispositions, StockDisposition } from '@/api-queries/nst';
+import { useGetStockDispositions, nstVersion, StockDisposition } from '@/api-queries/nst';
 
 interface RecommendationCartItem {
     id: string;
@@ -380,12 +380,14 @@ const CreateOrderDialog = ({ open, onClose }: CreateOrderDialogProps) => {
         }
 
         const disposition = dispositionByProduct[product.id];
-        const discountPct = disposition?.discountPercentage ?? 0;
-        const unitPrice = disposition?.unitPrice != null
-            ? disposition.unitPrice
-            : disposition
-              ? Math.round(baseUnitPrice * (1 - discountPct / 100) * 100) / 100
-              : baseUnitPrice;
+        // The backend owns the discounted price: use its allocation price verbatim and
+        // never recompute it from the rule's discount. A priced allocation is required.
+        const dispositionPrice = disposition ? (disposition.discountedUnitPrice ?? disposition.unitPrice) : undefined;
+        if (disposition && (dispositionPrice == null || dispositionPrice <= 0)) {
+            toast.error('This discounted-stock record has no sellable price.');
+            return;
+        }
+        const unitPrice = dispositionPrice ?? baseUnitPrice;
 
         const newItem: RecommendationCartItem = {
             id: product.id,
@@ -404,7 +406,7 @@ const CreateOrderDialog = ({ open, onClose }: CreateOrderDialogProps) => {
             ...(disposition
                 ? {
                       stockDispositionId: disposition.id,
-                      stockDispositionVersion: disposition.stockDispositionVersion ?? 1,
+                      stockDispositionVersion: nstVersion(disposition),
                       dispositionType: disposition.dispositionType,
                       originalUnitPrice: baseUnitPrice,
                       dispositionDiscountAmount: Math.round((baseUnitPrice - unitPrice) * 100) / 100,

@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Cloud, CloudAlert, CreditCard, Eye, Mail, Phone, Printer, User } from 'lucide-react';
+import { Cloud, CloudAlert, CreditCard, Eye, FileText, Mail, Phone, Printer, User } from 'lucide-react';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { DataTable } from '@/components/dynamic-table/data-table';
+import { useRouter } from 'next/router';
 import {
     SaleOrdersDetails,
     FilterProps,
@@ -34,7 +35,8 @@ import ConfirmDialog from '@/components/confirm-dialog';
 const ViewAccountSalesSaleOrder = () => {
     const isOnline = useNetworkStore((state) => state.online);
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
-    const systemMode = localStorage.getItem("systemMode");
+    const systemMode = localStorage.getItem('systemMode');
+    const router = useRouter();
     const initialFilters = {
         search: '',
     };
@@ -58,9 +60,9 @@ const ViewAccountSalesSaleOrder = () => {
     const { data: saleOrders, isLoading } = query;
     const totalRowCount = query?.data?.data?.count || 0;
 
-    const invoicePrint= useDocumentPrint()
+    const invoicePrint = useDocumentPrint();
 
-        const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+    const [isConfirmOpen, setIsConfirmOpen] = useState(false);
     const [selectedPrintPayload, setSelectedPrintPayload] = useState<documentPrintPayload | null>(null);
 
     const columns: ColumnDef<SaleOrdersDetails>[] = [
@@ -218,7 +220,7 @@ const ViewAccountSalesSaleOrder = () => {
             header: () => <div className="text-center">View</div>,
             cell: ({ row }) => (
                 <div className="flex items-center justify-center gap-1">
-                   {/* <Button
+                    {/* <Button
                         variant="ghost"
                         size="sm"
                         onClick={() => {
@@ -236,23 +238,19 @@ const ViewAccountSalesSaleOrder = () => {
                         variant="ghost"
                         size="sm"
                         onClick={() => {
-                            if (systemMode === "offline") {
+                            if (systemMode === 'offline') {
                                 onViewInvoice(row.original);
                             } else if (row.original.pdfUrl) {
-                                window.open(
-                                    row.original.pdfUrl,
-                                    "_blank",
-                                    "noopener,noreferrer"
-                                );
+                                window.open(row.original.pdfUrl, '_blank', 'noopener,noreferrer');
                             }
                         }}
                         className="h-8 w-8 p-0"
                         title="View Invoice"
-                        disabled={systemMode !== "offline" && !row.original.pdfUrl}
+                        disabled={systemMode !== 'offline' && !row.original.pdfUrl}
                     >
                         <Eye className="h-4 w-4" />
                     </Button>
-                       <DropdownMenu>
+                    <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                             <Button
                                 variant="ghost"
@@ -267,16 +265,13 @@ const ViewAccountSalesSaleOrder = () => {
                             {(['ORIGINAL', 'DUPLICATE'] as const).map((item) => (
                                 <DropdownMenuItem
                                     key={item}
-                                    onClick={async() => {
-
-                                         setSelectedPrintPayload({
+                                    onClick={async () => {
+                                        setSelectedPrintPayload({
                                             documentType: DocumentType.SALE_ORDER,
                                             documentId: row?.original?.id,
                                             printType: item,
                                         });
                                         setIsConfirmOpen(true);
-                                
-              
                                     }}
                                 >
                                     {item}
@@ -284,6 +279,21 @@ const ViewAccountSalesSaleOrder = () => {
                             ))}
                         </DropdownMenuContent>
                     </DropdownMenu>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 p-1 text-xs text-green-700 hover:bg-green-50 hover:text-green-800"
+                        title="Create Invoice"
+                        onClick={() =>
+                            router.push({
+                                pathname: '/point-of-sale/account-sales',
+                                query: { saleOrderId: row.original.id },
+                            })
+                        }
+                    >
+                        <FileText className="!h-4 !w-4" />
+                        Create Invoice
+                    </Button>
                 </div>
             ),
         },
@@ -303,11 +313,11 @@ const ViewAccountSalesSaleOrder = () => {
         setPrintData(null);
     };
 
-       const handleConfirmPrint = async () => {
+    const handleConfirmPrint = async () => {
         if (!selectedPrintPayload) return;
         try {
             const blob = await invoicePrint.mutateAsync(selectedPrintPayload);
-            console.log(blob, "see blob");
+            console.log(blob, 'see blob');
             const url = URL.createObjectURL(blob);
             const iframe = document.createElement('iframe');
 
@@ -321,7 +331,7 @@ const ViewAccountSalesSaleOrder = () => {
                 iframe.contentWindow?.print();
             };
         } catch (error) {
-            console.error("Print error:", error);
+            console.error('Print error:', error);
         }
     };
 
@@ -385,13 +395,13 @@ const ViewAccountSalesSaleOrder = () => {
 
                 {printData && <AccountSalesInvoiceDialog printData={printData} onClose={onClose} />}
 
-                 <ConfirmDialog
-                                    open={isConfirmOpen}
-                                    setOpen={setIsConfirmOpen}
-                                    title={`Are you sure you want to print ${selectedPrintPayload?.printType} Document`}
-                                    description="This action will print the selected debit note document."
-                                    onConfirm={handleConfirmPrint}
-                                />
+                <ConfirmDialog
+                    open={isConfirmOpen}
+                    setOpen={setIsConfirmOpen}
+                    title={`Are you sure you want to print ${selectedPrintPayload?.printType} Document`}
+                    description="This action will print the selected debit note document."
+                    onConfirm={handleConfirmPrint}
+                />
             </div>
         </PageLoader>
     );

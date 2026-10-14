@@ -284,6 +284,7 @@ export interface DispositionCandidateRule {
 export interface DispositionCandidate {
     companyStockDetailId: string;
     companyStockInventoryId: string;
+    dispositionType?: NSTDispositionType;
     expiryDate?: string;
     remainingDays?: number;
     inventory?: DispositionCandidateInventory;
@@ -354,6 +355,9 @@ export interface GetDispositionCandidatesProps {
     maxDays?: number;
     // 'ALL' lists every disposition kind in the same window (near-expiry, expired).
     dispositionType?: NSTDispositionType | 'ALL';
+    // Scopes the candidates to a selling price list. Batches without a price in the
+    // selected pricing type are excluded, so the list only offers priceable stock.
+    companyStockPricingTypeId?: string;
 }
 
 export async function getDispositionCandidates(

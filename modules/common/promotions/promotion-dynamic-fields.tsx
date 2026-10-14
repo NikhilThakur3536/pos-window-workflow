@@ -7,6 +7,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { type Control, type Path, type UseFormSetValue, type UseFormWatch } from 'react-hook-form';
 import { PROGRESSIVE_LEVELS, type PromotionCreateSchema, type PromotionUpdateSchema } from '@/api-queries/promotions';
 import { type PromotionTypesDetails } from '@/api-queries/promotions/types';
+import { useAuthUser } from '@/stores/auth-user.store';
 
 type PromotionFormValues = PromotionCreateSchema | PromotionUpdateSchema;
 
@@ -25,9 +26,11 @@ interface PromotionDynamicFieldsProps {
     watch: UseFormWatch<PromotionFormValues>;
     setValue: UseFormSetValue<PromotionFormValues>;
     type?: PromotionTypesDetails | null;
-    // BMF "All Items" mode: the header Quantity to buy / Total to pay are derived
-    // from the item grid and shown read-only. In "Any Item" mode they are hidden.
-    bmfAllItems?: boolean;
+    // BMF "All Items" (and a single "Any Item"): the header Quantity to buy / Total to
+    // pay are derived from the item grid and shown read-only. With several "Any Item"
+    // rows they are hidden (likely because each row is its own offer).
+    bmfShowHeader?: boolean;
+    bmfMultiAny?: boolean;
 }
 
 type ScaleRow = { quantity?: number; discountPercent?: number; discountValue?: number };
@@ -206,21 +209,84 @@ const ProgressiveBlock = ({
     );
 };
 
+// SP "Price to pay each": a convenience fill-all for the per-item Promotion Price. When
+// every grid row shares the same promotional price the field shows it; when the rows
+// differ it shows a "Mixed" placeholder instead of a misleading value. Editing the field
+// copies the price onto every row (the engine reads each row's promotionalPrice).
+const SPPriceField = ({
+    control,
+    watch,
+    setValue,
+}: {
+    control: Control<PromotionFormValues>;
+    watch: UseFormWatch<PromotionFormValues>;
+    setValue: UseFormSetValue<PromotionFormValues>;
+}) => {
+    const items = (watch('qualifyingItems') as { promotionalPrice?: number }[] | undefined) || [];
+    const prices = items.map((item) => Number(item?.promotionalPrice) || 0);
+    const mixed = prices.length > 0 && !prices.every((price) => price === prices[0]);
+    // With rows present the grid is the source of truth; otherwise fall back to the
+    // stored field value (e.g. before any item is added).
+    const displayValue = (field?: number) => (mixed ? '' : items.length > 0 ? prices[0] : (field ?? ''));
+
+    const handleChange = (value: number) => {
+        setValue('priceToPayPerItem', value, { shouldValidate: false });
+        if (items.length > 0) {
+            setValue(
+                'qualifyingItems',
+                items.map((item) => ({ ...item, promotionalPrice: value })) as PromotionFormValues['qualifyingItems'],
+                { shouldValidate: false },
+            );
+        }
+    };
+
+    return (
+        <div className="flex min-w-0 items-center gap-2">
+            <Label className="shrink-0 text-xs font-medium">Price to pay each :</Label>
+            <FormField
+                control={control}
+                name="priceToPayPerItem"
+                render={({ field }) => (
+                    <FormItem className="min-w-0 flex-1 gap-0">
+                        <FormControl>
+                            <Input
+                                className="h-6 w-full min-w-0 flex-1 text-[11px]"
+                                type="number"
+                                step={1}
+                                placeholder={mixed ? 'Mixed' : undefined}
+                                value={displayValue(field.value as number)}
+                                name={field.name}
+                                ref={field.ref}
+                                onBlur={field.onBlur}
+                                onChange={(e) => handleChange(e.target.valueAsNumber || 0)}
+                            />
+                        </FormControl>
+                        <FormMessage className="!text-[11px]" />
+                    </FormItem>
+                )}
+            />
+        </div>
+    );
+};
+
 // Renders only the field blocks whose requirement flag is true on the selected promotion type.
 const PromotionDynamicFields = ({
     control,
     watch,
     setValue,
     type,
-    bmfAllItems = false,
+    bmfShowHeader = false,
+    bmfMultiAny = false,
 }: PromotionDynamicFieldsProps) => {
+    const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
     if (!type) return null;
 
     return (
         <>
             {type.code === 'BMF'
-                ? bmfAllItems && (
-                      // BMF "All Items": header Quantity to buy is the sum of the grid quantities.
+                ? bmfShowHeader && (
+                      // BMF (All Items / single Any): header Quantity to buy is the sum of
+                      // the grid quantities, shown read-only.
                       <NumberField control={control} name="quantityToBuy" label="Quantity to buy" readOnly />
                   )
                 : type.requiresQuantityToBuy && (
@@ -237,17 +303,22 @@ const PromotionDynamicFields = ({
                 <NumberField control={control} name="maximumDiscount" label="Maximum discount" />
             )}
             {type.code === 'BMF'
-                ? bmfAllItems && (
-                      // BMF "All Items": Total to pay is derived from the qualifying items
-                      // (sum of quantity x promotionalPrice), so it is read-only and computed
-                      // automatically. In "Any Item" mode there is no common total.
+                ? bmfShowHeader && (
+                      // BMF (All Items / single Any): Total to pay is derived from the
+                      // qualifying items (sum of quantity x promotionalPrice), so it is
+                      // read-only. With several Any Item rows there is no common total.
                       <NumberField control={control} name="totalToPay" label="Total to pay" readOnly />
                   )
                 : type.requiresTotalToPay && <NumberField control={control} name="totalToPay" label="Total to pay" />}
             {type.requiresMinimumSpend && <NumberField control={control} name="minimumSpend" label="Minimum spend" />}
-            {type.requiresPromotionalPrice && (
-                <NumberField control={control} name="priceToPayPerItem" label="Price to pay each" />
-            )}
+            {type.requiresPromotionalPrice &&
+                type.code !== 'BMF' &&
+                (type.code === 'SP' ? (
+                    // SP: fill-all for the per-row Promotion Price.
+                    <SPPriceField control={control} watch={watch} setValue={setValue} />
+                ) : (
+                    <NumberField control={control} name="priceToPayPerItem" label="Price to pay each" />
+                ))}
             {type.requiresProgressiveLevel && (
                 <ProgressiveBlock
                     control={control}
@@ -255,6 +326,17 @@ const PromotionDynamicFields = ({
                     setValue={setValue}
                     valueKey={type.requiresDiscountValue ? 'discountValue' : 'discountPercent'}
                 />
+            )}
+            {type.code === 'BIAGDVT' && (
+                <div className="col-span-3 text-[11px] text-gray-600">
+                    Buy {Number(watch('quantityToBuy')) || 0} and get {currencySymbol}{' '}
+                    {Number(watch('discountValue')) || 0} off the eligible total.
+                </div>
+            )}
+            {bmfMultiAny && (
+                <div className="col-span-3 rounded-md border border-amber-300 bg-amber-50 p-2 text-[11px] text-amber-800">
+                    Each item has its own offer. Add a single item, or switch to &quot;All Items&quot; to combine them.
+                </div>
             )}
         </>
     );

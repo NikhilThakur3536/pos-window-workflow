@@ -101,8 +101,9 @@ const SPItemsSelection = ({ watch, setValue, isQuantityCol = false }: SPItemsSel
                         <th className="w-3/8 p-1 px-2 text-left font-medium">Description</th>
                         <th className="w-1/8 p-1 px-2 text-left font-medium">On Hand</th>
                         <th className="w-1/8 p-1 px-2 text-left font-medium">Price (incl./excl.)</th>
-                        {isQuantityCol && <th className="p-1 px-2 text-left font-medium">Quantity</th>}
+                        {isQuantityCol && <th className="p-1 px-2 text-left font-medium">Required Quantity</th>}
                         <th className="w-1/8 p-1 px-2 text-left font-medium">Promotion Price</th>
+                        {isQuantityCol && <th className="p-1 px-2 text-left font-medium">Row Total</th>}
                         <th className="w-10 p-1 px-2 text-right font-medium">
                             <Button
                                 type="button"
@@ -124,7 +125,7 @@ const SPItemsSelection = ({ watch, setValue, isQuantityCol = false }: SPItemsSel
                 <tbody>
                     {!qualifyingItems || qualifyingItems.length === 0 ? (
                         <tr>
-                            <td colSpan={isQuantityCol ? 7 : 6} className="p-4 text-center">
+                            <td colSpan={isQuantityCol ? 8 : 6} className="p-4 text-center">
                                 <p className="text-xs text-gray-500 italic">No items added yet</p>
                                 <Button
                                     type="button"
@@ -188,6 +189,14 @@ const SPItemsSelection = ({ watch, setValue, isQuantityCol = false }: SPItemsSel
                                         />
                                     </div>
                                 </td>
+                                {isQuantityCol && (
+                                    <td className="p-1 px-2 text-xs font-medium">
+                                        {currencySymbol}{' '}
+                                        {(
+                                            (Number(item.quantityGiven) || 0) * (Number(item.promotionalPrice) || 0)
+                                        ).toFixed(2)}
+                                    </td>
+                                )}
 
                                 <td className="p-1 px-2 text-right">
                                     <Button
