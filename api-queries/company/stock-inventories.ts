@@ -262,7 +262,8 @@ export const physicalCountSchema = z.object({
     companyStockInventoryId: z.string().min(1, 'Stock inventory is required'),
     countedQuantity: z.number().min(0, 'Counted quantity is required'),
     clientEventId: z.string().min(1, 'Client event id is required'),
-    warehouseId: z.string().min(1, 'Warehouse is required'),
+    lastPhysicalCountDate: z.string().optional(),
+    warehouseId: z.optional(z.string()),
     remarks: z.string().optional(),
 });
 

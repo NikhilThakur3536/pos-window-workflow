@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import moment from 'moment-timezone';
-import { Check, Loader2 } from 'lucide-react';
+import { Check, Loader2, Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 import {
     getNSTOptionsForProduct,
@@ -44,9 +45,22 @@ const NSTPickerDialog = ({
     const [isLoading, setIsLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [activeId, setActiveId] = useState<string | undefined>(selectedId);
+    const [search, setSearch] = useState('');
+    // Debounced copy of the search box; only this drives the list request so typing does not
+    // fire a call per keystroke.
+    const [debouncedSearch, setDebouncedSearch] = useState('');
 
     useEffect(() => {
-        if (!open) return;
+        const handle = setTimeout(() => setDebouncedSearch(search.trim()), 300);
+        return () => clearTimeout(handle);
+    }, [search]);
+
+    useEffect(() => {
+        if (!open) {
+            setSearch('');
+            setDebouncedSearch('');
+            return;
+        }
         setActiveId(selectedId);
         setError(null);
         setIsLoading(true);
@@ -58,6 +72,7 @@ const NSTPickerDialog = ({
                   offset: 0,
                   status: 'ACTIVE',
                   approvalStatus: 'APPROVED',
+                  ...(debouncedSearch ? { search: debouncedSearch } : {}),
               }).then((res) => (res?.data?.rows || []).filter((d) => isSellableNST(d)))
             : getNSTOptionsForProduct({ companyStockDetailId: productId || '' });
 
@@ -67,7 +82,9 @@ const NSTPickerDialog = ({
             if (!list.length) {
                 setError(
                     all
-                        ? 'No approved discounted stock is available to add right now.'
+                        ? debouncedSearch
+                            ? 'No approved discounted stock matches your search.'
+                            : 'No approved discounted stock is available to add right now.'
                         : 'No near-expiry allocation is available for this product.',
                 );
             }
@@ -82,7 +99,7 @@ const NSTPickerDialog = ({
         return () => {
             cancelled = true;
         };
-    }, [open, productId, selectedId, all]);
+    }, [open, productId, selectedId, all, debouncedSearch]);
 
     const active = rows.find((r) => r.id === activeId);
 
@@ -99,6 +116,18 @@ const NSTPickerDialog = ({
                     {quantity ? ` · basket qty ${quantity}` : ''}
                 </div>
 
+                {all && (
+                    <div className="relative">
+                        <Search className="text-muted-foreground pointer-events-none absolute top-1/2 left-2.5 h-4 w-4 -translate-y-1/2" />
+                        <Input
+                            value={search}
+                            onChange={(e) => setSearch(e.target.value)}
+                            placeholder="Search discounted stock by product or item code..."
+                            className="!pl-8"
+                        />
+                    </div>
+                )}
+
                 {isLoading ? (
                     <div className="flex items-center gap-2 py-6 text-xs">
                         <Loader2 className="h-4 w-4 animate-spin text-blue-600" /> Loading allocations...
@@ -108,6 +137,7 @@ const NSTPickerDialog = ({
                         {rows.map((d) => {
                             const price = d.discountedUnitPrice ?? d.unitPrice ?? d.originalUnitPrice;
                             const short = (d.remainingQuantity ?? 0) < quantity;
+                            const product = d.stockDetail || d.CompanyStockDetail;
                             return (
                                 <div
                                     key={d.id}
@@ -119,6 +149,12 @@ const NSTPickerDialog = ({
                                     )}
                                 >
                                     <div className="space-y-0.5">
+                                        {product && (
+                                            <p className="font-semibold">
+                                                {product.description || 'N/A'}
+                                                {product.itemCode ? ` (${product.itemCode})` : ''}
+                                            </p>
+                                        )}
                                         <p className="font-semibold">
                                             {d.dispositionType?.replace(/_/g, ' ')}
                                             {d.batchNumber ? ` · Batch ${d.batchNumber}` : ''}
@@ -128,6 +164,7 @@ const NSTPickerDialog = ({
                                                 ? `Expires ${moment(d.expiryDate).format('DD MMM, YY')}`
                                                 : '—'}
                                             {' · '}Remaining {d.remainingQuantity ?? '—'}
+                                            {d.dispositionNumber ? ` · ${d.dispositionNumber}` : ''}
                                             {d.reason ? ` · ${d.reason}` : ''}
                                         </p>
                                         {short && <p className="text-red-600">Not enough stock for this quantity</p>}

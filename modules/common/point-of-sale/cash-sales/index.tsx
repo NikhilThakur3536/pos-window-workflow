@@ -1491,6 +1491,11 @@ export default function POSScreen() {
             // than the client-side estimate.
             const evaluationLineByKey = new Map((promotionEvaluation?.lines ?? []).map((line) => [line.lineKey, line]));
             const effectiveCartItems = cartItems.map((item, index) => {
+                // A discounted-stock line is priced by its allocation (discountedUnitPrice),
+                // not by the promotion evaluation. The evaluate endpoint is never told about
+                // the NST allocation, so it returns the ORIGINAL unit price for these lines;
+                // keeping the cart's discounted values here prevents the total being inflated.
+                if (item.stockDispositionId) return item;
                 const line = evaluationLineByKey.get(`line-${index + 1}`);
                 if (!line) return item;
                 const isPromotionalPrice = line.promotionTypeCode === 'SP' || line.promotionTypeCode === 'BMF';
@@ -1505,9 +1510,20 @@ export default function POSScreen() {
                         : {}),
                 };
             });
+            // Same correction as the payment screen: replace each discounted-stock line's
+            // server-evaluated (original-price) amount with its discounted amount so the sale
+            // total always reflects discountedUnitPrice.
+            const nstEvalCorrection = promotionEvaluation
+                ? cartItems.reduce((sum, item, index) => {
+                      if (!item.stockDispositionId) return sum;
+                      const line = evaluationLineByKey.get(`line-${index + 1}`);
+                      if (!line || typeof line.lineTotal !== 'number') return sum;
+                      return sum + ((item.lineTotal || 0) - line.lineTotal);
+                  }, 0)
+                : 0;
             const evaluatedTotalPrice =
                 promotionEvaluation && typeof promotionEvaluation.total === 'number'
-                    ? promotionEvaluation.total
+                    ? promotionEvaluation.total + nstEvalCorrection
                     : total;
 
             // Refresh every selected allocation before checkout. The list data on screen

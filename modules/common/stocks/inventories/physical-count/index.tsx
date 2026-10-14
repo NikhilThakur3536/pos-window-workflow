@@ -17,13 +17,13 @@ import {
 } from '@/api-queries/company/stock-inventories';
 import { generateUniqueUUID } from '@/utils/helpers';
 
-type CountEntry = { countedQuantity: string; remarks: string };
+type CountEntry = { countedQuantity: string; remarks: string; lastPhysicalCountDate: string };
 
 type PhysicalCountContextValue = {
     counts: Record<string, CountEntry>;
     savedIds: Record<string, boolean>;
     isSavingId: string | null;
-    setCountValue: (id: string, key: 'countedQuantity' | 'remarks', value: string) => void;
+    setCountValue: (id: string, key: 'countedQuantity' | 'remarks' | 'lastPhysicalCountDate', value: string) => void;
     handleSave: (row: StockInventoryDetails) => void;
 };
 
@@ -68,6 +68,18 @@ const RemarksCell = ({ id }: { id: string }) => {
             value={counts[id]?.remarks ?? ''}
             onChange={(e) => setCountValue(id, 'remarks', e.target.value)}
             className="!min-w-[160px]"
+        />
+    );
+};
+
+const PhysicalCountDateCell = ({ id }: { id: string }) => {
+    const { counts, setCountValue } = usePhysicalCountContext();
+    return (
+        <Input
+            type="date"
+            value={counts[id]?.lastPhysicalCountDate ?? ''}
+            onChange={(e) => setCountValue(id, 'lastPhysicalCountDate', e.target.value)}
+            className="!w-40"
         />
     );
 };
@@ -310,6 +322,17 @@ const columns: ColumnDef<StockInventoryDetails>[] = [
     },
 
     {
+        id: 'physicalCountDate',
+        header: () => (
+            <div className="min-w-[160px]">
+                Physical Count Date
+            </div>
+        ),
+        cell: ({ row }) => (
+            <PhysicalCountDateCell id={row.original.id} />
+        ),
+    },
+    {
         id: 'countedQuantity',
         header: () => (
             <div className="min-w-[120px]">
@@ -374,10 +397,13 @@ const PhysicalStockCount = () => {
 
     const physicalCount = usePhysicalCountStock();
 
-    const setCountValue = (id: string, key: 'countedQuantity' | 'remarks', value: string) => {
+    const setCountValue = (id: string, key: 'countedQuantity' | 'remarks' | 'lastPhysicalCountDate', value: string) => {
         setCounts((prev) => ({
             ...prev,
-            [id]: { ...(prev[id] || { countedQuantity: '', remarks: '' }), [key]: value },
+            [id]: {
+                ...(prev[id] || { countedQuantity: '', remarks: '', lastPhysicalCountDate: '' }),
+                [key]: value,
+            },
         }));
         setSavedIds((prev) => {
             if (!prev[id]) return prev;
@@ -388,25 +414,31 @@ const PhysicalStockCount = () => {
     };
 
     const handleSave = (row: StockInventoryDetails) => {
-        const entry = counts[row.id] || { countedQuantity: '', remarks: '' };
+        const entry = counts[row.id] || { countedQuantity: '', remarks: '', lastPhysicalCountDate: '' };
         const countedQuantity = Number(entry.countedQuantity);
 
         if (entry.countedQuantity === '' || Number.isNaN(countedQuantity) || countedQuantity < 0) {
             toast.error('Please enter a valid counted quantity');
             return;
         }
-        if (!row.warehouseId) {
-            toast.error('Warehouse is not available for this stock item');
+
+        if (!entry.lastPhysicalCountDate) {
+            toast.error('Please select a physical count date');
             return;
         }
+        // if (!row.warehouseId) {
+        //     toast.error('Warehouse is not available for this stock item');
+        //     return;
+        // }
 
         setIsSavingId(row.id);
         physicalCount.mutate(
             {
                 companyStockInventoryId: row.id,
                 countedQuantity,
-                clientEventId: `PHY-BARCODE-COUNT-${generateUniqueUUID()}`,
-                warehouseId: row.warehouseId,
+                clientEventId: generateUniqueUUID(),
+                lastPhysicalCountDate: entry.lastPhysicalCountDate,
+                ...(row.warehouseId ? { warehouseId: row.warehouseId } : {}),
                 remarks: entry.remarks,
             },
             {

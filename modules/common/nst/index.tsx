@@ -57,6 +57,25 @@ const statusLabel = (s?: string): string => {
     }
 };
 
+// The status filter shows one option per user-facing label. DRAFT/PENDING_APPROVAL both map
+// to "Approval Pending" and ACTIVE/APPROVED both map to "Ready for Sale", so we keep a single
+// canonical value per label to avoid duplicate entries. Canonical values are listed first.
+const STATUS_FILTER_OPTIONS = [
+    'PENDING_APPROVAL',
+    'ACTIVE',
+    'DRAFT',
+    'APPROVED',
+    'CANCELLED',
+    'WRITTEN_OFF',
+    'RETURNED',
+    'SOLD',
+    'SOLD_OUT',
+].reduce<{ value: string; label: string }[]>((acc, status) => {
+    const label = statusLabel(status);
+    if (!acc.some((option) => option.label === label)) acc.push({ value: status, label });
+    return acc;
+}, []);
+
 /**
  * The API returns decimals as strings (e.g. "5.000", "100.0000").
  * Convert safely to a number so arithmetic and toLocaleString work.
@@ -457,17 +476,7 @@ const NSTIndex = () => {
                             <SelectPopover
                                 title="status"
                                 selectedValue={filters.status || null}
-                                options={[
-                                    'ACTIVE',
-                                    'DRAFT',
-                                    'PENDING_APPROVAL',
-                                    'APPROVED',
-                                    'CANCELLED',
-                                    'WRITTEN_OFF',
-                                    'RETURNED',
-                                    'SOLD',
-                                    'SOLD_OUT',
-                                ].map((s) => ({ value: s, label: statusLabel(s) }))}
+                                options={STATUS_FILTER_OPTIONS}
                                 onSelect={(v) => setFilters({ ...filters, status: v || '' })}
                             />
                             <SelectPopover

@@ -975,6 +975,23 @@ export default function PaymentScreen({
         return Number(appliedPromotionDiscount) || 0;
     }, [evaluateData, appliedPromotionDiscount]);
 
+    // The promotion-evaluate endpoint prices each line from its normal pricing type and is
+    // never told which lines are near-expiry (NST) allocations, so it echoes their ORIGINAL
+    // unit price. A discounted-stock line must always be charged at its allocation's
+    // discountedUnitPrice, which the cart already holds in `lineTotal`. This is the sum of
+    // (discounted lineTotal - evaluated lineTotal) across NST lines and is added to the
+    // evaluated total. It is 0 when the server already priced those lines correctly.
+    const nstEvalCorrection = useMemo(() => {
+        if (!evaluateData?.lines?.length) return 0;
+        const lineByKey = new Map(evaluateData.lines.map((line) => [line.lineKey, line]));
+        return cartItems.reduce((sum, item, index) => {
+            if (!item.stockDispositionId) return sum;
+            const line = lineByKey.get(`line-${index + 1}`);
+            if (!line || typeof line.lineTotal !== 'number') return sum;
+            return sum + ((item.lineTotal || 0) - line.lineTotal);
+        }, 0);
+    }, [evaluateData, cartItems]);
+
     const totalAppliedDiscount = useMemo(() => {
         const loyaltyDiscountAmount = loyaltyPointRes?.redeemableValue || 0;
         const couponVoucherSum = appliedDiscounts.reduce((sum, d) => sum + d.value, 0);
@@ -983,15 +1000,20 @@ export default function PaymentScreen({
 
     const netAmountToPay = useMemo(() => {
         // When the server has evaluated the basket, the payable base is its computed total
-        // (sum of the evaluated lineTotals). Payment-level discounts are then applied on top.
+        // (sum of the evaluated lineTotals), corrected so every discounted-stock line is
+        // charged at its discounted price. Payment-level discounts are then applied on top.
         if (evaluateData && typeof evaluateData.total === 'number') {
             const couponVoucherSum = appliedDiscounts.reduce((sum, d) => sum + d.value, 0);
             const loyaltyDiscountAmount = loyaltyPointRes?.redeemableValue || 0;
-            return Math.max(0, evaluateData.total - manualDiscount - couponVoucherSum - loyaltyDiscountAmount);
+            return Math.max(
+                0,
+                evaluateData.total + nstEvalCorrection - manualDiscount - couponVoucherSum - loyaltyDiscountAmount,
+            );
         }
         return Math.max(0, cartTotal - totalAppliedDiscount);
     }, [
         evaluateData,
+        nstEvalCorrection,
         cartTotal,
         totalAppliedDiscount,
         manualDiscount,
