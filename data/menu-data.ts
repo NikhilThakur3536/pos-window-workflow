@@ -1760,6 +1760,17 @@ export const getMenuData = (
                                                   ]
                                                 : []),
                                             ...(isMenuPermission(
+                                                SYSTEM_MODULES.DEBTORS.AGEING_AND_CREDIT_ALLOCATION.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Invoice Ageing & Credit Allocation',
+                                                          href: '/debtors/ageing',
+                                                          icon: Clock,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
                                                 SYSTEM_MODULES.UTILITIES.SETUP.DEFAULT_TABLES.TILLS.code,
                                             )
                                                 ? [
@@ -1826,7 +1837,7 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.DEBTORS.PRICE_MISMATCH_CREDIT_NOTE.code)
                               ? [
                                     {
-                                        label: 'Price-Mismatch Credit Note',
+                                        label: 'Price Mismatch Credit Notes',
                                         href: '/processing/price-mismatch-credit-note',
                                         icon: Percent,
                                     },
