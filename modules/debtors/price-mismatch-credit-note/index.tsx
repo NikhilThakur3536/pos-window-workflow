@@ -31,6 +31,7 @@ import {
     useGetPriceMismatchCreditNotes,
     useGetPriceMismatchCreditNotesMt,
     toPriceMismatchRows,
+    normalizePriceMismatchCreditNote,
     useGetPriceMismatchCreditNote,
     useGetPriceMismatchCreditNoteMt,
     PriceMismatchCreditNote,
@@ -149,12 +150,16 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
 
     const listQuery = useGetPriceMismatchCreditNotes(applied && companyDebtorId ? listFilters : null);
     const listMtQuery = useGetPriceMismatchCreditNotesMt(applied && companyDebtorId ? listFilters : null);
-    const creditNotes = useMemo(() => toPriceMismatchRows(listQuery.data?.data), [listQuery.data]);
-    const creditNotesMt = useMemo(() => toPriceMismatchRows(listMtQuery.data?.data), [listMtQuery.data]);
+    const creditNotes = useMemo(() => toPriceMismatchRows(listQuery.data?.data, false), [listQuery.data]);
+    const creditNotesMt = useMemo(() => toPriceMismatchRows(listMtQuery.data?.data, true), [listMtQuery.data]);
 
     const detailQuery = useGetPriceMismatchCreditNote(detailId);
     const detailMtQuery = useGetPriceMismatchCreditNoteMt(detailId);
-    const detail = (detailQuery.data?.data || detailMtQuery.data?.data) as PriceMismatchCreditNote | null | undefined;
+    const detailRaw = (detailQuery.data?.data || detailMtQuery.data?.data) as
+        | PriceMismatchCreditNote
+        | null
+        | undefined;
+    const detail = useMemo(() => (detailRaw ? normalizePriceMismatchCreditNote(detailRaw) : null), [detailRaw]);
 
     const refreshAll = () => {
         listQuery.refetch();
@@ -644,7 +649,10 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
 
             {/* Create dialog */}
             <Dialog open={editableLines.length > 0} onOpenChange={(o) => !o && setEditableLines([])}>
-                <DialogContent className="sm:max-w-[900px]">
+                <DialogContent
+                    className="max-h-[90vh] overflow-auto sm:max-w-[900px]"
+                    onWheel={(e) => e.stopPropagation()}
+                >
                     <DialogHeader>
                         <DialogTitle>Create Price-Mismatch Credit Note</DialogTitle>
                         <DialogDescription>

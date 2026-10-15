@@ -99,10 +99,20 @@ export interface CreatePriceMismatchCreditNoteInput {
     approvalToken?: string;
 }
 
+export interface PriceMismatchRawItem extends PriceMismatchItemPreview {
+    lineTotal?: number;
+    unitPrice?: number;
+    taxRateId?: string;
+    taxName?: string;
+    taxPercent?: number;
+    CompanyStockDetail?: { itemCode?: string; description?: string } | null;
+}
+
 export interface PriceMismatchCreditNote {
     id?: string;
     creditNoteId?: string;
     creditNoteNumber?: string;
+    invoiceNumber?: string;
     creditNoteDate?: string;
     creditNoteType?: 'STANDARD' | 'PRICE_MISMATCH';
     priceMismatchReason?: string;
@@ -115,8 +125,16 @@ export interface PriceMismatchCreditNote {
     creditNoteAmount?: number;
     totalAmount?: number;
     amount?: number;
+    goodsTotal?: number;
+    taxAmount?: number;
+    discountAmount?: number;
+    unallocatedAmount?: number;
+    creditNoteInclusive?: boolean;
     createdAt?: string;
     items?: PriceMismatchItemPreview[];
+    creditNoteItems?: PriceMismatchRawItem[] | null;
+    CompanyDebtor?: { id?: string; name?: string; accountNumber?: string } | null;
+    customerDetails?: { name?: string; accountNumber?: string } | null;
     isMultiTax?: boolean;
     [key: string]: unknown;
 }
@@ -241,11 +259,68 @@ export function useGetPriceMismatchCreditNotesMt(props: PriceMismatchListFilter 
     });
 }
 
-export function toPriceMismatchRows(data: PriceMismatchListResponse['data']): PriceMismatchCreditNote[] {
-    if (!data) return [];
-    if (Array.isArray(data.rows)) return data.rows;
-    if (Array.isArray(data.items)) return data.items;
-    return [];
+// --------------------------------------- Response normalization ---------------------------------------
+//
+// The list/get endpoints return a flat credit-note document: the debtor lives under
+// CompanyDebtor/customerDetails, the amount is goodsTotal (+ tax when not inclusive),
+// items come back as creditNoteItems with nested CompanyStockDetail, and the variance
+// fields are strings. Everything is lifted/typed here so the UI can read the fields
+// directly (debtorName, accountNumber, creditNoteAmount, isMultiTax, items, ...).
+
+export function normalizePriceMismatchItem(item: PriceMismatchRawItem): PriceMismatchItemPreview {
+    const stock = item?.CompanyStockDetail;
+    return {
+        ...item,
+        itemCode: item?.itemCode || stock?.itemCode,
+        description: item?.description || stock?.description,
+        quantity: Number(item?.quantity || 0),
+        unitPrice: Number(item?.unitPrice || 0),
+        lineTotal: Number(item?.lineTotal || 0),
+        chargedUnitPrice: Number(item?.chargedUnitPrice || 0),
+        expectedUnitPrice: Number(item?.expectedUnitPrice || 0),
+        priceVarianceUnitAmount: Number(item?.priceVarianceUnitAmount || 0),
+        priceVarianceAmount: Number(item?.priceVarianceAmount || 0),
+    };
+}
+
+export function normalizePriceMismatchCreditNote(
+    row: PriceMismatchCreditNote,
+    isMultiTaxList?: boolean,
+): PriceMismatchCreditNote {
+    const rawItems = Array.isArray(row.creditNoteItems)
+        ? row.creditNoteItems
+        : Array.isArray(row.items)
+          ? (row.items as PriceMismatchRawItem[])
+          : [];
+    const items = rawItems.map(normalizePriceMismatchItem);
+    const goodsTotal = Number(row.goodsTotal || 0);
+    const taxAmount = Number(row.taxAmount || 0);
+    const fallbackAmount = row.creditNoteInclusive ? goodsTotal : goodsTotal + taxAmount;
+    const taxRateIds = new Set(items.map((item) => item.taxRateId).filter(Boolean));
+    return {
+        ...row,
+        creditNoteNumber: row.creditNoteNumber || row.invoiceNumber,
+        debtorName: row.debtorName || row.CompanyDebtor?.name || row.customerDetails?.name || undefined,
+        accountNumber:
+            row.accountNumber || row.CompanyDebtor?.accountNumber || row.customerDetails?.accountNumber || undefined,
+        creditNoteAmount: Number(
+            row.creditNoteAmount ?? row.totalAmount ?? row.amount ?? fallbackAmount,
+        ),
+        isMultiTax: typeof row.isMultiTax === 'boolean' ? row.isMultiTax : isMultiTaxList ?? taxRateIds.size > 1,
+        items,
+    };
+}
+
+export function toPriceMismatchRows(
+    data: PriceMismatchListResponse['data'],
+    isMultiTaxList?: boolean,
+): PriceMismatchCreditNote[] {
+    let rows: PriceMismatchCreditNote[] = [];
+    if (!data) rows = [];
+    else if (Array.isArray(data.rows)) rows = data.rows;
+    else if (Array.isArray(data.items)) rows = data.items;
+    else rows = [];
+    return rows.map((row) => normalizePriceMismatchCreditNote(row, isMultiTaxList));
 }
 
 // --------------------------------------- Get (normal / multi-tax) ---------------------------------------
