@@ -26,10 +26,19 @@ const FW = {
 const CashSaleInvoice = ({ printData, isDuplicate = false }: CashSaleInvoiceTypeProp) => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
-    const { cartItems, cashRefund, invoiceDate } = printData;
+    const { cartItems, cashRefund, invoiceDate, paymentMethod } = printData;
     const customerData = cashRefund.customer;
+    // The create/list response carries the tender as `PosTenderType` (object). Older
+    // payloads only had a `paymentSummary.tenderType` string; fall back to it so the
+    // invoice never dereferences `description` on an undefined tender.
     //@ts-ignore
-    const paymentMethod = cashRefund?.paymentSummary?.tenderType;
+    const tenderDescription =
+        (paymentMethod as { description?: string })?.description ||
+        //@ts-ignore
+        cashRefund?.paymentSummary?.tenderType ||
+        //@ts-ignore
+        cashRefund?.PosTenderType?.description ||
+        'N/A';
     const formatCurrency = (amount: number) => {
         return `${currencySymbol} ${amount ? amount.toFixed(2) : Number(0).toFixed(2)}`;
     };
@@ -180,7 +189,9 @@ const CashSaleInvoice = ({ printData, isDuplicate = false }: CashSaleInvoiceType
                                             className="p-0.5 align-top break-words whitespace-normal"
                                             style={{ fontSize: FS.small, fontWeight: FW.normal }}
                                         >
-                                            {item.CompanyStockDetail.description}
+                                            {item.CompanyStockDetail?.description ||
+                                                item.CompanyStockDetail?.itemCode ||
+                                                'N/A'}
                                         </TableCell>
 
                                         <TableCell
@@ -271,7 +282,7 @@ const CashSaleInvoice = ({ printData, isDuplicate = false }: CashSaleInvoiceType
                             }}
                         >
                             <span>Payment Method:</span>
-                            <span>{paymentMethod.description}</span>
+                            <span>{tenderDescription}</span>
                         </div>
 
                         {cashRefund.changeDue && cashRefund.changeDue > 0 && (
