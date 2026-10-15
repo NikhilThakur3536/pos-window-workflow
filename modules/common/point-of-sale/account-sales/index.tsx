@@ -1916,6 +1916,9 @@ const AccountSales = () => {
                 lineKey: `line-${index + 1}`,
                 companyStockDetailId: item.id,
                 quantity: item.quantity,
+                ...(item.companyStockPricingId || item.selectedPricing?.id
+                    ? { companyStockPricingId: item.companyStockPricingId || item.selectedPricing?.id }
+                    : {}),
                 ...(item.companyStockPricingTypeId
                     ? { companyStockPricingTypeId: item.companyStockPricingTypeId }
                     : {}),
@@ -2338,10 +2341,7 @@ const AccountSales = () => {
         async (line: AccountSaleCartItem, disposition: StockDisposition) => {
             let fresh = disposition;
             try {
-                const res = await getStockDispositionById({
-                    id: disposition.id,
-                    ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
-                });
+                const res = await getStockDispositionById({ id: disposition.id });
                 if (res?.data) fresh = res.data;
             } catch {
                 // Keep the picked row; the pre-checkout re-check still validates it.
@@ -2357,7 +2357,7 @@ const AccountSales = () => {
             }
             applyDispositionToLine(line, fresh);
         },
-        [applyDispositionToLine, selectedDebtor],
+        [applyDispositionToLine],
     );
 
     const handleSelectProduct = async (product: StockDetails, companyStockPrice: CartItemPricingType | null) => {
@@ -2440,10 +2440,7 @@ const AccountSales = () => {
         async (dispositionId: string) => {
             let disposition: StockDisposition | null = null;
             try {
-                const res = await getStockDispositionById({
-                    id: dispositionId,
-                    ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
-                });
+                const res = await getStockDispositionById({ id: dispositionId });
                 disposition = res?.data || null;
             } catch {
                 disposition = null;
@@ -2517,7 +2514,7 @@ const AccountSales = () => {
             });
             toast.success('Discounted stock added to the sale.');
         },
-        [selectedDebtor],
+        [],
     );
 
     const handleScannedProduct = (barcode: string) => {
@@ -3387,10 +3384,7 @@ const AccountSales = () => {
                 const nstLines = cartItems.filter((item) => item.stockDispositionId);
                 for (const line of nstLines) {
                     try {
-                        const res = await getStockDispositionById({
-                            id: line.stockDispositionId as string,
-                            ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
-                        });
+                        const res = await getStockDispositionById({ id: line.stockDispositionId as string });
                         const d = res?.data;
                         if (!d) continue;
                         if (!isSellableNST(d) || (d.remainingQuantity ?? 0) <= 0) {
@@ -3431,7 +3425,7 @@ const AccountSales = () => {
             void refresh();
             return kind;
         },
-        [cartItems, selectedDebtor],
+        [cartItems],
     );
 
     function onSubmit(values: AnyAccountSale) {
@@ -3488,7 +3482,7 @@ const AccountSales = () => {
                 offer.rewardItems.map((reward) => ({
                     companyStockDetailId: reward.companyStockDetailId,
                     companyStockPricingId: reward.companyStockPricingId || '',
-                    companyStockPricingTypeId: reward.companyStockPricingId || '',
+                    companyStockPricingTypeId: reward.companyStockPricingTypeId || '',
                     companyTaxRateId: reward.companyTaxRateId || '',
                     ...(reward.description ? { description: reward.description } : {}),
                     quantity: 0,

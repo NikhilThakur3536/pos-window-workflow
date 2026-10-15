@@ -2,10 +2,12 @@ import type React from 'react';
 import {
     type StockDetails,
     type StockDetailsQuery,
+    companyStockDetailById,
     useCompanyStockDetailsList,
     useCompanyStockDetailsOffline,
 } from '@/api-queries/company/stock-details';
 import { type CartItemPricingType, useGetStockPrices } from '@/api-queries/point-of-sale';
+import { isPackSellingUnit } from '@/utils/selling-unit';
 import ConfirmDialog from '@/components/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Check, Loader2 } from 'lucide-react';
@@ -23,6 +25,9 @@ interface ProductSearchSelectionProps {
     isOnline: boolean;
     isEmptyStockValidation?: boolean;
     scannedBarcode?: string;
+    // Store (company-debtor) billing must sell the configured unit SKU. A pack/case row is
+    // rejected so the operator explicitly picks the unit item instead of selling a pack.
+    storeBilling?: boolean;
 }
 
 export function ProductSearchSelection({
@@ -33,6 +38,7 @@ export function ProductSearchSelection({
     isOnline,
     scannedBarcode,
     isEmptyStockValidation = true,
+    storeBilling = false,
 }: ProductSearchSelectionProps) {
     const [selectedProduct, setSelectedProduct] = useState<StockDetails | null>(null);
     const [selectedDefectiveProduct, setSelectedDefectiveProduct] = useState<StockDetails | null>(null);
@@ -51,6 +57,7 @@ export function ProductSearchSelection({
 
     const [showItemOnHoldDialog, setShowItemOnHoldDialog] = useState(false);
     const [showEmptyStockDialog, setShowEmptyStockDialog] = useState(false);
+    const [showPackBlockedDialog, setShowPackBlockedDialog] = useState(false);
 
     const { data: products, isLoading } = isOnline
         ? useCompanyStockDetailsList({
@@ -111,6 +118,12 @@ export function ProductSearchSelection({
             return;
         }
 
+        if (storeBilling && isPackSellingUnit(product)) {
+            setSelectedDefectiveProduct(product);
+            setShowPackBlockedDialog(true);
+            return;
+        }
+
         let productOnHand = product?.availableStock ?? (product?.stockOnHand || 0);
 
         if (product?.reportToItemChildren && product?.reportToItemChildren?.length !== 0) {
@@ -146,6 +159,34 @@ export function ProductSearchSelection({
 
             onSelectProduct({ ...product, stockOnHand: productOnHand }, defaultPriceType);
             setPopoverOpen(false);
+        }
+    };
+
+    // Store billing: resolve the configured unit item behind a pack and select it so its own
+    // pricing is loaded. The operator must confirm; we never silently swap the product.
+    const handleSelectUnitItem = async () => {
+        const pack = selectedDefectiveProduct;
+        setShowPackBlockedDialog(false);
+        if (!pack) return;
+
+        const baseId = pack.baseStockDetailId || pack.baseInventoryItemId;
+        if (!baseId) return;
+
+        if (!isOnline) {
+            toast.error('Selecting the unit item requires a connection. Please search for the unit item.');
+            return;
+        }
+
+        try {
+            const res = await companyStockDetailById(baseId);
+            const unit = res?.data;
+            if (!unit) {
+                toast.error('The unit item could not be loaded.');
+                return;
+            }
+            handleSelectAndClose(unit);
+        } catch {
+            toast.error('The unit item could not be loaded.');
         }
     };
 
@@ -377,6 +418,31 @@ export function ProductSearchSelection({
                     confirmBtnTitle="Ok"
                     hideCancel={true}
                     variant="destructive"
+                />
+            )}
+
+            {showPackBlockedDialog && (
+                <ConfirmDialog
+                    open={showPackBlockedDialog}
+                    title="Pack Item Selected"
+                    description={`"${selectedDefectiveProduct?.description}" is a pack item. Please select the unit item for store billing.`}
+                    setOpen={setShowPackBlockedDialog}
+                    onConfirm={
+                        selectedDefectiveProduct?.baseStockDetailId || selectedDefectiveProduct?.baseInventoryItemId
+                            ? handleSelectUnitItem
+                            : () => setShowPackBlockedDialog(false)
+                    }
+                    confirmBtnTitle={
+                        selectedDefectiveProduct?.baseStockDetailId || selectedDefectiveProduct?.baseInventoryItemId
+                            ? 'Select Unit Item'
+                            : 'Ok'
+                    }
+                    hideCancel={
+                        !(
+                            selectedDefectiveProduct?.baseStockDetailId ||
+                            selectedDefectiveProduct?.baseInventoryItemId
+                        )
+                    }
                 />
             )}
         </>

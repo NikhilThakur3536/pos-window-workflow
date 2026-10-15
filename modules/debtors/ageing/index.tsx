@@ -147,11 +147,16 @@ const AgeingModule = ({ moduleCode }: AgeingModuleProps) => {
                 : {},
         [companyDebtorId, asOfDate, sourcePagination.pageIndex, sourcePagination.pageSize],
     );
-    const unmatchedQuery = useGetReconciliationUnmatched(sourceFilters);
+    const unmatchedQuery = useGetReconciliationUnmatched(companyDebtorId ? sourceFilters : null);
     const sourceRows = useMemo(() => toReconciliationRows(unmatchedQuery.data?.data), [unmatchedQuery.data]);
 
     const eligibleQuery = useGetReconciliationEligible(
-        allocateTarget ? { sourceType: allocateTarget.sourceType || 'RECEIPT', sourceId: allocateTarget.id } : null,
+        allocateTarget
+            ? {
+                  sourceType: allocateTarget.sourceType || 'RECEIPT',
+                  sourceId: allocateTarget.sourceId || allocateTarget.id || '',
+              }
+            : null,
     );
     const eligibleInvoices = useMemo(
         () => toEligibleInvoices(eligibleQuery.data?.data),
@@ -221,6 +226,7 @@ const AgeingModule = ({ moduleCode }: AgeingModuleProps) => {
     const refreshAll = () => {
         ageingQuery.refetch();
         unmatchedQuery.refetch();
+        eligibleQuery.refetch();
     };
 
     const reconcilePayload = (approvalToken?: string) => {
@@ -236,7 +242,7 @@ const AgeingModule = ({ moduleCode }: AgeingModuleProps) => {
             }));
         return {
             sourceType: (allocateTarget.sourceType || 'RECEIPT') as ReconciliationSourceType,
-            sourceId: allocateTarget.id,
+            sourceId: allocateTarget.sourceId || allocateTarget.id || '',
             clientDocumentId: generateUUIDForData(),
             allocationDate,
             allocations,

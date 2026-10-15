@@ -864,9 +864,9 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.CONTRACT_PRICE_MAINTENANCE.code)
                               ? [{ label: 'Contract Price Maintenance', href: '/stocks/contract-prices', icon: File }]
                               : []),
-                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.PRODUCT_PUBLICATION.code)
-                              ? [{ label: 'Product Publication', href: '/stocks/product-publication', icon: Send }]
-                              : []),
+                        //   ...(isMenuPermission(SYSTEM_MODULES.STOCK.PRODUCT_PUBLICATION.code)
+                        //       ? [{ label: 'Product Publication', href: '/stocks/product-publication', icon: Send }]
+                        //       : []),
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.SUPPLIER_PRICING.code)
                               ? [
                                     {
@@ -2095,9 +2095,9 @@ export const getMenuData = (
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.CONTRACT_PRICE_MAINTENANCE.code)
                               ? [{ label: 'Contract Price Maintenance', href: '/stocks/contract-prices', icon: File }]
                               : []),
-                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.PRODUCT_PUBLICATION.code)
-                              ? [{ label: 'Product Publication', href: '/stocks/product-publication', icon: Send }]
-                              : []),
+                        //   ...(isMenuPermission(SYSTEM_MODULES.STOCK.PRODUCT_PUBLICATION.code)
+                        //       ? [{ label: 'Product Publication', href: '/stocks/product-publication', icon: Send }]
+                        //       : []),
                           ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.SUPPLIER_PRICING.code)
                               ? [
                                     {

@@ -35,6 +35,9 @@ import NSTForm from './nst-form';
 import NSTExistingAllocationsDialog from './nst-existing-allocations-dialog';
 import { useDebtorList } from '@/api-queries/debtor';
 import { useCompanyStockPricingTypeList } from '@/api-queries/company/stock-pricing-type';
+import { useAuthUser } from '@/stores/auth-user.store';
+import { useGetWarehouses } from '@/api-queries/warehouse';
+import { useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
 
 // Tabs per the spec: the batch lookup is a fuzzy 30-day window, grouped by kind. Damaged
 // stock is a separate manual flow — it is not returned by the candidates endpoint — so the
@@ -48,28 +51,50 @@ const CANDIDATE_TABS: { value: CandidateTab; label: string }[] = [
 ];
 const DEFAULT_MAX_DAYS = '30';
 
+interface CandidateFilters {
+    search: string;
+    tab: CandidateTab;
+    // '' = Company/DC stock, otherwise a store id.
+    companyDebtorId: string;
+    companyStockPricingTypeId: string;
+    // Company/DC scope only, and only when no product is chosen.
+    warehouseId: string;
+    // Company/DC scope only: narrows the lookup to one product.
+    companyStockDetailId: string;
+    maxDays: string;
+}
+
 const NSTCandidates = () => {
     const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
     const currencySymbol = 'R';
 
-    const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
-    const [filters, setFilters] = useState<{
-        search: string;
-        tab: CandidateTab;
-        companyDebtorId: string;
-        companyStockPricingTypeId: string;
-        maxDays: string;
-    }>({
+    // Login scope decides the stock location. A store user is pinned to their own store; a
+    // warehouse/DC user is pinned to company/DC stock at their warehouse; a company user may
+    // choose company/DC or any store.
+    const userType = useAuthUser((state) => state.user?.userType);
+    const userCompanyDebtorId = useAuthUser((state) => state.user?.companyDebtorId);
+    const userCompanyDebtor = useAuthUser((state) => state.user?.companyDebtor);
+    const userWarehouseId = useAuthUser((state) => state.user?.warehouseId);
+    const isStoreUser = userType === 'COMPANY-DEBTOR-USER';
+    const isWarehouseUser = userType === 'WAREHOUSE-USER';
+
+    const makeDefaultFilters = (): CandidateFilters => ({
         search: '',
         // Near Expiry is the sensible first view: it is the flow that now runs on a
         // fixed 30 day window (spec) instead of the old unbounded measurement.
         tab: 'NEAR_EXPIRY',
-        companyDebtorId: '',
+        companyDebtorId: isStoreUser ? userCompanyDebtorId || '' : '',
         companyStockPricingTypeId: '',
+        warehouseId: isWarehouseUser ? userWarehouseId || '' : '',
+        companyStockDetailId: '',
         maxDays: DEFAULT_MAX_DAYS,
     });
-    const [appliedFilters, setAppliedFilters] = useState(filters);
+
+    const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
+    const [filters, setFilters] = useState<CandidateFilters>(makeDefaultFilters);
+    const [appliedFilters, setAppliedFilters] = useState<CandidateFilters>(filters);
+    const [productSearch, setProductSearch] = useState('');
     const [selectedCandidate, setSelectedCandidate] = useState<DispositionCandidate | null>(null);
     const [open, setOpen] = useState(false);
     // Batch whose existing allocations the user asked to see.
@@ -81,14 +106,23 @@ const NSTCandidates = () => {
 
     const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data?.rows;
     const pricingTypeList = useCompanyStockPricingTypeList({})?.data?.data?.rows;
+    const warehouseList = useGetWarehouses({ limit: 100, offset: 0 })?.data?.data || [];
+    const products = useCompanyStockDetailsList({ limit: 50, offset: 0, search: productSearch })?.data?.data?.rows;
 
     // Omit companyDebtorId for company-level inventory, otherwise scope to the store.
     // The Damaged tab does not use the candidates endpoint, so it falls back to ALL.
     const candidateType: 'NEAR_EXPIRY' | 'EXPIRED' | 'ALL' =
         appliedFilters.tab === 'DAMAGED' ? 'ALL' : appliedFilters.tab;
+    // Store scope sends companyDebtorId; company/DC scope may narrow by warehouse and/or
+    // product. Warehouse/product are never sent for a store.
+    const atCompanyDc = !appliedFilters?.companyDebtorId;
     const query = useGetDispositionCandidates({
         maxDays: Number(appliedFilters.maxDays) || 30,
         ...(appliedFilters?.companyDebtorId ? { companyDebtorId: appliedFilters.companyDebtorId } : {}),
+        ...(atCompanyDc && appliedFilters?.warehouseId ? { warehouseId: appliedFilters.warehouseId } : {}),
+        ...(atCompanyDc && appliedFilters?.companyStockDetailId
+            ? { companyStockDetailId: appliedFilters.companyStockDetailId }
+            : {}),
         ...(appliedFilters?.companyStockPricingTypeId
             ? { companyStockPricingTypeId: appliedFilters.companyStockPricingTypeId }
             : {}),
@@ -336,22 +370,50 @@ const NSTCandidates = () => {
         },
     ];
 
-    const applyFilters = () => setAppliedFilters(filters);
+    // Company/DC first (the default), then every company-owned store. A store user only
+    // ever sees their own store.
+    const locationOptions = useMemo(() => {
+        if (isStoreUser) {
+            const store = (debtors || []).find((d) => d?.id === userCompanyDebtorId);
+            const label = store
+                ? `${store.name} (${store.accountNumber})`
+                : userCompanyDebtor?.name || 'My Store';
+            return [{ value: userCompanyDebtorId || '', label }];
+        }
+        return [
+            { value: '', label: 'Company / DC' },
+            ...(debtors || []).map((d) => ({ value: d.id, label: d.name })),
+        ];
+    }, [debtors, isStoreUser, userCompanyDebtorId, userCompanyDebtor]);
+
+    // Location / warehouse / product / pricing changes reload straight away and drop any
+    // candidate that was picked under the previous scope.
+    const applyNow = (next: CandidateFilters) => {
+        setFilters(next);
+        setAppliedFilters(next);
+        setSelectedCandidate(null);
+    };
+
+    const onLocationChange = (value: string) => {
+        // A store has no warehouse dimension, so clear it when switching to a store.
+        applyNow({ ...filters, companyDebtorId: value || '', ...(value ? { warehouseId: '' } : {}) });
+    };
+
+    const onWarehouseChange = (value: string) => applyNow({ ...filters, warehouseId: value || '' });
+
+    const onProductChange = (value: string) => applyNow({ ...filters, companyStockDetailId: value || '' });
+
+    const applyFilters = () => {
+        setAppliedFilters(filters);
+        setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+    };
     const clearFilters = () => {
-        setFilters({
-            search: '',
-            tab: 'NEAR_EXPIRY',
-            companyDebtorId: '',
-            companyStockPricingTypeId: '',
-            maxDays: DEFAULT_MAX_DAYS,
-        });
-        setAppliedFilters({
-            search: '',
-            tab: 'NEAR_EXPIRY',
-            companyDebtorId: '',
-            companyStockPricingTypeId: '',
-            maxDays: DEFAULT_MAX_DAYS,
-        });
+        const cleared = makeDefaultFilters();
+        setFilters(cleared);
+        setAppliedFilters(cleared);
+        setProductSearch('');
+        setSelectedCandidate(null);
+        setPagination((prev) => ({ ...prev, pageIndex: 0 }));
     };
 
     const canCreate = hasPermission(
@@ -384,9 +446,8 @@ const NSTCandidates = () => {
                         // Apply the tab straight away and keep every other filter intact, so
                         // flipping to Damaged (and back) never drops the search/store/max-days
                         // selection or leaves the list stuck off-screen.
-                        const next = { ...filters, tab: t.value };
-                        setFilters(next);
-                        setAppliedFilters(next);
+                        applyNow({ ...filters, tab: t.value });
+                        setPagination((prev) => ({ ...prev, pageIndex: 0 }));
                     }}
                 >
                     {t.label}
@@ -442,11 +503,37 @@ const NSTCandidates = () => {
                                     className="!max-w-sm"
                                 />
                                 <SelectPopover
-                                    title="store"
+                                    title="stock location"
+                                    onlyTitle="Company / DC"
                                     selectedValue={filters.companyDebtorId || null}
-                                    options={(debtors || []).map((d) => ({ value: d.id, label: d.name }))}
-                                    onSelect={(v) => setFilters({ ...filters, companyDebtorId: v || '' })}
+                                    options={locationOptions}
+                                    onSelect={(v) => onLocationChange(v || '')}
+                                    disabled={isStoreUser || isWarehouseUser}
+                                    selectClass="!max-w-[220px]"
                                 />
+                                {!isStoreUser && !filters.companyDebtorId ? (
+                                    <SelectPopover
+                                        title="warehouse"
+                                        selectedValue={filters.warehouseId || null}
+                                        options={(warehouseList || []).map((w) => ({ value: w.id, label: w.name }))}
+                                        onSelect={(v) => onWarehouseChange(v || '')}
+                                        disabled={isWarehouseUser}
+                                        selectClass="!max-w-[200px]"
+                                    />
+                                ) : null}
+                                {!isStoreUser && !filters.companyDebtorId ? (
+                                    <SelectPopover
+                                        title="product"
+                                        selectedValue={filters.companyStockDetailId || null}
+                                        options={(products || []).map((p) => ({
+                                            value: p.id,
+                                            label: `${p.description} (${p.itemCode})`,
+                                        }))}
+                                        onSelect={(v) => onProductChange(v || '')}
+                                        onSearch={setProductSearch}
+                                        selectClass="!max-w-[220px]"
+                                    />
+                                ) : null}
                                 <SelectPopover
                                     title="pricing type"
                                     selectedValue={filters.companyStockPricingTypeId || null}
@@ -456,11 +543,7 @@ const NSTCandidates = () => {
                                     }))}
                                     // Apply straight away (like the kind tabs) so the candidates
                                     // reload for the chosen price list without a second click.
-                                    onSelect={(v) => {
-                                        const next = { ...filters, companyStockPricingTypeId: v || '' };
-                                        setFilters(next);
-                                        setAppliedFilters(next);
-                                    }}
+                                    onSelect={(v) => applyNow({ ...filters, companyStockPricingTypeId: v || '' })}
                                 />
                                 <Input
                                     type="number"
@@ -477,8 +560,10 @@ const NSTCandidates = () => {
                                     showClearButton={
                                         !!appliedFilters.search ||
                                         appliedFilters.tab !== 'NEAR_EXPIRY' ||
-                                        !!appliedFilters.companyDebtorId ||
+                                        (!isStoreUser && !!appliedFilters.companyDebtorId) ||
                                         !!appliedFilters.companyStockPricingTypeId ||
+                                        (!isWarehouseUser && !!appliedFilters.warehouseId) ||
+                                        !!appliedFilters.companyStockDetailId ||
                                         appliedFilters.maxDays !== DEFAULT_MAX_DAYS
                                     }
                                 />

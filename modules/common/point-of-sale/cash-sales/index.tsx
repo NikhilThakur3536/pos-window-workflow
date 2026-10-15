@@ -81,6 +81,7 @@ import { useTillSessionState } from '@/stores/till-session.store';
 import { useGetUserTills } from '@/api-queries/user/user-tills';
 import OpenTillDialog from './open-till-dialog';
 import TillDrawerStatus from './till-drawer-status';
+import { isPackSellingUnit, unitsPerSellingUnit } from '@/utils/selling-unit';
 
 // Approval action codes the cash-sale create endpoint can require. The server names the
 // action in its 428 body and the granted token must be resent under that same key.
@@ -2742,6 +2743,7 @@ export default function POSScreen() {
                                         scannedBarcode={scannedBarcode}
                                         key={scannedBarcode}
                                         isEmptyStockValidation={!allowCashSaleNegativeStock}
+                                        storeBilling={isCompanyDebtor}
                                     />
                                 </div>
                             </div>
@@ -2761,7 +2763,7 @@ export default function POSScreen() {
                             {/* Quantity */}
                             <div className="flex items-center gap-2">
                                 <Label htmlFor="quantity" className="w-24 text-right">
-                                    Quantity:
+                                    {isCompanyDebtor ? 'Units:' : 'Quantity:'}
                                 </Label>
                                 <Input
                                     id="quantity"
@@ -2784,6 +2786,16 @@ export default function POSScreen() {
                                     className="flex-1"
                                 />
                             </div>
+
+                            {formProduct && isPackSellingUnit(formProduct) && (
+                                <div className="flex items-center gap-2">
+                                    <span className="w-24" aria-hidden="true" />
+                                    <p className="text-muted-foreground flex-1 text-xs">
+                                        Each pack: {unitsPerSellingUnit(formProduct)} units · Physical quantity:{' '}
+                                        {formQuantity * unitsPerSellingUnit(formProduct)} units
+                                    </p>
+                                </div>
+                            )}
 
                             {/* Line Total */}
                             <div className="flex items-center gap-2">
@@ -2999,7 +3011,7 @@ export default function POSScreen() {
                         <div className="grid gap-6">
                             <div className="grid grid-cols-3 gap-4">
                                 <div className="space-y-2">
-                                    <Label htmlFor="quick-quantity">Quantity</Label>
+                                    <Label htmlFor="quick-quantity">{isCompanyDebtor ? 'Units' : 'Quantity'}</Label>
                                     <div className="flex overflow-hidden rounded-xl border">
                                         <Button
                                             type="button"

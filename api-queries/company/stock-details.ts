@@ -142,6 +142,11 @@ export interface StockDetails {
     scaleItem: boolean | null;
     reportToItem: string | null;
     reportToItemDetails: StockDetails | null;
+    // New pack/unit mapping (Backlog 3235). When configured, base fields determine the
+    // smallest physical unit for a selling SKU. Coexists with reportToItem fields.
+    baseInventoryItemId?: string | null;
+    baseStockDetailId?: string | null;
+    inventoryUnitsPerSellingUnit?: number | null;
     reportToItemChildren: StockDetails[] | null;
     domain: Domain;
     company: Company;

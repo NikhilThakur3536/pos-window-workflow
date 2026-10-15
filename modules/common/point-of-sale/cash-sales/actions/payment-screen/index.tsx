@@ -1239,6 +1239,9 @@ export default function PaymentScreen({
                 lineKey: `line-${index + 1}`,
                 companyStockDetailId: item.id,
                 quantity: item.quantity,
+                ...(item.companyStockPricingId || item.selectedPricing?.id
+                    ? { companyStockPricingId: item.companyStockPricingId || item.selectedPricing?.id }
+                    : {}),
                 ...(item.selectedPricing?.companyStockPricingTypeId
                     ? { companyStockPricingTypeId: item.selectedPricing.companyStockPricingTypeId }
                     : {}),

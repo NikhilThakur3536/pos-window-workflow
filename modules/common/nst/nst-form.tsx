@@ -192,8 +192,6 @@ const NSTForm = ({
             return;
         }
 
-        // A candidate allocation must carry the exact pricing row it is discounting from.
-        // Sending blank pricing IDs would let the backend guess the price — never allowed.
         if (candidateMode) {
             const pricingCandidate =
                 matchedCandidate ??
@@ -218,6 +216,12 @@ const NSTForm = ({
                 ? { companyStockPricingTypeId: candidate.companyStockPricingTypeId }
                 : {}),
         });
+        // Ensure allocated quantity does not exceed available stock for the selected batch.
+        const available = candidate ? candidateAvailable(candidate) : (candidateAvailable(matchedCandidate as any) || 0);
+        if (available > 0 && typeof payload.allocatedQuantity === 'number' && payload.allocatedQuantity > available) {
+            toast.error(`Allocated quantity cannot exceed available stock (${available}).`);
+            return;
+        }
         create.mutate(payload as StockDispositionCreateSchema, {
             onSuccess: (data) => {
                 if (data?.success && data.data) {
@@ -457,6 +461,8 @@ const NSTForm = ({
                                                     type="number"
                                                     {...field}
                                                     value={field.value ?? ''}
+                                                    min={1}
+                                                    max={matchedCandidate ? candidateAvailable(matchedCandidate) : undefined}
                                                     onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
                                                     className="h-7 text-xs"
                                                 />
@@ -466,23 +472,8 @@ const NSTForm = ({
                                     )}
                                 />
 
-                                <FormField
-                                    control={control}
-                                    name="clientDocumentId"
-                                    render={({ field }) => (
-                                        <FormItem className="gap-1">
-                                            <Label className="gap-1 text-xs">Client Document ID</Label>
-                                            <FormControl>
-                                                <Input
-                                                    {...field}
-                                                    className="h-7 text-xs"
-                                                    placeholder="eg. offline-nst-0001"
-                                                />
-                                            </FormControl>
-                                            <FormMessage className="text-[10px]" />
-                                        </FormItem>
-                                    )}
-                                />
+                                {/* The idempotency key is generated internally and reused on
+                                retry, so it is never shown to the operator. */}
                             </div>
 
                             {/* Nothing renders until a batch is picked, so a stale expiry or
@@ -550,6 +541,12 @@ const NSTForm = ({
                                         'This batch can no longer be allocated. Please refresh the recommendations.'}
                                 </div>
                             ) : null}
+
+                            {/* Stock remains in its current physical location. Selling it later will
+                            draw from that location's stock; no stock is moved at NST creation. */}
+                            <div className="rounded-md border border-blue-100 bg-blue-50 p-2 text-[11px] text-blue-700">
+                                Note: Stock stays at this location. No physical movement happens on NST creation.
+                            </div>
 
                             <FormField
                                 control={control}

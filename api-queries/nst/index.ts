@@ -352,6 +352,12 @@ export const candidateInventoryId = (c?: DispositionCandidate) => c?.companyStoc
 
 export interface GetDispositionCandidatesProps {
     companyDebtorId?: string;
+    // Company/DC scope only: narrows the batch lookup to a single warehouse. Omitted for a
+    // store (a store is already pinned to one location) and when no warehouse is chosen.
+    warehouseId?: string;
+    // Company/DC scope only: narrows the lookup to one product's batches. Omitted when no
+    // product was chosen.
+    companyStockDetailId?: string;
     maxDays?: number;
     // 'ALL' lists every disposition kind in the same window (near-expiry, expired).
     dispositionType?: NSTDispositionType | 'ALL';
@@ -527,6 +533,8 @@ export interface NSTListFilters {
     status: string;
     dispositionType: string;
     approvalStatus?: string;
+    // Product-level filter (all batches/allocations of one product).
+    companyStockDetailId?: string;
     companyStockInventoryId?: string;
     warehouseId?: string;
     expiryFrom?: string;

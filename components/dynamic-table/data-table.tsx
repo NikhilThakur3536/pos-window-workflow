@@ -125,7 +125,7 @@ import { ReactNode, useMemo } from 'react';
 
 interface DataTableProps<TData, TQuery> {
     data?: TData[];
-    query: UseQueryResult<TQuery> | UseSuspenseQueryResult<TQuery>;
+    query?: UseQueryResult<TQuery> | UseSuspenseQueryResult<TQuery>;
     columns: ColumnDef<TData, any>[];
     onRowClick?: (row: Row<TData>) => void;
     totalRowCount: number;

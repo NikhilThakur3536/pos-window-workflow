@@ -156,10 +156,11 @@ export async function getReconciliationUnmatched(
     ).data;
 }
 
-export function useGetReconciliationUnmatched(props: ReconciliationFilters) {
+export function useGetReconciliationUnmatched(props: ReconciliationFilters | null) {
     return useQuery({
         queryKey: [getApiKey(apiUrls.debtorReconciliation.unmatched.url), props],
-        queryFn: async () => await getReconciliationUnmatched(props),
+        enabled: !!props && Object.keys(props).length > 0,
+        queryFn: async () => await getReconciliationUnmatched(props as ReconciliationFilters),
     });
 }
 
@@ -257,6 +258,8 @@ export function useGetReconciliationEligible(props: ReconciliationEligibleInput 
     return useQuery({
         queryKey: [getApiKey(apiUrls.debtorReconciliation.eligible.url), props],
         enabled: !!props?.sourceId,
+        staleTime: 0,
+        gcTime: 0,
         queryFn: async () => await getReconciliationEligible(props as ReconciliationEligibleInput),
     });
 }
@@ -549,7 +552,7 @@ export function toAgeingBuckets(data: AgeingData | null | undefined): AgeingBuck
     }
     return DEFAULT_BUCKETS.map((bucket) => ({
         ...bucket,
-        amount: data?.[bucket.key] ?? data?.[bucket.label] ?? 0,
+        amount: Number(data?.[bucket.key] ?? data?.[bucket.label as keyof AgeingData] ?? 0),
     }));
 }
 

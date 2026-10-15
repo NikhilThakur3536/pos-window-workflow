@@ -483,6 +483,7 @@ export const evaluatePromotionItemSchema = z.object({
     lineKey: z.string().min(1, 'Line key is required'),
     companyStockDetailId: z.string().min(1, 'Product is required'),
     quantity: z.number().min(0, 'Quantity must be 0 or greater'),
+    companyStockPricingId: z.string().optional(),
     companyStockPricingTypeId: z.string().optional(),
 });
 
@@ -541,6 +542,7 @@ export type EvaluatePromotionAllocation = {
 export type EvaluatePromotionRewardItem = {
     companyStockDetailId: string;
     companyStockPricingId?: string;
+    companyStockPricingTypeId?: string;
     companyTaxRateId?: string | null;
     itemCode?: string;
     description?: string;

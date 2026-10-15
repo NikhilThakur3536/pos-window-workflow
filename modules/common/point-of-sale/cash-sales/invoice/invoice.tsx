@@ -290,7 +290,7 @@ const CashSaleInvoice = ({ printData, type = 'CASH', isDuplicate = false }: Invo
                                                     <span style={{ fontSize: FS.tiny, fontWeight: FW.bold }}>
                                                         NST {(item.dispositionType || '').replace(/_/g, ' ')}
                                                         {item.originalUnitPrice != null
-                                                            ? ` (was ${currencySymbol}${item.originalUnitPrice.toFixed(2)})`
+                                                            ? ` (was ${currencySymbol}${item.originalUnitPrice})`
                                                             : ''}
                                                     </span>
                                                 </>

@@ -213,10 +213,11 @@ export async function getPriceMismatchCreditNotes(
     ).data;
 }
 
-export function useGetPriceMismatchCreditNotes(props: PriceMismatchListFilter) {
+export function useGetPriceMismatchCreditNotes(props: PriceMismatchListFilter | null) {
     return useQuery({
         queryKey: [getApiKey(apiUrls.creditNotePriceMismatch.list.url), props],
-        queryFn: async () => await getPriceMismatchCreditNotes(props),
+        enabled: !!props && (!!props.companyDebtorId || !!props.priceMismatchStatus),
+        queryFn: async () => await getPriceMismatchCreditNotes(props as PriceMismatchListFilter),
     });
 }
 
@@ -232,10 +233,11 @@ export async function getPriceMismatchCreditNotesMt(
     ).data;
 }
 
-export function useGetPriceMismatchCreditNotesMt(props: PriceMismatchListFilter) {
+export function useGetPriceMismatchCreditNotesMt(props: PriceMismatchListFilter | null) {
     return useQuery({
         queryKey: [getApiKey(apiUrls.creditNotePriceMismatch.listMt.url), props],
-        queryFn: async () => await getPriceMismatchCreditNotesMt(props),
+        enabled: !!props && (!!props.companyDebtorId || !!props.priceMismatchStatus),
+        queryFn: async () => await getPriceMismatchCreditNotesMt(props as PriceMismatchListFilter),
     });
 }
 

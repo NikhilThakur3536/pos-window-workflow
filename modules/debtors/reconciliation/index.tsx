@@ -172,8 +172,8 @@ const ReconciliationModule = ({ moduleCode }: ReconciliationModuleProps) => {
     const setInvoiceAmountRef = useRef(setInvoiceAmount);
     setInvoiceAmountRef.current = setInvoiceAmount;
 
-    const allocationAmountCell = useCallback<ColumnDef<ReconciliationEligibleInvoice>['cell']>(
-        ({ row }) => {
+    const allocationAmountCell: ColumnDef<ReconciliationEligibleInvoice>['cell'] = useCallback(
+        ({ row }: { row: { original: ReconciliationEligibleInvoice } }) => {
             const invoiceId = row.original.debtorInvoicingOrderId || row.original.id;
             if (!invoiceId) return <div>-</div>;
             const outstanding = Number(row.original.outstandingAmount || 0);
@@ -210,6 +210,7 @@ const ReconciliationModule = ({ moduleCode }: ReconciliationModuleProps) => {
         summaryQuery.refetch();
         unmatchedQuery.refetch();
         mismatchQuery.refetch();
+        eligibleQuery.refetch();
     };
 
     const reconcilePayload = (approvalToken?: string) => {

@@ -289,7 +289,7 @@ export const SYSTEM_MODULES = {
         GROUP_ALLOCATION_LOG: { code: '10610' },
         RECONCILIATION: { code: '10620' },
         AGEING_AND_CREDIT_ALLOCATION: { code: '10630' },
-        PRICE_MISMATCH_CREDIT_NOTE: { code: '3143' },
+        PRICE_MISMATCH_CREDIT_NOTE: { code: '10640' },
     },
     SECURITY: {
         code: '40010',

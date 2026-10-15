@@ -2,7 +2,19 @@ import { useMemo, useState } from 'react';
 import { useRouter } from 'next/router';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Box, Plus, QrCode, ShieldCheck, XCircle, PackageX, Truck, FileText, UserCheck, Printer } from 'lucide-react';
+import {
+    Box,
+    Plus,
+    QrCode,
+    ShieldCheck,
+    XCircle,
+    PackageX,
+    Truck,
+    FileText,
+    UserCheck,
+    Printer,
+    Eye,
+} from 'lucide-react';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef, type PaginationState } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -25,7 +37,11 @@ import {
 import NSTForm from './nst-form';
 import NSTLabelDialog from './nst-label-dialog';
 import NSTActionsDialog, { NSTActionType } from './nst-actions';
+import NSTViewDialog from './nst-view-dialog';
 import { useDebtorList } from '@/api-queries/debtor';
+import { useAuthUser } from '@/stores/auth-user.store';
+import { useGetWarehouses } from '@/api-queries/warehouse';
+import { useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
 
 const statusColor: Record<string, string> = {
     ACTIVE: 'bg-green-100 text-green-700',
@@ -100,22 +116,50 @@ const NSTIndex = () => {
     // initial applied filter match the link the user clicked.
     const isPendingView = router.query.filter === 'pending';
 
+    // Login scope decides which stock location the user may work with. A store user is
+    // pinned to their own store; a warehouse/DC user is pinned to company/DC stock at their
+    // warehouse; a company user may choose company/DC or any store.
+    const userType = useAuthUser((state) => state.user?.userType);
+    const userCompanyDebtorId = useAuthUser((state) => state.user?.companyDebtorId);
+    const userCompanyDebtor = useAuthUser((state) => state.user?.companyDebtor);
+    const userWarehouseId = useAuthUser((state) => state.user?.warehouseId);
+    const isStoreUser = userType === 'COMPANY-DEBTOR-USER';
+    const isWarehouseUser = userType === 'WAREHOUSE-USER';
+
     const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 10 });
     const [filters, setFilters] = useState<NSTListFilters>(
         isPendingView
             ? { search: '', status: 'PENDING_APPROVAL', dispositionType: '', approvalStatus: 'PENDING' }
             : { search: '', status: '', dispositionType: '' },
     );
-    // A blank store means company/DC stock; a store user must not name another store.
-    const [storeFilter, setStoreFilter] = useState<string>('');
+    // '' means Company/DC stock; any other value is a store id. A store user cannot name
+    // another store, so the selector is locked to their own store.
+    const [stockLocation, setStockLocation] = useState<string>(isStoreUser ? userCompanyDebtorId || '' : '');
+    // Optional warehouse filter, only meaningful for company/DC stock. A warehouse/DC user
+    // is locked to their own warehouse.
+    const [warehouseFilter, setWarehouseFilter] = useState<string>(isWarehouseUser ? userWarehouseId || '' : '');
     const [appliedFilters, setAppliedFilters] = useState<NSTListFilters>(filters);
+    const [productSearch, setProductSearch] = useState('');
 
     const [open, setOpen] = useState(false);
     const [selectedDisposition, setSelectedDisposition] = useState<StockDisposition | null>(null);
     const [actionType, setActionType] = useState<NSTActionType>('APPROVE');
     const [labelDisposition, setLabelDisposition] = useState<StockDisposition | null>(null);
+    const [viewDisposition, setViewDisposition] = useState<StockDisposition | null>(null);
 
     const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data?.rows;
+    const warehouseList = useGetWarehouses({ limit: 100, offset: 0 })?.data?.data || [];
+    const products = useCompanyStockDetailsList({ limit: 50, offset: 0, search: productSearch })?.data?.data?.rows;
+
+    // Company/DC = omit companyDebtorId; a store = send its id. Store users always send
+    // their own store id.
+    const effectiveCompanyDebtorId = isStoreUser ? userCompanyDebtorId || undefined : stockLocation || undefined;
+    // Warehouse only applies to company/DC stock; a store selection clears it.
+    const effectiveWarehouseId = isWarehouseUser
+        ? userWarehouseId || undefined
+        : !isStoreUser && !stockLocation
+          ? warehouseFilter || undefined
+          : undefined;
 
     const query = useGetStockDispositions({
         limit: pagination.pageSize,
@@ -124,8 +168,11 @@ const NSTIndex = () => {
         ...(appliedFilters?.status ? { status: appliedFilters.status } : {}),
         ...(appliedFilters?.dispositionType ? { dispositionType: appliedFilters.dispositionType as any } : {}),
         ...(appliedFilters?.approvalStatus ? { approvalStatus: appliedFilters.approvalStatus } : {}),
-        ...(storeFilter ? { companyDebtorId: storeFilter } : {}),
-        ...(appliedFilters?.warehouseId ? { warehouseId: appliedFilters.warehouseId } : {}),
+        ...(effectiveCompanyDebtorId ? { companyDebtorId: effectiveCompanyDebtorId } : {}),
+        ...(effectiveWarehouseId ? { warehouseId: effectiveWarehouseId } : {}),
+        ...(appliedFilters?.companyStockDetailId
+            ? { companyStockDetailId: appliedFilters.companyStockDetailId }
+            : {}),
         ...(appliedFilters?.companyStockInventoryId
             ? { companyStockInventoryId: appliedFilters.companyStockInventoryId }
             : {}),
@@ -138,6 +185,37 @@ const NSTIndex = () => {
     const { data, isLoading } = query;
     const totalRowCount = data?.data?.count || 0;
     const dispositions = useMemo(() => data?.data?.rows || [], [data?.data?.rows]);
+
+    // Company/DC first (the default), then every company-owned store. A store user only
+    // ever sees their own store.
+    const locationOptions = useMemo(() => {
+        if (isStoreUser) {
+            const store = (debtors || []).find((d) => d?.id === userCompanyDebtorId);
+            const label = store
+                ? `${store.name} (${store.accountNumber})`
+                : userCompanyDebtor?.name || 'My Store';
+            return [{ value: userCompanyDebtorId || '', label }];
+        }
+        return [
+            { value: '', label: 'Company / DC' },
+            ...(debtors || []).map((d) => ({
+                value: d?.id as string,
+                label: `${d?.name} (${d?.accountNumber})`,
+            })),
+        ];
+    }, [debtors, isStoreUser, userCompanyDebtorId, userCompanyDebtor]);
+
+    const warehouseOptions = useMemo(
+        () => (warehouseList || []).map((w) => ({ value: w.id, label: w.name })),
+        [warehouseList],
+    );
+
+    const warehouseName = (id?: string) => (warehouseList || []).find((w) => w.id === id)?.name;
+
+    // Every filter change re-runs the list from the first page, otherwise a smaller result
+    // set would leave the table stranded on an out-of-range page.
+    const resetPage = () => setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+
 
     const runAction = (disposition: StockDisposition, action: NSTActionType) => {
         setSelectedDisposition(disposition);
@@ -164,6 +242,41 @@ const NSTIndex = () => {
                         </div>
                         {dispositionNumber ? (
                             <div className="text-muted-foreground text-xs">{dispositionNumber}</div>
+                        ) : null}
+                    </div>
+                );
+            },
+        },
+        {
+            accessorKey: 'location',
+            header: 'Location',
+            cell: ({ row }) => {
+                const d = row.original;
+                const store = d.CompanyDebtor?.name;
+                return (
+                    <div className="space-y-1">
+                        <div>{store || 'Company / DC'}</div>
+                        {d.warehouseId ? (
+                            <div className="text-muted-foreground text-xs">
+                                {warehouseName(d.warehouseId) || 'Warehouse'}
+                            </div>
+                        ) : null}
+                    </div>
+                );
+            },
+        },
+        {
+            accessorKey: 'batch',
+            header: 'Batch / Expiry',
+            cell: ({ row }) => {
+                const d = row.original;
+                return (
+                    <div className="space-y-1">
+                        <div>{d.batchNumber || 'N/A'}</div>
+                        {d.expiryDate ? (
+                            <div className="text-muted-foreground text-xs">
+                                {moment(d.expiryDate).format('DD MMM, YY')}
+                            </div>
                         ) : null}
                     </div>
                 );
@@ -356,6 +469,15 @@ const NSTIndex = () => {
             header: () => <div className="text-center">Actions</div>,
             cell: ({ row }) => (
                 <div className="flex items-center justify-center gap-1">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-8 w-8 p-0"
+                        title="View"
+                        onClick={() => setViewDisposition(row.original)}
+                    >
+                        <Eye className="h-4 w-4 text-gray-600" />
+                    </Button>
                     {row.original.status === 'PENDING_APPROVAL' ||
                     (row.original.status === 'DRAFT' && row.original.approvalStatus === 'PENDING') ? (
                         <Button
@@ -435,11 +557,28 @@ const NSTIndex = () => {
         setOpen(false);
     };
 
-    const applyFilters = () => setAppliedFilters(filters);
+    const applyFilters = () => {
+        setAppliedFilters(filters);
+        resetPage();
+    };
     const clearFilters = () => {
         const cleared: NSTListFilters = { search: '', status: '', dispositionType: '' };
         setFilters(cleared);
         setAppliedFilters(cleared);
+        if (!isStoreUser) setStockLocation('');
+        if (!isWarehouseUser) setWarehouseFilter('');
+        setProductSearch('');
+        resetPage();
+    };
+    const onLocationChange = (value: string) => {
+        setStockLocation(value);
+        // A specific store has no warehouse dimension, so drop any warehouse selection.
+        if (value) setWarehouseFilter('');
+        resetPage();
+    };
+    const onWarehouseChange = (value: string) => {
+        setWarehouseFilter(value);
+        resetPage();
     };
 
     return (
@@ -456,15 +595,36 @@ const NSTIndex = () => {
                     totalRowCount={totalRowCount}
                 >
                     <div className="flex items-center justify-between">
-                        <div className="flex w-full items-center gap-2">
+                        <div className="flex w-full flex-wrap items-center gap-2">
                             <SelectPopover
-                                title="store"
-                                selectedValue={storeFilter || null}
-                                options={(debtors || []).map((d) => ({
-                                    value: d?.id as string,
-                                    label: `${d?.name} (${d?.accountNumber})`,
+                                title="stock location"
+                                onlyTitle="Company / DC"
+                                selectedValue={stockLocation || null}
+                                options={locationOptions}
+                                onSelect={(v) => onLocationChange(v || '')}
+                                disabled={isStoreUser || isWarehouseUser}
+                                selectClass="!max-w-[220px]"
+                            />
+                            {!isStoreUser && !stockLocation ? (
+                                <SelectPopover
+                                    title="warehouse"
+                                    selectedValue={warehouseFilter || null}
+                                    options={warehouseOptions}
+                                    onSelect={(v) => onWarehouseChange(v || '')}
+                                    disabled={isWarehouseUser}
+                                    selectClass="!max-w-[200px]"
+                                />
+                            ) : null}
+                            <SelectPopover
+                                title="product"
+                                selectedValue={filters.companyStockDetailId || null}
+                                options={(products || []).map((p) => ({
+                                    value: p.id,
+                                    label: `${p.description} (${p.itemCode})`,
                                 }))}
-                                onSelect={(v) => setStoreFilter(v || '')}
+                                onSelect={(v) => setFilters({ ...filters, companyStockDetailId: v || '' })}
+                                onSearch={setProductSearch}
+                                selectClass="!max-w-[220px]"
                             />
                             <Input
                                 placeholder="Search NST by product..."
@@ -493,14 +653,30 @@ const NSTIndex = () => {
                             />
                             <Input
                                 type="date"
+                                title="Expiry from"
                                 value={filters.expiryFrom || ''}
                                 onChange={(e) => setFilters({ ...filters, expiryFrom: e.target.value })}
                                 className="!max-w-[150px]"
                             />
                             <Input
                                 type="date"
+                                title="Expiry to"
                                 value={filters.expiryTo || ''}
                                 onChange={(e) => setFilters({ ...filters, expiryTo: e.target.value })}
+                                className="!max-w-[150px]"
+                            />
+                            <Input
+                                type="date"
+                                title="Created from"
+                                value={filters.dateFrom || ''}
+                                onChange={(e) => setFilters({ ...filters, dateFrom: e.target.value })}
+                                className="!max-w-[150px]"
+                            />
+                            <Input
+                                type="date"
+                                title="Created to"
+                                value={filters.dateTo || ''}
+                                onChange={(e) => setFilters({ ...filters, dateTo: e.target.value })}
                                 className="!max-w-[150px]"
                             />
                             <FilterActionButtons
@@ -511,8 +687,13 @@ const NSTIndex = () => {
                                     !!appliedFilters.status ||
                                     !!appliedFilters.dispositionType ||
                                     !!appliedFilters.approvalStatus ||
+                                    !!appliedFilters.companyStockDetailId ||
                                     !!appliedFilters.expiryFrom ||
-                                    !!appliedFilters.expiryTo
+                                    !!appliedFilters.expiryTo ||
+                                    !!appliedFilters.dateFrom ||
+                                    !!appliedFilters.dateTo ||
+                                    (!isStoreUser && !!stockLocation) ||
+                                    (!isWarehouseUser && !!warehouseFilter)
                                 }
                             />
                         </div>
@@ -542,7 +723,14 @@ const NSTIndex = () => {
                 </DataTable>
             </div>
 
-            {open && <NSTForm open={open} onClose={onClose} />}
+            {open && <NSTForm open={open} onClose={onClose} companyDebtorId={effectiveCompanyDebtorId} />}
+
+            <NSTViewDialog
+                open={!!viewDisposition}
+                id={viewDisposition?.id ?? null}
+                companyDebtorId={viewDisposition?.companyDebtorId}
+                onClose={() => setViewDisposition(null)}
+            />
 
             <NSTLabelDialog disposition={labelDisposition} onClose={() => setLabelDisposition(null)} />
 

@@ -23,7 +23,7 @@ import { useNetworkStore } from '@/stores/network.store';
 
 type TableContentProps<TData, TQuery> = {
     table: TableType<TData>;
-    query: UseQueryResult<TQuery> | UseSuspenseQueryResult<TQuery>;
+    query?: UseQueryResult<TQuery> | UseSuspenseQueryResult<TQuery>;
     columns: ColumnDef<TData>[];
     onRowClick?: (row: Row<TData>) => void;
     rowClassName?: (rowData: TData, row: Row<TData>) => string;
@@ -40,10 +40,12 @@ export function TableContent<TData, TQuery>({
     emptyMessage,
 }: TableContentProps<TData, TQuery>) {
     const isOnline = useNetworkStore((state) => state.online);
+    const isLoading = query?.isLoading;
+    const isError = query?.isError;
 
     return (
         <div className="rounded-md border">
-            {query.isLoading ? (
+            {isLoading ? (
                 <>
                     <Table>
                         <TableHeader>
@@ -62,7 +64,7 @@ export function TableContent<TData, TQuery>({
                     </Table>
                     <TableLoader />
                 </>
-            ) : query.isError ? (
+            ) : isError ? (
                 <TableError query={query} message="Error fetching items. Please try again." />
             ) : (
                 <Table>
@@ -120,7 +122,7 @@ export function TableContent<TData, TQuery>({
 }
 
 type TableErrorProps<T> = {
-    query: UseQueryResult<T> | UseSuspenseQueryResult<T>;
+    query?: UseQueryResult<T> | UseSuspenseQueryResult<T>;
     message: string;
 };
 
@@ -129,7 +131,7 @@ export function TableError<T>({ query, message }: TableErrorProps<T>) {
         <div className="border-destructive flex h-132.5 flex-col items-center justify-center gap-4 rounded-md border border-dashed pt-4">
             <p className="text-center text-lg font-semibold">{message}</p>
             <div className="flex justify-center">
-                <Button onClick={() => query.refetch()}>Retry</Button>
+                <Button onClick={() => query?.refetch()}>Retry</Button>
             </div>
         </div>
     );

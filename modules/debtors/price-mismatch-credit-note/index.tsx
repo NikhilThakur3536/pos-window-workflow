@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import {
@@ -71,6 +71,44 @@ const STATUS_LABEL: Record<string, string> = {
     POSTED: 'POSTED',
 };
 
+// --------------------------------------- Number cell input ---------------------------------------
+//
+// Defined at module level (never inside another component) so React keeps the same
+// component type between renders. It keeps the raw typed text locally so the user can
+// type multi-digit / decimal values ("123", "0.5", "12.") in one go without the input
+// losing focus or the value being reset while typing.
+
+interface NumberCellInputProps {
+    value: number;
+    onValueChange: (value: number) => void;
+    step: string;
+    className: string;
+}
+
+const NumberCellInput = ({ value, onValueChange, step, className }: NumberCellInputProps) => {
+    const [text, setText] = useState<string>(value === 0 ? '' : String(value));
+
+    // Sync from the parent only when the external value really differs from what is typed
+    useEffect(() => {
+        setText((prev) => (Number(prev || 0) === value ? prev : value === 0 ? '' : String(value)));
+    }, [value]);
+
+    return (
+        <Input
+            type="number"
+            min={0}
+            step={step}
+            className={className}
+            value={text}
+            onChange={(e) => {
+                const v = e.target.value;
+                setText(v);
+                onValueChange(v === '' ? 0 : Number(v));
+            }}
+        />
+    );
+};
+
 const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps) => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
@@ -109,8 +147,8 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
         [companyDebtorId, status, applied],
     );
 
-    const listQuery = useGetPriceMismatchCreditNotes(listFilters);
-    const listMtQuery = useGetPriceMismatchCreditNotesMt(listFilters);
+    const listQuery = useGetPriceMismatchCreditNotes(applied && companyDebtorId ? listFilters : null);
+    const listMtQuery = useGetPriceMismatchCreditNotesMt(applied && companyDebtorId ? listFilters : null);
     const creditNotes = useMemo(() => toPriceMismatchRows(listQuery.data?.data), [listQuery.data]);
     const creditNotesMt = useMemo(() => toPriceMismatchRows(listMtQuery.data?.data), [listMtQuery.data]);
 
@@ -150,9 +188,11 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
         if (invoice?.CompanyDebtor?.id) setCompanyDebtorId(invoice.CompanyDebtor.id);
     };
 
-    const setLine = (idx: number, patch: Partial<EditableLine>) => {
+    // Stable reference (uses functional state update) so the memoized columns below
+    // do not get rebuilt on every keystroke.
+    const setLine = useCallback((idx: number, patch: Partial<EditableLine>) => {
         setEditableLines((prev) => prev.map((line, i) => (i === idx ? { ...line, ...patch } : line)));
-    };
+    }, []);
 
     const originalDocumentId = selectedInvoiceId || '';
 
@@ -278,57 +318,64 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
         setApplied(false);
     };
 
-    const lineColumns: ColumnDef<EditableLine>[] = [
-        {
-            accessorKey: 'itemCode',
-            header: (data) => <TableHeaderToggle {...data}>Item Code</TableHeaderToggle>,
-            cell: ({ row }) => <div className="font-medium">{row.original.itemCode || 'N/A'}</div>,
-        },
-        {
-            accessorKey: 'description',
-            header: (data) => <TableHeaderToggle {...data}>Description</TableHeaderToggle>,
-            cell: ({ row }) => <div>{row.original.description || 'N/A'}</div>,
-        },
-        {
-            accessorKey: 'chargedUnitPrice',
-            header: (data) => <TableHeaderToggle {...data}>Charged Price</TableHeaderToggle>,
-            cell: ({ row }) => (
-                <div className="text-muted-foreground">
-                    {currencySymbol} {Number(row.original.chargedUnitPrice || 0).toFixed(2)}
-                </div>
-            ),
-        },
-        {
-            accessorKey: 'expectedUnitPrice',
-            header: (data) => <TableHeaderToggle {...data}>Expected Price</TableHeaderToggle>,
-            cell: ({ row }) => (
-                <Input
-                    type="number"
-                    min={0}
-                    step="0.01"
-                    className="h-8 w-28 text-xs"
-                    value={row.original.expectedUnitPrice || ''}
-                    onChange={(e) =>
-                        setLine(row.index, { expectedUnitPrice: Number(e.target.value) })
-                    }
-                />
-            ),
-        },
-        {
-            accessorKey: 'quantity',
-            header: (data) => <TableHeaderToggle {...data}>Qty</TableHeaderToggle>,
-            cell: ({ row }) => (
-                <Input
-                    type="number"
-                    min={0}
-                    step="1"
-                    className="h-8 w-20 text-xs"
-                    value={row.original.quantity || ''}
-                    onChange={(e) => setLine(row.index, { quantity: Number(e.target.value) })}
-                />
-            ),
-        },
-    ];
+    // IMPORTANT: memoized so the column/cell function identities stay stable between renders.
+    // If these were recreated on every render, the table would treat every cell as a new
+    // component type, remount the <Input/> after each keystroke and the focus would be lost.
+    // The cells read the current values from row.original (the table data is editableLines).
+    const lineColumns = useMemo<ColumnDef<EditableLine>[]>(
+        () => [
+            {
+                accessorKey: 'itemCode',
+                header: (data) => <TableHeaderToggle {...data}>Item Code</TableHeaderToggle>,
+                cell: ({ row }) => <div className="font-medium">{row.original.itemCode || 'N/A'}</div>,
+            },
+            {
+                accessorKey: 'description',
+                header: (data) => <TableHeaderToggle {...data}>Description</TableHeaderToggle>,
+                cell: ({ row }) => <div>{row.original.description || 'N/A'}</div>,
+            },
+            {
+                accessorKey: 'chargedUnitPrice',
+                header: (data) => <TableHeaderToggle {...data}>Charged Price</TableHeaderToggle>,
+                cell: ({ row }) => (
+                    <div className="text-muted-foreground">
+                        {currencySymbol} {Number(row.original.chargedUnitPrice || 0).toFixed(2)}
+                    </div>
+                ),
+            },
+            {
+                accessorKey: 'expectedUnitPrice',
+                header: (data) => <TableHeaderToggle {...data}>Expected Price</TableHeaderToggle>,
+                cell: ({ row }) => {
+                    const index = row.index;
+                    return (
+                        <NumberCellInput
+                            step="0.01"
+                            className="h-8 w-28 text-xs"
+                            value={row.original.expectedUnitPrice}
+                            onValueChange={(v) => setLine(index, { expectedUnitPrice: v })}
+                        />
+                    );
+                },
+            },
+            {
+                accessorKey: 'quantity',
+                header: (data) => <TableHeaderToggle {...data}>Qty</TableHeaderToggle>,
+                cell: ({ row }) => {
+                    const index = row.index;
+                    return (
+                        <NumberCellInput
+                            step="1"
+                            className="h-8 w-20 text-xs"
+                            value={row.original.quantity}
+                            onValueChange={(v) => setLine(index, { quantity: v })}
+                        />
+                    );
+                },
+            },
+        ],
+        [currencySymbol, setLine],
+    );
 
     const previewColumns: ColumnDef<PriceMismatchItemPreview>[] = [
         {
@@ -615,9 +662,10 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
                     <div className="max-h-[45vh] space-y-3 overflow-auto">
                         {editableLines.length ? (
                             <DataTable
-                                query={undefined as any}
+                                query={undefined}
                                 data={editableLines}
                                 columns={lineColumns}
+                                getRowId={(_, index) => `line-${index}`}
                                 totalRowCount={editableLines.length}
                             />
                         ) : (
@@ -685,9 +733,10 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
                         <div className="space-y-2">
                             <div className="text-sm font-semibold">Calculated Variance (from backend)</div>
                             <DataTable
-                                query={undefined as any}
+                                query={undefined}
                                 data={previewRows}
                                 columns={previewColumns}
+                                getRowId={(_, index) => `preview-${index}`}
                                 totalRowCount={previewRows.length}
                             />
                         </div>
