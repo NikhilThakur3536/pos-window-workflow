@@ -25,10 +25,30 @@ export interface WarehouseLocation {
     updatedAt?: string;
 }
 
+export const SCOPE_TYPES = ['COMPANY', 'WAREHOUSE', 'STORE'] as const;
+export type ScopeType = (typeof SCOPE_TYPES)[number];
+
 export interface WarehouseLocationScope {
+    scopeType?: ScopeType;
     warehouseId?: string | null;
     companyDebtorId?: string | null;
+    /** Restrict the tree to this location and its descendants (Assign Inventory popup). */
+    rootLocationId?: string;
 }
+
+/**
+ * Builds the scope payload. COMPANY omits both ownership ids; WAREHOUSE/STORE send only
+ * their own id (Company/DC is NOT "all warehouses and stores").
+ */
+export const buildLocationScope = (
+    scopeType: ScopeType,
+    warehouseId?: string | null,
+    companyDebtorId?: string | null,
+): WarehouseLocationScope => {
+    if (scopeType === 'WAREHOUSE') return { scopeType, warehouseId: warehouseId || undefined };
+    if (scopeType === 'STORE') return { scopeType, companyDebtorId: companyDebtorId || undefined };
+    return { scopeType: 'COMPANY' };
+};
 
 export interface SaveWarehouseLocationInput extends WarehouseLocationScope {
     id?: string;
@@ -90,6 +110,7 @@ export const useGetWarehouseLocationTree = (scope: WarehouseLocationScope, enabl
 };
 
 export interface ListWarehouseLocationInput {
+    scopeType?: ScopeType;
     warehouseId?: string | null;
     companyDebtorId?: string | null;
     locationType?: LocationType;
@@ -142,6 +163,7 @@ export interface WarehouseAssignmentRow {
 }
 
 export interface AssignInventoryInput {
+    rootLocationId?: string;
     clientEventId: string;
     assignments: WarehouseAssignmentRow[];
 }
@@ -166,6 +188,56 @@ export const useAssignInventoryToLocation = () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.warehouseLocation)] });
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.stockInventories)] });
         },
+    });
+};
+
+export interface AssignmentInventoryInput {
+    warehouseLocationId: string;
+    includeUnassigned?: boolean;
+    companyStockDetailId?: string;
+    limit?: number;
+    offset?: number;
+}
+
+export interface AssignmentInventoryRow {
+    id: string;
+    companyStockDetailId?: string;
+    itemCode?: string;
+    productName?: string;
+    batchNumber?: string;
+    expiryDate?: string;
+    warehouseId?: string | null;
+    companyDebtorId?: string | null;
+    stockOnHand?: number;
+    reservedStock?: number;
+    availableStock?: number;
+    warehouseLocationId?: string | null;
+    locationPath?: string | null;
+    [key: string]: unknown;
+}
+
+export interface AssignmentInventoryResponse {
+    success: boolean;
+    message?: string;
+    data?: { count: number; rows: AssignmentInventoryRow[] };
+}
+
+/** Rack-scoped inventory for the Assign Inventory popup. BE derives the scope from the rack. */
+export async function getAssignmentInventory(data: AssignmentInventoryInput): Promise<AssignmentInventoryResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.warehouseLocation.assignmentInventory.url,
+            method: apiUrls.warehouseLocation.assignmentInventory.method,
+            data,
+        })
+    ).data;
+}
+
+export const useGetAssignmentInventory = (input: AssignmentInventoryInput, enabled: boolean) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.warehouseLocation), 'assignment-inventory', input],
+        queryFn: async () => await getAssignmentInventory(input),
+        enabled: enabled && !!input.warehouseLocationId,
     });
 };
 
@@ -235,7 +307,6 @@ export interface PicklistSummary {
 export interface GeneratePicklistInput {
     sourceDocumentType: string;
     sourceDocumentId: string;
-    companyDebtorId?: string;
     sortBy: PicklistSortBy;
 }
 
