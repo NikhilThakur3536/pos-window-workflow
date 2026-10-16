@@ -101,7 +101,17 @@ const NSTPickerDialog = ({
         };
     }, [open, productId, selectedId, all, debouncedSearch]);
 
-    const active = rows.find((r) => r.id === activeId);
+    const normalizedSearch = search.trim().toLowerCase();
+    const visibleRows =
+        all && normalizedSearch
+            ? rows.filter((disposition) => {
+                  const product = disposition.stockDetail || disposition.CompanyStockDetail;
+                  return [product?.description, product?.itemCode].some((value) =>
+                      value?.toLowerCase().includes(normalizedSearch),
+                  );
+              })
+            : rows;
+    const active = visibleRows.find((r) => r.id === activeId);
 
     return (
         <Dialog open={open} onOpenChange={onClose}>
@@ -134,7 +144,7 @@ const NSTPickerDialog = ({
                     </div>
                 ) : (
                     <div className="max-h-[300px] space-y-2 overflow-auto">
-                        {rows.map((d) => {
+                        {visibleRows.map((d) => {
                             const price = d.discountedUnitPrice ?? d.unitPrice ?? d.originalUnitPrice;
                             const short = (d.remainingQuantity ?? 0) < quantity;
                             const product = d.stockDetail || d.CompanyStockDetail;
@@ -176,6 +186,13 @@ const NSTPickerDialog = ({
                                 </div>
                             );
                         })}
+                        {!visibleRows.length && (
+                            <p className="text-muted-foreground py-6 text-center text-xs">
+                                {normalizedSearch
+                                    ? 'No approved discounted stock matches your search.'
+                                    : 'No discounted-stock allocations are available.'}
+                            </p>
+                        )}
                     </div>
                 )}
 

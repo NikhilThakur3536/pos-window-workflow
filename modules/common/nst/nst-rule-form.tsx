@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useForm, type Resolver } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -7,7 +8,6 @@ import { Switch } from '@/components/ui/switch';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Form, FormItem, FormField, FormControl, FormMessage } from '@/components/ui/form';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { toast } from 'sonner';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { cleanDataPayload } from '@/utils/helpers';
@@ -69,9 +69,26 @@ const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
     const subCategoryOptions = (subCategories || []).map((s) => ({ value: s.id, label: s.name }));
     const warehouseOptions = (warehouses || []).map((w) => ({ value: w.id, label: w.name }));
     const supplierOptions = creditorRows.map((c) => ({ value: c.id, label: c.name }));
+    const optionalNumber = (value: unknown): number | undefined =>
+        value === '' || value === undefined || value === null ? undefined : Number(value);
+    const ruleResolver = zodResolver(dispositionRuleCreateSchema) as Resolver<DispositionRuleCreateSchema>;
 
     const form = useForm<DispositionRuleCreateSchema>({
-        resolver: zodResolver(dispositionRuleCreateSchema) as Resolver<DispositionRuleCreateSchema>,
+        resolver: (values, context, options) =>
+            ruleResolver(
+                {
+                    ...values,
+                    nearExpiryFromDays: Number(values.nearExpiryFromDays),
+                    nearExpiryToDays: Number(values.nearExpiryToDays),
+                    discountValue: optionalNumber(values.discountValue),
+                    maximumDiscountPercentage: optionalNumber(values.maximumDiscountPercentage),
+                    minimumMarginPercentage: optionalNumber(values.minimumMarginPercentage),
+                    minimumApproverLevel: optionalNumber(values.minimumApproverLevel),
+                    priority: optionalNumber(values.priority),
+                },
+                context,
+                options,
+            ),
         defaultValues: {
             code: editData?.code || '',
             name: editData?.name || '',
@@ -139,7 +156,18 @@ const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
             return;
         }
 
-        const payload = cleanDataPayload(values);
+        const toOptionalNumber = (value: number | string | undefined) =>
+            value === undefined || value === '' ? undefined : Number(value);
+        const payload = cleanDataPayload({
+            ...values,
+            nearExpiryFromDays: Number(values.nearExpiryFromDays),
+            nearExpiryToDays: Number(values.nearExpiryToDays),
+            discountValue: toOptionalNumber(values.discountValue),
+            maximumDiscountPercentage: toOptionalNumber(values.maximumDiscountPercentage),
+            minimumMarginPercentage: toOptionalNumber(values.minimumMarginPercentage),
+            minimumApproverLevel: toOptionalNumber(values.minimumApproverLevel),
+            priority: toOptionalNumber(values.priority),
+        });
         // A brand new rule has to be live to match candidates, so creation is always ACTIVE.
         const createPayload: DispositionRuleCreateSchema = {
             ...(payload as DispositionRuleCreateSchema),
@@ -216,7 +244,14 @@ const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
 
                 <Form {...form}>
                     <form
-                        onSubmit={handleSubmit(onSubmit)}
+                        onSubmit={handleSubmit(onSubmit, (errors) => {
+                            const firstError = Object.entries(errors).find(([, error]) => error?.message);
+                            const message =
+                                firstError && typeof firstError[1]?.message === 'string'
+                                    ? `${firstError[0]}: ${firstError[1].message}`
+                                    : 'Please correct the highlighted fields before saving the rule.';
+                            toast.error(message);
+                        })}
                         className="space-y-3 rounded-md border border-blue-500 bg-gray-100 p-3 text-xs"
                     >
                         <div className="grid grid-cols-3 items-start gap-3">
@@ -420,7 +455,13 @@ const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
                                                         step="0.01"
                                                         {...field}
                                                         value={field.value ?? ''}
-                                                        onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
+                                                        onChange={(e) =>
+                                                            field.onChange(
+                                                                e.currentTarget.value === ''
+                                                                    ? undefined
+                                                                    : e.currentTarget.valueAsNumber,
+                                                            )
+                                                        }
                                                         className="h-7 text-xs"
                                                     />
                                                 </FormControl>
@@ -441,7 +482,13 @@ const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
                                                         step="0.01"
                                                         {...field}
                                                         value={field.value ?? ''}
-                                                        onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
+                                                        onChange={(e) =>
+                                                            field.onChange(
+                                                                e.currentTarget.value === ''
+                                                                    ? undefined
+                                                                    : e.currentTarget.valueAsNumber,
+                                                            )
+                                                        }
                                                         className="h-7 text-xs"
                                                     />
                                                 </FormControl>
@@ -462,7 +509,13 @@ const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
                                                         step="0.01"
                                                         {...field}
                                                         value={field.value ?? ''}
-                                                        onChange={(e) => field.onChange(e.target.valueAsNumber || '')}
+                                                        onChange={(e) =>
+                                                            field.onChange(
+                                                                e.currentTarget.value === ''
+                                                                    ? undefined
+                                                                    : e.currentTarget.valueAsNumber,
+                                                            )
+                                                        }
                                                         className="h-7 text-xs"
                                                     />
                                                 </FormControl>

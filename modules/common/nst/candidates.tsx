@@ -36,7 +36,7 @@ import NSTExistingAllocationsDialog from './nst-existing-allocations-dialog';
 import { useDebtorList } from '@/api-queries/debtor';
 import { useCompanyStockPricingTypeList } from '@/api-queries/company/stock-pricing-type';
 import { useAuthUser } from '@/stores/auth-user.store';
-import { useGetWarehouses } from '@/api-queries/warehouse';
+import { useGetWarehouses, type WarehouseDetails } from '@/api-queries/warehouse';
 import { useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
 
 // Tabs per the spec: the batch lookup is a fuzzy 30-day window, grouped by kind. Damaged
@@ -106,7 +106,15 @@ const NSTCandidates = () => {
 
     const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data?.rows;
     const pricingTypeList = useCompanyStockPricingTypeList({})?.data?.data?.rows;
-    const warehouseList = useGetWarehouses({ limit: 100, offset: 0 })?.data?.data || [];
+    const warehouseData: unknown = useGetWarehouses({ limit: 100, offset: 0 })?.data?.data;
+    const warehouseList: WarehouseDetails[] = Array.isArray(warehouseData)
+        ? warehouseData
+        : warehouseData &&
+            typeof warehouseData === 'object' &&
+            'rows' in warehouseData &&
+            Array.isArray(warehouseData.rows)
+          ? warehouseData.rows
+          : [];
     const products = useCompanyStockDetailsList({ limit: 50, offset: 0, search: productSearch })?.data?.data?.rows;
 
     // Omit companyDebtorId for company-level inventory, otherwise scope to the store.
@@ -515,7 +523,10 @@ const NSTCandidates = () => {
                                     <SelectPopover
                                         title="warehouse"
                                         selectedValue={filters.warehouseId || null}
-                                        options={(warehouseList || []).map((w) => ({ value: w.id, label: w.name }))}
+                                        options={warehouseList.map((w) => ({
+                                            value: w.id,
+                                            label: w.warehouse || w.name || w.description,
+                                        }))}
                                         onSelect={(v) => onWarehouseChange(v || '')}
                                         disabled={isWarehouseUser}
                                         selectClass="!max-w-[200px]"
