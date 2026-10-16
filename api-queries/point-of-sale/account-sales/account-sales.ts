@@ -69,6 +69,8 @@ export interface AccountSaleCartItemBase {
     stockDispositionId?: string;
     stockDispositionVersion?: number;
     dispositionType?: string;
+    // Owner (selling store) of the NST record; undefined = Company/DC stock. NEVER the buyer.
+    dispositionCompanyDebtorId?: string;
     originalUnitPrice?: number;
     dispositionDiscountAmount?: number;
     // Display-only NST details for the cart badge; not part of the submit payload.

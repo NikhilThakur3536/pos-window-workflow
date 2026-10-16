@@ -835,7 +835,13 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
             {items.map((it: any, idx: number) => {
               const stock = it?.CompanyStockDetail ?? {};
               const qty = toNumber(it?.quantity);
-              const priceExcl = it?.selectedPricing?.priceExclusive ?? (qty ? toNumber(it?.taxableAmount) / qty : toNumber(it?.price));
+              // NST lines are sold at the backend's discounted price, so selectedPricing (the normal
+              // retail price, e.g. 500 excl / 575 incl) must not be shown. Use BE's taxable amount.
+              const priceExcl = it?.stockDispositionId
+                ? qty
+                  ? toNumber(it?.taxableAmount) / qty
+                  : toNumber(it?.price)
+                : (it?.selectedPricing?.priceExclusive ?? (qty ? toNumber(it?.taxableAmount) / qty : toNumber(it?.price)));
               const packLabel =
                 stock?.packDescription ||
                 (stock?.packSize ? `${stock.packSize} x` : qty ? `${formatNumber(qty, 0)} x` : '');
