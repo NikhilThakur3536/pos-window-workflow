@@ -40,7 +40,7 @@ import NSTActionsDialog, { NSTActionType } from './nst-actions';
 import NSTViewDialog from './nst-view-dialog';
 import { useDebtorList } from '@/api-queries/debtor';
 import { useAuthUser } from '@/stores/auth-user.store';
-import { useGetWarehouses } from '@/api-queries/warehouse';
+import { useGetWarehouses, type WarehouseDetails } from '@/api-queries/warehouse';
 import { useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
 
 const statusColor: Record<string, string> = {
@@ -148,7 +148,15 @@ const NSTIndex = () => {
     const [viewDisposition, setViewDisposition] = useState<StockDisposition | null>(null);
 
     const debtors = useDebtorList({ companyDebtorType: 'COMPANY_OWNED' })?.data?.data?.rows;
-    const warehouseList = useGetWarehouses({ limit: 100, offset: 0 })?.data?.data || [];
+    const warehouseData: unknown = useGetWarehouses({ limit: 100, offset: 0 })?.data?.data;
+    const warehouseList: WarehouseDetails[] = Array.isArray(warehouseData)
+        ? warehouseData
+        : warehouseData &&
+            typeof warehouseData === 'object' &&
+            'rows' in warehouseData &&
+            Array.isArray(warehouseData.rows)
+          ? warehouseData.rows
+          : [];
     const products = useCompanyStockDetailsList({ limit: 50, offset: 0, search: productSearch })?.data?.data?.rows;
 
     // Company/DC = omit companyDebtorId; a store = send its id. Store users always send
@@ -158,8 +166,8 @@ const NSTIndex = () => {
     const effectiveWarehouseId = isWarehouseUser
         ? userWarehouseId || undefined
         : !isStoreUser && !stockLocation
-          ? warehouseFilter || undefined
-          : undefined;
+            ? warehouseFilter || undefined
+            : undefined;
 
     const query = useGetStockDispositions({
         limit: pagination.pageSize,
@@ -206,11 +214,18 @@ const NSTIndex = () => {
     }, [debtors, isStoreUser, userCompanyDebtorId, userCompanyDebtor]);
 
     const warehouseOptions = useMemo(
-        () => (warehouseList || []).map((w) => ({ value: w.id, label: w.name })),
+        () =>
+            warehouseList.map((w) => ({
+                value: w.id,
+                label: w.warehouse || w.name || w.description,
+            })),
         [warehouseList],
     );
 
-    const warehouseName = (id?: string) => (warehouseList || []).find((w) => w.id === id)?.name;
+    const warehouseName = (id?: string) => {
+        const warehouse = warehouseList.find((w) => w.id === id);
+        return warehouse?.warehouse || warehouse?.name || warehouse?.description;
+    };
 
     // Every filter change re-runs the list from the first page, otherwise a smaller result
     // set would leave the table stranded on an out-of-range page.
@@ -479,7 +494,7 @@ const NSTIndex = () => {
                         <Eye className="h-4 w-4 text-gray-600" />
                     </Button>
                     {row.original.status === 'PENDING_APPROVAL' ||
-                    (row.original.status === 'DRAFT' && row.original.approvalStatus === 'PENDING') ? (
+                        (row.original.status === 'DRAFT' && row.original.approvalStatus === 'PENDING') ? (
                         <Button
                             variant="ghost"
                             size="sm"
@@ -533,7 +548,7 @@ const NSTIndex = () => {
                         </Button>
                     ) : null}
                     {['APPROVED', 'ACTIVE'].includes(row.original.status) &&
-                    (row.original.labelUrl || row.original.pdfUrl) ? (
+                        (row.original.labelUrl || row.original.pdfUrl) ? (
                         <Button
                             variant="ghost"
                             size="sm"
