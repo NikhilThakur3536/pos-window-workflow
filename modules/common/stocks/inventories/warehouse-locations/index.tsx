@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -16,13 +16,16 @@ import { useGetWarehouses, WarehouseDetails } from '@/api-queries/warehouse';
 import { useDebtorList } from '@/api-queries/debtor';
 import {
     LocationType,
+    ScopeType,
     WarehouseLocation,
+    WarehouseLocationScope,
+    buildLocationScope,
+    useGetAssignmentInventory,
     useSaveWarehouseLocation,
     useGetWarehouseLocationTree,
     useDeleteWarehouseLocation,
     useAssignInventoryToLocation,
 } from '@/api-queries/company/warehouse-location';
-import { StockInventoryDetails, useGetStockInventories } from '@/api-queries/company/stock-inventories';
 import ConfirmDialog from '@/components/confirm-dialog';
 import SelectPopover from '@/components/select-popover';
 import { generateUniqueUUID } from '@/utils/helpers';
@@ -63,7 +66,7 @@ const WarehouseLocations = () => {
     const isStoreUser = currentUser?.userType === 'COMPANY-DEBTOR-USER';
     const myDebtorId = currentUser?.companyDebtorId || '';
 
-    const [scopeMode, setScopeMode] = useState<'WAREHOUSE' | 'STORE'>('WAREHOUSE');
+    const [scopeMode, setScopeMode] = useState<ScopeType>(isStoreUser ? 'STORE' : 'COMPANY');
     const [warehouseId, setWarehouseId] = useState('');
     const [storeId, setStoreId] = useState(myDebtorId);
 
@@ -80,45 +83,26 @@ const WarehouseLocations = () => {
     const { data: debtorsRes } = useDebtorList({ limit: 1000, offset: 0 });
     const stores = (debtorsRes?.data?.rows as any[]) || [];
 
+    // Store users are locked to their own store; they can never pick Company/DC or another store.
+    const effectiveScopeMode: ScopeType = isStoreUser ? 'STORE' : scopeMode;
     const activeDebtorId = isStoreUser ? myDebtorId : storeId || '';
-    const activeWarehouseId = isStoreUser ? '' : warehouseId;
 
-    const scope = useMemo(
-        () => ({
-            warehouseId: isStoreUser || scopeMode === 'STORE' ? null : activeWarehouseId || null,
-            companyDebtorId: isStoreUser || scopeMode === 'STORE' ? activeDebtorId || null : null,
-        }),
-        [scopeMode, activeWarehouseId, activeDebtorId, isStoreUser],
+    const scope: WarehouseLocationScope = useMemo(
+        () => buildLocationScope(effectiveScopeMode, warehouseId, activeDebtorId),
+        [effectiveScopeMode, warehouseId, activeDebtorId],
     );
 
-    const scopeReady = isStoreUser
-        ? !!myDebtorId
-        : scopeMode === 'WAREHOUSE'
-          ? !!activeWarehouseId
-          : !!activeDebtorId;
+    const scopeReady =
+        effectiveScopeMode === 'COMPANY' ? true : effectiveScopeMode === 'WAREHOUSE' ? !!warehouseId : !!activeDebtorId;
+
+    // Changing scope discards the open dialog (its inventory rows + unsaved assignments) and tree state.
+    const resetForScopeChange = () => {
+        setAction(null);
+        setExpanded({});
+        setConfirmDelete(null);
+    };
 
     const treeQuery = useGetWarehouseLocationTree(scope, scopeReady);
-
-    const flatTree = useMemo(() => {
-        const map: Record<string, WarehouseLocation> = {};
-        const walk = (nodes: WarehouseLocation[] | undefined) => {
-            (nodes || []).forEach((n) => {
-                map[n.id] = n;
-                walk(n.children);
-            });
-        };
-        walk(treeQuery.data?.data);
-        return map;
-    }, [treeQuery.data]);
-
-    const locationOptions = useMemo(
-        () =>
-            Object.values(flatTree).map((n) => ({
-                value: n.id,
-                label: n.displayPath || n.name || n.code,
-            })),
-        [flatTree],
-    );
 
     const renderNode = (node: WarehouseLocation, depth: number) => {
         const open = !!expanded[node.id];
@@ -171,9 +155,11 @@ const WarehouseLocations = () => {
                                 <Plus className="h-3.5 w-3.5 text-blue-600" />
                             </Button>
                         ) : null}
-                        <Button variant="ghost" size="sm" className="h-6 w-6 p-0" title="Assign inventory" onClick={() => setAction({ kind: 'assign', node })}>
-                            <PackagePlus className="h-3.5 w-3.5 text-violet-600" />
-                        </Button>
+                        {node.locationType === 'RACK' ? (
+                            <Button variant="ghost" size="sm" className="h-6 w-6 p-0" title="Assign inventory" onClick={() => setAction({ kind: 'assign', node })}>
+                                <PackagePlus className="h-3.5 w-3.5 text-violet-600" />
+                            </Button>
+                        ) : null}
                         <Button variant="ghost" size="sm" className="h-6 w-6 p-0" title="Edit" onClick={() => setAction({ kind: 'edit', node })}>
                             <Pencil className="h-3.5 w-3.5 text-gray-600" />
                         </Button>
@@ -202,18 +188,27 @@ const WarehouseLocations = () => {
                                 <div className="min-w-[140px]">
                                     <Label className="text-xs">Scope</Label>
                                     <div className="mt-1">
-                                        <Select value={scopeMode} onValueChange={(v) => setScopeMode(v as 'WAREHOUSE' | 'STORE')}>
+                                        <Select
+                                            value={scopeMode}
+                                            onValueChange={(v) => {
+                                                setScopeMode(v as ScopeType);
+                                                setWarehouseId('');
+                                                setStoreId('');
+                                                resetForScopeChange();
+                                            }}
+                                        >
                                             <SelectTrigger className="!h-9 text-xs">
                                                 <SelectValue placeholder="Scope" />
                                             </SelectTrigger>
                                             <SelectContent>
+                                                <SelectItem value="COMPANY">Company/DC</SelectItem>
                                                 <SelectItem value="WAREHOUSE">Warehouse</SelectItem>
                                                 <SelectItem value="STORE">Store</SelectItem>
                                             </SelectContent>
                                         </Select>
                                     </div>
                                 </div>
-                                {scopeMode === 'WAREHOUSE' ? (
+                                {scopeMode === 'COMPANY' ? null : scopeMode === 'WAREHOUSE' ? (
                                     <div className="min-w-[220px]">
                                         <Label className="text-xs">Warehouse</Label>
                                         <div className="mt-1">
@@ -222,7 +217,10 @@ const WarehouseLocations = () => {
                                                 onlyTitle="Select warehouse"
                                                 selectedValue={warehouseId}
                                                 options={warehouses.map((w) => ({ value: w.id, label: `${w.warehouse} (${w.groupCode})` }))}
-                                                onSelect={(v) => setWarehouseId(String(v || ''))}
+                                                onSelect={(v) => {
+                                                    setWarehouseId(String(v || ''));
+                                                    resetForScopeChange();
+                                                }}
                                                 selectClass="h-9 text-xs"
                                             />
                                         </div>
@@ -236,7 +234,10 @@ const WarehouseLocations = () => {
                                                 onlyTitle="Select store"
                                                 selectedValue={storeId}
                                                 options={stores.map((s) => ({ value: s.id, label: s.name || s.tradingAs || s.id }))}
-                                                onSelect={(v) => setStoreId(String(v || ''))}
+                                                onSelect={(v) => {
+                                                    setStoreId(String(v || ''));
+                                                    resetForScopeChange();
+                                                }}
                                                 selectClass="h-9 text-xs"
                                             />
                                         </div>
@@ -279,7 +280,6 @@ const WarehouseLocations = () => {
                     <InventoryAssignmentDialog
                         scope={scope}
                         location={action.node}
-                        locationOptions={locationOptions}
                         onClose={() => setAction(null)}
                     />
                 ) : null}
@@ -314,7 +314,7 @@ const WarehouseLocations = () => {
 };
 
 interface LocationDialogProps {
-    scope: { warehouseId: string | null; companyDebtorId: string | null };
+    scope: WarehouseLocationScope;
     parent: WarehouseLocation | null;
     node: WarehouseLocation | null;
     onClose: () => void;
@@ -354,8 +354,7 @@ const LocationDialog = ({ scope, parent, node, onClose }: LocationDialogProps) =
         saveMut.mutate(
             {
                 ...(node?.id ? { id: node.id } : {}),
-                warehouseId: scope.warehouseId || null,
-                companyDebtorId: scope.companyDebtorId || null,
+                ...scope,
                 parentId,
                 locationType,
                 code: code.trim(),
@@ -463,53 +462,87 @@ const LocationDialog = ({ scope, parent, node, onClose }: LocationDialogProps) =
 };
 
 interface InventoryAssignmentDialogProps {
-    scope: { warehouseId: string | null; companyDebtorId: string | null };
+    scope: WarehouseLocationScope;
     location: WarehouseLocation;
-    locationOptions: { value: string; label: string }[];
     onClose: () => void;
 }
 
-const InventoryAssignmentDialog = ({ scope, location, locationOptions, onClose }: InventoryAssignmentDialogProps) => {
+const ASSIGN_PAGE_SIZE = 50;
+const UNASSIGN_VALUE = '__unassign__';
+
+const InventoryAssignmentDialog = ({ scope, location, onClose }: InventoryAssignmentDialogProps) => {
     const assignMut = useAssignInventoryToLocation();
+    const [includeUnassigned, setIncludeUnassigned] = useState(true);
+    const [page, setPage] = useState(0);
+    // Unsaved choices across pages: inventoryId -> target location id (null = unassign).
     const [draft, setDraft] = useState<Record<string, string | null>>({});
+    // The location each inventory row had when loaded, to know what actually changed.
+    const originalRef = useRef<Record<string, string | null>>({});
+    // Same id is reused when retrying an identical submission; renewed after success or any edit.
+    const clientEventIdRef = useRef<string>(generateUniqueUUID());
 
-    const invQuery = useGetStockInventories({
-        limit: 1000,
-        offset: 0,
-        ...(scope.companyDebtorId ? { companyDebtorId: scope.companyDebtorId } : {}),
-    });
+    // Only this rack and its children (plus Unassigned) may be chosen.
+    const treeQuery = useGetWarehouseLocationTree({ ...scope, rootLocationId: location.id }, true);
+    const locationOptions = useMemo(() => {
+        const out: { value: string; label: string }[] = [];
+        const walk = (nodes: WarehouseLocation[] | undefined) =>
+            (nodes || []).forEach((n) => {
+                out.push({ value: n.id, label: n.displayPath || n.name || n.code });
+                walk(n.children);
+            });
+        walk(treeQuery.data?.data);
+        return out;
+    }, [treeQuery.data]);
 
-    const rows: StockInventoryDetails[] = (invQuery.data?.data?.rows || []).filter(
-        (r) => !scope.warehouseId || r.warehouseId === scope.warehouseId,
+    const invQuery = useGetAssignmentInventory(
+        {
+            warehouseLocationId: location.id,
+            includeUnassigned,
+            limit: ASSIGN_PAGE_SIZE,
+            offset: page * ASSIGN_PAGE_SIZE,
+        },
+        true,
     );
+    const rows = invQuery.data?.data?.rows || [];
+    const total = invQuery.data?.data?.count || 0;
+    const pageCount = Math.max(1, Math.ceil(total / ASSIGN_PAGE_SIZE));
 
     useEffect(() => {
-        setDraft((prev) => {
-            const next = { ...prev };
-            rows.forEach((r) => {
-                if (!(r.id in next)) next[r.id] = r.warehouseLocationId || null;
-            });
-            return next;
+        rows.forEach((r) => {
+            if (!(r.id in originalRef.current)) originalRef.current[r.id] = r.warehouseLocationId || null;
         });
     }, [rows]);
 
-    const changed = rows.filter((r) => (draft[r.id] ?? null) !== (r.warehouseLocationId || null));
+    const changed = Object.entries(draft).filter(([id, target]) => (originalRef.current[id] ?? null) !== (target ?? null));
+
+    const setTarget = (id: string, target: string | null) => {
+        clientEventIdRef.current = generateUniqueUUID();
+        setDraft((prev) => ({ ...prev, [id]: target }));
+    };
+
+    const pathTitle = location.displayPath || location.name || location.code;
 
     const submit = () => {
+        if (assignMut.isPending) return;
         if (!changed.length) return onClose();
         assignMut.mutate(
             {
-                clientEventId: generateUniqueUUID(),
-                assignments: changed.map((r) => ({
-                    companyStockInventoryId: r.id,
-                    warehouseLocationId: draft[r.id] || null,
+                rootLocationId: location.id,
+                clientEventId: clientEventIdRef.current,
+                assignments: changed.map(([id, target]) => ({
+                    companyStockInventoryId: id,
+                    warehouseLocationId: target || null,
                 })),
             },
             {
                 onSuccess: (data) => {
                     if (data.success) {
                         toast.success('Inventory locations updated successfully');
-                        onClose();
+                        clientEventIdRef.current = generateUniqueUUID();
+                        originalRef.current = {};
+                        setDraft({});
+                        invQuery.refetch();
+                        treeQuery.refetch();
                     } else {
                         toast.error(data.message || 'Failed to assign inventory');
                     }
@@ -523,69 +556,124 @@ const InventoryAssignmentDialog = ({ scope, location, locationOptions, onClose }
 
     return (
         <Dialog open onOpenChange={(o) => (o ? undefined : onClose())}>
-            <DialogContent className="sm:max-w-[760px]" onWheel={(e) => e.stopPropagation()}>
+            <DialogContent className="sm:max-w-[1100px]" onWheel={(e) => e.stopPropagation()}>
                 <DialogHeader>
-                    <DialogTitle className="font-semibold">
-                        Assign Inventory — {location.displayPath || location.name || location.code}
-                    </DialogTitle>
+                    <DialogTitle className="font-semibold">Assign Inventory — {pathTitle}</DialogTitle>
                 </DialogHeader>
                 <div className="max-h-[60vh] space-y-3 overflow-auto text-xs">
                     <p className="text-xs text-muted-foreground">
-                        Set each inventory batch to a Level/Bin location. Choose “Unassigned” to remove an assignment. Inventory and
-                        location must belong to the same warehouse or store.
+                        Records where stock is kept inside this rack. It does not transfer stock or change quantities. Choose
+                        &quot;Unassigned&quot; to remove an assignment.
                     </p>
-                    {!rows.length ? (
+                    <label className="flex items-center gap-2 text-xs">
+                        <input
+                            type="checkbox"
+                            checked={includeUnassigned}
+                            onChange={(e) => {
+                                setIncludeUnassigned(e.target.checked);
+                                setPage(0);
+                            }}
+                        />
+                        Include unassigned stock
+                    </label>
+                    {invQuery.isLoading ? (
+                        <div className="p-6 text-center text-sm text-muted-foreground">Loading inventory…</div>
+                    ) : !rows.length ? (
                         <div className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
-                            No inventory found for this scope.
+                            No inventory found for this rack.
                         </div>
                     ) : (
-                        <table className="w-full text-sm">
+                        <table className="w-full table-fixed text-sm">
+                            <colgroup>
+                                <col className="w-[26%]" />
+                                <col className="w-[8%]" />
+                                <col className="w-[8%]" />
+                                <col className="w-[8%]" />
+                                <col className="w-[16%]" />
+                                <col className="w-[34%]" />
+                            </colgroup>
                             <thead>
                                 <tr className="border-b text-left text-xs text-muted-foreground">
-                                    <th className="py-1">Product / Batch</th>
-                                    <th className="py-1 text-right">On Hand</th>
-                                    <th className="py-1 text-right">Available</th>
-                                    <th className="py-1">Location</th>
+                                    <th className="px-2 py-1">Product / Batch</th>
+                                    <th className="px-2 py-1 text-right">On Hand</th>
+                                    <th className="px-2 py-1 text-right">Reserved</th>
+                                    <th className="px-2 py-1 text-right">Available</th>
+                                    <th className="px-3 py-1">Current Location</th>
+                                    <th className="px-2 py-1">Assign To</th>
                                 </tr>
                             </thead>
                             <tbody>
-                                {rows.map((r) => (
-                                    <tr key={r.id} className="border-b">
-                                        <td className="py-1">
-                                            <div className="font-medium">{r.CompanyStockDetail?.description || r.companyStockDetailId}</div>
-                                            <div className="font-mono text-xs text-muted-foreground">{r.batchNumber}</div>
-                                        </td>
-                                        <td className="py-1 text-right tabular-nums">{r.stockOnHand ?? '—'}</td>
-                                        <td className="py-1 text-right tabular-nums">{r.availableStock ?? '—'}</td>
-                                        <td className="py-1">
-                                            <SelectPopover
-                                                title="Location"
-                                                onlyTitle="Unassigned"
-                                                selectedValue={draft[r.id] || ''}
-                                                options={[{ value: '__unassign__', label: 'Unassigned' }, ...locationOptions]}
-                                                onSelect={(v) =>
-                                                    setDraft((prev) => ({ ...prev, [r.id]: !v || v === '__unassign__' ? null : String(v) }))
-                                                }
-                                                selectClass="h-8 w-[220px] text-xs"
-                                            />
-                                        </td>
-                                    </tr>
-                                ))}
+                                {rows.map((r) => {
+                                    const original = r.warehouseLocationId || null;
+                                    const value = r.id in draft ? draft[r.id] : original;
+                                    return (
+                                        <tr key={r.id} className="border-b">
+                                            <td className="px-2 py-1">
+                                                <div className="truncate font-medium" title={r.productName}>{r.productName || r.companyStockDetailId}</div>
+                                                <div className="font-mono text-xs text-muted-foreground">
+                                                    {r.itemCode ? `${r.itemCode} · ` : ''}
+                                                    {r.batchNumber}
+                                                </div>
+                                            </td>
+                                            <td className="px-2 py-1 text-right tabular-nums">{r.stockOnHand ?? '—'}</td>
+                                            <td className="px-2 py-1 text-right tabular-nums">{r.reservedStock ?? '—'}</td>
+                                            <td className="px-2 py-1 text-right tabular-nums">{r.availableStock ?? '—'}</td>
+                                            <td className="break-words px-3 py-1 text-xs text-muted-foreground">
+                                                {r.locationPath && r.locationPath.toUpperCase() !== 'UNASSIGNED' ? r.locationPath : 'Unassigned'}
+                                            </td>
+                                            <td className="px-2 py-1">
+                                                <SelectPopover
+                                                    title="Location"
+                                                    onlyTitle="Unassigned"
+                                                    selectedValue={value || ''}
+                                                    options={[{ value: UNASSIGN_VALUE, label: 'Unassigned' }, ...locationOptions]}
+                                                    onSelect={(v) => setTarget(r.id, !v || v === UNASSIGN_VALUE ? null : String(v))}
+                                                    selectClass="h-8 w-full text-xs"
+                                                />
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
                             </tbody>
                         </table>
                     )}
-                    <div className="flex justify-end gap-2 pt-2">
-                        <Button type="button" variant="outline" className="px-3 py-1 text-xs" onClick={onClose}>
-                            Cancel
-                        </Button>
-                        <Button
-                            type="button"
-                            className="bg-blue-600 px-3 py-1 text-xs hover:bg-blue-700"
-                            onClick={submit}
-                            disabled={assignMut.isPending || !changed.length}
-                        >
-                            {assignMut.isPending ? 'Saving…' : 'Save Assignments'}
-                        </Button>
+                    <div className="flex items-center justify-between pt-2">
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                            <Button
+                                type="button"
+                                variant="outline"
+                                className="h-7 px-2 text-xs"
+                                disabled={page === 0 || invQuery.isFetching}
+                                onClick={() => setPage((p) => Math.max(0, p - 1))}
+                            >
+                                Prev
+                            </Button>
+                            <span>
+                                Page {page + 1} of {pageCount} · {total} item{total === 1 ? '' : 's'}
+                            </span>
+                            <Button
+                                type="button"
+                                variant="outline"
+                                className="h-7 px-2 text-xs"
+                                disabled={page + 1 >= pageCount || invQuery.isFetching}
+                                onClick={() => setPage((p) => p + 1)}
+                            >
+                                Next
+                            </Button>
+                        </div>
+                        <div className="flex justify-end gap-2">
+                            <Button type="button" variant="outline" className="px-3 py-1 text-xs" onClick={onClose}>
+                                Cancel
+                            </Button>
+                            <Button
+                                type="button"
+                                className="bg-blue-600 px-3 py-1 text-xs hover:bg-blue-700"
+                                onClick={submit}
+                                disabled={assignMut.isPending || !changed.length}
+                            >
+                                {assignMut.isPending ? 'Saving…' : `Save Assignments${changed.length ? ` (${changed.length})` : ''}`}
+                            </Button>
+                        </div>
                     </div>
                 </div>
             </DialogContent>

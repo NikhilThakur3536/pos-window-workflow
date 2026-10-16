@@ -3009,6 +3009,7 @@ export const apiUrls = {
         all: { url: '/api/company/warehouseLocation/all', method: 'post' },
         get: { url: '/api/company/warehouseLocation/get', method: 'post' },
         assignInventory: { url: '/api/company/warehouseLocation/assign-inventory', method: 'post' },
+        assignmentInventory: { url: '/api/company/warehouseLocation/assignment-inventory', method: 'post' },
         delete: { url: '/api/company/warehouseLocation/delete', method: 'post' },
     },
     warehousePicklist: {
