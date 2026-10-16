@@ -2312,6 +2312,7 @@ const AccountSales = () => {
                         lineTotal: baseUnitPrice * item.quantity,
                         stockDispositionId: undefined,
                         stockDispositionVersion: undefined,
+                        dispositionCompanyDebtorId: undefined,
                         dispositionType: undefined,
                         originalUnitPrice: undefined,
                         dispositionDiscountAmount: undefined,
@@ -2325,6 +2326,7 @@ const AccountSales = () => {
                     discount: 0,
                     stockDispositionId: d.id,
                     stockDispositionVersion: nstVersion(d),
+                    dispositionCompanyDebtorId: d.companyDebtorId || undefined,
                     dispositionType: d.dispositionType,
                     originalUnitPrice: d.originalUnitPrice ?? baseUnitPrice,
                     dispositionDiscountAmount: Math.round((baseUnitPrice - unitPrice) * 100) / 100,
@@ -2341,7 +2343,11 @@ const AccountSales = () => {
         async (line: AccountSaleCartItem, disposition: StockDisposition) => {
             let fresh = disposition;
             try {
-                const res = await getStockDispositionById({ id: disposition.id });
+                // Use the selected record's owner (not the buyer) so store-owned NST resolves.
+                const res = await getStockDispositionById({
+                    id: disposition.id,
+                    ...(disposition.companyDebtorId ? { companyDebtorId: disposition.companyDebtorId } : {}),
+                });
                 if (res?.data) fresh = res.data;
             } catch {
                 // Keep the picked row; the pre-checkout re-check still validates it.
@@ -2501,6 +2507,7 @@ const AccountSales = () => {
                         },
                         stockDispositionId: d.id,
                         stockDispositionVersion: nstVersion(d),
+                        dispositionCompanyDebtorId: d.companyDebtorId || undefined,
                         dispositionType: d.dispositionType,
                         originalUnitPrice,
                         dispositionDiscountAmount: Math.max(originalUnitPrice - unitPrice, 0),
@@ -3384,7 +3391,10 @@ const AccountSales = () => {
                 const nstLines = cartItems.filter((item) => item.stockDispositionId);
                 for (const line of nstLines) {
                     try {
-                        const res = await getStockDispositionById({ id: line.stockDispositionId as string });
+                        const res = await getStockDispositionById({
+                            id: line.stockDispositionId as string,
+                            ...(line.dispositionCompanyDebtorId ? { companyDebtorId: line.dispositionCompanyDebtorId } : {}),
+                        });
                         const d = res?.data;
                         if (!d) continue;
                         if (!isSellableNST(d) || (d.remainingQuantity ?? 0) <= 0) {
@@ -3536,6 +3546,7 @@ const AccountSales = () => {
                     // of the management screens, candidate lists and pickers.
                     if (isOnline && (values.items as CartItemReponse[])?.some((item) => item.stockDispositionId)) {
                         queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.stockDisposition)] });
+                        queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.stockInventories)] });
                     }
                     if (isOnline) {
                         setPendingPrintData({
@@ -3854,7 +3865,8 @@ const AccountSales = () => {
                     const checks = await verifyNSTLinesForCheckout(
                         nstLines.map((item) => ({
                             stockDispositionId: item.stockDispositionId,
-                            companyDebtorId: selectedDebtor?.id,
+                            // Owner of the NST record (selling store); the buyer must not be used here.
+                            companyDebtorId: item.dispositionCompanyDebtorId,
                             productId: item.id,
                             quantity: item.quantity,
                         })),
