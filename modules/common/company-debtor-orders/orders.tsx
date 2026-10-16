@@ -386,10 +386,8 @@ const Orders = () => {
                     'DELIVERED_WITH_EXCEPTION',
                     'CANCELLED',
                 ].includes(status);
-                // A picklist is a sorted view of whatever has been allocated. Offer it once
-                // the order is scheduled but never for a cancelled/deleted order (nothing to
-                // walk). Unallocated lines still open — they show as "Location not assigned".
-                const canShowPicklist = !['REQUESTED', 'CANCELLED', 'DELETED'].includes(status);
+                // Picklist is offered only once stock is (part) allocated; before that there is no source inventory to walk.
+                const canShowPicklist = !['REQUESTED', 'SCHEDULED', 'CANCELLED', 'DELETED'].includes(status);
 
                 return (
                     <div className="flex items-center justify-center gap-1">
