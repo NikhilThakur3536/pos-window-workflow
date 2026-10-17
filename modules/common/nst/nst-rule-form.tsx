@@ -46,6 +46,12 @@ const SCOPE_ID_PLACEHOLDER: Partial<Record<NSTScopeType, string>> = {
     BRAND: 'Brand id',
 };
 
+const toFormNumber = (value: unknown): number | undefined => {
+    if (value === '' || value === undefined || value === null) return undefined;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : undefined;
+};
+
 const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
     const isEditing = !!editData;
     const createRule = useCreateDispositionRule();
@@ -94,18 +100,18 @@ const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
             name: editData?.name || '',
             dispositionType: editData?.dispositionType || 'NEAR_EXPIRY',
             triggerMode: editData?.triggerMode || 'MANUAL',
-            nearExpiryFromDays: editData?.nearExpiryFromDays ?? 0,
-            nearExpiryToDays: editData?.nearExpiryToDays ?? 30,
+            nearExpiryFromDays: toFormNumber(editData?.nearExpiryFromDays) ?? 0,
+            nearExpiryToDays: toFormNumber(editData?.nearExpiryToDays) ?? 30,
             actionType: editData?.actionType || 'DISCOUNT_SALE',
             discountType: editData?.discountType || 'PERCENTAGE',
-            discountValue: editData?.discountValue ?? undefined,
-            maximumDiscountPercentage: editData?.maximumDiscountPercentage ?? undefined,
-            minimumMarginPercentage: editData?.minimumMarginPercentage ?? undefined,
+            discountValue: toFormNumber(editData?.discountValue),
+            maximumDiscountPercentage: toFormNumber(editData?.maximumDiscountPercentage),
+            minimumMarginPercentage: toFormNumber(editData?.minimumMarginPercentage),
             allowSale: editData?.allowSale ?? true,
             allowPromotionStacking: editData?.allowPromotionStacking ?? false,
             requireApproval: editData?.requireApproval ?? false,
-            minimumApproverLevel: editData?.minimumApproverLevel ?? 2,
-            priority: editData?.priority ?? 100,
+            minimumApproverLevel: toFormNumber(editData?.minimumApproverLevel) ?? 2,
+            priority: toFormNumber(editData?.priority) ?? 100,
             scopes: editData?.scopes?.map((s) => ({ scopeType: s.scopeType, scopeId: s.scopeId })) || [
                 { scopeType: 'ALL' },
             ],

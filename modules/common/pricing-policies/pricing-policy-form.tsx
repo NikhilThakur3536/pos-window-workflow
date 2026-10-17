@@ -15,7 +15,7 @@ import { useGetUserGroups } from '@/api-queries/user-groups';
 import { useGetUsers } from '@/api-queries/user';
 import { useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
 import { useDebtorList } from '@/api-queries/debtor';
-import { useGetWarehouses } from '@/api-queries/warehouse';
+import { useGetWarehouses, type WarehouseDetails } from '@/api-queries/warehouse';
 import { useGetCategories } from '@/api-queries/categories';
 import {
     pricingPolicySchema,
@@ -87,7 +87,15 @@ const PricingPolicyForm = ({ open, editData, onClose }: PricingPolicyFormProps) 
     const groups = useGetUserGroups({ limit: 100, offset: 0 })?.data?.data || [];
     const users = useGetUsers({ limit: 100, offset: 0 })?.data?.data || [];
     const debtors = useDebtorList({ limit: 100, offset: 0 })?.data?.data?.rows || [];
-    const warehouses = useGetWarehouses({ limit: 100, offset: 0 })?.data?.data || [];
+    const warehouseData: unknown = useGetWarehouses({ limit: 100, offset: 0 })?.data?.data;
+    const warehouses: WarehouseDetails[] = Array.isArray(warehouseData)
+        ? warehouseData
+        : warehouseData &&
+            typeof warehouseData === 'object' &&
+            'rows' in warehouseData &&
+            Array.isArray(warehouseData.rows)
+          ? warehouseData.rows
+          : [];
     const categories = useGetCategories({ limit: 100, offset: 0 })?.data?.data?.rows || [];
 
     const [productSearch, setProductSearch] = useState('');
@@ -158,7 +166,7 @@ const PricingPolicyForm = ({ open, editData, onClose }: PricingPolicyFormProps) 
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-[620px]">
+            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[620px]">
                 <DialogHeader>
                     <DialogTitle>{isEditing ? 'Edit Pricing Policy' : 'Add Pricing Policy'}</DialogTitle>
                 </DialogHeader>
@@ -235,7 +243,10 @@ const PricingPolicyForm = ({ open, editData, onClose }: PricingPolicyFormProps) 
                                         <SelectPopover
                                             title="Warehouse"
                                             onlyTitle="Applies to all warehouses"
-                                            options={warehouses.map((w) => ({ label: w.name, value: w.id }))}
+                                            options={warehouses.map((w) => ({
+                                                label: (w.warehouse || w.name || w.description || '').trim(),
+                                                value: w.id,
+                                            }))}
                                             selectedValue={field.value}
                                             onSelect={field.onChange}
                                         />

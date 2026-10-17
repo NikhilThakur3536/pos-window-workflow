@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -28,6 +28,8 @@ const SkuTagsManagement = () => {
     const [effectiveFrom, setEffectiveFrom] = useState(new Date().toISOString().slice(0, 10));
     const [effectiveTo, setEffectiveTo] = useState('');
     const [deleteTarget, setDeleteTarget] = useState<StockItemTag | null>(null);
+    const [searchText, setSearchText] = useState('');
+    const [debouncedSearch, setDebouncedSearch] = useState('');
 
     const stockQuery = useCompanyStockDetailsList({ limit: 200, offset: 0, status: 'ACTIVE' });
     const stockOptions = (stockQuery?.data?.data?.rows || []).map((stock) => ({
@@ -35,15 +37,22 @@ const SkuTagsManagement = () => {
         value: stock.id,
     }));
 
-    const initialFilters = { tagCode: '' };
-    const { filters, handleFilters, appliedFilters, pagination, setPagination } =
-        useTableFilters<typeof initialFilters>(initialFilters);
+    const initialFilters = { search: '' };
+    const { pagination, setPagination } = useTableFilters<typeof initialFilters>(initialFilters);
+
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            setDebouncedSearch(searchText.trim());
+            setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+        }, 300);
+        return () => clearTimeout(timer);
+    }, [searchText]);
 
     const listQuery = useGetStockItemTagList({
         activeOnly: true,
         limit: pagination.pageSize,
         offset: pagination.pageIndex * pagination.pageSize,
-        ...(appliedFilters.tagCode ? { tagCode: appliedFilters.tagCode } : {}),
+        ...(debouncedSearch ? { search: debouncedSearch } : {}),
     });
     const rows = listQuery?.data?.data?.rows || [];
     const totalRowCount = listQuery?.data?.data?.count || 0;
@@ -218,9 +227,9 @@ const SkuTagsManagement = () => {
                     <div className="flex flex-wrap items-center gap-2">
                         <Input
                             className="h-9 w-60"
-                            placeholder="Filter by tag code"
-                            value={filters.tagCode}
-                            onChange={(event) => handleFilters({ ...filters, tagCode: event.target.value })}
+                            placeholder="Search"
+                            value={searchText}
+                            onChange={(event) => setSearchText(event.target.value)}
                         />
                     </div>
                     <div className="text-lg font-bold">SKU Tags</div>

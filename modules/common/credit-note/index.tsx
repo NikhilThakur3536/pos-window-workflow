@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { Eye, Mail, Phone, Plus, User, FileSymlink, Pin, Printer } from 'lucide-react';
 import {
     DropdownMenu,
@@ -88,14 +89,29 @@ const CreditNote = () => {
         },
         {
             accessorKey: 'name',
-            header: (data) => <TableHeaderToggle {...data}>Supplier Details</TableHeaderToggle>,
+            header: (data) => <TableHeaderToggle {...data}>Store / Debtor Details</TableHeaderToggle>,
             cell: ({ row }) => {
-                const name = `${row?.original?.name}`;
-                const email = `${row?.original?.email}`;
-                const address = `${row?.original?.address}`;
-                const contact = `${row?.original?.telephone}`;
+                const debtor = row?.original?.CompanyDebtor;
+                const debtorRecord = debtorList?.find((d) => d?.id === debtor?.id);
+                const debtorType = debtorRecord?.companyDebtorType;
+                const isStore = debtorType === 'COMPANY_OWNED';
+                const name = debtor?.name;
+                const email = debtor?.emailAddress;
+                const address = [debtor?.address1, debtor?.address2, debtor?.address3, debtor?.address4]
+                    .filter(Boolean)
+                    .join(', ');
+                const contact = debtor?.telephoneNumberOne || debtor?.cellphoneNumber;
                 return (
                     <div className="space-y-1">
+                        {debtorType ? (
+                            <Badge
+                                className={`text-xs ${
+                                    isStore ? 'bg-blue-100 text-blue-700' : 'bg-amber-100 text-amber-700'
+                                }`}
+                            >
+                                {isStore ? 'Store' : 'Debtor'}
+                            </Badge>
+                        ) : null}
                         <div className="flex items-center gap-2">
                             <User className="!h-4 !w-4" />
                             {name || 'N/A'}

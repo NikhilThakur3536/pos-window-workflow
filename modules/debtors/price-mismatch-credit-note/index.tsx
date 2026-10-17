@@ -21,6 +21,7 @@ import SelectPopover from '@/components/select-popover';
 import ApprovalDialog from '@/components/approval/ApprovalDialog';
 import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approval-required';
 import { useDebtorList } from '@/api-queries/debtor';
+import { useDocumentPrint, DocumentType } from '@/api-queries/print';
 import { AccountSaleDialog } from '@/modules/common/hoc/account-sale-dialog';
 import {
     usePriceMismatchPreview,
@@ -42,7 +43,9 @@ import { TableHeaderToggle } from '@/components/table';
 import {
     BadgePercent,
     CheckCircle2,
+    Download,
     Eye,
+    FileText,
     ListFilter,
     RefreshCcw,
 } from 'lucide-react';
@@ -64,13 +67,22 @@ interface EditableLine {
     preview: PriceMismatchItemPreview;
 }
 
+interface PdfDocument {
+    id?: string;
+    creditNoteId?: string;
+    creditNoteNumber?: string;
+    pdfUrl?: string | null;
+}
+
 const STATUS_LABEL: Record<string, string> = {
-    PENDING: 'PENDING',
+    NOT_APPLICABLE: 'NOT APPLICABLE',
     APPROVED: 'APPROVED',
-    REJECTED: 'REJECTED',
-    PROCESSING: 'PROCESSING',
-    POSTED: 'POSTED',
 };
+
+const STATUS_FILTER_OPTIONS = ['NOT_APPLICABLE', 'APPROVED'].map((s) => ({
+    value: s,
+    label: STATUS_LABEL[s] || s,
+}));
 
 // --------------------------------------- Number cell input ---------------------------------------
 //
@@ -112,10 +124,14 @@ const NumberCellInput = ({ value, onValueChange, step, className }: NumberCellIn
 
 const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps) => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
+    const systemMode = localStorage.getItem('systemMode');
+    const documentPrint = useDocumentPrint();
+    const [pdfBusyId, setPdfBusyId] = useState<string | null>(null);
 
     // Filters / list
     const [companyDebtorId, setCompanyDebtorId] = useState<string | null>(null);
     const [status, setStatus] = useState<PriceMismatchStatus>('APPROVED');
+    const [appliedStatus, setAppliedStatus] = useState<PriceMismatchStatus>('APPROVED');
     const [applied, setApplied] = useState(false);
 
     // Creation flow
@@ -141,11 +157,11 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
         () => ({
             creditNoteType: 'PRICE_MISMATCH' as const,
             ...(companyDebtorId ? { companyDebtorId } : {}),
-            ...(applied ? { priceMismatchStatus: status } : {}),
+            ...(applied ? { priceMismatchStatus: appliedStatus } : {}),
             limit: 50,
             offset: 0,
         }),
-        [companyDebtorId, status, applied],
+        [companyDebtorId, appliedStatus, applied],
     );
 
     const listQuery = useGetPriceMismatchCreditNotes(applied && companyDebtorId ? listFilters : null);
@@ -316,10 +332,73 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
         }
     };
 
-    const applyFilters = () => setApplied(true);
+    const getDocId = (doc: PdfDocument) => doc.id || doc.creditNoteId || '';
+
+    const fetchPdfBlob = async (doc: PdfDocument): Promise<Blob> => {
+        if (systemMode !== 'offline' && doc.pdfUrl) {
+            try {
+                const res = await fetch(doc.pdfUrl);
+                if (res.ok) return await res.blob();
+            } catch {}
+        }
+        return documentPrint.mutateAsync({
+            documentType: DocumentType.CREDIT_NOTE,
+            documentId: getDocId(doc),
+            printType: 'ORIGINAL',
+        });
+    };
+
+    const handleViewPdf = async (doc: PdfDocument) => {
+        if (systemMode !== 'offline' && doc.pdfUrl) {
+            window.open(doc.pdfUrl, '_blank', 'noopener,noreferrer');
+            return;
+        }
+        const id = getDocId(doc);
+        if (!id) return;
+        setPdfBusyId(id);
+        try {
+            const blob = await fetchPdfBlob(doc);
+            const url = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
+            window.open(url, '_blank');
+            setTimeout(() => URL.revokeObjectURL(url), 60000);
+        } catch {
+            toast.error('Failed to open PDF');
+        } finally {
+            setPdfBusyId(null);
+        }
+    };
+
+    const handleDownloadPdf = async (doc: PdfDocument) => {
+        const id = getDocId(doc);
+        if (!id) return;
+        setPdfBusyId(id);
+        try {
+            const blob = await fetchPdfBlob(doc);
+            const url = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `${String(doc.creditNoteNumber || id).replace(/[^\w.-]+/g, '_')}.pdf`;
+            link.style.display = 'none';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            setTimeout(() => URL.revokeObjectURL(url), 60000);
+        } catch {
+            if (doc.pdfUrl) window.open(doc.pdfUrl, '_blank', 'noopener,noreferrer');
+            else toast.error('Failed to download PDF');
+        } finally {
+            setPdfBusyId(null);
+        }
+    };
+
+    const applyFilters = () => {
+        setAppliedStatus(status);
+        setApplied(true);
+    };
     const clearFilters = () => {
         setCompanyDebtorId(null);
         setStatus('APPROVED');
+        setAppliedStatus('APPROVED');
         setApplied(false);
     };
 
@@ -484,16 +563,14 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
             cell: ({ row }) => {
                 const st = row.original.priceMismatchStatus || '';
                 const cls =
-                    st === 'POSTED'
-                        ? 'bg-green-100 text-green-700'
-                        : st === 'APPROVED'
-                          ? 'bg-blue-100 text-blue-700'
-                          : st === 'REJECTED'
-                            ? 'bg-red-100 text-red-700'
-                            : 'bg-amber-100 text-amber-700';
+                    st === 'APPROVED'
+                        ? 'bg-blue-100 text-blue-700'
+                        : st === 'NOT_APPLICABLE'
+                          ? 'bg-gray-200 text-gray-700'
+                          : 'bg-amber-100 text-amber-700';
                 return (
                     <span className={`rounded px-2 py-0.5 text-xs font-semibold ${cls}`}>
-                        {STATUS_LABEL[st] || st || 'N/A'}
+                        {STATUS_LABEL[st] || st.replace(/_/g, ' ') || 'N/A'}
                     </span>
                 );
             },
@@ -517,16 +594,39 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
             header: () => <div>Actions</div>,
             cell: ({ row }) => {
                 const id = row.original.id || row.original.creditNoteId;
+                const busy = !!id && pdfBusyId === id;
                 return (
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        className="flex items-center gap-1"
-                        disabled={!id}
-                        onClick={() => setDetailId(id || null)}
-                    >
-                        <Eye className="h-3.5 w-3.5" /> View
-                    </Button>
+                    <div className="flex items-center gap-1">
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className="flex items-center gap-1"
+                            disabled={!id}
+                            onClick={() => setDetailId(id || null)}
+                        >
+                            <Eye className="h-3.5 w-3.5" /> View
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 w-8 p-0"
+                            title="View PDF"
+                            disabled={!id || busy}
+                            onClick={() => handleViewPdf(row.original)}
+                        >
+                            <FileText className="h-4 w-4 text-blue-600" />
+                        </Button>
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-8 w-8 p-0"
+                            title="Download PDF"
+                            disabled={!id || busy}
+                            onClick={() => handleDownloadPdf(row.original)}
+                        >
+                            <Download className="h-4 w-4 text-green-700" />
+                        </Button>
+                    </div>
                 );
             },
         },
@@ -568,10 +668,7 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
                         <SelectPopover
                             title="status"
                             selectedValue={status}
-                            options={['PENDING', 'APPROVED', 'REJECTED', 'PROCESSING', 'POSTED'].map((s) => ({
-                                value: s,
-                                label: s,
-                            }))}
+                            options={STATUS_FILTER_OPTIONS}
                             onSelect={(val) => setStatus((val as PriceMismatchStatus) || 'APPROVED')}
                         />
                     </div>
@@ -803,7 +900,12 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
                                 </div>
                                 <div>
                                     <Label className="text-xs text-muted-foreground">Status</Label>
-                                    <div>{detail?.priceMismatchStatus || 'N/A'}</div>
+                                    <div>
+                                        {detail?.priceMismatchStatus
+                                            ? STATUS_LABEL[detail.priceMismatchStatus] ||
+                                              detail.priceMismatchStatus.replace(/_/g, ' ')
+                                            : 'N/A'}
+                                    </div>
                                 </div>
                             </div>
                             {detail?.priceMismatchReason ? (
@@ -832,6 +934,20 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
                         </div>
                     </DialogDescription>
                     <DialogFooter>
+                        <Button
+                            variant="outline"
+                            disabled={!detail || pdfBusyId === (detail?.id || detail?.creditNoteId)}
+                            onClick={() => detail && handleViewPdf(detail)}
+                        >
+                            <FileText className="mr-1 h-4 w-4" /> View PDF
+                        </Button>
+                        <Button
+                            variant="outline"
+                            disabled={!detail || pdfBusyId === (detail?.id || detail?.creditNoteId)}
+                            onClick={() => detail && handleDownloadPdf(detail)}
+                        >
+                            <Download className="mr-1 h-4 w-4" /> Download
+                        </Button>
                         <Button variant="outline" onClick={() => setDetailId(null)}>
                             Close
                         </Button>

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useRouter } from 'next/router';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { Label } from '@/components/ui/label';
 import {
     Box,
     Plus,
@@ -610,90 +611,123 @@ const NSTIndex = () => {
                     totalRowCount={totalRowCount}
                 >
                     <div className="flex items-center justify-between">
-                        <div className="flex w-full flex-wrap items-center gap-2">
-                            <SelectPopover
-                                title="stock location"
-                                onlyTitle="Company / DC"
-                                selectedValue={stockLocation || null}
-                                options={locationOptions}
-                                onSelect={(v) => onLocationChange(v || '')}
-                                disabled={isStoreUser || isWarehouseUser}
-                                selectClass="!max-w-[220px]"
-                            />
-                            {!isStoreUser && !stockLocation ? (
+                        <div className="flex w-full flex-wrap items-end gap-2">
+                            <div className="space-y-1">
+                                <Label>Stock Location</Label>
                                 <SelectPopover
-                                    title="warehouse"
-                                    selectedValue={warehouseFilter || null}
-                                    options={warehouseOptions}
-                                    onSelect={(v) => onWarehouseChange(v || '')}
-                                    disabled={isWarehouseUser}
-                                    selectClass="!max-w-[200px]"
+                                    title="stock location"
+                                    onlyTitle="Company / DC"
+                                    selectedValue={stockLocation || null}
+                                    options={locationOptions}
+                                    onSelect={(v) => onLocationChange(v || '')}
+                                    disabled={isStoreUser || isWarehouseUser}
+                                    selectClass="!max-w-[220px]"
                                 />
+                            </div>
+                            {!isStoreUser && !stockLocation ? (
+                                <div className="space-y-1">
+                                    <Label>Warehouse</Label>
+                                    <SelectPopover
+                                        title="warehouse"
+                                        selectedValue={warehouseFilter || null}
+                                        options={warehouseOptions}
+                                        onSelect={(v) => onWarehouseChange(v || '')}
+                                        disabled={isWarehouseUser}
+                                        selectClass="!max-w-[200px]"
+                                    />
+                                </div>
                             ) : null}
-                            <SelectPopover
-                                title="product"
-                                selectedValue={filters.companyStockDetailId || null}
-                                options={(products || []).map((p) => ({
-                                    value: p.id,
-                                    label: `${p.description} (${p.itemCode})`,
-                                }))}
-                                onSelect={(v) => setFilters({ ...filters, companyStockDetailId: v || '' })}
-                                onSearch={setProductSearch}
-                                selectClass="!max-w-[220px]"
-                            />
-                            <Input
-                                placeholder="Search NST by product..."
-                                value={filters.search}
-                                onChange={(e) => setFilters({ ...filters, search: e.target.value })}
-                                onKeyDown={(e) => e.key === 'Enter' && applyFilters()}
-                                className="!max-w-sm"
-                            />
-                            <SelectPopover
-                                title="status"
-                                selectedValue={filters.status || null}
-                                options={STATUS_FILTER_OPTIONS}
-                                onSelect={(v) => setFilters({ ...filters, status: v || '' })}
-                            />
-                            <SelectPopover
-                                title="type"
-                                selectedValue={filters.dispositionType || null}
-                                options={NST_DISPOSITION_TYPES.map((t) => ({ value: t, label: t.replace(/_/g, ' ') }))}
-                                onSelect={(v) => setFilters({ ...filters, dispositionType: v || '' })}
-                            />
-                            <SelectPopover
-                                title="approval status"
-                                selectedValue={filters.approvalStatus || null}
-                                options={NST_APPROVAL_STATUSES.map((s) => ({ value: s, label: s }))}
-                                onSelect={(v) => setFilters({ ...filters, approvalStatus: v || '' })}
-                            />
-                            <Input
-                                type="date"
-                                title="Expiry from"
-                                value={filters.expiryFrom || ''}
-                                onChange={(e) => setFilters({ ...filters, expiryFrom: e.target.value })}
-                                className="!max-w-[150px]"
-                            />
-                            <Input
-                                type="date"
-                                title="Expiry to"
-                                value={filters.expiryTo || ''}
-                                onChange={(e) => setFilters({ ...filters, expiryTo: e.target.value })}
-                                className="!max-w-[150px]"
-                            />
-                            <Input
-                                type="date"
-                                title="Created from"
-                                value={filters.dateFrom || ''}
-                                onChange={(e) => setFilters({ ...filters, dateFrom: e.target.value })}
-                                className="!max-w-[150px]"
-                            />
-                            <Input
-                                type="date"
-                                title="Created to"
-                                value={filters.dateTo || ''}
-                                onChange={(e) => setFilters({ ...filters, dateTo: e.target.value })}
-                                className="!max-w-[150px]"
-                            />
+                            <div className="space-y-1">
+                                <Label>Product</Label>
+                                <SelectPopover
+                                    title="product"
+                                    selectedValue={filters.companyStockDetailId || null}
+                                    options={(products || []).map((p) => ({
+                                        value: p.id,
+                                        label: `${p.description} (${p.itemCode})`,
+                                    }))}
+                                    onSelect={(v) => setFilters({ ...filters, companyStockDetailId: v || '' })}
+                                    onSearch={setProductSearch}
+                                    selectClass="!max-w-[220px]"
+                                />
+                            </div>
+                            <div className="space-y-1">
+                                <Label>Search</Label>
+                                <Input
+                                    placeholder="Search NST by product..."
+                                    value={filters.search}
+                                    onChange={(e) => setFilters({ ...filters, search: e.target.value })}
+                                    onKeyDown={(e) => e.key === 'Enter' && applyFilters()}
+                                    className="!max-w-sm"
+                                />
+                            </div>
+                            <div className="space-y-1">
+                                <Label>Status</Label>
+                                <SelectPopover
+                                    title="status"
+                                    selectedValue={filters.status || null}
+                                    options={STATUS_FILTER_OPTIONS}
+                                    onSelect={(v) => setFilters({ ...filters, status: v || '' })}
+                                />
+                            </div>
+                            <div className="space-y-1">
+                                <Label>Type</Label>
+                                <SelectPopover
+                                    title="type"
+                                    selectedValue={filters.dispositionType || null}
+                                    options={NST_DISPOSITION_TYPES.map((t) => ({ value: t, label: t.replace(/_/g, ' ') }))}
+                                    onSelect={(v) => setFilters({ ...filters, dispositionType: v || '' })}
+                                />
+                            </div>
+                            {/* <div className="space-y-1">
+                                <Label>Approval Status</Label>
+                                <SelectPopover
+                                    title="approval status"
+                                    selectedValue={filters.approvalStatus || null}
+                                    options={NST_APPROVAL_STATUSES.map((s) => ({ value: s, label: s }))}
+                                    onSelect={(v) => setFilters({ ...filters, approvalStatus: v || '' })}
+                                />
+                            </div> */}
+                            <div className="space-y-1">
+                                <Label>Expiry From</Label>
+                                <Input
+                                    type="date"
+                                    title="Expiry from"
+                                    value={filters.expiryFrom || ''}
+                                    onChange={(e) => setFilters({ ...filters, expiryFrom: e.target.value })}
+                                    className="!max-w-[150px]"
+                                />
+                            </div>
+                            <div className="space-y-1">
+                                <Label>Expiry To</Label>
+                                <Input
+                                    type="date"
+                                    title="Expiry to"
+                                    value={filters.expiryTo || ''}
+                                    onChange={(e) => setFilters({ ...filters, expiryTo: e.target.value })}
+                                    className="!max-w-[150px]"
+                                />
+                            </div>
+                            <div className="space-y-1">
+                                <Label>Created From</Label>
+                                <Input
+                                    type="date"
+                                    title="Created from"
+                                    value={filters.dateFrom || ''}
+                                    onChange={(e) => setFilters({ ...filters, dateFrom: e.target.value })}
+                                    className="!max-w-[150px]"
+                                />
+                            </div>
+                            <div className="space-y-1">
+                                <Label>Created To</Label>
+                                <Input
+                                    type="date"
+                                    title="Created to"
+                                    value={filters.dateTo || ''}
+                                    onChange={(e) => setFilters({ ...filters, dateTo: e.target.value })}
+                                    className="!max-w-[150px]"
+                                />
+                            </div>
                             <FilterActionButtons
                                 onApplyFilters={applyFilters}
                                 onClearClick={clearFilters}
