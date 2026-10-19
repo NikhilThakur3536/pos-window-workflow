@@ -419,5 +419,4 @@ const AislePicklist = ({ initialOrderId }: { initialOrderId?: string }) => {
         </PageLoader>
     );
 };
-
 export default AislePicklist;
