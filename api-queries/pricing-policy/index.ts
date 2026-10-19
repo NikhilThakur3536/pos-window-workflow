@@ -199,23 +199,33 @@ export interface PricingMatrixResolveItem {
     companyStockPricingId?: string;
     companyStockPricingTypeId?: string;
     quantity: number;
+    freeQuantity?: number;
+    isFree?: boolean;
     unitPrice?: number;
     discount?: number;
     discountPercentage?: number;
     isDiscountOverride?: boolean;
     isPriceOverride?: boolean;
     originalUnitPrice?: number;
+    salesOrderItemId?: string;
+    description?: string;
 }
 
 export interface PricingMatrixResolvePayload {
     /** 'ALL' | 'POS' | 'ACCOUNT_SALE' */
     transactionType: string;
     companyDebtorId?: string;
+    buyer?: { companyDebtorId?: string };
     companyWarehouseId?: string | null;
     userId?: string;
     groupId?: string;
     discountAmount?: number;
     items: PricingMatrixResolveItem[];
+    promotionId?: string;
+    promotionApplications?: any[];
+    freeItemOffers?: any[];
+    linkedSalesOrderId?: string;
+    salesOrderId?: string;
 }
 
 export interface PricingMatrixResolvedRule {

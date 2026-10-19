@@ -1025,6 +1025,10 @@ const StandardDocumentView = ({ data, company, items, type }: any) => {
   const discountAmount = toNumber(data?.discountAmount);
   const vatTotal = toNumber(data?.taxAmount ?? data?.vatAmount);
   const grandTotal = toNumber(data?.totalIncl ?? data?.grandTotal ?? data?.totalPrice);
+  const totalLineDiscount = items.reduce(
+    (sum: number, it: any) => sum + toNumber(it?.discount ?? it?.discountAmount ?? it?.lineDiscount ?? 0),
+    0,
+  );
 
   return (
     <div className="invoice-print-root">
@@ -1150,11 +1154,17 @@ const StandardDocumentView = ({ data, company, items, type }: any) => {
             <div>BRANCH: {company?.bankBranchCode}</div>
           </div>
 
-          <div className="totals">
+           <div className="totals">
             <div className="total-row">
               <span>Subtotal (Exclusive)</span>
               <strong>{formatMoney(subtotalExclusive)}</strong>
             </div>
+            {totalLineDiscount > 0 && (
+              <div className="total-row">
+                <span>Total Savings</span>
+                <strong>-{formatMoney(totalLineDiscount)}</strong>
+              </div>
+            )}
             {discountAmount > 0 && (
               <div className="total-row">
                 <span>Discount</span>

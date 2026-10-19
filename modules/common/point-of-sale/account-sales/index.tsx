@@ -2175,7 +2175,7 @@ const AccountSales = () => {
         return hasDocumentDiscount || hasLineOverride;
     }, [cartItems, invoiceDiscountPercentage, appliedPromotionDiscount, loyaltyPointRes]);
 
-    const checkDiscountOverride = async () => {
+    const checkPricingMatrixOverrides = async () => {
         const debtorId = form.getValues('companyDebtorId');
         const items = cartItemsRef.current;
         if (!debtorId || !items.length) {
@@ -2185,16 +2185,11 @@ const AccountSales = () => {
         }
 
         try {
-            const response = await pricingMatrixMutation.mutateAsync({
-                transactionType: 'ACCOUNT_SALE',
-                companyDebtorId: debtorId,
-                ...(authUser?.warehouseId ? { companyWarehouseId: authUser.warehouseId } : {}),
-                ...(authUser?.id ? { userId: authUser.id } : {}),
-                ...(authUser?.companyUserGroups?.[0]?.groupId
-                    ? { groupId: authUser.companyUserGroups[0].groupId }
-                    : {}),
-                discountAmount: items.reduce((sum, item) => sum + (item.discount || 0), 0),
-                items: items.map((item) => ({
+            const evaluationDiscount = typeof evaluation?.totalDiscount === 'number' ? evaluation.totalDiscount : 0;
+            const evaluationPromotionId = evaluationOffer?.promotionId || evaluationApplications[0]?.promotionId;
+
+            const cartItemsForResolve = items.flatMap((item) => [
+                {
                     companyStockDetailId: item.id,
                     ...(item.companyStockPricingId ? { companyStockPricingId: item.companyStockPricingId } : {}),
                     ...(item.companyStockPricingTypeId
@@ -2208,12 +2203,53 @@ const AccountSales = () => {
                     ...(item.selectedPricing?.priceInclusive !== undefined
                         ? { originalUnitPrice: item.selectedPricing.priceInclusive }
                         : {}),
+                    ...(item.salesOrderItemId ? { salesOrderItemId: item.salesOrderItemId } : {}),
+                },
+            ]);
+
+            const rewardLinesForResolve = (evaluation?.freeItemOffers ?? []).flatMap((offer) =>
+                offer.rewardItems.map((reward) => ({
+                    companyStockDetailId: reward.companyStockDetailId,
+                    ...(reward.companyStockPricingId ? { companyStockPricingId: reward.companyStockPricingId } : {}),
+                    ...(reward.companyStockPricingTypeId
+                        ? { companyStockPricingTypeId: reward.companyStockPricingTypeId }
+                        : {}),
+                    quantity: 0,
+                    freeQuantity: reward.freeQuantity,
+                    isFree: true,
+                    unitPrice: reward.unitPrice || 0,
+                    discount: reward.discountAmount || 0,
                 })),
+            );
+
+            const resolveItems = [...cartItemsForResolve, ...rewardLinesForResolve];
+
+            const response = await pricingMatrixMutation.mutateAsync({
+                transactionType: 'ACCOUNT_SALE',
+                companyDebtorId: debtorId,
+                buyer: { companyDebtorId: debtorId },
+                ...(authUser?.warehouseId ? { companyWarehouseId: authUser.warehouseId } : {}),
+                ...(authUser?.id ? { userId: authUser.id } : {}),
+                ...(authUser?.companyUserGroups?.[0]?.groupId
+                    ? { groupId: authUser.companyUserGroups[0].groupId }
+                    : {}),
+                discountAmount: items.reduce((sum, item) => sum + (item.discount || 0), 0) + evaluationDiscount,
+                items: resolveItems,
+                ...(evaluationPromotionId ? { promotionId: evaluationPromotionId } : {}),
+                ...(evaluationApplications.length
+                    ? { promotionApplications: evaluationApplications as any }
+                    : {}),
+                ...(evaluation?.freeItemOffers?.length
+                    ? { freeItemOffers: evaluation.freeItemOffers as any }
+                    : {}),
+                ...(sourceSaleOrderId ? { linkedSalesOrderId: sourceSaleOrderId, salesOrderId: sourceSaleOrderId } : {}),
             });
-            const required = (response?.requiredActions || []).includes('ACCOUNT_SALE_DISCOUNT_OVERRIDE');
-            hasDiscountOverrideRef.current = required;
-            setHasDiscountOverride(required);
-            return required;
+            const requiredActions = response?.requiredActions || [];
+            const hasQuantityOverrideRequired = requiredActions.includes('ACCOUNT_SALE_QUANTITY_OVERRIDE');
+            const hasDiscountOverrideRequired = requiredActions.includes('ACCOUNT_SALE_DISCOUNT_OVERRIDE');
+            hasDiscountOverrideRef.current = hasDiscountOverrideRequired || hasQuantityOverrideRequired;
+            setHasDiscountOverride(hasDiscountOverrideRequired || hasQuantityOverrideRequired);
+            return hasDiscountOverrideRequired || hasQuantityOverrideRequired;
         } catch {
             hasDiscountOverrideRef.current = false;
             setHasDiscountOverride(false);
@@ -2230,7 +2266,7 @@ const AccountSales = () => {
         }
 
         const timer = setTimeout(() => {
-            void checkDiscountOverride();
+            void checkPricingMatrixOverrides();
         }, 200);
 
         return () => clearTimeout(timer);
@@ -2238,9 +2274,13 @@ const AccountSales = () => {
         cartItems,
         companyDebtorId,
         hasPricingOverride,
-        invoiceDiscountPercentage,
+        evaluation,
+        evaluationApplications,
+        evaluationOffer,
         appliedPromotionDiscount,
         loyaltyPointRes,
+        authUser,
+        sourceSaleOrderId,
     ]);
     // --------------------------------------- END DISCOUNT / PRICE OVERRIDE ---------------------------------------
 
@@ -3885,7 +3925,7 @@ const AccountSales = () => {
             }
         }
 
-        await checkDiscountOverride();
+        await checkPricingMatrixOverrides();
 
         // When the pricing matrix flags a discount / price override (or the quantity
         // recommendation flags a quantity override) the operator must type an override

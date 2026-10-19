@@ -537,7 +537,7 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
 
     const goodsTotal = toNumber(data?.goodsTotal);
     const totalTax = toNumber(data?.totalTaxAmount ?? data?.taxAmount);
-    const discountAmount = toNumber(data?.discountAmount);
+    const discountAmount = toNumber(data?.DebtorInvoicingOrderItems?.[0]?.discount || data?.discountAmount );
     const subtotalExclusive = data?.invoiceInclusive ? goodsTotal - totalTax : goodsTotal;
     const grandTotal = data?.invoiceInclusive ? goodsTotal : goodsTotal + totalTax;
 

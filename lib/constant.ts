@@ -101,8 +101,8 @@ export const SYSTEM_MODULES = {
             //   REPLENISHMENT_APPROVE       -> APPROVAL (CREATE)
             //   REPLENISHMENT_CONVERT       -> CONVERSION (CREATE)
             code: '50560',
-            POLICIES: { code: '50523' },
-            SAVED_RUNS: { code: '50524' },
+            POLICIES: { code: '50562' },
+            SAVED_RUNS: { code: '50561' },
             APPROVAL: { code: '50525' },
             CONVERSION: { code: '50526' },
         },
