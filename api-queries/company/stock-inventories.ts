@@ -157,10 +157,6 @@ export const stockInventoryBaseSchema = z.object({
     expiryDate: z.string().optional(),
     lastRestockDate: z.string().optional(),
     lastSaleDate: z.string().optional(),
-    lastPhysicalCount: z.number().optional(),
-    lastVariance: z.number().optional(),
-    lastPhysicalCountDate: z.string().optional(),
-    remarks: z.string().optional(),
 
     stockOnHand: z.number().int().min(0, 'Invalid Stock On Hand'),
     reservedStock: z.number().int().min(0, 'Invalid Reserved Stock'),

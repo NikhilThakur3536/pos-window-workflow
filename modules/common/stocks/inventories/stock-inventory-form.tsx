@@ -28,7 +28,6 @@ import { cleanDataPayload } from '@/utils/helpers';
 import { StockDetails, useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
 import SelectPopover from '@/components/select-popover';
 import { Separator } from '@/components/ui/separator';
-import { Textarea } from '@/components/ui/textarea';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { useEffect } from 'react';
 
@@ -88,14 +87,6 @@ const StockInventoryForm = ({
 
             unitCost: editData?.unitCost || 0,
             totalValue: editData?.totalValue || 0,
-
-            // Physical Stock fields
-            lastPhysicalCountDate: editData?.lastPhysicalCountDate
-                ? moment(editData.lastPhysicalCountDate).format('YYYY-MM-DD')
-                : '',
-            lastPhysicalCount: editData?.lastPhysicalCount || 0,
-            lastVariance: editData?.lastVariance || 0,
-            remarks: editData?.remarks || '',
 
             ...(editData
                 ? { companyStockInventoryId: editData.id }
@@ -372,22 +363,14 @@ const StockInventoryForm = ({
                                         name="reservedStock"
                                         render={({ field }) => (
                                             <FormItem className="gap-1">
-                                                <Label className="gap-1 text-xs">
-                                                    Reserved Stock <MandatoryField parentFontSize />
-                                                </Label>
+                                                <Label className="gap-1 text-xs">Reserved Stock</Label>
                                                 <FormControl>
                                                     <Input
                                                         type="number"
+                                                        readOnly
                                                         {...field}
                                                         value={field.value ?? ''}
-                                                        onChange={(e) => {
-                                                            const value = isNaN(e.target.valueAsNumber)
-                                                                ? 0
-                                                                : e.target.valueAsNumber;
-
-                                                            field.onChange(value);
-                                                        }}
-                                                        className="h-7 text-xs"
+                                                        className="h-7 cursor-default bg-gray-100 text-xs"
                                                     />
                                                 </FormControl>
                                                 <FormMessage className="text-[10px]" />
@@ -515,104 +498,6 @@ const StockInventoryForm = ({
                                             </FormItem>
                                         )}
                                     />
-                                </div>
-
-                                <div className="grid grid-cols-3 items-start gap-3">
-                                    <div className="col-span-3">
-                                        <Separator className="my-2" />
-                                        <div className="font-semibold underline">Physical Stock</div>
-                                    </div>
-
-                                    <FormField
-                                        control={control}
-                                        name="lastPhysicalCount"
-                                        render={({ field }) => (
-                                            <FormItem className="gap-1">
-                                                <Label className="gap-1 text-xs">Physical Count</Label>
-                                                <FormControl>
-                                                    <Input
-                                                        type="number"
-                                                        min={0}
-                                                        {...field}
-                                                        value={field.value ?? ''}
-                                                        onChange={(e) =>
-                                                            // valueAsNumber is NaN only when the input is
-                                                            // empty. A truthiness check would turn a
-                                                            // deliberate 0 into '' and blank the field.
-                                                            field.onChange(
-                                                                Number.isNaN(e.target.valueAsNumber)
-                                                                    ? ''
-                                                                    : e.target.valueAsNumber,
-                                                            )
-                                                        }
-                                                        className="h-7 text-xs"
-                                                    />
-                                                </FormControl>
-                                                <FormMessage className="text-[10px]" />
-                                            </FormItem>
-                                        )}
-                                    />
-
-                                    <FormField
-                                        control={control}
-                                        name="lastVariance"
-                                        render={({ field }) => (
-                                            <FormItem className="gap-1">
-                                                <Label className="gap-1 text-xs">Variance</Label>
-                                                <FormControl>
-                                                    <Input
-                                                        type="number"
-                                                        {...field}
-                                                        value={field.value ?? ''}
-                                                        onChange={(e) =>
-                                                            field.onChange(
-                                                                Number.isNaN(e.target.valueAsNumber)
-                                                                    ? ''
-                                                                    : e.target.valueAsNumber,
-                                                            )
-                                                        }
-                                                        className="h-7 text-xs"
-                                                    />
-                                                </FormControl>
-                                                <FormMessage className="text-[10px]" />
-                                            </FormItem>
-                                        )}
-                                    />
-
-                                    <FormField
-                                        control={control}
-                                        name="lastPhysicalCountDate"
-                                        render={({ field }) => (
-                                            <FormItem className="gap-1">
-                                                <Label className="gap-1 text-xs">Physical Count Date</Label>
-                                                <FormControl>
-                                                    <Input type="date" {...field} className="h-7 text-xs" />
-                                                </FormControl>
-                                                <FormMessage className="text-[10px]" />
-                                            </FormItem>
-                                        )}
-                                    />
-
-                                    <div className="col-span-3">
-                                        <FormField
-                                            control={control}
-                                            name="remarks"
-                                            render={({ field }) => (
-                                                <FormItem className="gap-1">
-                                                    <Label htmlFor="remarks" className="text-xs">
-                                                        Remarks
-                                                    </Label>
-                                                    <FormControl>
-                                                        <Textarea
-                                                            {...field}
-                                                            className="border-input h-12 rounded-md border bg-white text-xs"
-                                                        />
-                                                    </FormControl>
-                                                    <FormMessage className="!-mt-2 !text-xs" />
-                                                </FormItem>
-                                            )}
-                                        />
-                                    </div>
                                 </div>
                             </div>
 
