@@ -75,6 +75,11 @@ const ViewAccountSalesInvoice = () => {
                     <>
                         <div>{row.getValue('invoiceNumber') || 'N/A'}</div>
                         <div>{invoiceDate ? moment(invoiceDate).format('Do MMM, YY') : 'N/A'}</div>
+                        {row.original.isPriceMismatchCreditNoteGenerated ? (
+                            <span className="mt-1 inline-block rounded bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
+                                Price-Mismatch Credit Note Created
+                            </span>
+                        ) : null}
                     </>
                 );
             },

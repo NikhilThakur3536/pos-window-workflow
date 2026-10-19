@@ -741,6 +741,7 @@ const PriceMismatchCreditNoteModule = ({ moduleCode }: PriceMismatchModuleProps)
                     onClose={() => setInvoicePickerOpen(false)}
                     companyDebtorId={companyDebtorId}
                     onSelectAccountSale={handleInvoiceSelected as any}
+                    priceMismatchMode
                 />
             )}
 

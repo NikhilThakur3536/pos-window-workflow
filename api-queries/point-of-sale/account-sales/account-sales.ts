@@ -109,6 +109,8 @@ export interface AccountSalesDetails extends AccountSaleCreateSchema {
     createdAt: string;
     updatedAt?: string;
     notSynced?: boolean;
+    isPriceMismatchCreditNoteGenerated?: boolean;
+    canCreatePriceMismatchCredit?: boolean;
 }
 
 export interface GetAccountSaleResponse {

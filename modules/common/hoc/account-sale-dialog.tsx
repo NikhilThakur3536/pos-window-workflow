@@ -8,6 +8,7 @@ import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import moment from 'moment';
 import { Eye } from 'lucide-react';
+import { toast } from 'sonner';
 import {
     AccountSaleInvoiceType,
     AccountSalesDetails,
@@ -21,9 +22,17 @@ interface AccountSaleDialogProps {
     onClose: () => void;
     onSelectAccountSale: (accountSale: AccountSalesDetails) => void;
     companyDebtorId: string;
+    /** Restrict invoice selection to invoices that may receive a price-mismatch credit note. */
+    priceMismatchMode?: boolean;
 }
 
-export function AccountSaleDialog({ isOpen, onClose, onSelectAccountSale, companyDebtorId }: AccountSaleDialogProps) {
+export function AccountSaleDialog({
+    isOpen,
+    onClose,
+    onSelectAccountSale,
+    companyDebtorId,
+    priceMismatchMode = false,
+}: AccountSaleDialogProps) {
     const initialFilters = {
         search: '',
     };
@@ -54,7 +63,16 @@ export function AccountSaleDialog({ isOpen, onClose, onSelectAccountSale, compan
             key: 'invoiceNumber',
             label: 'Invoice Number',
             className: 'hidden md:table-cell',
-            render: (row: AccountSalesDetails) => row.invoiceNumber || '--',
+            render: (row: AccountSalesDetails) => (
+                <div className="space-y-1">
+                    <div>{row.invoiceNumber || '--'}</div>
+                    {row.isPriceMismatchCreditNoteGenerated ? (
+                        <span className="inline-block rounded bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
+                            Price-Mismatch Credit Note Created
+                        </span>
+                    ) : null}
+                </div>
+            ),
         },
         {
             key: 'invoiceDate',
@@ -134,11 +152,19 @@ export function AccountSaleDialog({ isOpen, onClose, onSelectAccountSale, compan
     }, [isOpen]);
 
     const handleSelectAndClose = () => {
-        if (selectedASInModal) {
-            onSelectAccountSale(selectedASInModal);
-            onClose();
+        if (!selectedASInModal) return;
+        if (priceMismatchMode && selectedASInModal.canCreatePriceMismatchCredit === false) {
+            toast.error('Price-mismatch credit note cannot be created for this invoice.');
+            return;
         }
+        onSelectAccountSale(selectedASInModal);
+        onClose();
     };
+
+    const rows = (accountSales?.data?.rows || []).map((row) => ({
+        ...row,
+        disabled: priceMismatchMode && row.canCreatePriceMismatchCredit === false,
+    }));
 
     return (
         <>
@@ -166,13 +192,18 @@ export function AccountSaleDialog({ isOpen, onClose, onSelectAccountSale, compan
                             <div className="h-full overflow-y-auto">
                                 <ListOnlyTable
                                     columns={debtorColumns}
-                                    data={accountSales?.data?.rows || []}
+                                    data={rows}
                                     onRowClick={setSelectedASInModal}
                                     selectedRowKey={selectedASInModal?.id}
                                     rowKeyExtractor={(row) => row.id}
                                     pagination={pagination}
                                     setPagination={setPagination}
                                     totalCount={accountSales?.data?.count}
+                                    disabledRows={
+                                        priceMismatchMode
+                                            ? 'Price-mismatch credit note cannot be created for this invoice.'
+                                            : ''
+                                    }
                                 />
                             </div>
                         </div>

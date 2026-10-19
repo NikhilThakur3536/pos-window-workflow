@@ -76,6 +76,7 @@ export interface CreditNotesDetails extends CreditNoteCreateSchema {
     createdAt: string;
     updatedAt?: string;
     notSynced?: boolean;
+    creditNoteType?: 'STANDARD' | 'PRICE_MISMATCH';
 }
 
 export interface GetCreditNoteResponse {

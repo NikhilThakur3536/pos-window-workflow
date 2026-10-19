@@ -78,6 +78,11 @@ const CreditNote = () => {
                     <>
                         <div>{row.original.creditNoteNumber || 'N/A'}</div>
                         <div>{creditNoteDate ? moment(creditNoteDate).format('Do MMM, YY') : 'N/A'}</div>
+                        {row.original.creditNoteType === 'PRICE_MISMATCH' ? (
+                            <span className="mt-1 inline-block rounded bg-amber-100 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
+                                Price Mismatch
+                            </span>
+                        ) : null}
                     </>
                 );
             },
