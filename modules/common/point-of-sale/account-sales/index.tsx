@@ -51,7 +51,7 @@
 // } from '@/api-queries/point-of-sale/account-sales/types';
 // import { UserDetails } from '@/api-queries/user';
 // import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
-// import { AppliedPromotionDetails, useAutoApplyPromotion, useValidatePromotion } from '@/api-queries/promotions';
+// import { AppliedPromotionDetails, EvaluatePromotionData, useEvaluatePromotion, EvaluatePromotionFreeItemOffer, useAutoApplyPromotion, useValidatePromotion } from '@/api-queries/promotions';
 // import { PromotionDialog } from '../../hoc/promotion-dialog';
 // import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
 // import { COLOR_CODES_FOR_INVOICE_FORMS } from '@/lib/constant';
@@ -146,6 +146,12 @@
 //     const [appliedPromotion, setAppliedPromotion] = useState<AppliedPromotionDetails | null>(null);
 //     const [appliedPromotionDiscount, setAppliedPromotionDiscount] = useState<number | 0>(0);
 
+    // Promotion evaluation state
+    const [promotionEvaluation, setPromotionEvaluation] = useState<EvaluatePromotionData | null>(null);
+    const [isPromotionEvaluating, setIsPromotionEvaluating] = useState(false);
+    const [freeRewardSelected, setFreeRewardSelected] = useState<EvaluatePromotionFreeItemOffer | null>(null);
+
+
 //     // ----------------- Modals Start -----------------
 
 //     const [isProductSelectionOpen, setIsProductSelectionOpen] = useState(false);
@@ -203,6 +209,9 @@
 //               : watch('invoiceInclusive') === 'Yes';
 
 //     const { mutate: autoApplyPromotions, isPending: isApplyPromotionPending } = useAutoApplyPromotion();
+
+    const { mutate: evaluatePromotion, isPending: isPromotionEvaluating } = useEvaluatePromotion();
+
 //     const { mutate: validatePromotion, isPending: isValidatePromotionPending } = useValidatePromotion();
 
 //     const handleSelectProduct = async (product: StockDetails, companyStockPrice: CartItemPricingType | null) => {

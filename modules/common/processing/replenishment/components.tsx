@@ -7,6 +7,9 @@ import { useDebtorList } from '@/api-queries/debtor';
 import { debtorGroupLabel, useGetDebtorGroups } from '@/api-queries/debtor/company-debtor-group';
 import { useGetWarehouses } from '@/api-queries/warehouse';
 import { ReplenishmentPolicy } from '@/api-queries/replenishment';
+import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
+import { hasPermission } from '@/components/permission-guards';
+import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import { cn } from '@/lib/utils';
 import {
     ReplenishmentScope,
@@ -18,14 +21,40 @@ import {
 
 const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-// Shared header tabs: Recommendations / Saved Runs / Policy Settings.
-export const ReplenishmentTabs = ({ active }: { active: 'recommendations' | 'policies' | 'history' }) => {
-    const activeIndex = { recommendations: 0, history: 1, policies: 2 }[active];
+export const REPLENISHMENT_TAB_HREFS = {
+    recommendations: '/processing/replenishment',
+    history: '/processing/replenishment/history',
+    policies: '/processing/replenishment/policies',
+    automation: '/processing/replenishment/automation',
+} as const;
+
+export type ReplenishmentTabId = keyof typeof REPLENISHMENT_TAB_HREFS;
+
+// Shared header tabs: Recommendations / Saved Runs / Policy Settings / Automation.
+// The Automation tab is only rendered for the users that may see the automation
+// module in the menu, so a user never lands on an access-denied screen.
+export const ReplenishmentTabs = ({ active }: { active: ReplenishmentTabId }) => {
+    const userGroupPermissions = useUsersPermissions();
+    const showAutomation = hasPermission(
+        userGroupPermissions,
+        SYSTEM_MODULES.PROCESSING.REPLENISHMENT_RECOMMENDATIONS.AUTOMATION.code,
+        [SYSTEM_PERMISSIONS.SHOW_IN_MENU],
+    );
+
     const tabs = [
-        { label: 'Recommendations', href: '/processing/replenishment' },
-        { label: 'Saved Runs', href: '/processing/replenishment/history' },
-        { label: 'Policy Settings', href: '/processing/replenishment/policies' },
+        { id: 'recommendations' as const, label: 'Recommendations', href: REPLENISHMENT_TAB_HREFS.recommendations },
+        { id: 'history' as const, label: 'Saved Runs', href: REPLENISHMENT_TAB_HREFS.history },
+        { id: 'policies' as const, label: 'Policy Settings', href: REPLENISHMENT_TAB_HREFS.policies },
+        ...(showAutomation
+            ? [{ id: 'automation' as const, label: 'Automation', href: REPLENISHMENT_TAB_HREFS.automation }]
+            : []),
     ];
+
+    const activeIndex = Math.max(
+        tabs.findIndex((tab) => tab.id === active),
+        0,
+    );
+
     return (
         <nav className="flex items-center gap-4 border-b">
             {tabs.map((tab, i) => (

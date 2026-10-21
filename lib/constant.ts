@@ -100,9 +100,13 @@ export const SYSTEM_MODULES = {
             //   REPLENISHMENT_POLICY_MANAGE -> POLICIES (CREATE/UPDATE/DELETE)
             //   REPLENISHMENT_APPROVE       -> APPROVAL (CREATE)
             //   REPLENISHMENT_CONVERT       -> CONVERSION (CREATE)
+            //   REPLENISHMENT_AUTOMATION    -> AUTOMATION (READ) — schedules + history,
+            //                                   AUTOMATION (CREATE) — create / edit /
+            //                                   enable / disable / retry
             code: '50560',
             POLICIES: { code: '50562' },
             SAVED_RUNS: { code: '50561' },
+            AUTOMATION: { code: '50563' },
             APPROVAL: { code: '50525' },
             CONVERSION: { code: '50526' },
         },

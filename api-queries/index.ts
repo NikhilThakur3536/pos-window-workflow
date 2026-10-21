@@ -1864,6 +1864,13 @@ export const apiUrls = {
         approve: { url: '/api/company/replenishment/approve', method: 'post' },
         conversionPayload: { url: '/api/company/replenishment/conversionPayload', method: 'post' },
     },
+    replenishmentAutomation: {
+        save: { url: '/api/company/replenishment/automation/save', method: 'post' },
+        all: { url: '/api/company/replenishment/automation/all', method: 'post' },
+        get: { url: '/api/company/replenishment/automation/get', method: 'post' },
+        history: { url: '/api/company/replenishment/automation/history', method: 'post' },
+        retry: { url: '/api/company/replenishment/automation/retry', method: 'post' },
+    },
     replenishmentPolicy: {
         create: { url: '/api/company/replenishmentPolicy/create', method: 'post' },
         resolve: { url: '/api/company/replenishmentPolicy/resolve', method: 'post' },

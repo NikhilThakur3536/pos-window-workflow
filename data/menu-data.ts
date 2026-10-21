@@ -114,6 +114,13 @@ export const getMenuData = (
         hasPermission(userGroupPermissions, key, [SYSTEM_PERMISSIONS.SHOW_IN_MENU]);
     const isAnyMenuPermission = (...keys: string[]) => keys.some((key) => isMenuPermission(key));
 
+    // Replenishment automation is configured by company / admin users only.
+    // Store (debtor) and warehouse logins keep their existing permitted order screens.
+    const canSeeAutomationMenu =
+        authUserType !== 'COMPANY-DEBTOR-USER' &&
+        authUserType !== 'WAREHOUSE-USER' &&
+        isMenuPermission(SYSTEM_MODULES.PROCESSING.REPLENISHMENT_RECOMMENDATIONS.AUTOMATION.code);
+
     const CASH_OFFICE_SUBMENU_CODES = [
         SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.code,
         SYSTEM_MODULES.OPERATIONS.CASH_OFFICE.DASHBOARD.code,
@@ -500,7 +507,8 @@ export const getMenuData = (
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.REPLENISHMENT_RECOMMENDATIONS.code) ||
                           isMenuPermission(SYSTEM_MODULES.PROCESSING.REPLENISHMENT_RECOMMENDATIONS.POLICIES.code) ||
-                          isMenuPermission(SYSTEM_MODULES.PROCESSING.REPLENISHMENT_RECOMMENDATIONS.SAVED_RUNS.code)
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.REPLENISHMENT_RECOMMENDATIONS.SAVED_RUNS.code) ||
+                          canSeeAutomationMenu
                               ? [
                                     {
                                         label: 'Replenishment Recommendations',
@@ -536,6 +544,15 @@ export const getMenuData = (
                                                           label: 'Policy Settings',
                                                           href: '/processing/replenishment/policies',
                                                           icon: Settings2,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(canSeeAutomationMenu
+                                                ? [
+                                                      {
+                                                          label: 'Automation',
+                                                          href: '/processing/replenishment/automation',
+                                                          icon: CalendarClock,
                                                       },
                                                   ]
                                                 : []),
@@ -1605,7 +1622,8 @@ export const getMenuData = (
                               : []),
                           ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.REPLENISHMENT_RECOMMENDATIONS.code) ||
                           isMenuPermission(SYSTEM_MODULES.PROCESSING.REPLENISHMENT_RECOMMENDATIONS.POLICIES.code) ||
-                          isMenuPermission(SYSTEM_MODULES.PROCESSING.REPLENISHMENT_RECOMMENDATIONS.SAVED_RUNS.code)
+                          isMenuPermission(SYSTEM_MODULES.PROCESSING.REPLENISHMENT_RECOMMENDATIONS.SAVED_RUNS.code) ||
+                          canSeeAutomationMenu
                               ? [
                                     {
                                         label: 'Replenishment Recommendations',
@@ -1641,6 +1659,15 @@ export const getMenuData = (
                                                           label: 'Policy Settings',
                                                           href: '/processing/replenishment/policies',
                                                           icon: Settings2,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(canSeeAutomationMenu
+                                                ? [
+                                                      {
+                                                          label: 'Automation',
+                                                          href: '/processing/replenishment/automation',
+                                                          icon: CalendarClock,
                                                       },
                                                   ]
                                                 : []),
