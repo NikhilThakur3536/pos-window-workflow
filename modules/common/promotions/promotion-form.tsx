@@ -48,7 +48,7 @@ interface PromotionFormProps {
 //     BMF / BIAGDPT / BIAGDVT use the row's required quantity, the rest mirror the
 //     header quantityToBuy;
 //   - progressiveLevel is NONE and no progressiveScale is sent.
-const EXACT_PAYLOAD_TYPE_CODES = ['SP', 'B1G1', 'BIAGDPT', 'BIAGDVT', 'BMF'];
+const EXACT_PAYLOAD_TYPE_CODES = ['SP', 'B1G1', 'BIAGDPT', 'BIAGDVT', 'BMF', 'BXGCF', 'BIAGDPB'];
 
 const toNumber = (value: unknown) => (typeof value === 'number' && !Number.isNaN(value) ? value : Number(value) || 0);
 
@@ -125,6 +125,18 @@ const buildExactPromotionPayload = (
             payload.quantityToBuy = totalQuantity;
             payload.totalToPay = Number(computedTotal.toFixed(2));
         }
+    } else if (promotionCode === 'BXGCF') {
+        // BXGCF: Buy X Get Cheapest Free (Buy 2 Get 1, Buy 3 Get 1)
+        payload.quantityToBuy = toNumber(values.quantityToBuy);
+        payload.freeQuantity = 1;
+        payload.rewardSelectionRule = 'CHEAPEST' satisfies RewardSelectionRule;
+        payload.offerType = 'BUY_X_GET_CHEAPEST_FREE' satisfies OfferType;
+    } else if (promotionCode === 'BIAGDPB') {
+        // BIAGDPB: Buy Any Get Discount Percent on second item at 50%
+        payload.quantityToBuy = toNumber(values.quantityToBuy);
+        payload.discountPercent = toNumber(values.discountPercent);
+        payload.rewardSelectionRule = 'CHEAPEST' satisfies RewardSelectionRule;
+        payload.offerType = 'BUY_X_GET_Y_PERCENT' satisfies OfferType;
     }
 
     // Reward items are handed over free. B1G1 sizes them from the header free quantity;
