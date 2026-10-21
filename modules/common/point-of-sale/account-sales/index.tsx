@@ -147,9 +147,9 @@
 //     const [appliedPromotionDiscount, setAppliedPromotionDiscount] = useState<number | 0>(0);
 
     // Promotion evaluation state
-    const [promotionEvaluation, setPromotionEvaluation] = useState<EvaluatePromotionData | null>(null);
-    const [isPromotionEvaluating, setIsPromotionEvaluating] = useState(false);
-    const [freeRewardSelected, setFreeRewardSelected] = useState<EvaluatePromotionFreeItemOffer | null>(null);
+    // const [promotionEvaluation, setPromotionEvaluation] = useState<EvaluatePromotionData | null>(null);
+    // const [isPromotionEvaluating, setIsPromotionEvaluating] = useState(false);
+    // const [freeRewardSelected, setFreeRewardSelected] = useState<EvaluatePromotionFreeItemOffer | null>(null);
 
 
 //     // ----------------- Modals Start -----------------
