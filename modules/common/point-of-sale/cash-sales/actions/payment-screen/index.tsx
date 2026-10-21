@@ -969,6 +969,9 @@ export default function PaymentScreen({
     // Result of the server-side promotion evaluation for the whole cart. When present it is
     // the source of truth for the promotion discount and the free-item offers.
     const [evaluateData, setEvaluateData] = useState<EvaluatePromotionData | null>(null);
+    const [skippedLines, setSkippedLines] = useState<Array<{ lineKey: string; reason: string; stockDispositionId?: string }>>(
+        [],
+    );
 
     const promotionDiscount = useMemo(() => {
         if (evaluateData) return Number(evaluateData.totalDiscount) || 0;
@@ -1245,6 +1248,12 @@ export default function PaymentScreen({
                 ...(item.selectedPricing?.companyStockPricingTypeId
                     ? { companyStockPricingTypeId: item.selectedPricing.companyStockPricingTypeId }
                     : {}),
+                ...(item.stockDispositionId
+                    ? {
+                        stockDispositionId: item.stockDispositionId,
+                        stockDispositionVersion: item.stockDispositionVersion,
+                      }
+                    : {}),
             })) ?? [],
         [cartItems],
     );
@@ -1275,6 +1284,9 @@ export default function PaymentScreen({
             {
                 onSuccess: (data) => {
                     setEvaluateData(data?.data ?? null);
+                    if (data?.data?.skippedLines) {
+                        setSkippedLines(data.data.skippedLines);
+                    }
                 },
                 onError: () => {
                     setEvaluateData(null);

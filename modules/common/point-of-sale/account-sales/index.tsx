@@ -1792,6 +1792,9 @@ const AccountSales = () => {
     const { mutate: evaluatePromotions } = useEvaluatePromotion();
     const evaluateRequestIdRef = useRef(0);
     const [evaluation, setEvaluation] = useState<EvaluatePromotionData | null>(null);
+    const [skippedLines, setSkippedLines] = useState<Array<{ lineKey: string; reason: string; stockDispositionId?: string }>>(
+        [],
+    );
 
     function useDocumentForm(asType: keyof typeof accountSaleSchemaMap) {
         const schema = accountSaleSchemaMap[asType];
@@ -1931,6 +1934,12 @@ const AccountSales = () => {
                 ...(item.companyStockPricingTypeId
                     ? { companyStockPricingTypeId: item.companyStockPricingTypeId }
                     : {}),
+                ...(item.stockDispositionId
+                    ? {
+                        stockDispositionId: item.stockDispositionId,
+                        stockDispositionVersion: item.stockDispositionVersion ?? 1,
+                      }
+                    : {}),
             })),
         [cartItems],
     );
@@ -1957,6 +1966,9 @@ const AccountSales = () => {
                     onSuccess: (data) => {
                         if (requestId !== evaluateRequestIdRef.current) return;
                         setEvaluation(data?.data ?? null);
+                        if (data?.data?.skippedLines) {
+                            setSkippedLines(data.data.skippedLines);
+                        }
                     },
                     onError: () => {
                         if (requestId !== evaluateRequestIdRef.current) return;

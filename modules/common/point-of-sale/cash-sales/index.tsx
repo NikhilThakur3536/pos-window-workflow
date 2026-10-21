@@ -54,7 +54,7 @@ import { UserDetails } from '@/api-queries/user';
 import SupervisorLogin from '../../hoc/supervisor-login';
 import BarcodeScanner from '../../hoc/bar-code-scanner';
 import { LoyaltyPointRedemptionDetails } from '@/api-queries/loyalty';
-import { AppliedPromotionDetails, EvaluatePromotionData } from '@/api-queries/promotions';
+import { AppliedPromotionDetails, EvaluatePromotionData, useEvaluatePromotion, EvaluatePromotionFreeItemOffer } from '@/api-queries/promotions';
 import { getApplicableDiscount } from '@/api-queries/quantity-wise-discount';
 import {
     getStockDispositionById,
@@ -381,6 +381,8 @@ export default function POSScreen() {
     // Promotions Variables
     const [appliedPromotion, setAppliedPromotion] = useState<AppliedPromotionDetails | null>(null);
     const [appliedPromotionDiscount, setAppliedPromotionDiscount] = useState<number | 0>(0);
+    const { mutate: evaluatePromotion, isPending: isEvaluatingPromotion } = useEvaluatePromotion();
+
 
     // ----------------- Modals End -----------------
 

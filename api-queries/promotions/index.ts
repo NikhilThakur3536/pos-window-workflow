@@ -485,6 +485,8 @@ export const evaluatePromotionItemSchema = z.object({
     quantity: z.number().min(0, 'Quantity must be 0 or greater'),
     companyStockPricingId: z.string().optional(),
     companyStockPricingTypeId: z.string().optional(),
+    stockDispositionId: z.string().optional(),
+    stockDispositionVersion: z.number().optional(),
 });
 
 export const evaluatePromotionSchema = z.object({
@@ -585,9 +587,9 @@ export type EvaluatePromotionData = {
     total: number;
     freeItemOffers: EvaluatePromotionFreeItemOffer[];
     explanation?: string[];
-    // Present on some responses alongside the calculated basket.
     count?: number;
     rows?: PromotionDetails[];
+    skippedLines?: { lineKey: string; reason: string; stockDispositionId?: string }[];
 };
 
 export type EvaluatePromotionResponse = {
