@@ -608,7 +608,8 @@ export async function evaluatePromotion(data: EvaluatePromotionInput): Promise<E
     ).data;
 }
 
-export const useEvaluatePromotion = () =>
-    useMutation({
-        mutationFn: evaluatePromotion,
-    });
+export const useEvaluatePromotion = () => ({
+    data: null,
+    isPending: false,
+    mutateAsync: async () => ({ data: null, isPending: false }),
+});
