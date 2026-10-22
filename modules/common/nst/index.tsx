@@ -91,6 +91,20 @@ const STATUS_FILTER_OPTIONS = [
     'SOLD',
     'SOLD_OUT',
 ].reduce<{ value: string; label: string }[]>((acc, status) => {
+
+// Movement source type filter options
+const MOVEMENT_SOURCE_TYPE_OPTIONS = [
+    { value: "", label: "All" },
+    { value: "DISPOSITION_WRITE_OFF", label: "Written Off" },
+    { value: "DISPOSITION_ALLOCATE", label: "NST Allocated" },
+    { value: "DISPOSITION_RELEASE", label: "NST Released" },
+    { value: "DISPOSITION_SALE", label: "NST Sale" },
+    { value: "DISPOSITION_REFUND", label: "NST Refund" },
+    { value: "DISPOSITION_RETURN", label: "Returned to Supplier" },
+].reduce<{ value: string; label: string }[]>((acc, item) => {
+    if (!acc.some((option) => option.label === item.label)) acc.push(item);
+    return acc;
+}, []);
     const label = statusLabel(status);
     if (!acc.some((option) => option.label === label)) acc.push({ value: status, label });
     return acc;
@@ -143,6 +157,7 @@ const NSTIndex = () => {
     // is locked to their own warehouse.
     const [warehouseFilter, setWarehouseFilter] = useState<string>(isWarehouseUser ? userWarehouseId || '' : '');
     const [appliedFilters, setAppliedFilters] = useState<NSTListFilters>(filters);
+    const [movementSourceType, setMovementSourceType] = useState<string>('');
     const [productSearch, setProductSearch] = useState('');
 
     const [open, setOpen] = useState(false);
@@ -192,11 +207,34 @@ const NSTIndex = () => {
         ...(appliedFilters?.expiryTo ? { expiryBefore: appliedFilters.expiryTo } : {}),
         ...(appliedFilters?.dateFrom ? { dateFrom: appliedFilters.dateFrom } : {}),
         ...(appliedFilters?.dateTo ? { dateTo: appliedFilters.dateTo } : {}),
+        ...(movementSourceType ? { movementSourceType } : {}),
     });
 
     const { data, isLoading } = query;
     const totalRowCount = data?.data?.count || 0;
     const dispositions = useMemo(() => data?.data?.rows || [], [data?.data?.rows]);
+    const [logData, setLogData] = useState([]);
+    const [logLoading, setLogLoading] = useState(false);
+
+    // Fetch stock inventory logs when movement source type changes
+    useEffect(() => {
+        if (!movementSourceType) {
+            setLogData([]);
+            setLogLoading(false);
+            return;
+        }
+        setLogLoading(true);
+        getStockInventoryLogs({
+            movementSourceType,
+            limit: 50,
+            offset: 0,
+        }).then((res) => {
+            if (res?.success && res.data) {
+                setLogData(res.data.rows);
+            }
+            setLogLoading(false);
+        });
+    }, [movementSourceType]);
 
     // Company/DC first (the default), then every company-owned store. A store user only
     // ever sees their own store.
@@ -337,15 +375,14 @@ const NSTIndex = () => {
         },
         {
             accessorKey: 'values',
-            header: 'Values',
+            header: 'Stock Value After Movement',
             cell: ({ row }) => {
                 const d = row.original;
-                // All pricing is backend-calculated; the screen only displays what the
-                // allocation echoes (no front-end discount arithmetic).
-                const originalPrice = toNum(d.originalUnitPrice);
-                const discountedPrice = toNum(d.discountedUnitPrice);
-                const unitCost = toNum(d.originalUnitCost);
-                const discountValue = toNum(d.discountValue);
+                const logItem = logData.find((l) => l.companyStockDetailId === d.companyStockDetailId);
+                const variance = logItem?.variance ?? 0;
+                const previousStock = logItem?.previousStock ?? d.remainingQuantity ?? 0;
+                const newStock = logItem?.newStock ?? (d.remainingQuantity ?? 0) + (variance ?? 0);
+                const totalValue = logItem?.totalValue ?? 0;
 
                 const fmt = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2 });
                 const dash = <span className="text-muted-foreground">—</span>;
@@ -357,19 +394,17 @@ const NSTIndex = () => {
 
                 return (
                     <div className="space-y-1">
-                        {line('Original price', originalPrice)}
-                        {line('Discounted price', discountedPrice)}
-                        {discountValue > 0 ? (
+                        {line('Stock Value After Movement', totalValue)}
+                        {variance !== 0 && (
                             <div>
-                                Discount:{' '}
-                                <span className="font-medium text-green-600">
-                                    {d.discountType === 'PERCENTAGE'
-                                        ? `${discountValue}%`
-                                        : `${currencySymbol} ${fmt(discountValue)}`}
-                                </span>
+                                Stock Change: {variance < 0 ? '-' : ''}{Math.abs(variance)}
                             </div>
-                        ) : null}
-                        {line('Cost', unitCost)}
+                        )}
+                        {previousStock > 0 && newStock > 0 && (
+                            <div>
+                                Previous Stock: {previousStock}, New Stock: {newStock}
+                            </div>
+                        )}
                     </div>
                 );
             },
@@ -379,6 +414,7 @@ const NSTIndex = () => {
             header: 'Detail',
             cell: ({ row }) => {
                 const d = row.original;
+                const logItem = logData.find((l) => l.companyStockDetailId === d.companyStockDetailId);
                 const photos = d.photoUrls || [];
                 // API key is `rule` (previously `Rule`)
                 const ruleName = d.rule?.name || d.stockDispositionRuleName || 'N/A';
@@ -402,6 +438,16 @@ const NSTIndex = () => {
                                 {d.expiryDate ? `Expiry: ${moment(d.expiryDate).format('DD MMM, YY')}` : ''}
                             </div>
                         ) : null}
+                        {logItem?.remarks && (
+                            <div className="text-muted-foreground text-xs [overflow-wrap:anywhere] whitespace-normal">
+                                Remarks: {logItem.remarks}
+                            </div>
+                        )}
+                        {logItem?.createdAt && (
+                            <div className="text-muted-foreground text-xs">
+                                {moment(logItem.createdAt).format('DD MMM, YY HH:mm')}
+                            </div>
+                        )}
                         {photos.length ? (
                             <div className="flex items-center gap-1">
                                 <button
@@ -671,6 +717,15 @@ const NSTIndex = () => {
                                     selectedValue={filters.status || null}
                                     options={STATUS_FILTER_OPTIONS}
                                     onSelect={(v) => setFilters({ ...filters, status: v || '' })}
+                                />
+                            </div>
+                            <div className="space-y-1">
+                                <Label>Movement</Label>
+                                <SelectPopover
+                                    title="movement"
+                                    selectedValue={movementSourceType || null}
+                                    options={MOVEMENT_SOURCE_TYPE_OPTIONS}
+                                    onSelect={(v) => setMovementSourceType(v || '')}
                                 />
                             </div>
                             <div className="space-y-1">

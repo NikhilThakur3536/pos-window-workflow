@@ -25,6 +25,9 @@ export type FilterProps = {
     endDate?: string;
     warehouseId?: string;
     companyDebtorId?: string;
+    sourceType?: string;
+    movementSourceType?: string;
+    transactionType?: string;
 };
 
 export interface StockInventoryLogDetails {

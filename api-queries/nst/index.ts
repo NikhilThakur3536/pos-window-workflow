@@ -28,6 +28,16 @@ export type NSTScopeType = (typeof NST_SCOPE_TYPES)[number];
 export const NST_SOURCE_TYPES = ['MANUAL', 'AUTOMATIC'] as const;
 export type NSTSourceType = (typeof NST_SOURCE_TYPES)[number];
 
+export const NST_DISPOSITION_SOURCE_TYPES = [
+    'DISPOSITION_WRITE_OFF',
+    'DISPOSITION_ALLOCATE',
+    'DISPOSITION_RELEASE',
+    'DISPOSITION_SALE',
+    'DISPOSITION_REFUND',
+    'DISPOSITION_RETURN',
+] as const;
+export type NSTDispositionSourceType = (typeof NST_DISPOSITION_SOURCE_TYPES)[number];
+
 export const NST_RULE_STATUSES = ['ACTIVE', 'INACTIVE'] as const;
 export type NSTRuleStatus = (typeof NST_RULE_STATUSES)[number];
 
@@ -541,6 +551,7 @@ export interface NSTListFilters {
     expiryTo?: string;
     dateFrom?: string;
     dateTo?: string;
+    movementSourceType?: string;
 }
 
 export async function getStockDispositions(props: GetStockDispositionProps): Promise<GetStockDispositionListResponse> {

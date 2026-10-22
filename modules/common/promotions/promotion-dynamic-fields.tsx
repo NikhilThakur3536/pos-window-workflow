@@ -290,11 +290,25 @@ const PromotionDynamicFields = ({
                       <NumberField control={control} name="quantityToBuy" label="Quantity to buy" readOnly />
                   )
                 : type.requiresQuantityToBuy && (
-                      <NumberField control={control} name="quantityToBuy" label="Quantity to buy" />
+                      <NumberField
+                          control={control}
+                          name="quantityToBuy"
+                          label={type.code === 'BIAGDPB' ? 'Full-price quantity' : 'Quantity to buy'}
+                      />
                   )}
             {type.requiresFreeQuantity && <NumberField control={control} name="freeQuantity" label="Free quantity" />}
             {type.requiresDiscountPercent && (
-                <NumberField control={control} name="discountPercent" label="% Discount" />
+                <NumberField
+                    control={control}
+                    name="discountPercent"
+                    label={type.code === 'BIAGDPB' ? 'Discount % (cheaper item)' : '% Discount'}
+                />
+            )}
+            {type.code === 'BIAGDPB' && (
+                <div className="col-span-3 text-[11px] text-gray-600">
+                    Full-price quantity counts only the items paid in full. For buy 2, get 50% off the
+                    cheaper item, enter 1 and 50: one full-price item plus one item at 50%.
+                </div>
             )}
             {type.requiresDiscountValue && (
                 <NumberField control={control} name="discountValue" label="Discount value" />

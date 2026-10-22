@@ -11,15 +11,21 @@ import { Plus, Trash2 } from 'lucide-react';
 import { Input } from '@/components/ui/input';
 import { useAuthUser } from '@/stores/auth-user.store';
 
-// Buy-X-Get-Y reward items (e.g. B1G1). The reward item is handed over free, so every
-// line added here is marked isFree. For "buy 1 get 1 of the same item" add the same
-// product that was added to the qualifying items.
-interface RewardItemsSelection {
+// Second item grid for Buy-X-Get-Y promotions.
+// - Buy-X-Get-Y free (e.g. B1G1): every line here is handed over free and marked isFree.
+// - Buy-X-Get-Y percent (BIAGDPB): the line is sold at the promotion percentage, so it
+//   keeps a normal quantity and is NOT marked free.
+interface RewardItemsSelectionProps {
     watch: UseFormWatch<PromotionCreateSchema | PromotionUpdateSchema>;
     setValue: UseFormSetValue<PromotionCreateSchema | PromotionUpdateSchema>;
+    isDiscountedItems?: boolean;
 }
 
-const RewardItemsSelection = ({ watch, setValue }: RewardItemsSelection) => {
+const RewardItemsSelection = ({
+    watch,
+    setValue,
+    isDiscountedItems = false,
+}: RewardItemsSelectionProps) => {
     const isOnline = useNetworkStore((state) => state?.online);
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
     const [isProductSelectionOpen, setIsProductSelectionOpen] = useState(false);
@@ -59,7 +65,8 @@ const RewardItemsSelection = ({ watch, setValue }: RewardItemsSelection) => {
             price: product.priceInclusive ?? defaultPricing?.priceInclusive,
             priceExclusive: product.priceExclusive ?? defaultPricing?.priceExclusive,
             quantity: 1,
-            isFree: true,
+            // BIAGDPB's second item is discounted, not free; only free offers carry the flag.
+            ...(isDiscountedItems ? {} : { isFree: true }),
             companyTaxRateId: product.companyTaxRateId || undefined,
         };
 
@@ -75,6 +82,9 @@ const RewardItemsSelection = ({ watch, setValue }: RewardItemsSelection) => {
 
     const handleUpdateQuantity = (index: number, quantity: number) => {
         const currentItems = [...(rewardItems || [])];
+        // Discounted items are normal basket lines: only whole quantities of 1 or more.
+        // Free rewards keep the legacy 0-or-more behaviour.
+        if (isDiscountedItems && (!Number.isInteger(quantity) || quantity < 1)) return;
         currentItems[index] = { ...currentItems[index], quantity };
         setValue('rewardItems', currentItems as PromotionCreateSchema['rewardItems']);
     };
@@ -87,7 +97,7 @@ const RewardItemsSelection = ({ watch, setValue }: RewardItemsSelection) => {
                         <th className="w-1/4 p-1 px-2 text-left font-medium">Code</th>
                         <th className="w-2/4 p-1 px-2 text-left font-medium">Description</th>
                         <th className="p-1 px-2 text-left font-medium">Value (incl.)</th>
-                        <th className="p-1 px-2 text-left font-medium">Free Qty</th>
+                        <th className="p-1 px-2 text-left font-medium">{isDiscountedItems ? 'Qty' : 'Free Qty'}</th>
                         <th className="w-10 p-1 px-2 text-right font-medium">
                             <Button
                                 type="button"
@@ -100,7 +110,7 @@ const RewardItemsSelection = ({ watch, setValue }: RewardItemsSelection) => {
                                 }}
                             >
                                 <Plus className="h-3 w-3" />
-                                Add Reward
+                                {isDiscountedItems ? 'Add Item' : 'Add Reward'}
                             </Button>
                         </th>
                     </tr>
@@ -110,7 +120,11 @@ const RewardItemsSelection = ({ watch, setValue }: RewardItemsSelection) => {
                     {!rewardItems || rewardItems.length === 0 ? (
                         <tr>
                             <td colSpan={5} className="p-4 text-center">
-                                <p className="text-xs text-gray-500 italic">No reward items added yet</p>
+                                <p className="text-xs text-gray-500 italic">
+                                    {isDiscountedItems
+                                        ? 'No discounted items added yet'
+                                        : 'No reward items added yet'}
+                                </p>
                                 <Button
                                     type="button"
                                     className="mt-2 rounded bg-blue-600 px-3 py-1 text-xs text-white hover:bg-blue-700"
@@ -119,7 +133,7 @@ const RewardItemsSelection = ({ watch, setValue }: RewardItemsSelection) => {
                                         setIsProductSelectionOpen(true);
                                     }}
                                 >
-                                    Add Reward Items
+                                    {isDiscountedItems ? 'Add Discounted Items' : 'Add Reward Items'}
                                 </Button>
                             </td>
                         </tr>
@@ -136,10 +150,17 @@ const RewardItemsSelection = ({ watch, setValue }: RewardItemsSelection) => {
                                     <Input
                                         type="number"
                                         step={1}
-                                        min={0}
+                                        min={isDiscountedItems ? 1 : 0}
                                         className="h-5 w-20 text-[11px]"
                                         value={item.quantity || 0}
-                                        onChange={(e) => handleUpdateQuantity(index, e.target.valueAsNumber || 0)}
+                                        onChange={(e) =>
+                                            handleUpdateQuantity(
+                                                index,
+                                                isDiscountedItems
+                                                    ? e.target.valueAsNumber
+                                                    : e.target.valueAsNumber || 0,
+                                            )
+                                        }
                                     />
                                 </td>
                                 <td className="p-1 px-2 text-right">

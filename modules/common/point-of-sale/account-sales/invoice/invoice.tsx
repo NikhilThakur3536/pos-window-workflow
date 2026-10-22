@@ -543,6 +543,9 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
 
     const totalQuantity =
         data?.totalQuantity ?? items.reduce((sum, it) => sum + toNumber(it?.quantity), 0);
+    const totalFreeQuantity =
+        toNumber(data?.totalFreeQuantity) ||
+        items.reduce((sum, it) => sum + toNumber(it?.freeQuantity), 0);
 
     // Payment / tender breakdown. The API returns a `paymentSummary` object plus
     // a `payments` array (one entry per tender used) — e.g.:
@@ -671,6 +674,10 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
         .invoice-print-root .center {
           text-align: center;
           white-space: nowrap;
+        }
+        .invoice-print-root .free-tag {
+          font-size: 9px;
+          font-weight: 700;
         }
         .invoice-print-root .footer-area {
           position: absolute;
@@ -835,6 +842,11 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
             {items.map((it: any, idx: number) => {
               const stock = it?.CompanyStockDetail ?? {};
               const qty = toNumber(it?.quantity);
+              const freeQty = toNumber(it?.freeQuantity);
+              const isFreeLine = freeQty > 0 || !!it?.isFree;
+              // Free reward lines are stored with quantity 0 and their units in
+              // freeQuantity, so the invoice must show freeQuantity as the Qty.
+              const displayQty = qty + freeQty;
               // NST lines are sold at the backend's discounted price, so selectedPricing (the normal
               // retail price, e.g. 500 excl / 575 incl) must not be shown. Use BE's taxable amount.
               const priceExcl = it?.stockDispositionId
@@ -844,19 +856,22 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
                 : (it?.selectedPricing?.priceExclusive ?? (qty ? toNumber(it?.taxableAmount) / qty : toNumber(it?.price)));
               const packLabel =
                 stock?.packDescription ||
-                (stock?.packSize ? `${stock.packSize} x` : qty ? `${formatNumber(qty, 0)} x` : '');
+                (stock?.packSize ? `${stock.packSize} x` : displayQty ? `${formatNumber(displayQty, 0)} x` : '');
 
               return (
                 <tr key={it?.id ?? idx}>
                   <td>{stock?.itemCode ?? ''}</td>
                   <td>{it?.description ?? stock?.description ?? ''}</td>
                   <td>{packLabel}</td>
-                  <td className="num">{formatNumber(qty)}</td>
+                  <td className="num">
+                    {formatNumber(displayQty)}
+                    {isFreeLine ? <span className="free-tag"> FREE</span> : null}
+                  </td>
                   <td className="num">{formatNumber(priceExcl)}</td>
                   <td className="num">{formatNumber(it?.discount)}</td>
                   <td className="num">{formatNumber(it?.taxAmount ?? it?.vatAmount)}</td>
                   <td className="num">{formatNumber(it?.lineTotal)}</td>
-                  <td className="center">{it?.isFree ? '*P*' : ''}</td>
+                  <td className="center">{isFreeLine ? 'FREE' : ''}</td>
                 </tr>
               );
             })}
@@ -881,7 +896,10 @@ const AccountSalesInvoice = ({ printData }: AccountSalesInvoiceProps) => {
             </div>
             <div className="footer-row">
               <div>Inv. Disc% {data?.invoiceDiscountPercentage ?? 0}</div>
-              <div>No. of Items {formatNumber(totalQuantity, 0)}</div>
+              <div>
+                No. of Items {formatNumber(totalQuantity, 0)}
+                {totalFreeQuantity ? ` + ${formatNumber(totalFreeQuantity, 0)} free` : ''}
+              </div>
             </div>
           </div>
 

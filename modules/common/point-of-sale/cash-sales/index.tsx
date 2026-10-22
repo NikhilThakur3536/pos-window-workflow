@@ -1467,18 +1467,20 @@ export default function POSScreen() {
             const evaluationPromotion = promotionEvaluation?.freeItemOffers?.[0];
             const rewardLines: CashSaleCreateSchema['items'] = promotionEvaluation
                 ? (promotionEvaluation.freeItemOffers ?? []).flatMap((offer) =>
-                      offer.rewardItems.map((reward) => ({
-                          companyStockDetailId: reward.companyStockDetailId,
-                          companyStockPricingId: reward.companyStockPricingId || '',
-                          companyTaxRateId: reward.companyTaxRateId,
-                          ...(reward.description ? { description: reward.description } : {}),
-                          quantity: 0,
-                          freeQuantity: reward.freeQuantity,
-                          isFree: true,
-                          unitPrice: reward.unitPrice,
-                          discount: reward.discountAmount,
-                          lineTotal: 0,
-                      })),
+                      offer.rewardItems
+                          .filter((reward) => reward.isFree || (reward.freeQuantity || 0) > 0)
+                          .map((reward) => ({
+                              companyStockDetailId: reward.companyStockDetailId,
+                              companyStockPricingId: reward.companyStockPricingId || '',
+                              companyTaxRateId: reward.companyTaxRateId,
+                              ...(reward.description ? { description: reward.description } : {}),
+                              quantity: 0,
+                              freeQuantity: reward.freeQuantity,
+                              isFree: true,
+                              unitPrice: reward.unitPrice,
+                              discount: reward.discountAmount,
+                              lineTotal: 0,
+                          })),
                   )
                 : [];
             const effectivePromotionDiscount = promotionEvaluation

@@ -132,9 +132,12 @@ const buildExactPromotionPayload = (
         payload.rewardSelectionRule = 'CHEAPEST' satisfies RewardSelectionRule;
         payload.offerType = 'BUY_X_GET_CHEAPEST_FREE' satisfies OfferType;
     } else if (promotionCode === 'BIAGDPB') {
-        // BIAGDPB: Buy Any Get Discount Percent on second item at 50%
+        // BIAGDPB: Buy Any Get Discount Percent on the cheapest second item.
+        // quantityToBuy counts full-price items only (1 = one full-price item plus one
+        // discounted item, i.e. "buy 2, get 50% off the cheaper").
         payload.quantityToBuy = toNumber(values.quantityToBuy);
         payload.discountPercent = toNumber(values.discountPercent);
+        payload.qualifyingItemsRule = 'ANY';
         payload.rewardSelectionRule = 'CHEAPEST' satisfies RewardSelectionRule;
         payload.offerType = 'BUY_X_GET_Y_PERCENT' satisfies OfferType;
     }
@@ -142,12 +145,27 @@ const buildExactPromotionPayload = (
     // Reward items are handed over free. B1G1 sizes them from the header free quantity;
     // any other offer type keeps the row's own quantity. Sent whenever present so an
     // update always carries the complete rewardItems array.
-    const rewardItems = (values.rewardItems || []).map((item) => ({
-        companyStockDetailId: item.companyStockDetailId,
-        quantity: promotionCode === 'B1G1' ? (freeQuantity > 0 ? freeQuantity : 1) : Number(item.quantity) || 1,
-        isFree: true,
-        ...(item.companyTaxRateId ? { companyTaxRateId: item.companyTaxRateId } : {}),
-    }));
+    //
+    // BIAGDPB is different: the second item is not free, it is sold at a percentage
+    // discount (e.g. buy 2, get 50% off the cheaper item). Its "Discounted Items" rows
+    // therefore carry normal quantities and must NOT be sent with isFree: true.
+    const discountedItemsPromotion = promotionCode === 'BIAGDPB';
+    const rewardItems = (values.rewardItems || []).map((item) => {
+        const rowQuantity = Number(item.quantity) || 1;
+        return {
+            companyStockDetailId: item.companyStockDetailId,
+            quantity:
+                promotionCode === 'B1G1'
+                    ? freeQuantity > 0
+                        ? freeQuantity
+                        : 1
+                    : discountedItemsPromotion
+                      ? Math.max(1, Math.trunc(rowQuantity))
+                      : rowQuantity,
+            ...(discountedItemsPromotion ? {} : { isFree: true }),
+            ...(item.companyTaxRateId ? { companyTaxRateId: item.companyTaxRateId } : {}),
+        };
+    });
     if (rewardItems.length > 0) payload.rewardItems = rewardItems;
 
     return payload;
@@ -278,6 +296,8 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
     // offer, so there is no common header and the Create action is blocked until the
     // bundle engine supports it.
     const selectedPromotionCode = selectedPromotion?.code;
+    // BIAGDPB's second grid holds items sold at a percentage discount, not free gifts.
+    const isDiscountedItems = selectedPromotionCode === 'BIAGDPB';
     const qualifyingItemsRule = watch('qualifyingItemsRule');
     const watchedQualifyingItems = watch('qualifyingItems');
     const qualifyingItemsCount = (watchedQualifyingItems || []).length;
@@ -330,6 +350,42 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
         if (bmfMultiAny) {
             toast.error('Multiple alternative BMF items are not supported yet');
             return;
+        }
+
+        // BIAGDPB is "Buy X, get Y% off the cheaper item". The engine expects whole
+        // full-price quantities and a whole percentage (1-100); reject anything else on
+        // the client so the form never sends values the backend will reject.
+        if (selectedPromotion?.code === 'BIAGDPB') {
+            const quantityToBuy = Number(values.quantityToBuy);
+            if (!Number.isInteger(quantityToBuy) || quantityToBuy < 1) {
+                form.setError('quantityToBuy', {
+                    type: 'manual',
+                    message: 'Enter a whole number greater than 0',
+                });
+                toast.error('Quantity to buy must be a whole number greater than 0');
+                return;
+            }
+
+            const discountPercent = Number(values.discountPercent);
+            if (!Number.isInteger(discountPercent) || discountPercent < 1 || discountPercent > 100) {
+                form.setError('discountPercent', {
+                    type: 'manual',
+                    message: 'Enter a whole number from 1 to 100',
+                });
+                toast.error('Discount percentage must be a whole number from 1 to 100');
+                return;
+            }
+
+            const invalidDiscountedItem = (values.rewardItems || []).some((item) => {
+                const quantity = Number(item.quantity);
+                return !Number.isInteger(quantity) || quantity < 1;
+            });
+            if (invalidDiscountedItem) {
+                toast.error('Discounted item quantities must be whole numbers greater than 0');
+                return;
+            }
+
+            form.clearErrors(['quantityToBuy', 'discountPercent']);
         }
 
         // Offer-type promotions (SP / B1G1 / BIAGDPT / BIAGDVT / BMF) need the exact
@@ -827,6 +883,7 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
 
                                         {(selectedPromotion?.requiresRewardItems ||
                                             selectedPromotion?.code === 'B1G1' ||
+                                            isDiscountedItems ||
                                             (isEditing && hasRewardItems)) && (
                                             <div className="shrink-0 overflow-hidden rounded-md border border-gray-200">
                                                 <div className="border-b border-gray-200">
@@ -834,13 +891,20 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                                         <div className="flex items-center gap-2">
                                                             <ShoppingCart className="h-4 w-4 text-green-600" />
                                                             <h2 className="text-sm font-semibold text-gray-900">
-                                                                Reward Items (Free)
+                                                                {isDiscountedItems ? 'Discounted Items' : 'Reward Items (Free)'}
                                                             </h2>
                                                         </div>
-                                                        <span className="px-2 py-2 text-xs text-gray-500">
-                                                            Products handed over free. For buy 1 get 1 of the same item,
-                                                            add that item here too.
-                                                        </span>
+                                                        {isDiscountedItems ? (
+                                                            <span className="px-2 py-2 text-xs text-gray-500">
+                                                                Items sold at the discount percentage. The cheapest
+                                                                eligible item in the basket is discounted.
+                                                            </span>
+                                                        ) : (
+                                                            <span className="px-2 py-2 text-xs text-gray-500">
+                                                                Products handed over free. For buy 1 get 1 of the same
+                                                                item, add that item here too.
+                                                            </span>
+                                                        )}
                                                     </div>
                                                 </div>
 
@@ -849,6 +913,7 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                                         key={promotionTypeId}
                                                         watch={watch}
                                                         setValue={setValue}
+                                                        isDiscountedItems={isDiscountedItems}
                                                     />
                                                 </div>
                                             </div>

@@ -1689,6 +1689,9 @@ type AccountSaleDisplayItem = AccountSaleCartItem & {
     evaluatedLineTotal?: number;
     evaluatedDiscount?: number;
     evaluatedFreeQuantity?: number;
+    // Display-only rows for free promotion rewards. They are never added to the
+    // cart state; the submit payload builds its own reward lines from the offer.
+    isFreeRewardRow?: boolean;
 };
 
 function LineDiscountInput({ value, onCommit }: { value: number; onCommit: (discount: number) => void }) {
@@ -1964,7 +1967,7 @@ const AccountSales = () => {
                     items: evaluateItems,
                 },
                 {
-                    onSuccess: (data) => {
+                    onSuccess: (data: any) => {
                         if (requestId !== evaluateRequestIdRef.current) return;
                         setEvaluation(data?.data ?? null);
                         if (data?.data?.skippedLines) {
@@ -1998,23 +2001,8 @@ const AccountSales = () => {
         setAppliedPromotionDiscount(evaluationDiscount);
     }, [evaluationDiscount]);
 
-    // Free quantity the evaluated offers grant, keyed by the rewarded product so a line can
-    // show its own free units (buy A get B free shows on B, buy-1-get-1 on A).
-    const freeQtyByProduct = useMemo(() => {
-        const map = new Map<string, number>();
-        (evaluation?.freeItemOffers ?? []).forEach((offer) => {
-            offer.rewardItems.forEach((reward) => {
-                map.set(
-                    reward.companyStockDetailId,
-                    (map.get(reward.companyStockDetailId) || 0) + (reward.freeQuantity || 0),
-                );
-            });
-        });
-        return map;
-    }, [evaluation]);
-
-    // Display-only overlay: evaluated prices/totals/free-units are shown without mutating the
-    // cart, so the manual discount input and the evaluate request keep using the base values.
+    // Display-only overlay: evaluated prices/totals are shown without mutating the cart,
+    // so the manual discount input and the evaluate request keep using the base values.
     const cartItemsForDisplay = useMemo(
         () =>
             cartItems.map((item, index) => {
@@ -2026,10 +2014,55 @@ const AccountSales = () => {
                     evaluatedPromotionalPrice: isPromoPrice ? (line?.finalUnitPrice ?? undefined) : undefined,
                     evaluatedLineTotal: line?.lineTotal ?? item.lineTotal,
                     evaluatedDiscount: line?.discountAmount ?? item.discount,
-                    evaluatedFreeQuantity: freeQtyByProduct.get(item.id) || 0,
                 };
             }),
-        [cartItems, evaluationLineByKey, freeQtyByProduct],
+        [cartItems, evaluationLineByKey],
+    );
+
+    // Free reward rows from the evaluated offers. Rendered as their own lines so the
+    // free item and its quantity are always visible, even when the reward product is
+    // not already in the paid cart (buy A get B free). Percentage offers (BIAGDPB) are
+    // NOT free: their reward items stay normal cart lines priced by /promotions/evaluate.
+    const freeRewardDisplayItems = useMemo<AccountSaleDisplayItem[]>(
+        () =>
+            (evaluation?.freeItemOffers ?? []).flatMap((offer) =>
+                (offer.rewardItems ?? [])
+                    .filter((reward) => reward.isFree || (reward.freeQuantity || 0) > 0)
+                    .map(
+                        (reward, index) =>
+                            ({
+                                id: `free-${offer.promotionId}-${reward.companyStockDetailId}-${index}`,
+                                itemCode: reward.itemCode || '',
+                                description: reward.description || '',
+                                barcode: '',
+                                supplierCode: '',
+                                packSize: undefined,
+                                onhand: 0,
+                                stockOnHand: 0,
+                                hasSerialNumber: false,
+                                quantity: reward.freeQuantity || 0,
+                                freeQuantity: reward.freeQuantity || 0,
+                                isFree: true,
+                                isFreeRewardRow: true,
+                                unitPrice: reward.unitPrice || 0,
+                                discount: reward.discountAmount || 0,
+                                lineTotal: 0,
+                                companyStockPricingId: reward.companyStockPricingId || '',
+                                companyStockPricingTypeId: reward.companyStockPricingTypeId || '',
+                                companyTaxRateId: reward.companyTaxRateId || '',
+                                type: { name: 'Promotion' },
+                                selectedPricing: {
+                                    id: reward.companyStockPricingId || '',
+                                    companyStockPricingTypeId: reward.companyStockPricingTypeId || '',
+                                    priceInclusive: reward.unitPrice || 0,
+                                    priceExclusive: reward.unitPrice || 0,
+                                    type: { name: 'Promotion' },
+                                },
+                                evaluatedFreeQuantity: reward.freeQuantity || 0,
+                            }) as unknown as AccountSaleDisplayItem,
+                    ),
+            ),
+        [evaluation],
     );
     // --------------------------------------- END SERVER PROMOTION EVALUATION ---------------------------------------
 
@@ -2769,21 +2802,28 @@ const AccountSales = () => {
         newDiscount: number,
         selectedSerialNumber?: string,
     ) => {
-        nullifyPromotionDiscount();
-
+        // A manual line discount stacks with (and must never clear) any promotion
+        // discount already evaluated for the basket. Promotions are re-evaluated
+        // from the basket composition, so editing the discount leaves them intact.
         setCartItemsAndRef((prevItems) =>
             prevItems.map((item) => {
                 // An NST line is already discounted by its allocation; a manual line
                 // discount would stack another discount, so it is refused.
                 if (item.id === companyStockDetailId && item.selectedSerialNumber === selectedSerialNumber) {
                     if (item.stockDispositionId) return item;
-                    const discount = Math.max(0, newDiscount);
+                    const parsed = Number(newDiscount);
+                    const safeDiscount = Number.isFinite(parsed) ? parsed : 0;
+                    const lineGross = Math.max(0, (item.unitPrice || 0) * item.quantity);
+                    // Keep the line from going negative; the manual discount is capped
+                    // at the line's gross amount and rounded to currency precision.
+                    const discount = Math.min(Math.max(0, safeDiscount), lineGross);
+                    const roundedDiscount = Math.round(discount * 100) / 100;
                     return {
                         ...item,
-                        discount: discount,
+                        discount: roundedDiscount,
                         lineTotal: calculateLineTotal({
                             ...item,
-                            discount: discount,
+                            discount: roundedDiscount,
                             quantity: item.quantity,
                             unitPrice: item.unitPrice || 0,
                         }),
@@ -2843,10 +2883,11 @@ const AccountSales = () => {
 
     useEffect(() => {
         const loyaltyDiscountAmount = loyaltyPointRes?.redeemableValue || 0;
-        setValue(
-            'goodsTotal',
-            +(goodsTotal - discountAmount - loyaltyDiscountAmount - appliedPromotionDiscount).toFixed(2),
-        );
+        // Manual line discounts and the server-evaluated promotion discount stack
+        // additively. Clamp at zero so a promotion plus a manual discount can never
+        // produce a negative payable amount.
+        const payable = Math.max(0, goodsTotal - discountAmount - loyaltyDiscountAmount - appliedPromotionDiscount);
+        setValue('goodsTotal', +payable.toFixed(2));
         setValue('discountAmount', discountAmount);
         setValue('loyaltyDiscountAmount', loyaltyDiscountAmount);
         setValue('taxAmount', taxAmount);
@@ -3029,7 +3070,7 @@ const AccountSales = () => {
                 key: 'itemCode',
                 label: 'Code',
                 className: 'w-[120px]',
-                render: (item: AccountSaleCartItem) => {
+                render: (item: AccountSaleDisplayItem) => {
                     if (item.isNewRow) {
                         return (
                             <div className="flex items-center gap-1">
@@ -3055,6 +3096,16 @@ const AccountSales = () => {
                             </div>
                         );
                     }
+                    if (item.isFreeRewardRow) {
+                        return (
+                            <div className="space-y-1">
+                                <span className="block truncate">{item.itemCode}</span>
+                                <span className="inline-flex items-center rounded-full bg-green-100 px-2 py-0.5 text-[10px] font-semibold text-green-700">
+                                    FREE
+                                </span>
+                            </div>
+                        );
+                    }
                     return (
                         <span className="block truncate">
                             {item.itemCode} {item.selectedSerialNumber ? `(${item.selectedSerialNumber})` : ''}
@@ -3066,22 +3117,23 @@ const AccountSales = () => {
                 key: 'description',
                 label: 'Description',
                 className: 'max-w-[200px] truncate',
-                render: (item: AccountSaleCartItem) => item.description,
+                render: (item: AccountSaleDisplayItem) => item.description,
             },
             {
                 key: 'pack des',
                 label: 'Pack Des.',
                 className: 'w-[60px] text-center',
-                render: (item: AccountSaleCartItem) => item.packSize,
+                render: (item: AccountSaleDisplayItem) =>
+                    item.isFreeRewardRow ? `${item.freeQuantity || 0} x` : item.packSize,
             },
             {
                 key: 'stock',
                 label: 'Stock',
                 className: 'w-[60px] text-center',
-                render: (item: AccountSaleCartItem) => {
+                render: (item: AccountSaleDisplayItem) => {
                     console.log("avialable stock",item)
                     const remainingStock = item.dispositionRemainingQuantity ?? item.stockOnHand ?? 0;
-                    return item.isNewRow ? null : (
+                    return item.isNewRow || item.isFreeRewardRow ? null : (
                         <div className={`font-semibold ${remainingStock <= 5 ? 'text-red-600' : 'text-green-700'}`}>
                             {remainingStock}
                         </div>
@@ -3092,8 +3144,10 @@ const AccountSales = () => {
                 key: 'companyStockPricingId',
                 label: 'Price Type',
                 className: 'w-[100px] text-right',
-                render: (item: AccountSaleCartItem) =>
-                    item.isNewRow ? null : (
+                render: (item: AccountSaleDisplayItem) =>
+                    item.isNewRow ? null : item.isFreeRewardRow ? (
+                        <div className="text-center text-[10px] font-semibold text-green-700">Promotion</div>
+                    ) : (
                         <>
                             <div className="relative flex-grow">
                                 <Input
@@ -3159,8 +3213,8 @@ const AccountSales = () => {
                 key: 'nst',
                 label: 'NST',
                 className: 'w-[90px] text-center',
-                render: (item: AccountSaleCartItem) =>
-                    item.isNewRow ? null : (
+                render: (item: AccountSaleDisplayItem) =>
+                    item.isNewRow || item.isFreeRewardRow ? null : (
                         <Button
                             type="button"
                             variant={item.stockDispositionId ? 'secondary' : 'outline'}
@@ -3181,8 +3235,13 @@ const AccountSales = () => {
                 key: 'quantity',
                 label: 'Qty',
                 className: 'w-[100px] text-center',
-                render: (item: AccountSaleCartItem) =>
-                    item.isNewRow ? (
+                render: (item: AccountSaleDisplayItem) =>
+                    item.isFreeRewardRow ? (
+                        <div className="flex flex-col items-center">
+                            <span className="text-sm font-semibold text-green-700">{item.freeQuantity || 0}</span>
+                            <span className="text-[9px] font-semibold text-green-700">FREE</span>
+                        </div>
+                    ) : item.isNewRow ? (
                         <span className="h-6 w-full text-sm font-semibold">{watch('totalQuantity')}</span>
                     ) : (
                         <div className="flex items-center justify-center gap-1">
@@ -3247,7 +3306,16 @@ const AccountSales = () => {
                 label: 'Product Price (incl.)',
                 className: 'w-[80px] text-right',
                 render: (item: AccountSaleDisplayItem) =>
-                    item.isNewRow ? null : (
+                    item.isNewRow ? null : item.isFreeRewardRow ? (
+                        <div className="text-right">
+                            <div className="text-sm font-semibold text-green-700">FREE</div>
+                            {item.unitPrice ? (
+                                <div className="mt-1 w-full text-right text-xs text-gray-500 line-through">
+                                    {currencySymbol} {item.unitPrice.toFixed(2)}
+                                </div>
+                            ) : null}
+                        </div>
+                    ) : (
                         <>
                             <Input
                                 type="number"
@@ -3268,13 +3336,21 @@ const AccountSales = () => {
                 key: 'discount',
                 label: 'Disc.',
                 className: 'w-[80px] text-right',
-                render: (item: AccountSaleCartItem) => {
+                render: (item: AccountSaleDisplayItem) => {
                     if (item.isNewRow)
                         return (
                             <span className="h-6 w-full justify-end text-sm font-semibold">
                                 {currencySymbol} {discountAmount.toFixed()}
                             </span>
                         );
+
+                    if (item.isFreeRewardRow) {
+                        return (
+                            <span className="h-6 w-full text-right text-xs font-semibold text-green-700">
+                                {currencySymbol} {(item.discount || 0).toFixed(2)}
+                            </span>
+                        );
+                    }
 
                     return (
                         <>
@@ -3298,10 +3374,14 @@ const AccountSales = () => {
                 key: 'vatAmount',
                 label: 'VAT Amount',
                 className: 'w-[80px] text-right',
-                render: (item: AccountSaleCartItem) =>
+                render: (item: AccountSaleDisplayItem) =>
                     item.isNewRow ? (
                         <div className="h-6 w-full justify-end text-sm font-semibold">
                             {currencySymbol} {taxAmount.toFixed(2)}
+                        </div>
+                    ) : item.isFreeRewardRow ? (
+                        <div className="text-muted-foreground w-full text-right text-xs">
+                            {currencySymbol} 0.00
                         </div>
                     ) : (
                         <div className="text-muted-foreground w-full text-right text-xs">
@@ -3329,6 +3409,8 @@ const AccountSales = () => {
                                 </div>
                             ) : null}
                         </>
+                    ) : item.isFreeRewardRow ? (
+                        <div className="text-sm font-semibold text-green-700">{currencySymbol} 0.00</div>
                     ) : (
                         <>
                             {(item.evaluatedPromotionalPrice || (item.evaluationLine?.discountAmount ?? 0) > 0) && (
@@ -3353,8 +3435,8 @@ const AccountSales = () => {
                 key: 'delete',
                 label: 'Delete',
                 className: 'w-[60px] text-center',
-                render: (item: AccountSaleCartItem) =>
-                    item.isNewRow ? null : (
+                render: (item: AccountSaleDisplayItem) =>
+                    item.isNewRow || item.isFreeRewardRow ? null : (
                         <Button
                             variant="ghost"
                             size="icon"
@@ -3384,9 +3466,10 @@ const AccountSales = () => {
     ]);
 
     const displayCartItems = useMemo(() => {
+        const rows = [...cartItemsForDisplay, ...freeRewardDisplayItems];
         if (isDebtorSelected) {
             return [
-                ...cartItemsForDisplay,
+                ...rows,
                 {
                     id: '',
                     description: '',
@@ -3402,8 +3485,8 @@ const AccountSales = () => {
                 },
             ];
         }
-        return cartItemsForDisplay;
-    }, [cartItemsForDisplay, isDebtorSelected]);
+        return rows;
+    }, [cartItemsForDisplay, freeRewardDisplayItems, isDebtorSelected]);
 
     const resetFormAndStatesAfterSubmission = (form: UseFormReturn<AnyAccountSale>) => {
         form.reset();
@@ -3551,8 +3634,9 @@ const AccountSales = () => {
 
             // Free reward lines the evaluated offers entitle the customer to. They are recorded
             // at zero payable and never added into goodsTotal or the payable header discount.
+            // BIAGDPB's discounted item is already a normal basket line, so it is excluded here.
             const rewardLines: AccountSaleCreateSchema['items'] = (evaluation?.freeItemOffers ?? []).flatMap((offer) =>
-                offer.rewardItems.map((reward) => ({
+                offer.rewardItems.filter((reward) => reward.isFree || (reward.freeQuantity || 0) > 0).map((reward) => ({
                     companyStockDetailId: reward.companyStockDetailId,
                     companyStockPricingId: reward.companyStockPricingId || '',
                     companyStockPricingTypeId: reward.companyStockPricingTypeId || '',

@@ -1823,17 +1823,20 @@ export default function PaymentScreen({
                                     )}
 
                                     {evaluateData?.freeItemOffers?.flatMap((offer) =>
-                                        offer.rewardItems.map((reward, index) => (
-                                            <li
-                                                key={`${offer.promotionId}-${reward.companyStockDetailId}-${index}`}
-                                                className="flex items-center justify-between text-xs"
-                                            >
-                                                <span className="max-w-[65%] font-semibold whitespace-normal">
-                                                    Free: {reward.description || 'Reward item'} x{reward.freeQuantity}
-                                                </span>
-                                                <span className="font-semibold text-green-700">FREE</span>
-                                            </li>
-                                        )),
+                                        offer.rewardItems
+                                            .filter((reward) => reward.isFree || (reward.freeQuantity || 0) > 0)
+                                            .map((reward, index) => (
+                                                <li
+                                                    key={`${offer.promotionId}-${reward.companyStockDetailId}-${index}`}
+                                                    className="flex items-center justify-between text-xs"
+                                                >
+                                                    <span className="max-w-[65%] font-semibold whitespace-normal">
+                                                        Free: {reward.description || 'Reward item'} x
+                                                        {reward.freeQuantity}
+                                                    </span>
+                                                    <span className="font-semibold text-green-700">FREE</span>
+                                                </li>
+                                            )),
                                     )}
 
                                     {!evaluateData && appliedPromotion && appliedPromotionDiscount > 0 && (
