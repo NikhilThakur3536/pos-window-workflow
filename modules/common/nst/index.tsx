@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/router';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -35,6 +35,7 @@ import {
     NSTListFilters,
     NSTStatus,
 } from '@/api-queries/nst';
+import { getStockInventoryLogs, type StockInventoryLogDetails } from '@/api-queries/company/stock-logs';
 import NSTForm from './nst-form';
 import NSTLabelDialog from './nst-label-dialog';
 import NSTActionsDialog, { NSTActionType } from './nst-actions';
@@ -91,22 +92,22 @@ const STATUS_FILTER_OPTIONS = [
     'SOLD',
     'SOLD_OUT',
 ].reduce<{ value: string; label: string }[]>((acc, status) => {
+    const label = statusLabel(status);
+    if (!acc.some((option) => option.label === label)) acc.push({ value: status, label });
+    return acc;
+}, []);
 
 // Movement source type filter options
 const MOVEMENT_SOURCE_TYPE_OPTIONS = [
-    { value: "", label: "All" },
-    { value: "DISPOSITION_WRITE_OFF", label: "Written Off" },
-    { value: "DISPOSITION_ALLOCATE", label: "NST Allocated" },
-    { value: "DISPOSITION_RELEASE", label: "NST Released" },
-    { value: "DISPOSITION_SALE", label: "NST Sale" },
-    { value: "DISPOSITION_REFUND", label: "NST Refund" },
-    { value: "DISPOSITION_RETURN", label: "Returned to Supplier" },
+    { value: '', label: 'All' },
+    { value: 'DISPOSITION_WRITE_OFF', label: 'Written Off' },
+    { value: 'DISPOSITION_ALLOCATE', label: 'NST Allocated' },
+    { value: 'DISPOSITION_RELEASE', label: 'NST Released' },
+    { value: 'DISPOSITION_SALE', label: 'NST Sale' },
+    { value: 'DISPOSITION_REFUND', label: 'NST Refund' },
+    { value: 'DISPOSITION_RETURN', label: 'Returned to Supplier' },
 ].reduce<{ value: string; label: string }[]>((acc, item) => {
     if (!acc.some((option) => option.label === item.label)) acc.push(item);
-    return acc;
-}, []);
-    const label = statusLabel(status);
-    if (!acc.some((option) => option.label === label)) acc.push({ value: status, label });
     return acc;
 }, []);
 
@@ -213,7 +214,7 @@ const NSTIndex = () => {
     const { data, isLoading } = query;
     const totalRowCount = data?.data?.count || 0;
     const dispositions = useMemo(() => data?.data?.rows || [], [data?.data?.rows]);
-    const [logData, setLogData] = useState([]);
+    const [logData, setLogData] = useState<StockInventoryLogDetails[]>([]);
     const [logLoading, setLogLoading] = useState(false);
 
     // Fetch stock inventory logs when movement source type changes
@@ -228,12 +229,14 @@ const NSTIndex = () => {
             movementSourceType,
             limit: 50,
             offset: 0,
-        }).then((res) => {
-            if (res?.success && res.data) {
-                setLogData(res.data.rows);
-            }
-            setLogLoading(false);
-        });
+        })
+            .then((res) => {
+                if (res?.success && res.data) {
+                    setLogData(res.data.rows);
+                }
+            })
+            .catch(() => setLogData([]))
+            .finally(() => setLogLoading(false));
     }, [movementSourceType]);
 
     // Company/DC first (the default), then every company-owned store. A store user only

@@ -22,7 +22,15 @@ export type NSTActionType = (typeof NST_ACTION_TYPES)[number];
 export const NST_DISCOUNT_TYPES = ['PERCENTAGE', 'FIXED_AMOUNT', 'FIXED_PRICE'] as const;
 export type NSTDiscountType = (typeof NST_DISCOUNT_TYPES)[number];
 
-export const NST_SCOPE_TYPES = ['ALL', 'STOCK', 'CATEGORY', 'SUBCATEGORY', 'BRAND', 'SUPPLIER'] as const;
+export const NST_SCOPE_TYPES = [
+    'ALL',
+    'STOCK',
+    'CATEGORY',
+    'SUBCATEGORY',
+    'BRAND',
+    'SUPPLIER',
+    'WAREHOUSE',
+] as const;
 export type NSTScopeType = (typeof NST_SCOPE_TYPES)[number];
 
 export const NST_SOURCE_TYPES = ['MANUAL', 'AUTOMATIC'] as const;

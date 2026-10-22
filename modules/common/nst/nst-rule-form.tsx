@@ -52,10 +52,25 @@ const toFormNumber = (value: unknown): number | undefined => {
     return Number.isFinite(parsed) ? parsed : undefined;
 };
 
+// Field errors can be nested (e.g. scopes[0].scopeId); walk them so the first real
+// message is shown instead of the generic "correct the highlighted fields" fallback.
+const firstErrorMessage = (errors: unknown): string | undefined => {
+    if (!errors || typeof errors !== 'object') return undefined;
+    if ('message' in errors && typeof (errors as { message?: unknown }).message === 'string') {
+        return (errors as { message: string }).message;
+    }
+    for (const value of Object.values(errors)) {
+        const message = firstErrorMessage(value);
+        if (message) return message;
+    }
+    return undefined;
+};
+
 const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
     const isEditing = !!editData;
     const createRule = useCreateDispositionRule();
     const updateRule = useUpdateDispositionRule();
+    const isSaving = createRule.isPending || updateRule.isPending;
     // Live active rules; `code` must stay unique among them so the same public rule code
     // cannot be created twice while an older rule still owns it.
     const activeRules = useGetDispositionRules({ status: 'ACTIVE' })?.data?.data;
@@ -112,9 +127,15 @@ const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
             requireApproval: editData?.requireApproval ?? false,
             minimumApproverLevel: toFormNumber(editData?.minimumApproverLevel) ?? 2,
             priority: toFormNumber(editData?.priority) ?? 100,
-            scopes: editData?.scopes?.map((s) => ({ scopeType: s.scopeType, scopeId: s.scopeId })) || [
-                { scopeType: 'ALL' },
-            ],
+            // The API can echo `scopeId: null` for an "ALL" scope, which the form schema
+            // (scopeId optional string) rejects. Drop null/blank ids so an existing rule
+            // can always be opened and updated.
+            scopes: editData?.scopes?.length
+                ? editData.scopes.map((s) => ({
+                      scopeType: s.scopeType,
+                      ...(s.scopeId ? { scopeId: s.scopeId } : {}),
+                  }))
+                : [{ scopeType: 'ALL' }],
         },
     });
 
@@ -182,7 +203,7 @@ const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
 
         if (isEditing && editData) {
             return updateRule.mutate(
-                { ...(payload as Partial<DispositionRuleUpdateSchema>), id: editData.id },
+                { ...(payload as Partial<DispositionRuleUpdateSchema>), id: editData.id, status: editData.status },
                 {
                     onSuccess: (data) => {
                         if (data?.success) {
@@ -250,13 +271,12 @@ const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
 
                 <Form {...form}>
                     <form
+                        noValidate
                         onSubmit={handleSubmit(onSubmit, (errors) => {
-                            const firstError = Object.entries(errors).find(([, error]) => error?.message);
-                            const message =
-                                firstError && typeof firstError[1]?.message === 'string'
-                                    ? `${firstError[0]}: ${firstError[1].message}`
-                                    : 'Please correct the highlighted fields before saving the rule.';
-                            toast.error(message);
+                            toast.error(
+                                firstErrorMessage(errors) ||
+                                    'Please correct the highlighted fields before saving the rule.',
+                            );
                         })}
                         className="space-y-3 rounded-md border border-blue-500 bg-gray-100 p-3 text-xs"
                     >
@@ -702,8 +722,12 @@ const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
                             <Button type="button" variant="outline" className="px-2 py-1 text-xs" onClick={onClose}>
                                 Cancel
                             </Button>
-                            <Button type="submit" className="bg-blue-600 px-3 py-1 text-xs hover:bg-blue-700">
-                                {isEditing ? 'Update Rule' : 'Create Rule'}
+                            <Button
+                                type="submit"
+                                disabled={isSaving}
+                                className="bg-blue-600 px-3 py-1 text-xs hover:bg-blue-700"
+                            >
+                                {isSaving ? 'Saving...' : isEditing ? 'Update Rule' : 'Create Rule'}
                             </Button>
                         </div>
                     </form>
