@@ -220,6 +220,11 @@ export const SYSTEM_MODULES = {
             code: '11030',
         },
         PROGRAM_SHORTCUTS: { code: '30180' },
+        SUPERVISOR_DESK: {
+            code: '11090',
+            PENDING_REQUESTS: { code: '11091' },
+            MY_APPROVAL_HISTORY: { code: '11092' },
+        },
     },
     STOCK: {
         code: '30000',

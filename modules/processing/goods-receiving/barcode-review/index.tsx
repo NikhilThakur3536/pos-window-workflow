@@ -948,6 +948,7 @@ const GrvBarcodeReviewModule = ({ moduleCode }: GrvBarcodeReviewModuleProps) => 
                 approvalRequestId={
                     (approveTarget as any)?.approvalRequestId || approveTarget?.id || undefined
                 }
+                mode="supervisor"
                 actionLabel={`Approve barcode ${approveTarget?.action || ''} request`}
                 onApproved={() => {
                     toast.success('Approval approved');

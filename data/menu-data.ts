@@ -1064,6 +1064,42 @@ export const getMenuData = (
                                     },
                                 ]
                               : []),
+                          ...(isAnyMenuPermission(
+                              SYSTEM_MODULES.UTILITIES.SUPERVISOR_DESK.code,
+                              SYSTEM_MODULES.UTILITIES.SUPERVISOR_DESK.PENDING_REQUESTS.code,
+                              SYSTEM_MODULES.UTILITIES.SUPERVISOR_DESK.MY_APPROVAL_HISTORY.code,
+                          )
+                              ? [
+                                    {
+                                        label: 'Supervisor Desk',
+                                        icon: ClipboardCheck,
+                                        subMenuItems: [
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.UTILITIES.SUPERVISOR_DESK.PENDING_REQUESTS.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Pending Requests',
+                                                          href: '/security/approvals/inbox',
+                                                          icon: ClipboardCheck,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(
+                                                SYSTEM_MODULES.UTILITIES.SUPERVISOR_DESK.MY_APPROVAL_HISTORY.code,
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'My Approval History',
+                                                          href: '/security/approvals/history',
+                                                          icon: ScrollText,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
+                                    },
+                                ]
+                              : []),
                           {
                               label: 'Fingerprint Enrollment',
                               href: '/security/fingerprint',

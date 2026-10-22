@@ -375,7 +375,15 @@ export const useApproveApproval = () => {
 
 // Approval get / reject / cancel
 
-export async function getApproval(approvalId: string): Promise<{ success: boolean; message: string; data: any }> {
+export interface ApprovalStatusDetails extends ApprovalRecord {
+    effectiveStatus: ApprovalStatus;
+    tokenAvailable?: boolean;
+    approvalRequestId?: string;
+}
+
+export async function getApproval(
+    approvalId: string,
+): Promise<{ success: boolean; message: string; data: ApprovalStatusDetails }> {
     return (
         await axiosInstance({
             url: apiUrls.security.approvalsGet.url,
@@ -490,13 +498,26 @@ export interface ApprovalAuditEntry {
     actorUserId?: string;
 }
 
+export interface ApprovalTimelineEntry {
+    event?: string;
+    reason?: string;
+    timestamp?: string;
+    terminalId?: string;
+    actorUserId?: string;
+    actorUser?: ApprovalUserSummary | null;
+}
+
 export interface ApprovalRecord {
     id: string;
     domainId?: string;
     companyId?: string;
     companyStoreId?: string;
+    companyDebtorId?: string;
+    warehouseId?: string;
     terminalId?: string;
     actionId?: string;
+    actionCode?: string;
+    actionName?: string;
     requestedByUserId?: string;
     approvedByUserId?: string;
     approvalGroupId?: string;
@@ -507,6 +528,16 @@ export interface ApprovalRecord {
     context?: Record<string, unknown>;
     contextHash?: string;
     status: ApprovalStatus;
+    /** Computed server status that also accounts for expiry/consumption. */
+    effectiveStatus?: ApprovalStatus;
+    decision?: 'APPROVED' | 'REJECTED' | string;
+    decisionReason?: string;
+    decidedAt?: string;
+    timeline?: ApprovalTimelineEntry[];
+    canDecide?: boolean;
+    stage?: string;
+    secondsRemaining?: number;
+    allowedAuthMethods?: AuthMethod[];
     authenticationMethod?: AuthMethod;
     credentialId?: string;
     approvalTokenHash?: string;
@@ -519,6 +550,8 @@ export interface ApprovalRecord {
     updatedAt?: string;
     action?: ApprovalActionSummary;
     requestedByUser?: ApprovalUserSummary;
+    /** Some supervisor-desk payloads name this `requester`. */
+    requester?: ApprovalUserSummary;
     approvedByUser?: ApprovalUserSummary | null;
     approvalGroup?: string | null;
 }
@@ -1037,7 +1070,76 @@ export const useGetInbox = (approvalId: string, companyDebtorId?: string) => {
         enabled: !!approvalId,
         queryFn: async () => await getInbox(approvalId, companyDebtorId),
     });
+};
+
+// --------------------------------------- Inbox Approve / Reject (3242) ---------------------------------------
+
+export interface InboxApproveInput {
+    approvalId: string;
+    authenticationMethod: AuthMethod;
+    password?: string;
+    templateReference?: string;
+    deviceId?: string;
+    reason?: string;
 }
+
+export interface InboxApproveResponse {
+    success: boolean;
+    message: string;
+    data?: {
+        approvalRequestId: string;
+        status: ApprovalStatus;
+        decision?: string;
+        channel?: string;
+        decidedAt?: string;
+        expiresAt?: string;
+    };
+}
+
+export async function approveInboxRequest(data: InboxApproveInput): Promise<InboxApproveResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.security.inboxApprove.url,
+            method: apiUrls.security.inboxApprove.method,
+            data,
+        })
+    ).data;
+}
+
+export const useInboxApprove = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: approveInboxRequest,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.security)] });
+        },
+    });
+};
+
+export interface InboxRejectInput {
+    approvalId: string;
+    reason: string;
+}
+
+export async function rejectInboxRequest(data: InboxRejectInput): Promise<{ success: boolean; message: string }> {
+    return (
+        await axiosInstance({
+            url: apiUrls.security.inboxReject.url,
+            method: apiUrls.security.inboxReject.method,
+            data,
+        })
+    ).data;
+}
+
+export const useInboxReject = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: rejectInboxRequest,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.security)] });
+        },
+    });
+};
 
 // --------------------------------------- History List ---------------------------------------
 
@@ -1113,7 +1215,7 @@ export async function claimToken(approvalId: string, companyDebtorId?: string): 
     ).data;
 }
 
-export const useClaimToken = (approvalId: string, companyDebtorId?: string) => {
+export const useClaimToken = () => {
     return useMutation({
         mutationFn: ({ approvalId, companyDebtorId }: { approvalId: string; companyDebtorId?: string }) =>
             claimToken(approvalId, companyDebtorId),
