@@ -58,7 +58,8 @@ const statusColor: Record<string, string> = {
 };
 
 // Spec vocabulary: DRAFT / PENDING_APPROVAL read as "Approval Pending" (actions disabled),
-// ACTIVE / APPROVED read as "Ready for Sale", SOLD_OUT as "Sold Out" (Sell hidden).
+// ACTIVE / APPROVED read as "Ready for Sale", SOLD_OUT as "Sold Out" (Sell hidden),
+// WRITTEN_OFF as "Written Off".
 const statusLabel = (s?: string): string => {
     switch (s) {
         case 'DRAFT':
@@ -69,6 +70,8 @@ const statusLabel = (s?: string): string => {
             return 'Ready for Sale';
         case 'SOLD_OUT':
             return 'Sold Out';
+        case 'WRITTEN_OFF':
+            return 'Written Off';
         default:
             return (s || '').replace(/_/g, ' ');
     }

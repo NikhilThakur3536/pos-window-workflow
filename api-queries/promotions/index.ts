@@ -1,3 +1,4 @@
+import * as React from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { apiUrls, axiosDownloadCSV, axiosInstance } from '..';
@@ -585,6 +586,8 @@ export type EvaluatePromotionData = {
     subtotal: number;
     totalDiscount: number;
     total: number;
+    totalAfterDiscounts: number;
+    lineTotalAfterDiscounts: number;
     freeItemOffers: EvaluatePromotionFreeItemOffer[];
     explanation?: string[];
     count?: number;
@@ -608,8 +611,19 @@ export async function evaluatePromotion(data: EvaluatePromotionInput): Promise<E
     ).data;
 }
 
-export const useEvaluatePromotion = () => ({
-    data: null,
-    isPending: false,
-    mutateAsync: async () => ({ data: null, isPending: false }),
-});
+export const useEvaluatePromotion = () => {
+    const mutate = async (variables: any, options?: { onSuccess?: any; onError?: any }) => {
+        try {
+            const result = await evaluatePromotion(variables);
+            if (options?.onSuccess) options.onSuccess(result);
+            return result;
+        } catch (error) {
+            if (options?.onError) options.onError(error);
+            throw error;
+        }
+    };
+    return {
+        mutate,
+        isPending: false,
+    };
+};

@@ -918,3 +918,206 @@ export const useGetApprovalRoutingList = (props: ApprovalRoutingListInput) => {
         queryFn: async () => await getApprovalRoutingList(props),
     });
 };
+
+// --------------------------------------- Inbox Summary ---------------------------------------
+
+export interface InboxSummaryResponse {
+    success: boolean;
+    message: string;
+    data: {
+        pendingCount: number;
+        oldestPending: string | null;
+        byAction: Array<{
+            actionCode: string;
+            actionName: string;
+            pendingCount: number;
+            oldestPending: string;
+        }>;
+    };
+}
+
+export async function getInboxSummary(
+    props: { companyDebtorId?: string; scopeType?: string; actionCode?: string },
+): Promise<InboxSummaryResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.security.inboxSummary.url,
+            method: apiUrls.security.inboxSummary.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useGetInboxSummary = (props: { companyDebtorId?: string; scopeType?: string; actionCode?: string }) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.security), 'inbox-summary', props],
+        queryFn: async () => await getInboxSummary(props),
+    });
+}
+
+// --------------------------------------- Inbox List ---------------------------------------
+
+export interface InboxListResponse {
+    success: boolean;
+    message: string;
+    data: {
+        rows: ApprovalRecord[];
+        count: number; // filtered total
+        pendingCount: number; // all pending in scope
+    };
+}
+
+export interface InboxListFilters {
+    actionCode?: string;
+    requestedByUserId?: string;
+    companyStoreId?: string;
+    companyDebtorId?: string;
+    warehouseId?: string;
+    resourceType?: string;
+    resourceId?: string;
+    approvalGroupId?: string;
+    authenticationMethod?: AuthMethod;
+    dateFrom?: string;
+    dateTo?: string;
+    failedOnly?: boolean;
+    minimumAuthFailedCount?: number;
+    search?: string;
+    limit?: number;
+    offset?: number;
+}
+
+export async function getInboxList(props: InboxListFilters): Promise<InboxListResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.security.inboxList.url,
+            method: apiUrls.security.inboxList.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useGetInboxList = (props: InboxListFilters) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.security), 'inbox-list', props],
+        queryFn: async () => await getInboxList(props),
+    });
+}
+
+// --------------------------------------- Inbox Get ---------------------------------------
+
+export interface InboxGetResponse {
+    success: boolean;
+    message: string;
+    data: ApprovalRecord & {
+        allowedAuthMethods: AuthMethod[];
+        timeline: Array<{
+            event: string;
+            reason?: string;
+            timestamp: string;
+            terminalId?: string;
+            actorUserId?: string;
+        }>;
+        canDecide: boolean;
+    };
+}
+
+export async function getInbox(approvalId: string, companyDebtorId?: string): Promise<InboxGetResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.security.inboxGet.url,
+            method: apiUrls.security.inboxGet.method,
+            data: { approvalId, ...(companyDebtorId ? { companyDebtorId } : {}) },
+        })
+    ).data;
+}
+
+export const useGetInbox = (approvalId: string, companyDebtorId?: string) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.security), 'inbox', approvalId, companyDebtorId],
+        enabled: !!approvalId,
+        queryFn: async () => await getInbox(approvalId, companyDebtorId),
+    });
+}
+
+// --------------------------------------- History List ---------------------------------------
+
+export interface HistoryListResponse {
+    success: boolean;
+    message: string;
+    data: {
+        rows: ApprovalRecord[];
+        count: number;
+    };
+}
+
+export interface HistoryListFilters {
+    decision?: 'APPROVED' | 'REJECTED';
+    decidedFrom?: string;
+    decidedTo?: string;
+    includeExpired?: boolean;
+    // plus inbox filters
+    actionCode?: string;
+    requestedByUserId?: string;
+    companyStoreId?: string;
+    companyDebtorId?: string;
+    warehouseId?: string;
+    resourceType?: string;
+    resourceId?: string;
+    approvalGroupId?: string;
+    authenticationMethod?: AuthMethod;
+    dateFrom?: string;
+    dateTo?: string;
+    failedOnly?: boolean;
+    minimumAuthFailedCount?: number;
+    search?: string;
+    limit?: number;
+    offset?: number;
+}
+
+export async function getHistoryList(props: HistoryListFilters): Promise<HistoryListResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.security.historyList.url,
+            method: apiUrls.security.historyList.method,
+            data: props,
+        })
+    ).data;
+}
+
+export const useGetHistoryList = (props: HistoryListFilters) => {
+    return useQuery({
+        queryKey: [getApiKey(apiUrls.security), 'history-list', props],
+        queryFn: async () => await getHistoryList(props),
+    });
+}
+
+// --------------------------------------- Claim Token ---------------------------------------
+
+export interface ClaimTokenResponse {
+    success: boolean;
+    message: string;
+    data: {
+        approvalRequestId: string;
+        approvalToken: string;
+        expiresAt: string;
+    };
+}
+
+export async function claimToken(approvalId: string, companyDebtorId?: string): Promise<ClaimTokenResponse> {
+    return (
+        await axiosInstance({
+            url: apiUrls.security.claimToken.url,
+            method: apiUrls.security.claimToken.method,
+            data: { approvalId, ...(companyDebtorId ? { companyDebtorId } : {}) },
+        })
+    ).data;
+}
+
+export const useClaimToken = (approvalId: string, companyDebtorId?: string) => {
+    return useMutation({
+        mutationFn: ({ approvalId, companyDebtorId }: { approvalId: string; companyDebtorId?: string }) =>
+            claimToken(approvalId, companyDebtorId),
+    });
+};
+
+// Add URL definitions

@@ -25,8 +25,9 @@ const BIAGDPBFormFields = ({ control }: BIAGDPBFormFieldsProps) => {
                                     className="h-6 text-[11px]"
                                     type="number"
                                     step={1}
+                                    min={1}
                                     {...field}
-                                    onChange={(e) => field.onChange(e.target.valueAsNumber || 0)}
+                                    onChange={(e) => field.onChange(e.target.valueAsNumber || 1)}
                                 />
                             </FormControl>
                             <FormMessage className="!text-[11px]" />
@@ -55,30 +56,6 @@ const BIAGDPBFormFields = ({ control }: BIAGDPBFormFieldsProps) => {
                                 />
                             </FormControl>
                             <FormMessage className="!text-[11px]" />
-                        </FormItem>
-                    )}
-                />
-            </div>
-
-            <div className="flex items-center gap-2">
-                <Label className="text-xs font-medium">Free Quantity :</Label>
-
-                <FormField
-                    control={control}
-                    name="freeQuantity"
-                    render={({ field }) => (
-                        <FormItem className="flex-1 gap-0">
-                            <FormControl>
-                                <Input
-                                    className="h-6 text-[11px]"
-                                    type="number"
-                                    step={1}
-                                    value={0}
-                                    disabled
-                                    {...field}
-                                />
-                                <FormMessage className="!text-[11px]" />
-                            </FormControl>
                         </FormItem>
                     )}
                 />

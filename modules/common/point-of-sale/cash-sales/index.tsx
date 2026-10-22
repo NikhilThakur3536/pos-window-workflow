@@ -1567,7 +1567,6 @@ export default function POSScreen() {
                 const documentDiscount =
                     Number(manualDiscount || 0) +
                     Number(loyaltyPointRes?.redeemableValue || 0) +
-                    Number(effectivePromotionDiscount || 0) +
                     Number(appliedDiscount?.value || 0);
                 const required = await checkPricingOverride(documentDiscount);
                 if (required && !overrideReasonRef.current) {
@@ -1615,7 +1614,7 @@ export default function POSScreen() {
             const livePayload: CashSaleCreateSchema = {
                 ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
                 ...(suspendedSaleId ? { suspendedSaleId } : {}),
-                totalPrice: evaluatedTotalPrice,
+                totalPrice: promotionEvaluation?.totalAfterDiscounts || evaluatedTotalPrice,
                 ...(payments && payments.length > 0
                     ? {
                           payments: payments.map((payment) => ({
@@ -1683,7 +1682,7 @@ export default function POSScreen() {
                             quantity: item.quantity,
                             unitPrice: item.unitPrice,
                             ...(item.promotionalPrice ? { promotionalPrice: item.promotionalPrice } : {}),
-                            lineTotal: item.lineTotal,
+                            lineTotal: item.unitPrice * item.quantity - item.discount,
                             discount: item.discount,
                             comment: item.comment,
                             lineComment: item.lineComment,
@@ -2291,7 +2290,7 @@ export default function POSScreen() {
                 label: 'Stock',
                 className: 'w-[60px] text-center',
                 render: (item: CashSaleCartItem) => {
-                    const remainingStock = item.availableStock || 0;
+                    const remainingStock = item.availableStock ?? item.stockOnHand ?? 0;
                     return (
                         <div className={`font-semibold ${remainingStock <= 5 ? 'text-red-600' : 'text-green-700'}`}>
                             {remainingStock}
@@ -2718,6 +2717,7 @@ export default function POSScreen() {
                         setAppliedPromotion={setAppliedPromotion}
                         appliedPromotionDiscount={appliedPromotionDiscount}
                         companyDebtorId={selectedDebtor?.id}
+                        manualDiscount={formDiscount}
                     />
                 ) : (
                     <div

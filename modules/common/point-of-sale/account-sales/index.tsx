@@ -1980,7 +1980,7 @@ const AccountSales = () => {
         }, 300);
 
         return () => clearTimeout(timer);
-    }, [evaluateItemsKey, companyDebtorId, loyaltyCardNumber, isOnline, authUser?.warehouseId, evaluatePromotions]);
+    }, [evaluateItemsKey, companyDebtorId, loyaltyCardNumber, isOnline, authUser?.warehouseId]);
 
     const evaluationLineByKey = useMemo(
         () => new Map((evaluation?.lines ?? []).map((line) => [line.lineKey, line])),
@@ -3079,7 +3079,8 @@ const AccountSales = () => {
                 label: 'Stock',
                 className: 'w-[60px] text-center',
                 render: (item: AccountSaleCartItem) => {
-                    const remainingStock = item.availableStock || 0;
+                    console.log("avialable stock",item)
+                    const remainingStock = item.dispositionRemainingQuantity ?? item.stockOnHand ?? 0;
                     return item.isNewRow ? null : (
                         <div className={`font-semibold ${remainingStock <= 5 ? 'text-red-600' : 'text-green-700'}`}>
                             {remainingStock}
@@ -3116,7 +3117,7 @@ const AccountSales = () => {
                     ),
             },
             {
-                key: 'nst',
+                key: 'nst1',
                 label: 'NST',
                 className: 'w-[110px]',
                 render: (item: AccountSaleCartItem) =>

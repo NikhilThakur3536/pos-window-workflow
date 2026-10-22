@@ -2947,6 +2947,11 @@ export const apiUrls = {
         approvalsCancel: { url: '/api/company/security/approvals/cancel', method: 'post' },
         approvalsList: { url: '/api/company/security/approvals/list', method: 'post' },
         approvalsSummary: { url: '/api/company/security/approvals/summary', method: 'post' },
+    inboxSummary: { url: '/api/company/security/approvals/inbox/summary', method: 'post' },
+    inboxList: { url: '/api/company/security/approvals/inbox/list', method: 'post' },
+    inboxGet: { url: '/api/company/security/approvals/inbox/get', method: 'post' },
+    historyList: { url: '/api/company/security/approvals/history/list', method: 'post' },
+    claimToken: { url: '/api/company/security/approvals/claim-token', method: 'post' },
     },
     storeCategory: {
         save: { url: '/api/company/storeCategory/save', method: 'post' },

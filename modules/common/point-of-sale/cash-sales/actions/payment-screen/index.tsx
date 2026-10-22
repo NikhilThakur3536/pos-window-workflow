@@ -914,6 +914,7 @@ interface PaymentScreenProps {
     setAppliedPromotion: (val: AppliedPromotionDetails | null) => void;
     appliedPromotionDiscount: number;
     companyDebtorId?: string;
+    manualDiscount?: number;
 }
 
 interface PaymentEntryState {
@@ -1008,9 +1009,11 @@ export default function PaymentScreen({
         if (evaluateData && typeof evaluateData.total === 'number') {
             const couponVoucherSum = appliedDiscounts.reduce((sum, d) => sum + d.value, 0);
             const loyaltyDiscountAmount = loyaltyPointRes?.redeemableValue || 0;
+            // Use totalAfterDiscounts which already includes manual discount and promotion discounts
+            // Then subtract payment-level discounts (coupons, loyalty) on top
             return Math.max(
                 0,
-                evaluateData.total + nstEvalCorrection - manualDiscount - couponVoucherSum - loyaltyDiscountAmount,
+                evaluateData.totalAfterDiscounts - couponVoucherSum - loyaltyDiscountAmount,
             );
         }
         return Math.max(0, cartTotal - totalAppliedDiscount);
@@ -1019,7 +1022,6 @@ export default function PaymentScreen({
         nstEvalCorrection,
         cartTotal,
         totalAppliedDiscount,
-        manualDiscount,
         appliedDiscounts,
         loyaltyPointRes?.redeemableValue,
     ]);
@@ -1254,6 +1256,7 @@ export default function PaymentScreen({
                         stockDispositionVersion: item.stockDispositionVersion,
                       }
                     : {}),
+                discount: item.discount,
             })) ?? [],
         [cartItems],
     );
@@ -1293,7 +1296,7 @@ export default function PaymentScreen({
                 },
             },
         );
-    }, [evaluateItemsKey, loyaltyCardNumber, companyDebtorId, isOnline, evaluatePromotions]);
+    }, [evaluateItemsKey, loyaltyCardNumber, companyDebtorId, isOnline]);
 
     const handleRemoveApplied = useCallback((idToRemove: string) => {
         setAppliedDiscounts((prev) => prev.filter((discount) => discount.id !== idToRemove));

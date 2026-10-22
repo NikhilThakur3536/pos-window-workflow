@@ -67,6 +67,7 @@ const FIELD_KEYS: FIELD_KEYS_TYPE[] = [
     { key: 'priceInclusive', label: 'Price Inclusive', type: 'number' },
     { key: 'gpPercent', label: 'GP %', type: 'number' },
     { key: 'markupPercent', label: 'Markup %', type: 'number' },
+    { key: 'enable', label: 'Enable', type: 'checkbox' },
     // { key: 'markupPercentLatestCost', label: 'Markup % (Latest Cost)', type: 'number', disabled: true },
     // { key: 'gpPercentLatestCost', label: 'GP % (Latest Cost)', type: 'number', disabled: true },
     // { key: 'markupPercentFutureCost', label: 'Markup % (Future Cost)', type: 'number', disabled: true },
@@ -148,10 +149,7 @@ function StockPricingWrapper({
                       priceInclusive: init.priceInclusive ? toFixedNumber(init.priceInclusive) : 0,
                       markupPercent: init.markupPercent ? toFixedNumber(init.markupPercent) : 0,
                       gpPercent: init.gpPercent ? toFixedNumber(init.gpPercent) : 0,
-                      //   markupPercentLatestCost: init.markupPercentLatestCost ?? 0,
-                      //   gpPercentLatestCost: init.gpPercentLatestCost ?? 0,
-                      //   markupPercentFutureCost: init.markupPercentFutureCost ?? 0,
-                      //   gpPercentFutureCost: init.gpPercentFutureCost ?? 0,
+                      enable: init.enable !== undefined ? init.enable : false,
                       companyStockPricingTypeId: type.id,
                   }
                 : {
