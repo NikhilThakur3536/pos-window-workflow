@@ -2654,6 +2654,21 @@ function GrvPriceMatchPanel({ grvId, onRefreshGrv }: { grvId: string; onRefreshG
                         <span className="font-mono text-[11px]">{details.supplierPurchaseCommitmentId}</span>
                     </div>
                 )}
+                {!!details.rebateBreakdown?.length && (
+                    <div className="col-span-2 md:col-span-4">
+                        Breakdown:{' '}
+                        {details.rebateBreakdown.map((entry, index) => (
+                            <span key={entry.allowanceId || index} className="mr-3 inline-block">
+                                {entry.allowanceName || entry.allowanceCode || 'Allowance'}
+                                {entry.amount != null
+                                    ? `: ${fmt(entry.amount)}`
+                                    : entry.value != null
+                                      ? `: ${fmt(entry.value)}`
+                                      : ''}
+                            </span>
+                        ))}
+                    </div>
+                )}
             </div>
 
             {lines.length > 0 && (
@@ -2677,7 +2692,17 @@ function GrvPriceMatchPanel({ grvId, onRefreshGrv }: { grvId: string; onRefreshG
                                 return (
                                     <TableRow key={line.companyStockDetailId || `pm-${idx}`}>
                                         <TableCell className="font-mono text-[11px]">
-                                            {line.companyStockDetailId || '-'}
+                                            <div>{line.companyStockDetailId || '-'}</div>
+                                            {line.supplierDealId && (
+                                                <div className="text-muted-foreground text-[10px]">
+                                                    Deal: {line.supplierDealId}
+                                                </div>
+                                            )}
+                                            {line.priceMatchNotes && (
+                                                <div className="text-muted-foreground max-w-[220px] text-[10px] font-sans">
+                                                    {line.priceMatchNotes}
+                                                </div>
+                                            )}
                                         </TableCell>
                                         <TableCell>{fmt(line.unitCost)}</TableCell>
                                         <TableCell>

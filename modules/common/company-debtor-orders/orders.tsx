@@ -643,10 +643,17 @@ interface CreateOrderDialogProps {
 const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId, isStoreUser = false }: CreateOrderDialogProps) => {
     const createMutation = useCreateCompanyDebtorOrder();
     const [storeId, setStoreId] = useState(defaultStoreId || '');
-    const [source, setSource] = useState<string>('OFFLINE');
+    const [source, setSource] = useState<string>('MANUAL');
     const [date, setDate] = useState('');
     const [memo, setMemo] = useState('');
     const [items, setItems] = useState<CompanyDebtorOrderItem[]>([]);
+    const [warehouseId, setWarehouseId] = useState('');
+
+    const { data: warehousesRes } = useGetWarehouses({ limit: 1000, offset: 0 });
+    const rawWarehouses = (warehousesRes?.data || []) as
+        | WarehouseDetails[]
+        | { count?: number; rows?: WarehouseDetails[] };
+    const warehouses = Array.isArray(rawWarehouses) ? rawWarehouses : rawWarehouses?.rows || [];
 
     const clientDocumentId = useMemo(() => `CDO-${generateUniqueInvoiceId()}`, [open]);
 
@@ -658,6 +665,7 @@ const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId, isStoreUser 
             {
                 clientDocumentId,
                 companyDebtorId: storeId,
+                ...(warehouseId ? { warehouseId } : {}),
                 orderSource: source as CompanyDebtorOrderSource,
                 requestedDeliveryDate: date,
                 salesMemo: memo || undefined,
@@ -674,7 +682,8 @@ const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId, isStoreUser 
                             `Company debtor order created (${data.data?.clientDocumentId || data.data?.salesOrderNumber || ''})`,
                         );
                         setStoreId(defaultStoreId || '');
-                        setSource('OFFLINE');
+                        setSource('MANUAL');
+                        setWarehouseId('');
                         setDate('');
                         setMemo('');
                         setItems([]);
@@ -702,7 +711,7 @@ const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId, isStoreUser 
                     </DialogDescription>
                 </DialogHeader>
                 <div className="space-y-4">
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
                         <div>
                             <div className="text-muted-foreground mb-1 text-sm font-medium">Debtor / Store</div>
                             {isStoreUser && defaultStoreId ? (
@@ -728,7 +737,20 @@ const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId, isStoreUser 
                                 onlyTitle="Select source"
                                 selectedValue={source || ''}
                                 options={COMPANY_DEBTOR_ORDER_SOURCES.map((s) => ({ label: s, value: s }))}
-                                onSelect={(value) => setSource(String(value || 'OFFLINE'))}
+                                onSelect={(value) => setSource(String(value || 'MANUAL'))}
+                            />
+                        </div>
+                        <div>
+                            <Label className="text-sm font-medium">Destination Warehouse</Label>
+                            <SelectPopover
+                                title="Warehouse"
+                                onlyTitle="Use store default"
+                                selectedValue={warehouseId}
+                                options={warehouses.map((w) => ({
+                                    label: w.warehouse || w.name || w.id,
+                                    value: w.id,
+                                }))}
+                                onSelect={(value) => setWarehouseId(String(value || ''))}
                             />
                         </div>
                         <div>
@@ -1262,9 +1284,8 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
     const { approval, openApproval, closeApproval, setApproval } = useApprovalRequired();
     const postApprovalCtl = useApprovalRequired();
     const queryClient = useQueryClient();
-    // Set when the backend answers a 428 OVER_SUPPLY_APPROVAL_REQUIRED. While it is set the
-    // allocate call is NOT re-submitted — the supervisor decides it and we only poll status.
     const [overSupplyRequestId, setOverSupplyRequestId] = useState<string | null>(null);
+    const replayedOverSupplyRef = useRef<string | null>(null);
     const overSupplyStatusQuery = useGetOverSupplyApproval(overSupplyRequestId);
 
     const [responsibleUserDebtorId, setResponsibleUserDebtorId] = useState('');
@@ -1399,25 +1420,6 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
     // Any line whose allocation quantity exceeds the quantity the store ordered needs a
     // supervisor override. The reason field is shown up front so the 428 is not a surprise.
     const hasOverSupply = allocLines.some((line) => autoQty(line) > qtyNumber(line.quantity));
-
-    // Watches the pending over-supply request. Approval auto-executes the allocation on
-    // the backend, so we never replay it here — we just reload the order and close. A
-    // rejection leaves the order untouched so the user can adjust and submit again.
-    useEffect(() => {
-        if (!overSupplyRequestId) return;
-        const decisionStatus = overSupplyStatusQuery.data?.data?.status;
-        if (decisionStatus === 'APPROVED') {
-            toast.success('Over-supply request approved. Reloading the order…');
-            setOverSupplyRequestId(null);
-            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.companyDebtorOrder)] });
-            refetchOrder();
-            onClose();
-        } else if (decisionStatus === 'REJECTED') {
-            toast.error('Over-supply request was rejected. Adjust the quantity or reason and submit again.');
-            setOverSupplyRequestId(null);
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [overSupplyStatusQuery.data, overSupplyRequestId]);
 
     // Once the fresh order arrives, default the dispatch/delivery lines to the quantity
     // still outstanding for THIS leg — never the full order quantity and never what a
@@ -1648,7 +1650,12 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                 // button stays disabled so no second request can be raised.
                 if (isOverSupplyError(error)) {
                     const requestId = getOverSupplyApprovalId(error);
-                    if (requestId) {
+                    if (requestId && requestId === replayedOverSupplyRef.current) {
+                        replayedOverSupplyRef.current = null;
+                        toast.error(
+                            'The approval was recorded but the allocation is still blocked. Ask the supervisor to review it again.',
+                        );
+                    } else if (requestId) {
                         setOverSupplyRequestId(requestId);
                         toast.info('Over-supply approval requested. Waiting for a supervisor to approve it.');
                     } else {
@@ -1682,6 +1689,46 @@ export const LifecycleActionDialog = ({ record, kind, onClose }: LifecycleAction
                 toast.error(error?.response?.data?.message || 'Internal Server Error!');
             });
     };
+
+    useEffect(() => {
+        if (!overSupplyRequestId) return;
+        const decisionStatus = overSupplyStatusQuery.data?.data?.status;
+        if (decisionStatus === 'REJECTED') {
+            toast.error('Over-supply request was rejected. Adjust the quantity or reason and submit again.');
+            setOverSupplyRequestId(null);
+            return;
+        }
+        if (decisionStatus !== 'APPROVED') return;
+
+        const approvedRequestId = overSupplyRequestId;
+        setOverSupplyRequestId(null);
+        replayedOverSupplyRef.current = approvedRequestId;
+        toast.success('Over-supply request approved. Continuing allocation…');
+        refetchOrder()
+            .then(({ data }) => {
+                const latest = data?.data;
+                const allocationFinished =
+                    !!latest &&
+                    [
+                        'ALLOCATED',
+                        'PART_PICKED',
+                        'PICKED',
+                        'PART_DISPATCHED',
+                        'DISPATCHED',
+                        'PART_DELIVERED',
+                        'DELIVERED',
+                        'DELIVERED_WITH_EXCEPTION',
+                        'CANCELLED',
+                    ].includes(latest.lifecycleStatus);
+                if (allocationFinished) {
+                    queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.companyDebtorOrder)] });
+                    onClose();
+                    return;
+                }
+                run(overrideReason);
+            })
+            .catch(() => run(overrideReason));
+    }, [overSupplyStatusQuery.data, overSupplyRequestId]);
 
     const handleActions = () => {
         if (kind === 'schedule' && !scheduleDate) return toast.error('Select a scheduled delivery date');

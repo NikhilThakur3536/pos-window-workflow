@@ -71,6 +71,8 @@ export const SYSTEM_MODULES = {
             code: '50520',
             SUPPLIER_DEAL_ALERTS: { code: '50521' },
         },
+        SUPPLIER_ALLOWANCES: { code: '50528' },
+        SUPPLIER_COMMITMENTS: { code: '50529' },
         SIMPLE_PROMOTION_RETAIL: { code: '50507' },
         PURCHASE_DEPARTMENT: { code: '50570' },
         PURCHASE_REQUESTS: { code: '50571' },

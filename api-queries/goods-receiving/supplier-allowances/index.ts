@@ -303,6 +303,7 @@ export interface SaveSupplierAllowanceInput {
     effectiveFrom: string;
     effectiveTo: string;
     notes?: string | null;
+    approvalToken?: string;
 }
 
 export interface MutateSupplierAllowanceResponse {
@@ -312,11 +313,13 @@ export interface MutateSupplierAllowanceResponse {
 }
 
 export async function saveSupplierAllowance(data: SaveSupplierAllowanceInput): Promise<MutateSupplierAllowanceResponse> {
+    const { approvalToken, ...payload } = data;
     return (
         await axiosInstance({
             url: data?.id ? apiUrls.supplierAllowance.update.url : apiUrls.supplierAllowance.create.url,
             method: data?.id ? apiUrls.supplierAllowance.update.method : apiUrls.supplierAllowance.create.method,
-            data,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
         })
     ).data;
 }
@@ -347,12 +350,17 @@ export const useUpdateSupplierAllowance = () => {
 
 // --------------------------------------- DELETE ---------------------------------------
 
-export async function removeSupplierAllowance(data: { id: string }): Promise<MutateSupplierAllowanceResponse> {
+export async function removeSupplierAllowance(data: {
+    id: string;
+    approvalToken?: string;
+}): Promise<MutateSupplierAllowanceResponse> {
+    const { approvalToken, ...payload } = data;
     return (
         await axiosInstance({
             url: apiUrls.supplierAllowance.delete.url,
             method: apiUrls.supplierAllowance.delete.method,
-            data,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
         })
     ).data;
 }
@@ -389,14 +397,20 @@ export const useCalculateRebate = () => {
 
 // --------------------------------------- MOVEMENTS ---------------------------------------
 
+export type SupplierAllowanceMovementPostInput = SupplierAllowanceMovementPostSchema & {
+    approvalToken?: string;
+};
+
 export async function postSupplierAllowanceMovement(
-    data: SupplierAllowanceMovementPostSchema,
+    data: SupplierAllowanceMovementPostInput,
 ): Promise<MutateSupplierAllowanceResponse> {
+    const { approvalToken, ...payload } = data;
     return (
         await axiosInstance({
             url: apiUrls.supplierAllowance.movementPost.url,
             method: apiUrls.supplierAllowance.movementPost.method,
-            data,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
         })
     ).data;
 }
@@ -412,12 +426,15 @@ export const usePostSupplierAllowanceMovement = () => {
 export async function reverseSupplierAllowanceMovement(data: {
     movementId: string;
     reason: string;
+    approvalToken?: string;
 }): Promise<MutateSupplierAllowanceResponse> {
+    const { approvalToken, ...payload } = data;
     return (
         await axiosInstance({
             url: apiUrls.supplierAllowance.movementReverse.url,
             method: apiUrls.supplierAllowance.movementReverse.method,
-            data,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
         })
     ).data;
 }

@@ -271,6 +271,7 @@ export interface SaveSupplierCommitmentInput {
     committedValue?: number | null;
     allowOverCommitment?: boolean;
     notes?: string | null;
+    approvalToken?: string;
 }
 
 export interface MutateSupplierCommitmentResponse {
@@ -282,11 +283,13 @@ export interface MutateSupplierCommitmentResponse {
 export async function saveSupplierCommitment(
     data: SaveSupplierCommitmentInput,
 ): Promise<MutateSupplierCommitmentResponse> {
+    const { approvalToken, ...payload } = data;
     return (
         await axiosInstance({
             url: data?.id ? apiUrls.supplierCommitment.update.url : apiUrls.supplierCommitment.create.url,
             method: data?.id ? apiUrls.supplierCommitment.update.method : apiUrls.supplierCommitment.create.method,
-            data,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
         })
     ).data;
 }
@@ -317,12 +320,17 @@ export const useUpdateSupplierCommitment = () => {
 
 // --------------------------------------- DELETE ---------------------------------------
 
-export async function removeSupplierCommitment(data: { id: string }): Promise<MutateSupplierCommitmentResponse> {
+export async function removeSupplierCommitment(data: {
+    id: string;
+    approvalToken?: string;
+}): Promise<MutateSupplierCommitmentResponse> {
+    const { approvalToken, ...payload } = data;
     return (
         await axiosInstance({
             url: apiUrls.supplierCommitment.delete.url,
             method: apiUrls.supplierCommitment.delete.method,
-            data,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
         })
     ).data;
 }
@@ -337,14 +345,20 @@ export const useRemoveSupplierCommitment = () => {
 
 // --------------------------------------- CONSUME ---------------------------------------
 
+export type SupplierCommitmentConsumeInput = SupplierCommitmentConsumeSchema & {
+    approvalToken?: string;
+};
+
 export async function consumeSupplierCommitment(
-    data: SupplierCommitmentConsumeSchema,
+    data: SupplierCommitmentConsumeInput,
 ): Promise<MutateSupplierCommitmentResponse> {
+    const { approvalToken, ...payload } = data;
     return (
         await axiosInstance({
             url: apiUrls.supplierCommitment.consume.url,
             method: apiUrls.supplierCommitment.consume.method,
-            data,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
         })
     ).data;
 }
@@ -360,12 +374,15 @@ export const useConsumeSupplierCommitment = () => {
 export async function reverseSupplierCommitmentMovement(data: {
     movementId: string;
     reason: string;
+    approvalToken?: string;
 }): Promise<MutateSupplierCommitmentResponse> {
+    const { approvalToken, ...payload } = data;
     return (
         await axiosInstance({
             url: apiUrls.supplierCommitment.movementReverse.url,
             method: apiUrls.supplierCommitment.movementReverse.method,
-            data,
+            data: payload,
+            ...(approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : {}),
         })
     ).data;
 }

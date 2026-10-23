@@ -5,7 +5,11 @@ import SupervisorInbox from '@/modules/common/security/supervisor-desk/inbox';
 
 const SupervisorInboxPage: NextPageWithLayout = () => (
     <PermissionGuard
-        module={SYSTEM_MODULES.UTILITIES.SUPERVISOR_DESK.PENDING_REQUESTS.code}
+        module={[
+            SYSTEM_MODULES.UTILITIES.SUPERVISOR_DESK.code,
+            SYSTEM_MODULES.UTILITIES.SUPERVISOR_DESK.PENDING_REQUESTS.code,
+        ]}
+        match="any"
         permission={[SYSTEM_PERMISSIONS.READ]}
     >
         <SupervisorInbox />

@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import moment from 'moment-timezone';
 import { useForm } from 'react-hook-form';
 import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
@@ -21,13 +22,24 @@ interface SafeDropDialogProps {
     onClose: () => void;
     tillId: string;
     tillName?: string;
+    safeId?: string | null;
+    safeName?: string | null;
     // Pre-fills the amount with the threshold excess reported by
     // /api/company/till/balance-status so the cashier drops the advised amount.
     suggestedAmount?: number;
     onCompleted?: () => void;
 }
 
-const SafeDropDialog = ({ open, onClose, tillId, tillName, suggestedAmount, onCompleted }: SafeDropDialogProps) => {
+const SafeDropDialog = ({
+    open,
+    onClose,
+    tillId,
+    tillName,
+    safeId,
+    safeName,
+    suggestedAmount,
+    onCompleted,
+}: SafeDropDialogProps) => {
     const safesList = useGetSafes({})?.data?.data?.rows;
     const transferTillCashToSafe = useTransferTillCashToSafe();
 
@@ -36,13 +48,24 @@ const SafeDropDialog = ({ open, onClose, tillId, tillName, suggestedAmount, onCo
         defaultValues: {
             referenceNumber: '',
             tillId,
-            safeId: '',
+            safeId: safeId || '',
             amount: suggestedAmount ?? 0,
             timezone: moment.tz.guess(),
         },
     });
 
     const { handleSubmit, control, formState, reset } = form;
+
+    useEffect(() => {
+        if (!open) return;
+        reset({
+            referenceNumber: '',
+            tillId,
+            safeId: safeId || '',
+            amount: suggestedAmount ?? 0,
+            timezone: moment.tz.guess(),
+        });
+    }, [open, tillId, safeId, suggestedAmount, reset]);
 
     function onSubmit(values: TillToSafeSchema) {
         transferTillCashToSafe.mutate(values, {
@@ -52,7 +75,7 @@ const SafeDropDialog = ({ open, onClose, tillId, tillName, suggestedAmount, onCo
                     reset({
                         referenceNumber: '',
                         tillId,
-                        safeId: '',
+                        safeId: safeId || '',
                         amount: suggestedAmount ?? 0,
                         timezone: moment.tz.guess(),
                     });
@@ -74,7 +97,7 @@ const SafeDropDialog = ({ open, onClose, tillId, tillName, suggestedAmount, onCo
             reset({
                 referenceNumber: '',
                 tillId,
-                safeId: '',
+                safeId: safeId || '',
                 amount: suggestedAmount ?? 0,
                 timezone: moment.tz.guess(),
             });
@@ -107,11 +130,20 @@ const SafeDropDialog = ({ open, onClose, tillId, tillName, suggestedAmount, onCo
                                         render={({ field }) => (
                                             <FormItem>
                                                 <FormControl>
-                                                    <Select onValueChange={field.onChange} value={field.value}>
+                                                    <Select
+                                                        onValueChange={field.onChange}
+                                                        value={field.value}
+                                                        disabled={!!safeId}
+                                                    >
                                                         <SelectTrigger>
                                                             <SelectValue placeholder="Select a safe" />
                                                         </SelectTrigger>
                                                         <SelectContent>
+                                                            {safeId && !safesList?.some((safe) => safe.id === safeId) ? (
+                                                                <SelectItem value={safeId}>
+                                                                    {safeName || safeId}
+                                                                </SelectItem>
+                                                            ) : null}
                                                             {safesList?.map((safe) => (
                                                                 <SelectItem key={safe.id} value={safe.id}>
                                                                     {safe.name} ({safe.code})
@@ -119,6 +151,11 @@ const SafeDropDialog = ({ open, onClose, tillId, tillName, suggestedAmount, onCo
                                                             ))}
                                                         </SelectContent>
                                                     </Select>
+                                                    {safeId ? (
+                                                        <p className="text-xs text-muted-foreground">
+                                                            This till is configured to drop to {safeName || 'its assigned safe'}.
+                                                        </p>
+                                                    ) : null}
                                                 </FormControl>
                                                 <FormMessage className="!-mt-1 !text-xs" />
                                             </FormItem>

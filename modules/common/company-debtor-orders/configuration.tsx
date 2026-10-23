@@ -160,7 +160,9 @@ const Configuration = () => {
         const c = conRes.data;
         setForm({
             orderEnabled: c.orderEnabled ?? true,
-            orderSources: c.allowedOrderSources?.length ? [...c.allowedOrderSources] : [...COMPANY_DEBTOR_ORDER_SOURCES],
+            orderSources: c.allowedOrderSources?.length
+                ? COMPANY_DEBTOR_ORDER_SOURCES.filter((source) => c.allowedOrderSources?.includes(source))
+                : [...COMPANY_DEBTOR_ORDER_SOURCES],
             cutoffTime: c.cutoffTime || '16:00',
             timezone: c.timezone || 'Asia/Kolkata',
             allowAfterCutoff: c.allowAfterCutoff ?? false,

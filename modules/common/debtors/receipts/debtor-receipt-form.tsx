@@ -1,5 +1,6 @@
 import {
     DebtorReceiptCreateSchema,
+    DebtorReceiptTenderPayment,
     debtorReceiptDetailsSchema,
     DebtorReceiptDetailsSchema,
     useCreateDebtorReceipt,
@@ -47,6 +48,14 @@ export interface PaymentSuccessType {
     cardNumber: string;
     cardExpiryDate: string;
     appliedDiscount: AppliedDiscountType;
+    isSplitPayment?: boolean;
+    payments?: Array<{
+        tenderTypeId: string;
+        tenderType: string;
+        description?: string;
+        amount: number;
+        remarks?: string;
+    }>;
 }
 
 const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
@@ -165,8 +174,27 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
             cardExpiryDate,
             manualDiscount,
             appliedDiscount,
+            payments,
         }: PaymentSuccessType) => {
             if (!selectedDebtor && !receiptDetails) return;
+
+            const normalizedPayments: DebtorReceiptTenderPayment[] = (
+                payments && payments.length > 0
+                    ? payments
+                    : [
+                          {
+                              tenderTypeId: selectedPaymentMethod?.id || '',
+                              tenderType: selectedPaymentMethod?.type || '',
+                              amount: netAmountToPay,
+                          },
+                      ]
+            )
+                .filter((payment) => payment.tenderTypeId && payment.tenderType)
+                .map((payment) => ({
+                    tenderTypeId: payment.tenderTypeId,
+                    tenderType: payment.tenderType,
+                    amount: Number(payment.amount) || 0,
+                }));
 
             const payload: DebtorReceiptCreateSchema = {
                 companyDebtorId: receiptDetails?.companyDebtorId || '',
@@ -183,6 +211,7 @@ const DebtorReceiptForm = ({ onClose }: { onClose: () => void }) => {
                 tenderTypeId: selectedPaymentMethod?.id || '',
                 tenderType: selectedPaymentMethod?.type || '',
                 tenderValue: netAmountToPay,
+                payments: normalizedPayments,
                 timezone: moment.tz.guess(),
                 ...(selectedPaymentMethod?.type === TENDER_TYPES?.CASH && changeDue ? { changeDue } : {}),
                 ...(selectedPaymentMethod?.type === TENDER_TYPES?.CHEQUE

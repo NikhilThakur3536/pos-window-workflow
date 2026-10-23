@@ -67,15 +67,11 @@ const TillDrawerStatus = ({ tillId, tillName, userId, companyDebtorId, enabled }
     };
 
     const custody = custodyQuery.data?.data;
-    // The configured route is authoritative; the status response may narrow the
-    // permitted actions further. Only one of the two actions is ever shown.
-    const viaCashOffice = custody?.cashCustodyRoute ? custody.cashCustodyRoute === 'CASH_OFFICE_THEN_SAFE' : false;
-    const tillToSafeAllowed = viaCashOffice
-        ? !!custody?.tillToSafeAllowed && !custody?.cashOfficeHandoverAllowed
-        : custody?.cashCustodyRoute
-          ? !!custody?.tillToSafeAllowed
-          : true;
-    const cashOfficeHandoverAllowed = viaCashOffice ? custody?.cashOfficeHandoverAllowed !== false : false;
+    const custodyKnown = custodyQuery.isFetched && !!custody;
+    const viaCashOffice = custody?.cashCustodyRoute === 'CASH_OFFICE_THEN_SAFE';
+    const tillToSafeAllowed = custodyKnown && !viaCashOffice && !!custody?.tillToSafeAllowed;
+    const cashOfficeHandoverAllowed =
+        custodyKnown && viaCashOffice && custody?.cashOfficeHandoverAllowed !== false;
 
     const reportRows = reportQuery.data?.data || [];
     const tillRow = useMemo(() => reportRows.find((row) => row.tillId === tillId), [reportRows, tillId]);
@@ -193,7 +189,10 @@ const TillDrawerStatus = ({ tillId, tillName, userId, companyDebtorId, enabled }
                                 </Button>
                             ) : (
                                 <div className="text-xs text-amber-900">
-                                    {custody?.message || 'No cash action is permitted for this till right now.'}
+                                    {custodyQuery.isFetching
+                                        ? 'Checking the permitted cash action for this till…'
+                                        : custody?.message ||
+                                          'No cash action is permitted for this till right now.'}
                                 </div>
                             )}
                         </div>
@@ -214,6 +213,8 @@ const TillDrawerStatus = ({ tillId, tillName, userId, companyDebtorId, enabled }
                     onClose={() => setShowSafeDrop(false)}
                     tillId={tillId}
                     tillName={tillName}
+                    safeId={custody?.safeId}
+                    safeName={custody?.safeName}
                     suggestedAmount={excess > 0 ? excess : drawerBalance}
                     onCompleted={safeDropCompleted}
                 />

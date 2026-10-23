@@ -22,7 +22,7 @@ import type { InvoiceCheckStatus } from '@/api-queries/invoice-checking';
 // Note: `company-id` / `Authorization` headers are injected automatically by the axiosInstance
 // interceptor; a companyDebtor (store) user is always restricted to their assigned companyDebtorId.
 
-export const COMPANY_DEBTOR_ORDER_SOURCES = ['WEB', 'MOBILE', 'POS', 'OFFLINE'] as const;
+export const COMPANY_DEBTOR_ORDER_SOURCES = ['POS', 'WEB', 'MOBILE', 'EDI', 'MANUAL'] as const;
 export type CompanyDebtorOrderSource = (typeof COMPANY_DEBTOR_ORDER_SOURCES)[number];
 
 export const ORDER_LIFECYCLE_STATUSES = [
@@ -427,6 +427,7 @@ export const useGetCompanyDebtorOrderReport = (props: {
 export const createCompanyDebtorOrderSchema = z.object({
     clientDocumentId: z.string().min(1, 'Client document id is required'),
     companyDebtorId: z.string().min(1, 'Store is required'),
+    warehouseId: z.string().optional(),
     orderSource: z.enum(COMPANY_DEBTOR_ORDER_SOURCES),
     requestedDeliveryDate: z.string().min(1, 'Requested delivery date is required'),
     salesMemo: z.string().optional(),

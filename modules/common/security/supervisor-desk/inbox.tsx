@@ -11,6 +11,7 @@ import useTableFilters from '@/components/list-only-table/use-table-filters';
 import TableDateFilter from '@/components/table/table-date-filter';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { PageLoader } from '@/components/custom-components/PageLoader';
+import SelectPopover from '@/components/select-popover';
 import {
     ApprovalCountdown,
     ApprovalStatusBadge,
@@ -27,6 +28,8 @@ import {
     useGetInboxSummary,
     type ApprovalRecord,
 } from '@/api-queries/security';
+import { useDebtorList } from '@/api-queries/debtor';
+import { useGetWarehouses, type WarehouseDetails } from '@/api-queries/warehouse';
 import { Eye, RefreshCw } from 'lucide-react';
 import RequestDetailsDialog from './request-details-dialog';
 import ApproveRequestDialog from './approve-request-dialog';
@@ -55,6 +58,13 @@ const INITIAL_FILTERS: InboxFilters = {
 const SupervisorInbox = () => {
     const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton, pagination, setPagination } =
         useTableFilters<InboxFilters>(INITIAL_FILTERS, 20);
+
+    const debtors = useDebtorList({ limit: 1000, offset: 0 })?.data?.data?.rows || [];
+    const rawWarehouses = useGetWarehouses({ limit: 1000, offset: 0 })?.data?.data as
+        | WarehouseDetails[]
+        | { count?: number; rows?: WarehouseDetails[] }
+        | undefined;
+    const warehouses = Array.isArray(rawWarehouses) ? rawWarehouses : rawWarehouses?.rows || [];
 
     const summaryQuery = useGetInboxSummary({});
     const listQuery = useGetInboxList({
@@ -255,24 +265,34 @@ const SupervisorInbox = () => {
                                     onChange={(event) => setFilters({ ...filters, resourceType: event.target.value })}
                                 />
                             </div>
-                            <div className="min-w-[160px]">
+                            <div className="min-w-[200px]">
                                 <Label className="text-xs">Company debtor</Label>
-                                <Input
-                                    className="mt-1"
-                                    placeholder="Store / debtor id"
-                                    value={filters.companyDebtorId}
-                                    onChange={(event) =>
-                                        setFilters({ ...filters, companyDebtorId: event.target.value })
+                                <SelectPopover
+                                    title="debtor (store)"
+                                    selectedValue={filters.companyDebtorId}
+                                    options={debtors.map((debtor) => ({
+                                        value: debtor.id,
+                                        label: `${debtor.name} (${debtor.accountNumber})`,
+                                    }))}
+                                    onSelect={(value) =>
+                                        setFilters({ ...filters, companyDebtorId: String(value || '') })
                                     }
+                                    wrapperClass="mt-1 min-w-[200px]"
                                 />
                             </div>
-                            <div className="min-w-[160px]">
+                            <div className="min-w-[200px]">
                                 <Label className="text-xs">Warehouse</Label>
-                                <Input
-                                    className="mt-1"
-                                    placeholder="Warehouse id"
-                                    value={filters.warehouseId}
-                                    onChange={(event) => setFilters({ ...filters, warehouseId: event.target.value })}
+                                <SelectPopover
+                                    title="warehouse"
+                                    selectedValue={filters.warehouseId}
+                                    options={warehouses.map((warehouse) => ({
+                                        value: warehouse.id,
+                                        label: warehouse.warehouse || warehouse.name || warehouse.id,
+                                    }))}
+                                    onSelect={(value) =>
+                                        setFilters({ ...filters, warehouseId: String(value || '') })
+                                    }
+                                    wrapperClass="mt-1 min-w-[200px]"
                                 />
                             </div>
                         </div>

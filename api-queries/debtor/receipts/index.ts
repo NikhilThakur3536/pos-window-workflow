@@ -107,6 +107,14 @@ export const debtorReceiptDetailsSchema = z.object({
     discountTaxTypeId: z.string().optional(),
 });
 
+export const debtorReceiptTenderPaymentSchema = z.object({
+    tenderTypeId: z.string().min(1, 'Tender type is required'),
+    tenderType: z.string().min(1, 'Tender type is required'),
+    amount: z.number().min(0),
+});
+
+export type DebtorReceiptTenderPayment = z.infer<typeof debtorReceiptTenderPaymentSchema>;
+
 export const debtorReceiptPaymentSchema = z.object({
     // Payment Methods
     tenderTypeId: z.string(),
@@ -127,6 +135,7 @@ export const debtorReceiptPaymentSchema = z.object({
     couponAmount: z.number().optional(),
     voucherId: z.string().optional(),
     voucherAmount: z.number().optional(),
+    payments: z.array(debtorReceiptTenderPaymentSchema).optional(),
 });
 
 export const debtorReceiptCreateSchema = debtorReceiptDetailsSchema.merge(debtorReceiptPaymentSchema).merge(

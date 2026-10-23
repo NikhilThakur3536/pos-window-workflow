@@ -647,7 +647,8 @@ export const getMenuData = (
                                     //     : [{ label: 'Add Stock Item', href: '/stocks?action=true', icon: ClipboardCheck }]),
                                 ]
                               : []),
-                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_VARIANTS.code) ||
+                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.code) ||
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_VARIANTS.code) ||
                           isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_RANGES.code) ||
                           isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.code) ||
                           isMenuPermission(
@@ -677,6 +678,15 @@ export const getMenuData = (
                                                           label: 'Stock Ranges',
                                                           href: '/utilities/set-up/masters/stock-ranges',
                                                           icon: Layers,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.code)
+                                                ? [
+                                                      {
+                                                          label: 'Stock Movements',
+                                                          href: '/stocks/maintenance/stock-movements',
+                                                          icon: ArrowLeftRight,
                                                       },
                                                   ]
                                                 : []),
@@ -1074,7 +1084,8 @@ export const getMenuData = (
                                         label: 'Supervisor Desk',
                                         icon: ClipboardCheck,
                                         subMenuItems: [
-                                            ...(isMenuPermission(
+                                            ...(isAnyMenuPermission(
+                                                SYSTEM_MODULES.UTILITIES.SUPERVISOR_DESK.code,
                                                 SYSTEM_MODULES.UTILITIES.SUPERVISOR_DESK.PENDING_REQUESTS.code,
                                             )
                                                 ? [
@@ -1085,7 +1096,8 @@ export const getMenuData = (
                                                       },
                                                   ]
                                                 : []),
-                                            ...(isMenuPermission(
+                                            ...(isAnyMenuPermission(
+                                                SYSTEM_MODULES.UTILITIES.SUPERVISOR_DESK.code,
                                                 SYSTEM_MODULES.UTILITIES.SUPERVISOR_DESK.MY_APPROVAL_HISTORY.code,
                                             )
                                                 ? [
@@ -1487,6 +1499,24 @@ export const getMenuData = (
                                                   ]
                                                 : []),
                                         ],
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_ALLOWANCES.code)
+                              ? [
+                                    {
+                                        label: 'Supplier Allowances',
+                                        href: '/processing/supplier-allowances',
+                                        icon: Award,
+                                    },
+                                ]
+                              : []),
+                          ...(isMenuPermission(SYSTEM_MODULES.PROCESSING.SUPPLIER_COMMITMENTS.code)
+                              ? [
+                                    {
+                                        label: 'Supplier Commitments',
+                                        href: '/processing/supplier-commitments',
+                                        icon: Receipt,
                                     },
                                 ]
                               : []),
@@ -1956,7 +1986,8 @@ export const getMenuData = (
                                           ]),
                                 ]
                               : []),
-                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_VARIANTS.code) ||
+                          ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.code) ||
+                          isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_VARIANTS.code) ||
                           isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STOCK_RANGES.code) ||
                           isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.STORE_CLASSIFICATION.code) ||
                           isMenuPermission(
@@ -1986,6 +2017,15 @@ export const getMenuData = (
                                                           label: 'Stock Ranges',
                                                           href: '/utilities/set-up/masters/stock-ranges',
                                                           icon: Layers,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isMenuPermission(SYSTEM_MODULES.STOCK.MAINTENANCE.code)
+                                                ? [
+                                                      {
+                                                          label: 'Stock Movements',
+                                                          href: '/stocks/maintenance/stock-movements',
+                                                          icon: ArrowLeftRight,
                                                       },
                                                   ]
                                                 : []),
@@ -2386,6 +2426,45 @@ export const getMenuData = (
                                         href: '/utilities/settings',
                                         icon: Settings2,
                                     },
+                                    ...(isAnyMenuPermission(
+                                        SYSTEM_MODULES.UTILITIES.SUPERVISOR_DESK.code,
+                                        SYSTEM_MODULES.UTILITIES.SUPERVISOR_DESK.PENDING_REQUESTS.code,
+                                        SYSTEM_MODULES.UTILITIES.SUPERVISOR_DESK.MY_APPROVAL_HISTORY.code,
+                                    )
+                                        ? [
+                                              {
+                                                  label: 'Supervisor Desk',
+                                                  icon: ClipboardCheck,
+                                                  subMenuItems: [
+                                                      ...(isAnyMenuPermission(
+                                                          SYSTEM_MODULES.UTILITIES.SUPERVISOR_DESK.code,
+                                                          SYSTEM_MODULES.UTILITIES.SUPERVISOR_DESK.PENDING_REQUESTS.code,
+                                                      )
+                                                          ? [
+                                                                {
+                                                                    label: 'Pending Requests',
+                                                                    href: '/security/approvals/inbox',
+                                                                    icon: ClipboardCheck,
+                                                                },
+                                                            ]
+                                                          : []),
+                                                      ...(isAnyMenuPermission(
+                                                          SYSTEM_MODULES.UTILITIES.SUPERVISOR_DESK.code,
+                                                          SYSTEM_MODULES.UTILITIES.SUPERVISOR_DESK.MY_APPROVAL_HISTORY
+                                                              .code,
+                                                      )
+                                                          ? [
+                                                                {
+                                                                    label: 'My Approval History',
+                                                                    href: '/security/approvals/history',
+                                                                    icon: ScrollText,
+                                                                },
+                                                            ]
+                                                          : []),
+                                                  ],
+                                              },
+                                          ]
+                                        : []),
                                     {
                                         label: 'Fingerprint Enrollment',
                                         href: '/security/fingerprint',
