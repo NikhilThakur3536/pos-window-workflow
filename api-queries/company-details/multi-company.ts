@@ -173,9 +173,13 @@ export interface InterCompanyTransfer {
     id: string;
     sourceCompanyId: string;
     destinationCompanyId: string;
+    childPermissionGroupId?: string | null;
     status: 'ACTIVE' | 'INACTIVE';
     createdAt: string;
     updatedAt: string;
+    sourceCompany?: { id: string; companyName: string };
+    destinationCompany?: { id: string; companyName: string };
+    childPermissionGroup?: { id: string; name: string } | null;
 }
 
 export interface CreateInterCompanyTransferPayload {

@@ -425,7 +425,7 @@ const CompaniesList = () => {
                     }}
                     sourceCompanyId={selectedItem?.id || ''}
                     sourceCompanyName={selectedItem?.companyName}
-                    mappings={mappingsData?.data || []}
+                    mappings={mappingsData?.data?.rows || []}
                     isMappingsLoading={isMappingsLoading}
                     onCreate={handleCreateMapping}
                     onUpdate={handleUpdateMapping}

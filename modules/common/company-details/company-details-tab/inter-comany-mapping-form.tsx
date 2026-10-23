@@ -68,15 +68,17 @@ const InterCompanyMappingForm = ({
     const companyNameById = (id: string) =>
         companiesRes?.data?.find((c: any) => c.id === id)?.companyName || 'Unknown company';
 
+    const destinationCompanyName = (mapping: InterCompanyTransfer) =>
+        mapping.destinationCompany?.companyName || companyNameById(mapping.destinationCompanyId);
+
     const groupNameById = (id?: string) =>
         userGroupsRes?.data?.find((g) => g.id === id)?.name || 'Unknown group';
 
     const availableDestinations =
         companiesRes?.data?.filter((c: any) => {
             if (c.id === sourceCompanyId) return false;
-            //@ts-ignore
-            const alreadyMapped = mappings?.rows?.some(
-                (m:any) => m.destinationCompanyId === c.id && m.id !== editingMapping?.id
+            const alreadyMapped = mappings.some(
+                (m) => m.destinationCompanyId === c.id && m.id !== editingMapping?.id,
             );
             return !alreadyMapped;
         }) || [];
@@ -93,7 +95,7 @@ const InterCompanyMappingForm = ({
         setEditingMapping(mapping);
         setDestinationCompanyId(mapping.destinationCompanyId);
         setStatus(mapping.status);
-        setGroupId((mapping as any).groupId || '');
+        setGroupId(mapping.childPermissionGroupId || '');
         setView('form');
     };
 
@@ -162,10 +164,10 @@ const InterCompanyMappingForm = ({
                                             <div className="flex items-center gap-2">
                                                 <Building2 className="h-4 w-4 text-muted-foreground shrink-0" />
                                                 <span className="text-sm font-medium">
-                                                    {companyNameById(mapping.destinationCompanyId)}
+                                                    {destinationCompanyName(mapping)}
                                                 </span>
                                                 <span className="text-xs text-muted-foreground">
-                                                    ({groupNameById((mapping as any).groupId)})
+                                                    ({groupNameById(mapping.childPermissionGroupId)})
                                                 </span>
                                                 <Badge variant={mapping.status === 'ACTIVE' ? 'default' : 'secondary'}>
                                                     {mapping.status === 'ACTIVE' ? 'Active' : 'Inactive'}
@@ -305,7 +307,7 @@ const InterCompanyMappingForm = ({
             <DeleteConfirmation
                 open={!!deleteTarget}
                 onClose={() => setDeleteTarget(null)}
-                title={`Remove mapping to ${deleteTarget ? companyNameById(deleteTarget.destinationCompanyId) : ''}?`}
+                title={`Remove mapping to ${deleteTarget ? destinationCompanyName(deleteTarget) : ''}?`}
                 description="This mapping will be soft-deactivated (DELETE /api/company/interCompanyTransfers/:id). Debtor visibility, invoicing, and inventory reporting for this destination will stop immediately."
                 onConfirm={handleConfirmDelete}
             />
