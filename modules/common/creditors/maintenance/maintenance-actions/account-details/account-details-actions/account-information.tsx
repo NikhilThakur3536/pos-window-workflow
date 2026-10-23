@@ -137,6 +137,7 @@ const AccountInformation = ({
                     ...payload,
                     timezone: moment.tz.guess(),
                     ...(hasMergedBankingDetails ? { bankingInfo: mergedBankingInfo } : {}),
+                    ...(createExtras?.settings?.status ? { status: String(createExtras.settings.status) } : {}),
                     ...(createExtras?.settings ? { settings: createExtras.settings } : {}),
                 },
                 {

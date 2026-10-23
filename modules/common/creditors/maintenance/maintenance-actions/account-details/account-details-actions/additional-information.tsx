@@ -88,27 +88,40 @@ const AdditionalInformation = ({
 
     const { mutate: updateCreditorFn } = useUpdateCreditorFn();
 
+    const buildDraftSettings = (values: AdditionalInformationFormData) =>
+        cleanDataPayload({
+            ...values,
+            status: values.status ? String(values.status).toUpperCase() : values.status,
+        });
+
     // In add mode there is no creditor row to save against yet, so keep the parent's
     // create extras in sync while the user types in this tab.
     useEffect(() => {
         if (!createMode || !onDraftChange) return;
-        onDraftChange(cleanDataPayload(getValues()));
+        onDraftChange(buildDraftSettings(getValues()));
         const subscription = watch((values) =>
-            onDraftChange(cleanDataPayload(values as AdditionalInformationFormData)),
+            onDraftChange(buildDraftSettings(values as AdditionalInformationFormData)),
         );
         return () => subscription.unsubscribe();
     }, [createMode, onDraftChange]);
 
     const onSubmit = (data: AdditionalInformationFormData) => {
         if (creditor) {
+            const settings = {
+                ...data,
+                status: data.status ? String(data.status).toUpperCase() : data.status,
+            };
+            const payload = {
+                ...creditor,
+                creditorId: creditor.id,
+                // Keep a top-level status for APIs that read it from the record
+                // instead of the settings block.
+                status: settings.status || creditor.CompanyCreditorSetting?.status || null,
+                settings,
+            };
+
             updateCreditorFn(
-                {
-                    ...creditor,
-                    creditorId: creditor.id,
-                    settings: {
-                        ...data,
-                    },
-                },
+                payload,
                 {
                     onSuccess: () => {
                         toast.success('Creditor Info updated successfully');

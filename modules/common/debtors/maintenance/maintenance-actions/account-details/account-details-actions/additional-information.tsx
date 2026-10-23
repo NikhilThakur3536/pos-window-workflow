@@ -123,7 +123,7 @@ const AdditionalInformation = ({
             debtorSubGroupId: data.debtorSubGroup,
             onHold: data.onHold,
             dormantDays: toNumber(data.onHoldDays),
-            status: data.status,
+            status: data.status ? String(data.status).toUpperCase() : data.status,
             expiryDate: data.expiryDate,
             defaultPrintLayoutId: data.defaultPrintLayout,
             defaultEmailLayoutId: data.defaultEmailLayout,
@@ -174,11 +174,16 @@ const AdditionalInformation = ({
             ...record
         } = debtor;
 
+        // The update endpoint reads `status` from the debtor record, so keep the
+        // top-level value in sync with the Additional Information dropdown.
+        const resolvedStatus = settings.status || record.status || null;
+
         updateDebtorFn(
             {
                 debtorId: debtor.id,
                 ...record,
                 companyDebtorGroupId: resolvedGroupId,
+                status: resolvedStatus,
                 settings,
             },
             {

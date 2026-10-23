@@ -49,6 +49,7 @@ export function useCreditor(id: string, enabled = true) {
 export type CreateCreditorInput = Partial<CompanyCreditor> & {
     creditorId?: string;
     bankingInfo?: Partial<BaseBankingInfo>;
+    status?: string | null;
 };
 
 export const createCreditorFn = async (payload: CreateCreditorInput) => {
@@ -71,6 +72,7 @@ export const useCreateCreditorFn = () => {
 export type UpdateCreditorInput = Partial<CompanyCreditor> & {
     creditorId?: string;
     bankingInfo?: Partial<BaseBankingInfo>;
+    status?: string | null;
 };
 
 export const updateCreditorFn = async (payload: UpdateCreditorInput) => {
