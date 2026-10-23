@@ -961,7 +961,7 @@
 //     }, [
 //         handleCartQuantityChange,
 //         handleRemoveFromCart,
-//         handleUpdateLineDiscount,
+//         handleUpdateLineManualDiscount,
 //         handleUpdatePriceLevel,
 //         watch,
 //         discountAmount,
@@ -1664,6 +1664,15 @@ import OverrideReasonDialog from '@/components/approval/override-reason-dialog';
 import { useOverrideReason } from '@/hooks/use-override-reason';
 import { useCheckCashOfficePaymentRouting, CashOfficePaymentRoutingResult } from '@/api-queries/cash-office';
 import { useRouter } from 'next/router';
+import { ManualDiscountInput } from '@/components/custom-components/manual-discount-input';
+import {
+    getAutomaticDiscountAmount,
+    getManualDiscountAmount,
+    getManualDiscountValue,
+    hasManualDiscount,
+    toManualDiscountPayload,
+    withManualDiscount,
+} from '@/lib/manual-discount';
 
 import {
     AppliedPromotionDetails,
@@ -1693,63 +1702,6 @@ type AccountSaleDisplayItem = AccountSaleCartItem & {
     // cart state; the submit payload builds its own reward lines from the offer.
     isFreeRewardRow?: boolean;
 };
-
-function LineDiscountInput({ value, onCommit }: { value: number; onCommit: (discount: number) => void }) {
-    const isFocusedRef = useRef(false);
-    const [draft, setDraft] = useState(() => (value ? String(value) : ''));
-
-    useEffect(() => {
-        if (!isFocusedRef.current) {
-            setDraft(value ? String(value) : '');
-        }
-    }, [value]);
-
-    const sanitize = (raw: string) => {
-        let cleaned = raw.replace(/[^0-9.]/g, '');
-        const firstDot = cleaned.indexOf('.');
-        if (firstDot !== -1) {
-            cleaned = cleaned.slice(0, firstDot + 1) + cleaned.slice(firstDot + 1).replace(/\./g, '');
-            const [intPart, decPart] = cleaned.split('.');
-            cleaned = `${intPart}.${decPart.slice(0, 2)}`;
-        }
-        return cleaned;
-    };
-
-    const commit = (raw: string) => {
-        const parsed = parseFloat(raw);
-        const next = isNaN(parsed) ? 0 : Math.max(0, parsed);
-        onCommit(next);
-    };
-
-    return (
-        <Input
-            type="text"
-            inputMode="decimal"
-            value={draft}
-            className="h-6 w-full p-0 text-right text-xs"
-            onFocus={() => {
-                isFocusedRef.current = true;
-            }}
-            onChange={(e) => {
-                setDraft(sanitize(e.target.value));
-            }}
-            onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    commit(draft);
-                    isFocusedRef.current = false;
-                    e.currentTarget.blur();
-                }
-            }}
-            onBlur={() => {
-                isFocusedRef.current = false;
-                commit(draft);
-                const parsed = parseFloat(draft);
-                setDraft(isNaN(parsed) || parsed === 0 ? '' : String(parsed));
-            }}
-        />
-    );
-}
 
 const AccountSales = () => {
     const router = useRouter();
@@ -1944,6 +1896,7 @@ const AccountSales = () => {
                         stockDispositionVersion: item.stockDispositionVersion ?? 1,
                       }
                     : {}),
+                ...toManualDiscountPayload(item),
             })),
         [cartItems],
     );
@@ -2012,7 +1965,7 @@ const AccountSales = () => {
                     ...item,
                     evaluationLine: line,
                     evaluatedPromotionalPrice: isPromoPrice ? (line?.finalUnitPrice ?? undefined) : undefined,
-                    evaluatedLineTotal: line?.lineTotal ?? item.lineTotal,
+                    evaluatedLineTotal: line?.lineTotalAfterDiscounts ?? line?.lineTotal ?? item.lineTotal,
                     evaluatedDiscount: line?.discountAmount ?? item.discount,
                 };
             }),
@@ -2104,6 +2057,23 @@ const AccountSales = () => {
             const unitPrice = soItem.unitPrice ?? 0;
             const quantity = soItem.quantity || 1;
             const pricingType = soItem.type || { name: '' };
+            const hasManualMetadata =
+                soItem.manualDiscountAmount !== undefined || soItem.discountPercentage !== undefined;
+            const manualValue = getManualDiscountValue({
+                manualDiscountType: soItem.manualDiscountType,
+                manualDiscountAmount: soItem.manualDiscountAmount,
+                discountPercentage: soItem.discountPercentage,
+            });
+            const manualAmount = hasManualMetadata
+                ? getManualDiscountAmount(
+                      {
+                          manualDiscountType: manualValue.mode,
+                          manualDiscountAmount: manualValue.amount,
+                          discountPercentage: manualValue.percentage,
+                      },
+                      unitPrice * quantity,
+                  )
+                : Math.min(Math.max(soItem.discount || 0, 0), unitPrice * quantity);
             const selectedPricing: CartItemPricingType = {
                 id: soItem.companyStockPricingId || '',
                 companyStockPricingTypeId: soItem.companyStockPricingTypeId || '',
@@ -2115,9 +2085,12 @@ const AccountSales = () => {
                 {
                     ...detail,
                     quantity,
-                    discount: soItem.discount || 0,
+                    discount: manualAmount,
+                    manualDiscountType: hasManualMetadata ? manualValue.mode : 'AMOUNT',
+                    manualDiscountAmount: hasManualMetadata ? manualValue.amount : manualAmount,
+                    discountPercentage: hasManualMetadata ? manualValue.percentage : 0,
                     unitPrice,
-                    lineTotal: unitPrice * quantity - (soItem.discount || 0),
+                    lineTotal: unitPrice * quantity - manualAmount,
                     companyStockPricingId: soItem.companyStockPricingId,
                     companyStockPricingTypeId: soItem.companyStockPricingTypeId,
                     type: pricingType,
@@ -2252,7 +2225,8 @@ const AccountSales = () => {
                         : {}),
                     quantity: item.quantity,
                     unitPrice: item.unitPrice,
-                    discount: item.discount || 0,
+                    discount: getAutomaticDiscountAmount(item, (item.unitPrice || 0) * item.quantity),
+                    ...toManualDiscountPayload(item),
                     isDiscountOverride: isItemDiscounted(item),
                     isPriceOverride: isItemPriceOverridden(item),
                     ...(item.selectedPricing?.priceInclusive !== undefined
@@ -2288,7 +2262,13 @@ const AccountSales = () => {
                 ...(authUser?.companyUserGroups?.[0]?.groupId
                     ? { groupId: authUser.companyUserGroups[0].groupId }
                     : {}),
-                discountAmount: items.reduce((sum, item) => sum + (item.discount || 0), 0) + evaluationDiscount,
+                // Promotions travel in their own payload fields. Keep the manual header
+                // discount separate so it is never sent as a combined promotion value.
+                discountAmount: items.reduce(
+                    (sum, item) =>
+                        sum + (hasManualDiscount(item) ? getManualDiscountAmount(item, (item.unitPrice || 0) * item.quantity) : item.discount || 0),
+                    0,
+                ),
                 items: resolveItems,
                 ...(evaluationPromotionId ? { promotionId: evaluationPromotionId } : {}),
                 ...(evaluationApplications.length
@@ -2346,7 +2326,10 @@ const AccountSales = () => {
             companyStockPricingTypeId: item?.companyStockPricingTypeId || '',
             companyTaxRateId: item?.companyTaxRateId || '',
             quantity: item.quantity,
-            discount: item.discount,
+            // Manual discount travels in its own fields; keep the legacy discount field for
+            // automatic/legacy values only so the backend never subtracts it twice.
+            discount: getAutomaticDiscountAmount(item, (item.unitPrice || 0) * item.quantity),
+            ...toManualDiscountPayload(item),
             unitPrice: item.unitPrice,
             lineTotal: item.lineTotal,
             ...(item.stockDispositionId
@@ -2417,8 +2400,11 @@ const AccountSales = () => {
                 return {
                     ...item,
                     unitPrice,
-                    lineTotal: unitPrice * item.quantity,
                     discount: 0,
+                    manualDiscountType: 'AMOUNT',
+                    manualDiscountAmount: 0,
+                    discountPercentage: 0,
+                    lineTotal: unitPrice * item.quantity,
                     stockDispositionId: d.id,
                     stockDispositionVersion: nstVersion(d),
                     dispositionCompanyDebtorId: d.companyDebtorId || undefined,
@@ -2510,6 +2496,9 @@ const AccountSales = () => {
             ...product,
             quantity: 1,
             discount: discountAmount || 0,
+            manualDiscountType: 'AMOUNT',
+            manualDiscountAmount: 0,
+            discountPercentage: 0,
             unitPrice: inclusiveUnitPrice,
             lineTotal: inclusiveUnitPrice * 1 - (discountAmount || 0),
             companyStockPricingId: companyStockPrice?.id,
@@ -2587,6 +2576,9 @@ const AccountSales = () => {
                         ...detail,
                         quantity: 1,
                         discount: 0,
+                        manualDiscountType: 'AMOUNT',
+                        manualDiscountAmount: 0,
+                        discountPercentage: 0,
                         unitPrice,
                         lineTotal: unitPrice,
                         companyStockPricingId: d.companyStockPricingId || '',
@@ -2722,8 +2714,14 @@ const AccountSales = () => {
             }
         }
         // A near-expiry line already carries the discounted price, so no other discount
-        // may be stacked on it when the quantity changes.
-        let discountAmount = item.stockDispositionId ? 0 : item.discount || 0;
+        // may be stacked on it when the quantity changes. A manual discount is preserved
+        // (amount stays fixed, percentage is recalculated against the new line gross).
+        const baseLineAmount = (item.unitPrice || 0) * effectiveQuantity;
+        let discountAmount = item.stockDispositionId
+            ? 0
+            : hasManualDiscount(item)
+              ? getManualDiscountAmount(item, baseLineAmount)
+              : item.discount || 0;
 
         const updatedCartItems = cartItemsRef.current.map((cartItem) => {
             if (cartItem.id === companyStockDetailId && cartItem.selectedSerialNumber === selectedSerialNumber) {
@@ -2754,7 +2752,11 @@ const AccountSales = () => {
 
                 const discountPercent = result?.data?.discountPercent || 0;
                 const baseAmount = (item.unitPrice || 0) * effectiveQuantity;
-                discountAmount = baseAmount * (discountPercent / 100);
+                // A cashier-entered manual discount takes precedence over the automatic
+                // quantity discount when the line quantity changes.
+                discountAmount = hasManualDiscount(item)
+                    ? getManualDiscountAmount(item, baseAmount)
+                    : baseAmount * (discountPercent / 100);
 
                 if (discountAmount) {
                     toast.success(
@@ -2797,39 +2799,24 @@ const AccountSales = () => {
         }
     };
 
-    const handleUpdateLineDiscount = (
+    const handleUpdateLineManualDiscount = (
         companyStockDetailId: string,
-        newDiscount: number,
+        value: Parameters<typeof withManualDiscount<AccountSaleCartItem>>[1],
         selectedSerialNumber?: string,
     ) => {
-        // A manual line discount stacks with (and must never clear) any promotion
-        // discount already evaluated for the basket. Promotions are re-evaluated
-        // from the basket composition, so editing the discount leaves them intact.
+        // The manual discount is sent separately and is applied by the server after the
+        // promotion result. Editing it must never clear the promotion overlay.
         setCartItemsAndRef((prevItems) =>
             prevItems.map((item) => {
+                if (item.id !== companyStockDetailId || item.selectedSerialNumber !== selectedSerialNumber) {
+                    return item;
+                }
                 // An NST line is already discounted by its allocation; a manual line
                 // discount would stack another discount, so it is refused.
-                if (item.id === companyStockDetailId && item.selectedSerialNumber === selectedSerialNumber) {
-                    if (item.stockDispositionId) return item;
-                    const parsed = Number(newDiscount);
-                    const safeDiscount = Number.isFinite(parsed) ? parsed : 0;
-                    const lineGross = Math.max(0, (item.unitPrice || 0) * item.quantity);
-                    // Keep the line from going negative; the manual discount is capped
-                    // at the line's gross amount and rounded to currency precision.
-                    const discount = Math.min(Math.max(0, safeDiscount), lineGross);
-                    const roundedDiscount = Math.round(discount * 100) / 100;
-                    return {
-                        ...item,
-                        discount: roundedDiscount,
-                        lineTotal: calculateLineTotal({
-                            ...item,
-                            discount: roundedDiscount,
-                            quantity: item.quantity,
-                            unitPrice: item.unitPrice || 0,
-                        }),
-                    };
-                }
-                return item;
+                if (item.stockDispositionId) return item;
+
+                const lineGross = Math.max(0, (item.unitPrice || 0) * item.quantity);
+                return withManualDiscount(item, value, lineGross);
             }),
         );
     };
@@ -3354,10 +3341,15 @@ const AccountSales = () => {
 
                     return (
                         <>
-                            <LineDiscountInput
-                                value={item.discount}
-                                onCommit={(discount) =>
-                                    handleUpdateLineDiscount(item.id, discount, item.selectedSerialNumber)
+                            <ManualDiscountInput
+                                mode={item.manualDiscountType ?? 'AMOUNT'}
+                                amount={item.manualDiscountAmount ?? 0}
+                                percentage={item.discountPercentage ?? 0}
+                                grossAmount={(item.unitPrice || 0) * item.quantity}
+                                currencySymbol={currencySymbol}
+                                disabled={!!item.stockDispositionId}
+                                onChange={(value) =>
+                                    handleUpdateLineManualDiscount(item.id, value, item.selectedSerialNumber)
                                 }
                             />
 
@@ -3455,7 +3447,7 @@ const AccountSales = () => {
     }, [
         handleCartQuantityChange,
         handleRemoveFromCart,
-        handleUpdateLineDiscount,
+        handleUpdateLineManualDiscount,
         handleUpdatePriceLevel,
         watch,
         discountAmount,

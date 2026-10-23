@@ -203,6 +203,7 @@ export interface PricingMatrixResolveItem {
     isFree?: boolean;
     unitPrice?: number;
     discount?: number;
+    manualDiscountAmount?: number;
     discountPercentage?: number;
     isDiscountOverride?: boolean;
     isPriceOverride?: boolean;

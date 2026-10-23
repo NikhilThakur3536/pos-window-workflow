@@ -43,6 +43,9 @@ export interface SaleOrderCartItemBase {
     quantity: number;
     selectedSerialNumber?: string;
     discount: number;
+    manualDiscountAmount?: number;
+    discountPercentage?: number;
+    manualDiscountType?: 'AMOUNT' | 'PERCENT';
     lineTotal: number;
     unitPrice: number;
     isNewRow?: boolean;

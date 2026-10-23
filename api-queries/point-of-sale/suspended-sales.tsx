@@ -43,10 +43,14 @@ export interface SuspendedSalesDetails extends SuspendedSaleCreateSchema {
 export interface SuspendedSaleCartItemBase {
     id: string;
     companyStockPricingId: string;
+    companyTaxRateId?: string | null;
     quantity: number;
     selectedSerialNumber?: string;
     unitPrice: number;
     discount: number;
+    manualDiscountAmount?: number;
+    discountPercentage?: number;
+    manualDiscountType?: 'AMOUNT' | 'PERCENT';
     reason: string;
     lineTotal: number;
     comment?: string;
@@ -136,6 +140,8 @@ export const cartItemSchema = z.object({
     quantity: z.number().min(1, 'Quantity must be at least 1'),
     unitPrice: z.number().nonnegative(),
     discount: z.number().nonnegative(),
+    manualDiscountAmount: z.number().nonnegative().optional(),
+    discountPercentage: z.number().min(0).max(100).optional(),
     lineTotal: z.number().nonnegative(),
 });
 

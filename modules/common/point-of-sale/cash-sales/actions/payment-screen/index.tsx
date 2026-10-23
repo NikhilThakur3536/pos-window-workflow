@@ -901,6 +901,7 @@ import LoyaltyPointsRedemption from '@/modules/common/hoc/loyalty-points-redempt
 import { AppliedPromotionDetails, EvaluatePromotionData, useEvaluatePromotion } from '@/api-queries/promotions';
 import { EligiblePromotionsList } from '@/modules/common/hoc/eligible-promotions';
 import { Separator } from '@/components/ui/separator';
+import { getAutomaticDiscountAmount, toManualDiscountPayload } from '@/lib/manual-discount';
 
 interface PaymentScreenProps {
     cartTotal: number;
@@ -1011,9 +1012,19 @@ export default function PaymentScreen({
             const loyaltyDiscountAmount = loyaltyPointRes?.redeemableValue || 0;
             // Use totalAfterDiscounts which already includes manual discount and promotion discounts
             // Then subtract payment-level discounts (coupons, loyalty) on top
+            const evaluatedAfterDiscounts =
+                typeof evaluateData.totalAfterDiscounts === 'number'
+                    ? evaluateData.totalAfterDiscounts
+                    : evaluateData.total;
+            // totalAfterDiscounts already includes line-level manual discounts and the
+            // promotion result. The payment-screen manual discount is header-level and is
+            // not part of the evaluate request, so subtract it here as well.
             return Math.max(
                 0,
-                evaluateData.totalAfterDiscounts - couponVoucherSum - loyaltyDiscountAmount,
+                evaluatedAfterDiscounts -
+                    couponVoucherSum -
+                    loyaltyDiscountAmount -
+                    Number(manualDiscount || 0),
             );
         }
         return Math.max(0, cartTotal - totalAppliedDiscount);
@@ -1024,6 +1035,7 @@ export default function PaymentScreen({
         totalAppliedDiscount,
         appliedDiscounts,
         loyaltyPointRes?.redeemableValue,
+        manualDiscount,
     ]);
 
     const handleManualDiscountChange = useCallback(
@@ -1256,11 +1268,28 @@ export default function PaymentScreen({
                         stockDispositionVersion: item.stockDispositionVersion,
                       }
                     : {}),
-                discount: item.discount,
+                discount: getAutomaticDiscountAmount(item, (item.unitPrice || 0) * item.quantity),
+                ...toManualDiscountPayload(item),
             })) ?? [],
         [cartItems],
     );
 
+    // Manual line values are part of the evaluate request but not part of the basket
+    // composition. Only a real basket change should clear the header-level manual discount.
+    const evaluateCompositionKey = useMemo(
+        () =>
+            JSON.stringify(
+                cartItems?.map((item) => ({
+                    id: item.id,
+                    quantity: item.quantity,
+                    companyStockPricingId: item.companyStockPricingId || item.selectedPricing?.id,
+                    companyStockPricingTypeId: item.selectedPricing?.companyStockPricingTypeId,
+                    stockDispositionId: item.stockDispositionId,
+                    stockDispositionVersion: item.stockDispositionVersion,
+                })) ?? [],
+            ),
+        [cartItems],
+    );
     const evaluateItemsKey = useMemo(() => JSON.stringify(evaluateItems), [evaluateItems]);
     const loyaltyCardNumber = loyaltyPointRes?.loyaltyCardNumber || '';
 
@@ -1269,7 +1298,7 @@ export default function PaymentScreen({
     useEffect(() => {
         setAppliedDiscounts([]);
         setManualDiscount(0);
-    }, [evaluateItemsKey]);
+    }, [evaluateCompositionKey]);
 
     useEffect(() => {
         if (!isOnline || evaluateItems.length === 0) {

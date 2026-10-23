@@ -60,6 +60,11 @@ export interface CashSaleCartItemBase {
     selectedSerialNumber?: string;
     unitPrice: number;
     discount: number;
+    // Manual discount entered after any automatic/promotion discount. Exactly one of
+    // manualDiscountAmount / discountPercentage is the active input; the other is 0.
+    manualDiscountAmount?: number;
+    discountPercentage?: number;
+    manualDiscountType?: 'AMOUNT' | 'PERCENT';
     lineTotal: number;
     comment?: string;
     promotionalPrice?: number;
@@ -216,6 +221,10 @@ export const cartItemSchema = z.object({
     promotionalPrice: z.number().nonnegative().optional(),
     isFree: z.boolean().optional(),
     discount: z.number().nonnegative(),
+    // Manual discount is sent separately from promotion/automatic savings so the backend
+    // can apply it after the promotion result. Always send 0 for the unused mode.
+    manualDiscountAmount: z.number().nonnegative().optional(),
+    discountPercentage: z.number().min(0).max(100).optional(),
     lineTotal: z.number().nonnegative(),
     stockDispositionId: z.string().optional(),
     stockDispositionVersion: z.number().optional(),

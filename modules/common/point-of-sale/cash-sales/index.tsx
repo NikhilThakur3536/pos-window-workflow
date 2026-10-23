@@ -82,6 +82,17 @@ import { useGetUserTills } from '@/api-queries/user/user-tills';
 import OpenTillDialog from './open-till-dialog';
 import TillDrawerStatus from './till-drawer-status';
 import { isPackSellingUnit, unitsPerSellingUnit } from '@/utils/selling-unit';
+import { ManualDiscountInput } from '@/components/custom-components/manual-discount-input';
+import {
+    clampDiscount,
+    getAutomaticDiscountAmount,
+    getManualDiscountAmount,
+    getManualDiscountValue,
+    hasManualDiscount,
+    roundDiscount,
+    toManualDiscountPayload,
+    withManualDiscount,
+} from '@/lib/manual-discount';
 
 // Approval action codes the cash-sale create endpoint can require. The server names the
 // action in its 428 body and the granted token must be resent under that same key.
@@ -235,6 +246,9 @@ export default function POSScreen() {
             dispositionAllowPromotionStacking: nstAllowsPromotionStacking(d),
             // A manual discount must never ride along on an NST line.
             discount: 0,
+            manualDiscountType: 'AMOUNT' as const,
+            manualDiscountAmount: 0,
+            discountPercentage: 0,
             unitPrice: discountedPrice,
         };
     }, []);
@@ -252,6 +266,10 @@ export default function POSScreen() {
                         return {
                             ...item,
                             unitPrice,
+                            discount: 0,
+                            manualDiscountType: 'AMOUNT',
+                            manualDiscountAmount: 0,
+                            discountPercentage: 0,
                             lineTotal: unitPrice * item.quantity,
                             stockDispositionId: undefined,
                             stockDispositionVersion: undefined,
@@ -885,24 +903,44 @@ export default function POSScreen() {
                 const newQuantity = existingItem.quantity + quantityToAdd;
                 const baseAmount = existingItem.unitPrice * newQuantity;
 
-                // Calculate final discount (quantity-wise + manual percentage)
-                let finalDiscount = discountAmount;
-                if (finalDiscount === 0) {
-                    finalDiscount = baseAmount * (manualDiscountPercent / 100);
-                }
-                // A selected near-expiry line never carries a manual or quantity discount.
-                if (existingItem.stockDispositionId) finalDiscount = 0;
-
-                const newLineTotal = baseAmount - finalDiscount;
+                // The manual percentage entered on the add form replaces an existing manual
+                // value; when it is empty, keep the line's stored manual discount.
+                const nextManual =
+                    !existingItem.stockDispositionId && manualDiscountPercent > 0
+                        ? {
+                              mode: 'PERCENT' as const,
+                              amount: 0,
+                              percentage: clampDiscount(manualDiscountPercent, 0, 100),
+                          }
+                        : getManualDiscountValue(existingItem);
+                const manualAmount = existingItem.stockDispositionId
+                    ? 0
+                    : nextManual.mode === 'PERCENT'
+                      ? (baseAmount * nextManual.percentage) / 100
+                      : clampDiscount(nextManual.amount, 0, baseAmount);
+                // Automatic (quantity-wise) and manual discounts are applied separately;
+                // the legacy discount field carries their combined line total.
+                const finalDiscount = existingItem.stockDispositionId
+                    ? 0
+                    : Math.min(baseAmount, (discountAmount || 0) + manualAmount);
 
                 updatedItems[existingItemIndex] = {
                     ...existingItem,
                     quantity: newQuantity,
-                    discount: finalDiscount,
-                    lineTotal: newLineTotal,
+                    discount: roundDiscount(finalDiscount),
+                    manualDiscountType: existingItem.stockDispositionId ? 'AMOUNT' : nextManual.mode,
+                    manualDiscountAmount:
+                        existingItem.stockDispositionId || nextManual.mode === 'PERCENT'
+                            ? 0
+                            : roundDiscount(manualAmount),
+                    discountPercentage:
+                        existingItem.stockDispositionId || nextManual.mode === 'AMOUNT'
+                            ? 0
+                            : roundDiscount(nextManual.percentage),
+                    lineTotal: roundDiscount(baseAmount - finalDiscount),
                     comment: formComment,
                     lineComment: formLineComment,
-                    companyStockPricingId: existingItem?.selectedPricing?.id || '',
+                    companyStockPricingId: existingItem.companyStockPricingId || existingItem?.selectedPricing?.id || '',
                     selectedPricing: existingItem?.selectedPricing,
                 };
 
@@ -912,17 +950,23 @@ export default function POSScreen() {
             // New item
             const unitPrice = formPrice.priceInclusive;
             const baseAmount = unitPrice * quantityToAdd;
-            const manualDiscountAmount = baseAmount * (manualDiscountPercent / 100);
-            const finalDiscount = discountAmount || manualDiscountAmount;
+            const manualPercent = clampDiscount(manualDiscountPercent, 0, 100);
+            const manualAmount = (baseAmount * manualPercent) / 100;
+            // Automatic quantity discount and the cashier's manual discount stack; the
+            // manual part is also recorded separately for the backend.
+            const finalDiscount = Math.min(baseAmount, (discountAmount || 0) + manualAmount);
 
             return [
                 ...prevItems,
                 {
                     ...formProduct,
                     quantity: quantityToAdd,
-                    discount: finalDiscount,
+                    discount: roundDiscount(finalDiscount),
+                    manualDiscountType: manualPercent > 0 ? 'PERCENT' : 'AMOUNT',
+                    manualDiscountAmount: 0,
+                    discountPercentage: roundDiscount(manualPercent),
                     unitPrice,
-                    lineTotal: baseAmount - finalDiscount,
+                    lineTotal: roundDiscount(baseAmount - finalDiscount),
                     comment: formComment,
                     lineComment: formLineComment,
                     companyStockPricingId: formPrice?.id,
@@ -1023,6 +1067,9 @@ export default function POSScreen() {
                         ...detail,
                         quantity: 1,
                         discount: 0,
+                        manualDiscountType: 'AMOUNT',
+                        manualDiscountAmount: 0,
+                        discountPercentage: 0,
                         unitPrice,
                         lineTotal: unitPrice,
                         comment: '',
@@ -1133,7 +1180,13 @@ export default function POSScreen() {
                 }
             }
 
-            let discountAmount = 0;
+            const baseLineAmount = (targetItem.unitPrice || 0) * effectiveQuantity;
+            const hasManual = hasManualDiscount(targetItem);
+            let discountAmount = targetItem.stockDispositionId
+                ? 0
+                : hasManual
+                  ? getManualDiscountAmount(targetItem, baseLineAmount)
+                  : targetItem.discount || 0;
 
             if (!isCompanyDebtor && isOnline && !targetItem.stockDispositionId) {
                 try {
@@ -1149,7 +1202,11 @@ export default function POSScreen() {
 
                     const baseAmount = (targetItem.unitPrice || 0) * newQuantity;
 
-                    discountAmount = baseAmount * (discountPercent / 100);
+                    // Preserve a cashier-entered manual discount when the quantity changes;
+                    // otherwise refresh the automatic quantity-wise discount.
+                    discountAmount = hasManual
+                        ? getManualDiscountAmount(targetItem, baseAmount)
+                        : baseAmount * (discountPercent / 100);
 
                     if (discountAmount) {
                         toast.success(
@@ -1174,9 +1231,9 @@ export default function POSScreen() {
                             if (!isMatch) return item;
 
                             // A near-expiry line is already discounted; never stack another.
-                            const finalDiscount = item.stockDispositionId
-                                ? 0
-                                : discountAmount || item.discount + formDiscount;
+                            // For normal lines the value above already reflects the stored
+                            // manual discount (amount stays fixed, percentage is recalculated).
+                            const finalDiscount = item.stockDispositionId ? 0 : discountAmount;
 
                             const newLineTotal = (item?.unitPrice || 0) * effectiveQuantity - finalDiscount;
 
@@ -1190,7 +1247,7 @@ export default function POSScreen() {
                         .filter(Boolean) as CashSaleCartItem[],
             );
         },
-        [cartItems, formDiscount],
+        [cartItems],
     );
 
     const handleRemoveFromCart = useCallback((itemId: string, serialNumber?: string) => {
@@ -1202,6 +1259,27 @@ export default function POSScreen() {
             });
         });
     }, []);
+
+    const handleUpdateLineManualDiscount = useCallback(
+        (
+            itemId: string,
+            value: Parameters<typeof withManualDiscount<CashSaleCartItem>>[1],
+            selectedSerialNumber?: string,
+        ) => {
+            setCartItems((prevItems) =>
+                prevItems.map((item) => {
+                    const isMatch =
+                        item.id === itemId &&
+                        (selectedSerialNumber
+                            ? item.selectedSerialNumber === selectedSerialNumber
+                            : !item.selectedSerialNumber);
+                    if (!isMatch || item.stockDispositionId) return item;
+                    return withManualDiscount(item, value, (item.unitPrice || 0) * item.quantity);
+                }),
+            );
+        },
+        [],
+    );
 
     // Pricing matrix override helpers (mirrors Account Sales). A line counts as an
     // override when a manual discount was applied or the unit price differs from
@@ -1257,7 +1335,11 @@ export default function POSScreen() {
                             : {}),
                         quantity: item.quantity,
                         unitPrice: item.unitPrice,
-                        discount: item.discount || 0,
+                        discount: getAutomaticDiscountAmount(
+                            item,
+                            (item.unitPrice || 0) * item.quantity,
+                        ),
+                        ...toManualDiscountPayload(item),
                         ...(item.selectedPricing?.priceInclusive != null
                             ? { originalUnitPrice: item.selectedPricing.priceInclusive }
                             : {}),
@@ -1685,7 +1767,13 @@ export default function POSScreen() {
                             unitPrice: item.unitPrice,
                             ...(item.promotionalPrice ? { promotionalPrice: item.promotionalPrice } : {}),
                             lineTotal: item.unitPrice * item.quantity - item.discount,
-                            discount: item.discount,
+                            // Manual discount is sent in its own fields; never fold it into
+                            // the legacy discount or the backend would subtract it twice.
+                            discount: getAutomaticDiscountAmount(
+                                item,
+                                (item.unitPrice || 0) * item.quantity,
+                            ),
+                            ...toManualDiscountPayload(item),
                             comment: item.comment,
                             lineComment: item.lineComment,
                             ...(item.stockDispositionId
@@ -2323,12 +2411,20 @@ export default function POSScreen() {
             {
                 key: 'discount',
                 label: 'Disc.',
-                className: 'w-[60px] text-right',
+                className: 'w-[92px] text-right',
                 render: (item: CashSaleCartItem) => (
                     <>
-                        <div>
-                            {currencySymbol} {item.discount.toFixed(2)}
-                        </div>
+                        <ManualDiscountInput
+                            mode={item.manualDiscountType ?? 'AMOUNT'}
+                            amount={item.manualDiscountAmount ?? 0}
+                            percentage={item.discountPercentage ?? 0}
+                            grossAmount={(item.unitPrice || 0) * item.quantity}
+                            currencySymbol={currencySymbol}
+                            disabled={!!item.stockDispositionId || showPaymentScreen}
+                            onChange={(value) =>
+                                handleUpdateLineManualDiscount(item.id, value, item.selectedSerialNumber)
+                            }
+                        />
 
                         {isDiscountPercent(item.id) ? (
                             <div className="text-[9px] font-semibold text-green-800">
@@ -2398,7 +2494,7 @@ export default function POSScreen() {
                       },
                   ]),
         ];
-    }, [handleCartQuantityChange, handleRemoveFromCart, showPaymentScreen, appliedPromotion]);
+    }, [handleCartQuantityChange, handleRemoveFromCart, handleUpdateLineManualDiscount, showPaymentScreen, appliedPromotion, currencySymbol]);
 
     const handleCustomerInfo = (data: CashSaleCustomerSchema) => {
         setCustomerData(data);
@@ -2419,12 +2515,16 @@ export default function POSScreen() {
                 ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
                 items: cartItems.map((item) => ({
                     companyStockDetailId: item.id,
-                    companyStockPricingId: item.selectedPricing.id,
+                    companyStockPricingId: item.companyStockPricingId || item.selectedPricing?.id || '',
                     companyTaxRateId: item?.companyTaxRateId ?? null,
                     quantity: item.quantity,
                     unitPrice: item.unitPrice,
                     lineTotal: item.lineTotal,
-                    discount: item.discount,
+                    discount: getAutomaticDiscountAmount(
+                        item,
+                        (item.unitPrice || 0) * item.quantity,
+                    ),
+                    ...toManualDiscountPayload(item),
                     comment: item.comment,
                     lineComment: item.lineComment,
                 })),
@@ -2467,17 +2567,43 @@ export default function POSScreen() {
                     taxRateId: item.taxRateId,
                     CompanyStockDetail: item.CompanyStockDetail?.companyTaxRateId,
                 });
+                const quantity = item?.quantity || 1;
+                const unitPrice = item?.unitPrice || 0;
+                const hasManualMetadata =
+                    item.manualDiscountAmount !== undefined || item.discountPercentage !== undefined;
+                const manual = hasManualMetadata
+                    ? getManualDiscountValue(item)
+                    : { mode: 'AMOUNT' as const, amount: item?.discount || 0, percentage: 0 };
+                const manualAmount =
+                    manual.mode === 'PERCENT'
+                        ? (unitPrice * quantity * manual.percentage) / 100
+                        : clampDiscount(manual.amount, 0, unitPrice * quantity);
+                const hasManual = manual.mode === 'PERCENT' ? manual.percentage > 0 : manualAmount > 0;
+                const lineDiscount = hasManual ? manualAmount : item?.discount || 0;
+                const selectedPricing =
+                    item?.selectedPricing ||
+                    ({
+                        id: item?.companyStockPricingId || '',
+                        companyStockPricingTypeId: '',
+                        priceInclusive: unitPrice,
+                        priceExclusive: unitPrice,
+                        type: { name: '' },
+                    } as CashSaleCartItem['selectedPricing']);
                 return {
                     ...item.CompanyStockDetail,
-                    companyStockPricingId: item.selectedPricing.id,
-                    companyTaxRateId: item.taxRateId ?? null,
-                    quantity: item?.quantity || 1,
-                    discount: item?.discount,
-                    unitPrice: item?.unitPrice,
-                    lineTotal: (item?.unitPrice || 0) * (item?.quantity || 1) - (item?.discount || 0),
+                    companyStockPricingId: selectedPricing.id || item.companyStockPricingId,
+                    companyTaxRateId: item.taxRateId ?? item.companyTaxRateId ?? null,
+                    quantity,
+                    discount: roundDiscount(lineDiscount),
+                    manualDiscountType: manual.mode,
+                    manualDiscountAmount:
+                        manual.mode === 'PERCENT' ? 0 : roundDiscount(clampDiscount(manual.amount, 0, unitPrice * quantity)),
+                    discountPercentage: manual.mode === 'PERCENT' ? roundDiscount(clampDiscount(manual.percentage, 0, 100)) : 0,
+                    unitPrice,
+                    lineTotal: roundDiscount(unitPrice * quantity - lineDiscount),
                     comment: item?.comment,
                     lineComment: item?.lineComment,
-                    selectedPricing: item?.selectedPricing,
+                    selectedPricing,
                 };
             }),
         );
@@ -2817,13 +2943,14 @@ export default function POSScreen() {
                             {/* Discount */}
                             <div className="flex items-center gap-2">
                                 <Label htmlFor="discount" className="w-24 text-right">
-                                    Discount:
+                                    Discount %:
                                 </Label>
                                 <Input
                                     id="discount"
                                     type="number"
                                     step="0.01"
                                     min="0"
+                                    max="100"
                                     value={formDiscount}
                                     onChange={(e) => {
                                         const val = e.target.value;

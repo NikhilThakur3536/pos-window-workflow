@@ -488,6 +488,11 @@ export const evaluatePromotionItemSchema = z.object({
     companyStockPricingTypeId: z.string().optional(),
     stockDispositionId: z.string().optional(),
     stockDispositionVersion: z.number().optional(),
+    // Legacy automatic/quantity-wise discount. The manual discount is sent separately.
+    discount: z.number().nonnegative().optional(),
+    // Manual discount entered by the cashier. The backend applies this after promotions.
+    manualDiscountAmount: z.number().nonnegative().optional(),
+    discountPercentage: z.number().min(0).max(100).optional(),
 });
 
 export const evaluatePromotionSchema = z.object({
@@ -512,6 +517,11 @@ export type EvaluatePromotionLine = {
     lineSubtotal: number;
     discountAmount: number;
     lineTotal: number;
+    // Final server-computed line total after promotions and the manual discount. Use this
+    // for display; do not derive it by adding discount fields on the client.
+    lineTotalAfterDiscounts?: number;
+    manualDiscountAmount?: number;
+    discountPercentage?: number;
     isFree?: boolean;
     companyStockPricingId?: string;
     companyStockPricingTypeId?: string;
