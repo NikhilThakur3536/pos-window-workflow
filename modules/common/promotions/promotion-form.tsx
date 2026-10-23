@@ -58,6 +58,7 @@ const buildExactPromotionPayload = (
 ) => {
     const quantityToBuy = toNumber(values.quantityToBuy);
     const freeQuantity = toNumber(values.freeQuantity);
+    const isActive = values.isActive ?? values.status === 'ACTIVE';
 
     // The engine reads the item quantity, so mirror quantityToBuy onto every qualifying
     // item (fall back to 1 when the type has no quantityToBuy, e.g. SP).
@@ -82,7 +83,8 @@ const buildExactPromotionPayload = (
         startDate: values.startDate,
         endDate: values.endDate,
         timezone: (values as PromotionCreateSchema).timezone,
-        status: 'ACTIVE',
+        status: values.status,
+        isActive,
         cashOnly: values.cashOnly,
         loyaltyOnly: values.loyaltyOnly,
         qualifyingItemsRule: values.qualifyingItemsRule,
@@ -187,6 +189,7 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
         resolver: zodResolver(isEditing ? promotionUpdateSchema : promotionCreateSchema),
         defaultValues: {
             status: editData?.status || 'ACTIVE',
+            isActive: editData?.isActive ?? (editData ? editData.status === 'ACTIVE' : true),
             promotionDescription: editData?.promotionDescription || '',
             promotionBatchCode: editData?.promotionBatchCode || '',
             startDate: editData?.startDate || '',
@@ -520,13 +523,18 @@ const PromotionForm = ({ editData, onClose }: PromotionFormProps) => {
                                                             </Label>
                                                             <FormField
                                                                 control={control}
-                                                                name="status"
+                                                                name="isActive"
                                                                 render={({ field }) => (
                                                                     <Checkbox
-                                                                        checked={field.value === 'ACTIVE'}
-                                                                        onCheckedChange={(val) =>
-                                                                            field.onChange(val ? 'ACTIVE' : 'INACTIVE')
-                                                                        }
+                                                                        checked={!!field.value}
+                                                                        onCheckedChange={(val) => {
+                                                                            const active = !!val;
+                                                                            field.onChange(active);
+                                                                            setValue('status', active ? 'ACTIVE' : 'INACTIVE', {
+                                                                                shouldDirty: true,
+                                                                                shouldValidate: false,
+                                                                            });
+                                                                        }}
                                                                     />
                                                                 )}
                                                             />

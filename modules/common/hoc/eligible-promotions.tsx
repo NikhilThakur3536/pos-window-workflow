@@ -52,6 +52,8 @@ export function EligiblePromotionsList({
         ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
     });
 
+    const hasAppliedPromotion = !!appliedPromotionId || (appliedPromotionIds?.length ?? 0) > 0;
+
     const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
         if (e.key === 'Enter') handleApplyFilters();
     };
@@ -65,6 +67,11 @@ export function EligiblePromotionsList({
     };
 
     const handleSelectAndClose = (selectedPromotion: PromotionDetails) => {
+        if (hasAppliedPromotion) {
+            toast.error('Remove the applied promotion before applying another one');
+            return;
+        }
+
         if (selectedPromotion && cartItems) {
             const payload: PromotionValidationSchema = {
                 promotionId: selectedPromotion?.id,
@@ -113,13 +120,16 @@ export function EligiblePromotionsList({
                             {promotions?.data?.rows.map((promotion) => {
                                 const isApplied =
                                     appliedPromotionIds?.includes(promotion.id) || appliedPromotionId === promotion.id;
+                                const isApplyBlocked = hasAppliedPromotion && !isApplied;
                                 return (
                                     <div
                                         key={promotion.id}
                                         className={`group flex items-center justify-between gap-2 border-t p-2 text-xs transition-all ${
                                             !promotion.isEligible
                                                 ? 'cursor-not-allowed border-gray-200 bg-gray-100 opacity-75'
-                                                : 'cursor-pointer border-gray-300 bg-green-50 hover:border-blue-400 hover:bg-blue-50'
+                                                : isApplyBlocked
+                                                  ? 'cursor-not-allowed border-gray-300 bg-gray-50 opacity-75'
+                                                  : 'cursor-pointer border-gray-300 bg-green-50 hover:border-blue-400 hover:bg-blue-50'
                                         }`}
                                     >
                                         <div className="flex-1 space-y-1">
@@ -175,6 +185,10 @@ export function EligiblePromotionsList({
                                                         <X />
                                                     </Button>
                                                 </div>
+                                            ) : hasAppliedPromotion ? (
+                                                <Badge variant="outline" className="h-6 text-[10px]">
+                                                    Remove applied promotion first
+                                                </Badge>
                                             ) : (
                                                 <Button
                                                     size="sm"

@@ -87,6 +87,7 @@ export interface PromotionDetails {
     createdAt: string;
     updatedAt: string;
     status: 'ACTIVE' | 'INACTIVE' | 'EXPIRED' | 'PENDING';
+    isActive?: boolean;
     promotionDescription: string;
     promotionBatchCode: string;
     startDate: string;
@@ -222,6 +223,7 @@ export const useGetPromotionById = (id: string) => {
 
 export const promotionBaseSchema = z.object({
     status: z.enum(['ACTIVE', 'INACTIVE', 'EXPIRED', 'PENDING']),
+    isActive: z.boolean().optional(),
     promotionDescription: z.string().min(1, 'Promotion description is required'),
     promotionBatchCode: z.string().min(1, 'Promotion batch code is required'),
 
@@ -291,7 +293,7 @@ export async function createPromotion(data: PromotionCreateSchema): Promise<Muta
         await axiosInstance({
             url: apiUrls.promotions.create.url,
             method: apiUrls.promotions.create.method,
-            data,
+            data: { ...data, isActive: data.isActive ?? data.status === 'ACTIVE' },
         })
     ).data;
 }
@@ -317,7 +319,7 @@ export async function updatePromotion(data: PromotionUpdateSchema): Promise<Muta
         await axiosInstance({
             url: apiUrls.promotions.update.url,
             method: apiUrls.promotions.update.method,
-            data,
+            data: { ...data, isActive: data.isActive ?? data.status === 'ACTIVE' },
         })
     ).data;
 }
