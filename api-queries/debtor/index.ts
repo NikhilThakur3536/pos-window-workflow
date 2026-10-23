@@ -94,6 +94,9 @@ export type CreateDebtorInput = Omit<
 > & {
     CompanyDebtorBankingInfo?: Partial<CompanyDebtorBankingInfo> | null;
     CompanyDebtorSetting?: Partial<CompanyDebtorSetting> | null;
+    // The create/update DTOs read the additional settings block under `settings`
+    // (the same key the update endpoint uses), not the GET association name.
+    settings?: Partial<CompanyDebtorSetting> | null;
 };
 
 export const createDebtorFn = async (payload: CreateDebtorInput) => {

@@ -226,7 +226,7 @@ const AccountInformation = ({
             deliveryAddressPostalCode: data.deliveryAddressPostalCode,
             deliveryRoutes: data.deliveryRoute,
             onHold: record.onHold ?? false,
-            status: record.status ?? null,
+            status: debtor ? (record.status ?? null) : (createExtras?.settings?.status ?? record.status ?? null),
             branchCode: record.branchCode ?? null,
             branchEFT: record.branchEFT ?? null,
             bankNumber: record.bankNumber ?? null,
@@ -246,7 +246,8 @@ const AccountInformation = ({
             CompanyDebtorBankingInfo: debtor ? bankingInfo : (createExtras?.bankingInfo ?? bankingInfo),
             // When creating, the Additional Information tab is mounted but has no record
             // to save against yet, so its values ride along with the create request.
-            ...(!debtor && createExtras?.settings ? { CompanyDebtorSetting: createExtras.settings } : {}),
+            // The backend reads this block as `settings` on create/update.
+            ...(!debtor && createExtras?.settings ? { settings: createExtras.settings } : {}),
         };
     };
 

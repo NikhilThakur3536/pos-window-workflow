@@ -59,7 +59,9 @@ const AdditionalInformation = ({
             creditorSubGroup: creditor?.CompanyCreditorSetting?.creditorSubGroupId || '',
             onHold: creditor?.CompanyCreditorSetting?.onHold || false,
             onHoldDays: creditor?.CompanyCreditorSetting?.dormantDays || 0,
-            status: creditor?.CompanyCreditorSetting?.status || '',
+            status: creditor?.CompanyCreditorSetting?.status
+                ? String(creditor.CompanyCreditorSetting.status).toUpperCase()
+                : '',
             expiryDate: creditor?.CompanyCreditorSetting?.expiryDate || '',
             defaultPrintLayout: creditor?.CompanyCreditorSetting?.defaultLayoutId || '',
             defaultEmailLayout: creditor?.CompanyCreditorSetting?.defaultLayoutId || '',
@@ -199,8 +201,8 @@ const AdditionalInformation = ({
                                                 <SelectValue placeholder="Select status" />
                                             </SelectTrigger>
                                             <SelectContent>
-                                                <SelectItem value="Active">Active</SelectItem>
-                                                <SelectItem value="Inactive">Inactive</SelectItem>
+                                                <SelectItem value="ACTIVE">ACTIVE</SelectItem>
+                                                <SelectItem value="INACTIVE">INACTIVE</SelectItem>
                                             </SelectContent>
                                         </Select>
                                     )}

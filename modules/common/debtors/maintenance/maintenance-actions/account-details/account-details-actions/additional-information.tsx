@@ -65,7 +65,7 @@ const AdditionalInformation = ({
         debtorSubGroup: setting?.debtorSubGroupId ?? '',
         onHold: setting?.onHold ?? false,
         onHoldDays: setting?.dormantDays ?? 0,
-        status: setting?.status ?? '',
+        status: setting?.status ? String(setting.status).toUpperCase() : '',
         expiryDate: setting?.expiryDate ?? '',
         defaultPrintLayout: setting?.defaultPrintLayoutId ?? '',
         defaultEmailLayout: setting?.defaultEmailLayoutId ?? '',
@@ -275,8 +275,8 @@ const AdditionalInformation = ({
                                                 <SelectValue placeholder="Select status" />
                                             </SelectTrigger>
                                             <SelectContent>
-                                                <SelectItem value="Active">Active</SelectItem>
-                                                <SelectItem value="Inactive">Inactive</SelectItem>
+                                                <SelectItem value="ACTIVE">ACTIVE</SelectItem>
+                                                <SelectItem value="INACTIVE">INACTIVE</SelectItem>
                                             </SelectContent>
                                         </Select>
                                     )}
