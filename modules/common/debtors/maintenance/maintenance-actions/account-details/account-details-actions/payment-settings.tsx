@@ -33,7 +33,19 @@ interface PaymentSettingsFormData {
     excludeFromInterest: boolean;
 }
 
-const PaymentSettings = ({ debtor, onClose }: { debtor: CompanyDebtor | null; onClose: () => void }) => {
+const PaymentSettings = ({
+    debtor,
+    onClose,
+    createMode = false,
+    onDraftChange,
+    onAccept,
+}: {
+    debtor: CompanyDebtor | null;
+    onClose: () => void;
+    createMode?: boolean;
+    onDraftChange?: (bankingInfo: Partial<CompanyDebtorBankingInfo>) => void;
+    onAccept?: () => void;
+}) => {
     const CompanyDebtorBankingInfo = debtor?.CompanyDebtorBankingInfo || undefined;
 
     // Pre-filled from POST /api/company/debtor/get -> CompanyDebtorBankingInfo.
@@ -55,7 +67,7 @@ const PaymentSettings = ({ debtor, onClose }: { debtor: CompanyDebtor | null; on
         excludeFromInterest: !!CompanyDebtorBankingInfo?.excludeFromInterest,
     });
 
-    const { register, handleSubmit, control, reset } = useForm<PaymentSettingsFormData>({
+    const { register, handleSubmit, control, reset, watch, getValues } = useForm<PaymentSettingsFormData>({
         defaultValues: buildDefaults(),
     });
 
@@ -67,34 +79,47 @@ const PaymentSettings = ({ debtor, onClose }: { debtor: CompanyDebtor | null; on
 
     const { mutate: updateDebtorFn } = useUpdateDebtorFn();
 
+    // Every field is sent back, changed or not. The banking block is merged onto the
+    // one the GET returned so fields this tab does not render (currency, group account,
+    // the credit flags) are not lost, and the API column names are used as-is -
+    // including the capitalised InsuredCreditLimit and the "interesetRiskProfile"
+    // spelling the backend actually stores.
+    const buildBankingInfo = (data: PaymentSettingsFormData): Partial<CompanyDebtorBankingInfo> => ({
+        ...(debtor?.CompanyDebtorBankingInfo ?? {}),
+        id: debtor?.CompanyDebtorBankingInfo?.id ?? '',
+        companyDebtorId: debtor?.id ?? '',
+        bankName: data.bankName,
+        bankAccount: data.bankAccount,
+        bankSubAccount: data.bankSubAccount,
+        bankBranchCode: data.bankBranchCode,
+        bankEftNumber: data.bankEftNumber,
+        bankAccountType: data.bankAccountType,
+        bankProofOfPayment: toBool(data.bankProofOfPayment),
+        currencyId: data.currency,
+        groupAccountDebtorId: data.groupAccount,
+        terms: data.terms,
+        creditLimit: toNumber(data.creditLimit),
+        enforceCreditLimitChecking: data.enforceCreditLimitChecking,
+        excludeFromInterest: data.excludeFromInterest,
+        InsuredCreditLimit: toNumber(data.insuredCreditLimit),
+        interesetRiskProfile: data.interestRiskProfile,
+    });
+
+    // In add mode there is no debtor row to save against yet, so keep the parent's
+    // create extras in sync while the user types in this tab.
+    useEffect(() => {
+        if (!createMode || !onDraftChange) return;
+        onDraftChange(buildBankingInfo(getValues()));
+        const subscription = watch((values) =>
+            onDraftChange(buildBankingInfo(values as PaymentSettingsFormData)),
+        );
+        return () => subscription.unsubscribe();
+    }, [createMode, onDraftChange]);
+
     const onSubmit = (data: PaymentSettingsFormData) => {
         if (!debtor) return;
 
-        // Every field is sent back, changed or not. The banking block is merged onto the
-        // one the GET returned so fields this tab does not render (currency, group account,
-        // the credit flags) are not lost, and the API column names are used as-is -
-        // including the capitalised InsuredCreditLimit and the "interesetRiskProfile"
-        // spelling the backend actually stores.
-        const bankingInfo: Partial<CompanyDebtorBankingInfo> = {
-            ...(debtor.CompanyDebtorBankingInfo ?? {}),
-            id: debtor.CompanyDebtorBankingInfo?.id ?? '',
-            companyDebtorId: debtor.id,
-            bankName: data.bankName,
-            bankAccount: data.bankAccount,
-            bankSubAccount: data.bankSubAccount,
-            bankBranchCode: data.bankBranchCode,
-            bankEftNumber: data.bankEftNumber,
-            bankAccountType: data.bankAccountType,
-            bankProofOfPayment: toBool(data.bankProofOfPayment),
-            currencyId: data.currency,
-            groupAccountDebtorId: data.groupAccount,
-            terms: data.terms,
-            creditLimit: toNumber(data.creditLimit),
-            enforceCreditLimitChecking: data.enforceCreditLimitChecking,
-            excludeFromInterest: data.excludeFromInterest,
-            InsuredCreditLimit: toNumber(data.insuredCreditLimit),
-            interesetRiskProfile: data.interestRiskProfile,
-        };
+        const bankingInfo = buildBankingInfo(data);
 
         const {
             CompanyDebtorSetting: _setting,
@@ -330,7 +355,10 @@ const PaymentSettings = ({ debtor, onClose }: { debtor: CompanyDebtor | null; on
             </div>
 
             <div className="mt-4 flex-none">
-                <AcceptHintActions onShowHints={handleShowHints} onAccept={handleSubmit(onSubmit)} />
+                <AcceptHintActions
+                    onShowHints={handleShowHints}
+                    onAccept={onAccept ?? handleSubmit(onSubmit)}
+                />
             </div>
         </form>
     );

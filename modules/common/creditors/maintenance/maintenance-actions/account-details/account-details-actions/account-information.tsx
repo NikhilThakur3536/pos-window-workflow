@@ -5,7 +5,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { TaxStatus, UpdatedCompanyCreditor } from '@/types/creditor.types';
 import { useCreateCreditorFn, useUpdateCreditorFn } from '@/api-queries/creditor';
 import { toast } from 'sonner';
@@ -47,12 +47,21 @@ interface AccountInformationFormData {
     bankEftNumber?: string;
 }
 
+type CreateExtras = {
+    bankingInfo?: Record<string, unknown>;
+    settings?: Record<string, unknown>;
+};
+
 const AccountInformation = ({
     creditor,
     onClose,
+    createExtrasRef,
+    onCreateSubmitReady,
 }: {
     creditor: UpdatedCompanyCreditor | null;
     onClose: () => void;
+    createExtrasRef?: MutableRefObject<CreateExtras>;
+    onCreateSubmitReady?: (submit: (() => void) | null) => void;
 }) => {
     const { register, handleSubmit, control, watch, reset } = useForm<AccountInformationFormData>({
         defaultValues: {
@@ -93,8 +102,14 @@ const AccountInformation = ({
 
     const onSubmit = (data: AccountInformationFormData) => {
         const { bankName, bankAccount, bankBranchCode, bankAccountType, bankEftNumber, ...rest } = data;
+        const createExtras = createExtrasRef?.current;
         const bankingInfo = cleanDataPayload({ bankName, bankAccount, bankBranchCode, bankAccountType, bankEftNumber });
         const hasBankingDetails = Boolean(bankingInfo?.bankName && bankingInfo?.bankAccount);
+        const mergedBankingInfo = cleanDataPayload({
+            ...(hasBankingDetails ? bankingInfo : {}),
+            ...(createExtras?.bankingInfo ?? {}),
+        });
+        const hasMergedBankingDetails = Boolean(mergedBankingInfo?.bankName && mergedBankingInfo?.bankAccount);
         const payload = cleanDataPayload(rest);
 
         if (creditor) {
@@ -121,7 +136,8 @@ const AccountInformation = ({
                 {
                     ...payload,
                     timezone: moment.tz.guess(),
-                    ...(hasBankingDetails ? { bankingInfo: { ...bankingInfo } } : {}),
+                    ...(hasMergedBankingDetails ? { bankingInfo: mergedBankingInfo } : {}),
+                    ...(createExtras?.settings ? { settings: createExtras.settings } : {}),
                 },
                 {
                     onSuccess: () => {
@@ -141,6 +157,18 @@ const AccountInformation = ({
             console.log('Picture:', data.picture[0].name);
         }
     };
+
+    const submitForm = handleSubmit(onSubmit);
+    const submitFormRef = useRef(submitForm);
+    submitFormRef.current = submitForm;
+
+    // Other tabs use this shared submit so the create request always contains the
+    // Account Information fields as well as their own drafts.
+    useEffect(() => {
+        if (creditor) return;
+        onCreateSubmitReady?.(() => submitFormRef.current());
+        return () => onCreateSubmitReady?.(null);
+    }, [creditor, onCreateSubmitReady]);
 
     const handleShowHints = () => {
         console.log('Show Hints clicked for Account Information');

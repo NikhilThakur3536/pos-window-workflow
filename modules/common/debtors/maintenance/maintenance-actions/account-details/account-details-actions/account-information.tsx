@@ -5,11 +5,12 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import {
     COMPANY_DEBTOR_TYPES,
     CompanyDebtor,
     CompanyDebtorBankingInfo,
+    CompanyDebtorSetting,
     CompanyDebtorType,
     TaxStatus,
 } from '@/types/creditor.types';
@@ -53,7 +54,22 @@ interface AccountInformationFormData {
     requireTenderOnAccountSale: boolean;
 }
 
-const AccountInformation = ({ debtor, onClose }: { debtor: CompanyDebtor | null; onClose: () => void }) => {
+type CreateExtras = {
+    bankingInfo?: Partial<CompanyDebtorBankingInfo>;
+    settings?: Partial<CompanyDebtorSetting>;
+};
+
+const AccountInformation = ({
+    debtor,
+    onClose,
+    createExtrasRef,
+    onCreateSubmitReady,
+}: {
+    debtor: CompanyDebtor | null;
+    onClose: () => void;
+    createExtrasRef?: MutableRefObject<CreateExtras>;
+    onCreateSubmitReady?: (submit: (() => void) | null) => void;
+}) => {
     // Get company data from localStorage
     const getCompanyData = () => {
         try {
@@ -155,6 +171,7 @@ const AccountInformation = ({ debtor, onClose }: { debtor: CompanyDebtor | null;
     // never blank out a column that another tab owns.
     const buildPayload = (data: AccountInformationFormData) => {
         const record: Partial<CompanyDebtor> = debtor ?? {};
+        const createExtras = createExtrasRef?.current;
         const bankingInfo: Partial<CompanyDebtorBankingInfo> = {
             // Banking is edited on the Payment Settings tab. Echo the stored
             // values back unchanged so saving this tab can never blank them.
@@ -226,7 +243,10 @@ const AccountInformation = ({ debtor, onClose }: { debtor: CompanyDebtor | null;
             companyDebtorGroupId: record.companyDebtorGroupId ?? null,
             // Same association key /debtor/get returns; banking is edited on the Payment
             // Settings tab so this echoes the stored values back unchanged.
-            CompanyDebtorBankingInfo: bankingInfo,
+            CompanyDebtorBankingInfo: debtor ? bankingInfo : (createExtras?.bankingInfo ?? bankingInfo),
+            // When creating, the Additional Information tab is mounted but has no record
+            // to save against yet, so its values ride along with the create request.
+            ...(!debtor && createExtras?.settings ? { CompanyDebtorSetting: createExtras.settings } : {}),
         };
     };
 
@@ -262,6 +282,18 @@ const AccountInformation = ({ debtor, onClose }: { debtor: CompanyDebtor | null;
             );
         }
     };
+
+    const submitForm = handleSubmit(onSubmit);
+    const submitFormRef = useRef(submitForm);
+    submitFormRef.current = submitForm;
+
+    // Other tabs use this shared submit so the create request always contains the
+    // Account Information fields as well as their own drafts.
+    useEffect(() => {
+        if (debtor) return;
+        onCreateSubmitReady?.(() => submitFormRef.current());
+        return () => onCreateSubmitReady?.(null);
+    }, [debtor, onCreateSubmitReady]);
 
     const handleShowHints = () => {
         console.log('Show Hints clicked for Account Information');

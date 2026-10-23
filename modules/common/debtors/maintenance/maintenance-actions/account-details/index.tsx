@@ -1,12 +1,36 @@
-import React, { useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs';
 import { cn } from '@/lib/utils';
 import AccountInformation from './account-details-actions/account-information';
 import PaymentSettings from './account-details-actions/payment-settings';
 import AdditionalInformation from './account-details-actions/additional-information';
-import { CompanyDebtor } from '@/types';
+import { CompanyDebtor, CompanyDebtorBankingInfo, CompanyDebtorSetting } from '@/types';
+
+type CreateExtras = {
+    bankingInfo?: Partial<CompanyDebtorBankingInfo>;
+    settings?: Partial<CompanyDebtorSetting>;
+};
 
 const AccountDetails = ({ debtor, onClose }: { debtor: CompanyDebtor | null; onClose: () => void }) => {
+    const createExtrasRef = useRef<CreateExtras>({});
+    const createSubmitRef = useRef<(() => void) | null>(null);
+
+    const handleBankingInfoDraft = useCallback((bankingInfo: Partial<CompanyDebtorBankingInfo>) => {
+        createExtrasRef.current.bankingInfo = bankingInfo;
+    }, []);
+
+    const handleSettingsDraft = useCallback((settings: Partial<CompanyDebtorSetting>) => {
+        createExtrasRef.current.settings = settings;
+    }, []);
+
+    const handleCreateSubmitReady = useCallback((submit: (() => void) | null) => {
+        createSubmitRef.current = submit;
+    }, []);
+
+    const handleCreateFromAnyTab = useCallback(() => {
+        createSubmitRef.current?.();
+    }, []);
+
     // Radix unmounts inactive TabsContent by default, which threw away the
     // react-hook-form instance (and any typed values) of the tab being left.
     // The tabs are controlled and every panel is force-mounted, so panels are
@@ -15,12 +39,8 @@ const AccountDetails = ({ debtor, onClose }: { debtor: CompanyDebtor | null; onC
 
     const accountDetailsMenu = [
         { value: 'information', label: 'Account Information' },
-        ...(debtor
-            ? [
-                  { value: 'payment', label: 'Payment Settings' },
-                  { value: 'additional', label: 'Additional Information' },
-              ]
-            : []),
+        { value: 'payment', label: 'Payment Settings' },
+        { value: 'additional', label: 'Additional Information' },
     ];
 
     return (
@@ -43,28 +63,41 @@ const AccountDetails = ({ debtor, onClose }: { debtor: CompanyDebtor | null; onC
                     forceMount
                     className={cn('h-full', activeTab !== 'information' && 'hidden')}
                 >
-                    <AccountInformation debtor={debtor} onClose={onClose} />
+                    <AccountInformation
+                        debtor={debtor}
+                        onClose={onClose}
+                        createExtrasRef={createExtrasRef}
+                        onCreateSubmitReady={handleCreateSubmitReady}
+                    />
                 </TabsContent>
 
-                {debtor && (
-                    <>
-                        <TabsContent
-                            value="payment"
-                            forceMount
-                            className={cn('h-full', activeTab !== 'payment' && 'hidden')}
-                        >
-                            <PaymentSettings debtor={debtor} onClose={onClose} />
-                        </TabsContent>
+                <TabsContent
+                    value="payment"
+                    forceMount
+                    className={cn('h-full', activeTab !== 'payment' && 'hidden')}
+                >
+                    <PaymentSettings
+                        debtor={debtor}
+                        onClose={onClose}
+                        createMode={!debtor}
+                        onDraftChange={handleBankingInfoDraft}
+                        onAccept={!debtor ? handleCreateFromAnyTab : undefined}
+                    />
+                </TabsContent>
 
-                        <TabsContent
-                            value="additional"
-                            forceMount
-                            className={cn('h-full', activeTab !== 'additional' && 'hidden')}
-                        >
-                            <AdditionalInformation debtor={debtor} onClose={onClose} />
-                        </TabsContent>
-                    </>
-                )}
+                <TabsContent
+                    value="additional"
+                    forceMount
+                    className={cn('h-full', activeTab !== 'additional' && 'hidden')}
+                >
+                    <AdditionalInformation
+                        debtor={debtor}
+                        onClose={onClose}
+                        createMode={!debtor}
+                        onDraftChange={handleSettingsDraft}
+                        onAccept={!debtor ? handleCreateFromAnyTab : undefined}
+                    />
+                </TabsContent>
             </div>
         </Tabs>
     );

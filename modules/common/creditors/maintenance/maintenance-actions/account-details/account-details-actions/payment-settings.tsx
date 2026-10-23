@@ -10,6 +10,7 @@ import { UpdatedCompanyCreditor } from '@/types/creditor.types';
 import { useUpdateCreditorFn } from '@/api-queries/creditor';
 import BankAccountTypeSelect from '@/components/custom-components/bank-account-type-select';
 import { toast } from 'sonner';
+import { cleanDataPayload } from '@/utils/helpers';
 
 interface PaymentSettingsFormData {
     bankName?: string;
@@ -29,10 +30,22 @@ interface PaymentSettingsFormData {
     excludeFromInterest: boolean;
 }
 
-const PaymentSettings = ({ creditor, onClose }: { creditor: UpdatedCompanyCreditor | null; onClose: () => void }) => {
+const PaymentSettings = ({
+    creditor,
+    onClose,
+    createMode = false,
+    onDraftChange,
+    onAccept,
+}: {
+    creditor: UpdatedCompanyCreditor | null;
+    onClose: () => void;
+    createMode?: boolean;
+    onDraftChange?: (bankingInfo: Record<string, unknown>) => void;
+    onAccept?: () => void;
+}) => {
     const { CompanyCreditorBankingInfo } = creditor || {};
 
-    const { register, handleSubmit, control, reset } = useForm<PaymentSettingsFormData>({
+    const { register, handleSubmit, control, reset, watch, getValues } = useForm<PaymentSettingsFormData>({
         defaultValues: {
             bankName: CompanyCreditorBankingInfo?.bankName || '',
             bankAccount: CompanyCreditorBankingInfo?.bankAccount || '',
@@ -53,6 +66,17 @@ const PaymentSettings = ({ creditor, onClose }: { creditor: UpdatedCompanyCredit
     });
 
     const { mutate: updateCreditorFn } = useUpdateCreditorFn();
+
+    // In add mode there is no creditor row to save against yet, so keep the parent's
+    // create extras in sync while the user types in this tab.
+    useEffect(() => {
+        if (!createMode || !onDraftChange) return;
+        onDraftChange(cleanDataPayload(getValues()));
+        const subscription = watch((values) =>
+            onDraftChange(cleanDataPayload(values as PaymentSettingsFormData)),
+        );
+        return () => subscription.unsubscribe();
+    }, [createMode, onDraftChange]);
 
     const onSubmit = (data: PaymentSettingsFormData) => {
         const hasBankingDetails = Boolean(data.bankName && data.bankAccount);
@@ -285,7 +309,10 @@ const PaymentSettings = ({ creditor, onClose }: { creditor: UpdatedCompanyCredit
             </div>
 
             <div className="mt-4 flex-none">
-                <AcceptHintActions onShowHints={handleShowHints} onAccept={handleSubmit(onSubmit)} />
+                <AcceptHintActions
+                    onShowHints={handleShowHints}
+                    onAccept={onAccept ?? handleSubmit(onSubmit)}
+                />
             </div>
         </form>
     );

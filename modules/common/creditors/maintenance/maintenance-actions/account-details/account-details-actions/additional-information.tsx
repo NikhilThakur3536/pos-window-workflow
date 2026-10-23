@@ -9,6 +9,7 @@ import AcceptHintActions from '@/components/custom-components/accept-hints-actio
 import { UpdatedCompanyCreditor } from '@/types/creditor.types';
 import { useUpdateCreditorFn } from '@/api-queries/creditor';
 import { toast } from 'sonner';
+import { cleanDataPayload } from '@/utils/helpers';
 
 interface AdditionalInformationFormData {
     creditorGroup?: string;
@@ -42,11 +43,17 @@ interface AdditionalInformationFormData {
 const AdditionalInformation = ({
     creditor,
     onClose,
+    createMode = false,
+    onDraftChange,
+    onAccept,
 }: {
     creditor: UpdatedCompanyCreditor | null;
     onClose: () => void;
+    createMode?: boolean;
+    onDraftChange?: (settings: Record<string, unknown>) => void;
+    onAccept?: () => void;
 }) => {
-    const { register, handleSubmit, control, reset } = useForm<AdditionalInformationFormData>({
+    const { register, handleSubmit, control, reset, watch, getValues } = useForm<AdditionalInformationFormData>({
         defaultValues: {
             creditorGroup: creditor?.CompanyCreditorSetting?.creditorGroupId || '',
             creditorSubGroup: creditor?.CompanyCreditorSetting?.creditorSubGroupId || '',
@@ -78,6 +85,17 @@ const AdditionalInformation = ({
     });
 
     const { mutate: updateCreditorFn } = useUpdateCreditorFn();
+
+    // In add mode there is no creditor row to save against yet, so keep the parent's
+    // create extras in sync while the user types in this tab.
+    useEffect(() => {
+        if (!createMode || !onDraftChange) return;
+        onDraftChange(cleanDataPayload(getValues()));
+        const subscription = watch((values) =>
+            onDraftChange(cleanDataPayload(values as AdditionalInformationFormData)),
+        );
+        return () => subscription.unsubscribe();
+    }, [createMode, onDraftChange]);
 
     const onSubmit = (data: AdditionalInformationFormData) => {
         if (creditor) {
@@ -488,7 +506,10 @@ const AdditionalInformation = ({
             </div>
 
             <div className="mt-4 flex-none">
-                <AcceptHintActions onShowHints={handleShowHints} onAccept={handleSubmit(onSubmit)} />
+                <AcceptHintActions
+                    onShowHints={handleShowHints}
+                    onAccept={onAccept ?? handleSubmit(onSubmit)}
+                />
             </div>
         </form>
     );

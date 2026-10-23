@@ -1,5 +1,11 @@
 import { apiUrls, axiosDownloadCSV, axiosInstance, axiosNetworkInstance, handleError } from '@/api-queries';
-import { CompanyCreditor, CompanyDebtor, CompanyDebtorBankingInfo, CompanyDebtorType } from '@/types';
+import {
+    CompanyCreditor,
+    CompanyDebtor,
+    CompanyDebtorBankingInfo,
+    CompanyDebtorSetting,
+    CompanyDebtorType,
+} from '@/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { getApiKey, getIDBKey } from '@/utils/helpers';
 import { getDBData, setDBData } from '@/offline/db';
@@ -82,8 +88,12 @@ export function useDebtor(id: string, enabled = true) {
 // Debtor Create
 // The create endpoint mirrors the debtor record returned by /debtor/get, so it is
 // typed against CompanyDebtor rather than the older CompanyCreditor shape.
-export type CreateDebtorInput = Omit<Partial<CompanyDebtor>, 'CompanyDebtorBankingInfo'> & {
+export type CreateDebtorInput = Omit<
+    Partial<CompanyDebtor>,
+    'CompanyDebtorBankingInfo' | 'CompanyDebtorSetting'
+> & {
     CompanyDebtorBankingInfo?: Partial<CompanyDebtorBankingInfo> | null;
+    CompanyDebtorSetting?: Partial<CompanyDebtorSetting> | null;
 };
 
 export const createDebtorFn = async (payload: CreateDebtorInput) => {

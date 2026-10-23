@@ -41,7 +41,19 @@ interface AdditionalInformationFormData {
     normalRep?: number | string;
 }
 
-const AdditionalInformation = ({ debtor, onClose }: { debtor: CompanyDebtor | null; onClose: () => void }) => {
+const AdditionalInformation = ({
+    debtor,
+    onClose,
+    createMode = false,
+    onDraftChange,
+    onAccept,
+}: {
+    debtor: CompanyDebtor | null;
+    onClose: () => void;
+    createMode?: boolean;
+    onDraftChange?: (settings: Partial<CompanyDebtorSetting>) => void;
+    onAccept?: () => void;
+}) => {
     const setting: CompanyDebtorSetting | undefined = debtor?.CompanyDebtorSetting ?? undefined;
 
     // Pre-filled from POST /api/company/debtor/get -> CompanyDebtorSetting. Note the API
@@ -77,7 +89,7 @@ const AdditionalInformation = ({ debtor, onClose }: { debtor: CompanyDebtor | nu
         normalRep: setting?.normalRep ?? 0,
     });
 
-    const { register, handleSubmit, control, reset } = useForm<AdditionalInformationFormData>({
+    const { register, handleSubmit, control, reset, watch, getValues } = useForm<AdditionalInformationFormData>({
         defaultValues: buildDefaults(),
     });
 
@@ -97,18 +109,16 @@ const AdditionalInformation = ({ debtor, onClose }: { debtor: CompanyDebtor | nu
     // saved value does not silently fall back to "No Group" on the next edit.
     const currentGroupId = setting?.debtorGroupId || debtor?.companyDebtorGroupId || '';
 
-    const onSubmit = (data: AdditionalInformationFormData) => {
-        if (!debtor) return;
-
+    // Everything is sent, changed or not: the setting block is merged onto the one
+    // the GET returned so account-sale settings and any field this tab does not
+    // render survive the update, and the API column names are used verbatim.
+    const buildSettings = (data: AdditionalInformationFormData): Partial<CompanyDebtorSetting> => {
         const resolvedGroupId = !data.debtorGroup || data.debtorGroup === '__none__' ? null : data.debtorGroup;
 
-        // Everything is sent, changed or not: the setting block is merged onto the one
-        // the GET returned so account-sale settings and any field this tab does not
-        // render survive the update, and the API column names are used verbatim.
-        const settings: Partial<CompanyDebtorSetting> = {
-            ...(debtor.CompanyDebtorSetting ?? {}),
-            id: debtor.CompanyDebtorSetting?.id ?? '',
-            companyDebtorId: debtor.id,
+        return {
+            ...(debtor?.CompanyDebtorSetting ?? {}),
+            id: debtor?.CompanyDebtorSetting?.id ?? '',
+            companyDebtorId: debtor?.id ?? '',
             debtorGroupId: resolvedGroupId,
             debtorSubGroupId: data.debtorSubGroup,
             onHold: data.onHold,
@@ -135,6 +145,24 @@ const AdditionalInformation = ({ debtor, onClose }: { debtor: CompanyDebtor | nu
             ownPriceList: toNumber(data.ownPriceList),
             normalRep: toNumber(data.normalRep),
         };
+    };
+
+    // In add mode there is no debtor row to save against yet, so keep the parent's
+    // create extras in sync while the user types in this tab.
+    useEffect(() => {
+        if (!createMode || !onDraftChange) return;
+        onDraftChange(buildSettings(getValues()));
+        const subscription = watch((values) =>
+            onDraftChange(buildSettings(values as AdditionalInformationFormData)),
+        );
+        return () => subscription.unsubscribe();
+    }, [createMode, onDraftChange]);
+
+    const onSubmit = (data: AdditionalInformationFormData) => {
+        if (!debtor) return;
+
+        const settings = buildSettings(data);
+        const resolvedGroupId = settings.debtorGroupId ?? null;
 
         const {
             CompanyDebtorSetting: _setting,
@@ -554,7 +582,10 @@ const AdditionalInformation = ({ debtor, onClose }: { debtor: CompanyDebtor | nu
             </div>
 
             <div className="mt-4 flex-none">
-                <AcceptHintActions onShowHints={handleShowHints} onAccept={handleSubmit(onSubmit)} />
+                <AcceptHintActions
+                    onShowHints={handleShowHints}
+                    onAccept={onAccept ?? handleSubmit(onSubmit)}
+                />
             </div>
         </form>
     );
