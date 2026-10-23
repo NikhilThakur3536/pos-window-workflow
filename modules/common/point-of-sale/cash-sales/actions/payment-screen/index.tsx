@@ -974,6 +974,18 @@ export default function PaymentScreen({
     const [skippedLines, setSkippedLines] = useState<Array<{ lineKey: string; reason: string; stockDispositionId?: string }>>(
         [],
     );
+    // Once the cashier removes an evaluated promotion or applies one manually, the
+    // server evaluation must not re-apply a promotion behind their back. The manual
+    // selection is then the single source of truth until the payment screen closes.
+    const [promotionsSuppressed, setPromotionsSuppressed] = useState(false);
+    const promotionsSuppressedRef = useRef(false);
+
+    const clearPromotionEvaluation = useCallback(() => {
+        promotionsSuppressedRef.current = true;
+        setPromotionsSuppressed(true);
+        setEvaluateData(null);
+        setSkippedLines([]);
+    }, []);
 
     const promotionDiscount = useMemo(() => {
         if (evaluateData) return Number(evaluateData.totalDiscount) || 0;
@@ -1204,7 +1216,14 @@ export default function PaymentScreen({
     );
 
     function handleApplyPromotion(appliedPromo: AppliedPromotionDetails) {
+        clearPromotionEvaluation();
         onApplyPromotion(appliedPromo);
+    }
+
+    function handleRemovePromotion() {
+        setAppliedPromotion(null);
+        clearPromotionEvaluation();
+        toast.info('Promotion removed. You can apply another eligible promotion.');
     }
 
     useEffect(() => {
@@ -1322,7 +1341,7 @@ export default function PaymentScreen({
     }, [evaluateCompositionKey]);
 
     useEffect(() => {
-        if (!isOnline || evaluateItems.length === 0) {
+        if (!isOnline || promotionsSuppressed || evaluateItems.length === 0) {
             setEvaluateData(null);
             return;
         }
@@ -1336,17 +1355,19 @@ export default function PaymentScreen({
             },
             {
                 onSuccess: (data) => {
+                    if (promotionsSuppressedRef.current) return;
                     setEvaluateData(data?.data ?? null);
                     if (data?.data?.skippedLines) {
                         setSkippedLines(data.data.skippedLines);
                     }
                 },
                 onError: () => {
+                    if (promotionsSuppressedRef.current) return;
                     setEvaluateData(null);
                 },
             },
         );
-    }, [evaluateItemsKey, loyaltyCardNumber, companyDebtorId, isOnline]);
+    }, [evaluateItemsKey, loyaltyCardNumber, companyDebtorId, isOnline, promotionsSuppressed]);
 
     const handleRemoveApplied = useCallback((idToRemove: string) => {
         setAppliedDiscounts((prev) => prev.filter((discount) => discount.id !== idToRemove));
@@ -1761,8 +1782,8 @@ export default function PaymentScreen({
                                         }))}
                                         basketTotal={cartTotal}
                                         appliedPromotionIds={appliedPromotionIds}
-                                        removePromotion={() => setAppliedPromotion(null)}
-                                        isParentLoading={isEvaluatePromotionPending}
+                                        removePromotion={handleRemovePromotion}
+                                        isParentLoading={isEvaluatePromotionPending && !promotionsSuppressed}
                                     />
                                 )}
                             </div>
