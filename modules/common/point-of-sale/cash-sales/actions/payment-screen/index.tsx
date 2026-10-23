@@ -980,6 +980,27 @@ export default function PaymentScreen({
         return Number(appliedPromotionDiscount) || 0;
     }, [evaluateData, appliedPromotionDiscount]);
 
+    const appliedPromotionIds = useMemo(() => {
+        const ids = new Set<string>();
+        for (const application of evaluateData?.applications ?? []) {
+            if (application.promotionId) ids.add(application.promotionId);
+        }
+        for (const offer of evaluateData?.freeItemOffers ?? []) {
+            if (offer.promotionId) ids.add(offer.promotionId);
+        }
+        if (appliedPromotion?.promotion?.id) ids.add(appliedPromotion.promotion.id);
+        return Array.from(ids);
+    }, [evaluateData, appliedPromotion]);
+
+    const appliedPromotionName = useMemo(
+        () =>
+            evaluateData?.applications?.find((application) => application.promotionId)?.promotionName ||
+            evaluateData?.freeItemOffers?.[0]?.promotionName ||
+            appliedPromotion?.promotion?.promotionDescription ||
+            'Promotion Discount',
+        [evaluateData, appliedPromotion],
+    );
+
     // The promotion-evaluate endpoint prices each line from its normal pricing type and is
     // never told which lines are near-expiry (NST) allocations, so it echoes their ORIGINAL
     // unit price. A discounted-stock line must always be charged at its allocation's
@@ -1739,11 +1760,7 @@ export default function PaymentScreen({
                                             quantity: item.quantity,
                                         }))}
                                         basketTotal={cartTotal}
-                                        appliedPromotionId={
-                                            evaluateData?.freeItemOffers?.[0]?.promotionId ||
-                                            appliedPromotion?.promotion?.id ||
-                                            ''
-                                        }
+                                        appliedPromotionIds={appliedPromotionIds}
                                         removePromotion={() => setAppliedPromotion(null)}
                                         isParentLoading={isEvaluatePromotionPending}
                                     />
@@ -1842,8 +1859,7 @@ export default function PaymentScreen({
                                     {evaluateData && promotionDiscount > 0 && (
                                         <li className="flex items-center justify-between text-xs">
                                             <span className="max-w-[65%] font-semibold whitespace-normal">
-                                                {evaluateData?.freeItemOffers?.[0]?.promotionName ||
-                                                    'Promotion Discount'}
+                                                {appliedPromotionName}
                                             </span>
                                             <span className="flex items-center gap-1">
                                                 -{currencySymbol} {promotionDiscount.toFixed(2)}

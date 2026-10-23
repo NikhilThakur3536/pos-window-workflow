@@ -22,7 +22,8 @@ interface EligiblePromotionsListProps {
     onApplyPromotion: (appliedPromotion: AppliedPromotionDetails) => void;
     cartItems: PromotionValidationCartItemsSchema;
     basketTotal: number;
-    appliedPromotionId: string;
+    appliedPromotionId?: string;
+    appliedPromotionIds?: string[];
     removePromotion: () => void;
     isParentLoading?: boolean;
 }
@@ -32,6 +33,7 @@ export function EligiblePromotionsList({
     cartItems,
     basketTotal,
     appliedPromotionId,
+    appliedPromotionIds,
     removePromotion,
     isParentLoading = false,
 }: EligiblePromotionsListProps) {
@@ -108,82 +110,86 @@ export function EligiblePromotionsList({
                 <div className="mt-2 flex-1 overflow-y-auto">
                     {promotions && promotions?.data.rows?.length !== 0 ? (
                         <div>
-                            {promotions?.data?.rows.map((promotion) => (
-                                <div
-                                    key={promotion.id}
-                                    className={`group flex items-center justify-between gap-2 border-t p-2 text-xs transition-all ${
-                                        !promotion.isEligible
-                                            ? 'cursor-not-allowed border-gray-200 bg-gray-100 opacity-75'
-                                            : 'cursor-pointer border-gray-300 bg-green-50 hover:border-blue-400 hover:bg-blue-50'
-                                    }`}
-                                >
-                                    <div className="flex-1 space-y-1">
-                                        <div className="flex w-full items-center justify-between gap-2">
-                                            <span
-                                                className={`font-semibold ${!promotion.isEligible ? 'text-gray-700' : 'text-green-900'}`}
-                                            >
-                                                {promotion.promotionDescription} ({promotion?.promotionBatchCode})
-                                            </span>
-
-                                            {!promotion.isEligible && (
-                                                <Badge variant="destructive" className="h-5 text-[10px]">
-                                                    Not Eligible
-                                                </Badge>
-                                            )}
-                                        </div>
-
-                                        <div className="flex items-center gap-2 text-[11px] text-gray-900">
-                                            <span className="flex items-center gap-1 font-bold">
-                                                <Calendar className="h-3 w-3 shrink-0" />
-                                                Valid Till : {moment(promotion.endDate).format('DD MMM, YY')}
-                                            </span>{' '}
-                                            |
-                                            <span className="flex items-center gap-1">
-                                                <Clock className="h-3 w-3 shrink-0" />
-                                                {promotion?.startTime
-                                                    ? moment(promotion?.startTime, 'HH:mm:ss').format('hh:mm A')
-                                                    : 'N/A'}{' '}
-                                                -{' '}
-                                                {promotion?.endTime
-                                                    ? moment(promotion?.endTime, 'HH:mm:ss').format('hh:mm A')
-                                                    : 'N/A'}
-                                            </span>
-                                        </div>
-                                    </div>
-
-                                    {promotion?.isEligible ? (
-                                        appliedPromotionId === promotion?.id ? (
-                                            <div className="flex items-center gap-2">
-                                                <Badge
-                                                    variant="secondary"
-                                                    className="h-6 text-[11px] font-bold text-green-900"
+                            {promotions?.data?.rows.map((promotion) => {
+                                const isApplied =
+                                    appliedPromotionIds?.includes(promotion.id) || appliedPromotionId === promotion.id;
+                                return (
+                                    <div
+                                        key={promotion.id}
+                                        className={`group flex items-center justify-between gap-2 border-t p-2 text-xs transition-all ${
+                                            !promotion.isEligible
+                                                ? 'cursor-not-allowed border-gray-200 bg-gray-100 opacity-75'
+                                                : 'cursor-pointer border-gray-300 bg-green-50 hover:border-blue-400 hover:bg-blue-50'
+                                        }`}
+                                    >
+                                        <div className="flex-1 space-y-1">
+                                            <div className="flex w-full items-center justify-between gap-2">
+                                                <span
+                                                    className={`font-semibold ${!promotion.isEligible ? 'text-gray-700' : 'text-green-900'}`}
                                                 >
-                                                    Applied
-                                                </Badge>
+                                                    {promotion.promotionDescription} ({promotion?.promotionBatchCode})
+                                                </span>
 
-                                                <Button
-                                                    variant="ghost"
-                                                    size="icon"
-                                                    onClick={removePromotion}
-                                                    className="!w-max text-red-500 hover:text-red-700"
-                                                >
-                                                    <X />
-                                                </Button>
+                                                {!promotion.isEligible && (
+                                                    <Badge variant="destructive" className="h-5 text-[10px]">
+                                                        Not Eligible
+                                                    </Badge>
+                                                )}
                                             </div>
-                                        ) : (
-                                            <Button
-                                                size="sm"
-                                                variant="outline"
-                                                className="h-7 px-3 text-xs"
-                                                onClick={() => handleSelectAndClose(promotion)}
-                                                disabled={isPending}
-                                            >
-                                                {isPending ? 'Applying...' : 'Apply'}
-                                            </Button>
-                                        )
-                                    ) : null}
-                                </div>
-                            ))}
+
+                                            <div className="flex items-center gap-2 text-[11px] text-gray-900">
+                                                <span className="flex items-center gap-1 font-bold">
+                                                    <Calendar className="h-3 w-3 shrink-0" />
+                                                    Valid Till : {moment(promotion.endDate).format('DD MMM, YY')}
+                                                </span>{' '}
+                                                |
+                                                <span className="flex items-center gap-1">
+                                                    <Clock className="h-3 w-3 shrink-0" />
+                                                    {promotion?.startTime
+                                                        ? moment(promotion?.startTime, 'HH:mm:ss').format('hh:mm A')
+                                                        : 'N/A'}{' '}
+                                                    -{' '}
+                                                    {promotion?.endTime
+                                                        ? moment(promotion?.endTime, 'HH:mm:ss').format('hh:mm A')
+                                                        : 'N/A'}
+                                                </span>
+                                            </div>
+                                        </div>
+
+                                        {promotion?.isEligible ? (
+                                            isApplied ? (
+                                                <div className="flex items-center gap-2">
+                                                    <Badge
+                                                        variant="secondary"
+                                                        className="h-6 text-[11px] font-bold text-green-900"
+                                                    >
+                                                        Applied
+                                                    </Badge>
+
+                                                    <Button
+                                                        variant="ghost"
+                                                        size="icon"
+                                                        onClick={removePromotion}
+                                                        className="!w-max text-red-500 hover:text-red-700"
+                                                    >
+                                                        <X />
+                                                    </Button>
+                                                </div>
+                                            ) : (
+                                                <Button
+                                                    size="sm"
+                                                    variant="outline"
+                                                    className="h-7 px-3 text-xs"
+                                                    onClick={() => handleSelectAndClose(promotion)}
+                                                    disabled={isPending}
+                                                >
+                                                    {isPending ? 'Applying...' : 'Apply'}
+                                                </Button>
+                                            )
+                                        ) : null}
+                                    </div>
+                                );
+                            })}
                         </div>
                     ) : (
                         <div className="flex h-full items-center justify-center rounded-lg bg-gray-100 text-xs text-red-600">
