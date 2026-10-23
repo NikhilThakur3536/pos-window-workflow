@@ -139,6 +139,13 @@ export interface PaymentSuccessType {
     promotionEvaluation?: EvaluatePromotionData | null;
 }
 
+// A discounted-stock line is limited by its allocation, not by the product's overall
+// on-hand quantity: the cart must show the NST remaining quantity as its stock.
+const getCartLineStock = (item: CashSaleCartItem) =>
+    item.stockDispositionId
+        ? (item.dispositionRemainingQuantity ?? 0)
+        : (item.availableStock ?? item.stockOnHand ?? 0);
+
 export default function POSScreen() {
     const queryClient = useQueryClient();
     const [isLoading, setIsLoading] = useState(false);
@@ -1066,6 +1073,8 @@ export default function POSScreen() {
                     {
                         ...detail,
                         quantity: 1,
+                        availableStock: d.remainingQuantity ?? 0,
+                        stockOnHand: d.remainingQuantity ?? 0,
                         discount: 0,
                         manualDiscountType: 'AMOUNT',
                         manualDiscountAmount: 0,
@@ -1673,7 +1682,7 @@ export default function POSScreen() {
                             id: item.id,
                             name: item.description || item.itemCode || 'Item',
                             quantity: item.quantity,
-                            available: item.availableStock ?? item.stockOnHand ?? 0,
+                            available: getCartLineStock(item),
                         })),
                         negativeStockRequireReason,
                     );
@@ -2346,7 +2355,7 @@ export default function POSScreen() {
                                 onClick={(e) => {
                                     e.preventDefault();
                                     if (
-                                        (item.availableStock ?? item.stockOnHand) === item.quantity &&
+                                        getCartLineStock(item) === item.quantity &&
                                         !supervisorDetails
                                     ) {
                                         setIsInventoryZero(true);
@@ -2380,7 +2389,7 @@ export default function POSScreen() {
                 label: 'Stock',
                 className: 'w-[60px] text-center',
                 render: (item: CashSaleCartItem) => {
-                    const remainingStock = item.availableStock ?? item.stockOnHand ?? 0;
+                    const remainingStock = getCartLineStock(item);
                     return (
                         <div className={`font-semibold ${remainingStock <= 5 ? 'text-red-600' : 'text-green-700'}`}>
                             {remainingStock}
