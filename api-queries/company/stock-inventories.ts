@@ -207,7 +207,11 @@ export const useCreateStockInventory = () => {
 
 // Stock Inventory Update
 
-export const stockInventoryUpdateSchema = stockInventoryBaseSchema.extend({ companyStockInventoryId: z.string() });
+export const stockInventoryUpdateSchema = stockInventoryBaseSchema.extend({
+    companyStockInventoryId: z.string(),
+    lastPhysicalCount: z.number().optional(),
+    lastPhysicalCountDate: z.string().optional(),
+});
 
 export type StockInventoryUpdateSchema = z.infer<typeof stockInventoryUpdateSchema>;
 

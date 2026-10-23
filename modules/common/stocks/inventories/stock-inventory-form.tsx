@@ -49,6 +49,7 @@ const StockInventoryForm = ({
     presetDebtorId = '',
 }: StockInventoryFormProps) => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
+    const isStoreUser = useAuthUser((state) => state.user?.userType) === 'COMPANY-DEBTOR-USER';
     const warehousesRes = useGetWarehouses({});
     const rawWarehouses = (warehousesRes?.data?.data || []) as
         | WarehouseDetails[]
@@ -66,6 +67,7 @@ const StockInventoryForm = ({
     const stockDetails = companyStockDetailId ? [] : useCompanyStockDetailsList({})?.data?.data?.rows;
 
     const isEditing = !!editData;
+    const showPhysicalCount = isEditing && !isStoreUser;
 
     const form = useForm<StockInventoryCreateSchema | StockInventoryUpdateSchema>({
         resolver: zodResolver(isEditing ? stockInventoryUpdateSchema : stockInventoryCreateSchema),
@@ -87,6 +89,15 @@ const StockInventoryForm = ({
 
             unitCost: editData?.unitCost || 0,
             totalValue: editData?.totalValue || 0,
+
+            ...(showPhysicalCount
+                ? {
+                      lastPhysicalCount: editData?.lastPhysicalCount || 0,
+                      lastPhysicalCountDate: editData?.lastPhysicalCountDate
+                          ? moment(editData.lastPhysicalCountDate).format('YYYY-MM-DD')
+                          : '',
+                  }
+                : {}),
 
             ...(editData
                 ? { companyStockInventoryId: editData.id }
@@ -500,6 +511,56 @@ const StockInventoryForm = ({
                                     />
                                 </div>
                             </div>
+
+                            {showPhysicalCount ? (
+                                <div className="grid grid-cols-3 items-start gap-3">
+                                    <div className="col-span-3">
+                                        <Separator className="my-2" />
+                                        <div className="font-semibold underline">Physical Stock</div>
+                                    </div>
+
+                                    <FormField
+                                        control={control}
+                                        name="lastPhysicalCount"
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">Physical Count</Label>
+                                                <FormControl>
+                                                    <Input
+                                                        type="number"
+                                                        min={0}
+                                                        {...field}
+                                                        value={field.value ?? ''}
+                                                        onChange={(e) =>
+                                                            field.onChange(
+                                                                Number.isNaN(e.target.valueAsNumber)
+                                                                    ? ''
+                                                                    : e.target.valueAsNumber,
+                                                            )
+                                                        }
+                                                        className="h-7 text-xs"
+                                                    />
+                                                </FormControl>
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
+
+                                    <FormField
+                                        control={control}
+                                        name="lastPhysicalCountDate"
+                                        render={({ field }) => (
+                                            <FormItem className="gap-1">
+                                                <Label className="gap-1 text-xs">Physical Count Date</Label>
+                                                <FormControl>
+                                                    <Input type="date" {...field} className="h-7 text-xs" />
+                                                </FormControl>
+                                                <FormMessage className="text-[10px]" />
+                                            </FormItem>
+                                        )}
+                                    />
+                                </div>
+                            ) : null}
 
                             <div className="flex justify-end gap-2 pt-2">
                                 <Button type="button" variant="outline" className="px-2 py-1 text-xs" onClick={onClose}>
