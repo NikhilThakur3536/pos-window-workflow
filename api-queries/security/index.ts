@@ -504,7 +504,14 @@ export interface ApprovalTimelineEntry {
     timestamp?: string;
     terminalId?: string;
     actorUserId?: string;
+    actorName?: string;
     actorUser?: ApprovalUserSummary | null;
+}
+
+export interface ApprovalGroupSummary {
+    id?: string;
+    name?: string;
+    approvalLevel?: number;
 }
 
 export interface ApprovalRecord {
@@ -523,6 +530,7 @@ export interface ApprovalRecord {
     approvalGroupId?: string;
     resourceType?: string;
     resourceId?: string;
+    routingScopeType?: string;
     requestReference?: string;
     reason?: string;
     context?: Record<string, unknown>;
@@ -553,7 +561,7 @@ export interface ApprovalRecord {
     /** Some supervisor-desk payloads name this `requester`. */
     requester?: ApprovalUserSummary;
     approvedByUser?: ApprovalUserSummary | null;
-    approvalGroup?: string | null;
+    approvalGroup?: ApprovalGroupSummary | string | null;
 }
 
 export interface GetApprovalsListResponse {
