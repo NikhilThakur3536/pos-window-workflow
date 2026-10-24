@@ -916,6 +916,9 @@ interface PaymentScreenProps {
     appliedPromotionDiscount: number;
     companyDebtorId?: string;
     manualDiscount?: number;
+    // When false (the sale has been submitted) the promotion-evaluate API must not be
+    // called again; the last evaluation is kept as is.
+    evaluationEnabled?: boolean;
 }
 
 interface PaymentEntryState {
@@ -942,6 +945,7 @@ export default function PaymentScreen({
     setAppliedPromotion,
     appliedPromotionDiscount,
     companyDebtorId,
+    evaluationEnabled = true,
 }: PaymentScreenProps) {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
@@ -1341,6 +1345,18 @@ export default function PaymentScreen({
     const evaluateItemsKey = useMemo(() => JSON.stringify(evaluateItems), [evaluateItems]);
     const loyaltyCardNumber = loyaltyPointRes?.loyaltyCardNumber || '';
 
+    // Discounted-stock (NST) lines are already priced by their allocation and must never be
+    // sent to the promotion eligibility / validation call. Only normal lines go through it.
+    const promotionEligibleCartItems = useMemo(
+        () => cartItems?.filter((item) => !item.stockDispositionId) ?? [],
+        [cartItems],
+    );
+    // The basket total sent for validation likewise excludes the discounted-stock lines.
+    const promotionEligibleBasketTotal = useMemo(
+        () => promotionEligibleCartItems.reduce((sum, item) => sum + (item.lineTotal || 0), 0),
+        [promotionEligibleCartItems],
+    );
+
     // A change to the cart composition invalidates any coupon/manual discount that was
     // entered against the previous basket.
     useEffect(() => {
@@ -1349,6 +1365,10 @@ export default function PaymentScreen({
     }, [evaluateCompositionKey]);
 
     useEffect(() => {
+        // The sale has already been submitted: keep the last evaluation as is and do not
+        // call the evaluate API again (the cart is still populated until the invoice closes).
+        if (!evaluationEnabled) return;
+
         if (!isOnline || promotionsSuppressed || evaluateItems.length === 0) {
             setEvaluateData(null);
             return;
@@ -1375,7 +1395,7 @@ export default function PaymentScreen({
                 },
             },
         );
-    }, [evaluateItemsKey, loyaltyCardNumber, companyDebtorId, isOnline, promotionsSuppressed]);
+    }, [evaluateItemsKey, loyaltyCardNumber, companyDebtorId, isOnline, promotionsSuppressed, evaluationEnabled]);
 
     const handleRemoveApplied = useCallback((idToRemove: string) => {
         setAppliedDiscounts((prev) => prev.filter((discount) => discount.id !== idToRemove));
@@ -1784,11 +1804,11 @@ export default function PaymentScreen({
                                 {netAmountToPay !== 0 && cartItems?.length !== 0 && (
                                     <EligiblePromotionsList
                                         onApplyPromotion={handleApplyPromotion}
-                                        cartItems={cartItems?.map((item) => ({
+                                        cartItems={promotionEligibleCartItems.map((item) => ({
                                             companyStockDetailId: item.id,
                                             quantity: item.quantity,
                                         }))}
-                                        basketTotal={cartTotal}
+                                        basketTotal={promotionEligibleBasketTotal}
                                         appliedPromotionIds={appliedPromotionIds}
                                         removePromotion={handleRemovePromotion}
                                         isParentLoading={isEvaluatePromotionPending && !promotionsSuppressed}

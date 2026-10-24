@@ -318,6 +318,10 @@ export default function POSScreen() {
     const [fastScanMode, setFastScanMode] = useState(true);
     const [pendingBarcode, setPendingBarcode] = useState('');
     const [showPaymentScreen, setShowPaymentScreen] = useState(false);
+    // True from the moment the create-cash-sale request is fired until the sale state is
+    // reset (invoice closed). While true, PaymentScreen must not call the promotion
+    // evaluate API again. It is cleared on any failed attempt so the cashier can retry.
+    const [isSaleSubmitted, setIsSaleSubmitted] = useState(false);
     console.log('cartitems', cartItems);
 
     const { mutate: createCashSales, isPending } = useCreateCashSales(isOnline);
@@ -1450,6 +1454,7 @@ export default function POSScreen() {
         securityRequestReferenceRef.current = null;
         nstBlocksPromotionsRef.current = false;
         setNstPickerLine(null);
+        setIsSaleSubmitted(false);
     }, []);
 
     const getAppliedDiscountObj = (data: CashSalesDetails) => ({
@@ -1880,6 +1885,11 @@ export default function POSScreen() {
                     : {}),
             };
 
+            // The sale is being submitted: from here on the payment screen must not call the
+            // promotion evaluate API again (it would otherwise re-run when the screen
+            // remounts around the create request, because the cart is still populated).
+            setIsSaleSubmitted(true);
+
             createCashSales(payloadWithOverride, {
                 onSuccess: async (data) => {
                     if (data.success) {
@@ -2052,10 +2062,16 @@ export default function POSScreen() {
                             }
                         }
                     } else {
+                        // The sale was not created; allow the payment screen to evaluate again.
+                        setIsSaleSubmitted(false);
                         toast.error('Cash sales creation failed');
                     }
                 },
                 onError: (error) => {
+                    // The sale was not created (428 approval, discounted-stock rejection or
+                    // any other failure); allow the payment screen to evaluate again.
+                    setIsSaleSubmitted(false);
+
                     const dispositionHandled = handleDispositionSaleError(error);
                     if (dispositionHandled) return;
 
@@ -2629,12 +2645,10 @@ export default function POSScreen() {
     // Promotions
 
     function handleApplyPromotion(appliedPromo: AppliedPromotionDetails) {
-        // A rule with allowPromotionStacking = false cannot be discounted twice; the
-        // backend rejects the basket, so the promotion is refused up front.
-        if (nstBlocksPromotionsRef.current) {
-            toast.error('A near-expiry item in this sale does not allow promotion stacking.');
-            return;
-        }
+        // Promotions can be applied even when the basket carries a discounted-stock (NST)
+        // line. The NST lines themselves are skipped below so they keep their allocation
+        // price; if the backend still rejects the basket, handleDispositionSaleError
+        // removes the promotion at create time.
         setAppliedPromotion(appliedPromo);
 
         const selectedPromotion = appliedPromo?.promotion;
@@ -2645,6 +2659,10 @@ export default function POSScreen() {
         const freeQuantity = selectedPromotion?.freeQuantity;
 
         const updatedItems = cartItems.map((item) => {
+            // A discounted-stock line is priced by its allocation; a promotion never
+            // re-prices it, adds a promotional price, or gives it a free quantity.
+            if (item.stockDispositionId) return item;
+
             const updatedItem = { ...item };
 
             if (promotionType !== 'SP' && promotionType !== 'BMF') {
@@ -2863,6 +2881,7 @@ export default function POSScreen() {
                         appliedPromotionDiscount={appliedPromotionDiscount}
                         companyDebtorId={selectedDebtor?.id}
                         manualDiscount={formDiscount}
+                        evaluationEnabled={!isSaleSubmitted}
                     />
                 ) : (
                     <div
