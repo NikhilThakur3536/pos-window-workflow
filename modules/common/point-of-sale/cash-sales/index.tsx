@@ -1617,10 +1617,15 @@ export default function POSScreen() {
                       return sum + ((item.lineTotal || 0) - line.lineTotal);
                   }, 0)
                 : 0;
+            const evaluatedBasketTotal = (
+                promotionEvaluation as (EvaluatePromotionData & { basketTotal?: number }) | null | undefined
+            )?.basketTotal;
             const evaluatedTotalPrice =
-                promotionEvaluation && typeof promotionEvaluation.total === 'number'
-                    ? promotionEvaluation.total + nstEvalCorrection
-                    : total;
+                typeof evaluatedBasketTotal === 'number'
+                    ? evaluatedBasketTotal
+                    : promotionEvaluation && typeof promotionEvaluation.total === 'number'
+                      ? promotionEvaluation.total + nstEvalCorrection
+                      : total;
 
             // Refresh every selected allocation before checkout. The list data on screen
             // can be stale, so the quantity and sellability are re-read from the API and
@@ -1707,7 +1712,10 @@ export default function POSScreen() {
             const livePayload: CashSaleCreateSchema = {
                 ...(selectedDebtor ? { companyDebtorId: selectedDebtor.id } : {}),
                 ...(suspendedSaleId ? { suspendedSaleId } : {}),
-                totalPrice: promotionEvaluation?.totalAfterDiscounts || evaluatedTotalPrice,
+                totalPrice:
+                    typeof evaluatedBasketTotal === 'number'
+                        ? evaluatedBasketTotal
+                        : promotionEvaluation?.totalAfterDiscounts || evaluatedTotalPrice,
                 ...(payments && payments.length > 0
                     ? {
                           payments: payments.map((payment) => ({

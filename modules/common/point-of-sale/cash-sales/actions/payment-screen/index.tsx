@@ -1030,6 +1030,11 @@ export default function PaymentScreen({
         }, 0);
     }, [evaluateData, cartItems]);
 
+    const evaluatedBasketTotal = useMemo(() => {
+        const value = (evaluateData as (EvaluatePromotionData & { basketTotal?: number }) | null)?.basketTotal;
+        return typeof value === 'number' ? value : undefined;
+    }, [evaluateData]);
+
     const totalAppliedDiscount = useMemo(() => {
         const loyaltyDiscountAmount = loyaltyPointRes?.redeemableValue || 0;
         const couponVoucherSum = appliedDiscounts.reduce((sum, d) => sum + d.value, 0);
@@ -1046,9 +1051,11 @@ export default function PaymentScreen({
             // Use totalAfterDiscounts which already includes manual discount and promotion discounts
             // Then subtract payment-level discounts (coupons, loyalty) on top
             const evaluatedAfterDiscounts =
-                typeof evaluateData.totalAfterDiscounts === 'number'
-                    ? evaluateData.totalAfterDiscounts
-                    : evaluateData.total;
+                typeof evaluatedBasketTotal === 'number'
+                    ? evaluatedBasketTotal
+                    : typeof evaluateData.totalAfterDiscounts === 'number'
+                      ? evaluateData.totalAfterDiscounts
+                      : evaluateData.total;
             // totalAfterDiscounts already includes line-level manual discounts and the
             // promotion result. The payment-screen manual discount is header-level and is
             // not part of the evaluate request, so subtract it here as well.
@@ -1063,6 +1070,7 @@ export default function PaymentScreen({
         return Math.max(0, cartTotal - totalAppliedDiscount);
     }, [
         evaluateData,
+        evaluatedBasketTotal,
         nstEvalCorrection,
         cartTotal,
         totalAppliedDiscount,
