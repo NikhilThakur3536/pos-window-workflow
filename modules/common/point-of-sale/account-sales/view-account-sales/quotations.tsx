@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Cloud, CloudAlert, CreditCard, Eye, Mail, Phone, Printer, User } from 'lucide-react';
 import { TableHeaderToggle } from '@/components/table';
@@ -31,6 +31,8 @@ import ExportSheets from '@/components/export-sheets';
 import { documentPrintPayload, useDocumentPrint, DocumentType } from '@/api-queries/print';
 import ConfirmDialog from '@/components/confirm-dialog';
 
+const SEARCH_DEBOUNCE_MS = 300;
+
 const ViewAccountSalesQuotations = () => {
     const systemMode = localStorage.getItem("systemMode");
     const isOnline = useNetworkStore((state) => state.online);
@@ -49,6 +51,24 @@ const ViewAccountSalesQuotations = () => {
     const { filters, setFilters, handleFilters, clearFilters, appliedFilters, showClearButton } =
         useTableFilters<FilterProps>(initialFilters);
 
+    // Debounced search value (300ms) used for the API query and CSV export
+    const [debouncedSearch, setDebouncedSearch] = useState<string>('');
+
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            const nextSearch = (filters.search || '').trim();
+            setDebouncedSearch((prev) => {
+                if (prev !== nextSearch) {
+                    // Go back to the first page whenever the search term changes
+                    setPagination((p) => ({ ...p, pageIndex: 0 }));
+                }
+                return nextSearch;
+            });
+        }, SEARCH_DEBOUNCE_MS);
+
+        return () => clearTimeout(timer);
+    }, [filters.search]);
+
          const invoicePrint= useDocumentPrint()
 
 
@@ -59,7 +79,7 @@ const ViewAccountSalesQuotations = () => {
         ? useGetQuotations({
               limit: pagination.pageSize,
               offset: pagination.pageIndex * pagination.pageSize,
-              // ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+              ...(debouncedSearch ? { search: debouncedSearch } : {}),
           })
         : useGetQuotationsOffline(false);
 
@@ -333,10 +353,17 @@ const ViewAccountSalesQuotations = () => {
 
     const handleClearSearch = () => {
         clearFilters();
+        // Clear immediately instead of waiting for the debounce delay
+        setDebouncedSearch('');
+        setPagination((p) => ({ ...p, pageIndex: 0 }));
     };
 
     const handleApplyFilters = () => {
         handleFilters(filters);
+        // Apply immediately (skip the debounce delay) when the user explicitly confirms
+        const nextSearch = (filters.search || '').trim();
+        setDebouncedSearch(nextSearch);
+        setPagination((p) => ({ ...p, pageIndex: 0 }));
     };
 
     // Export
@@ -345,7 +372,7 @@ const ViewAccountSalesQuotations = () => {
         getQuotations({
             isCsv: true,
             csvLabel: 'Price_Quotations',
-            ...(appliedFilters?.search ? { search: appliedFilters?.search } : {}),
+            ...(debouncedSearch ? { search: debouncedSearch } : {}),
         });
     }
 
