@@ -44,7 +44,7 @@ const QuantityWiseDiscountForm = ({
     isGoodsDiscount = false,
 }: QuantityWiseDiscountFormProps) => {
     const usersList = isGoodsDiscount ? useCreditorList({})?.data?.data?.rows : useDebtorList({})?.data?.data?.rows;
-    const stockDetails = useCompanyStockDetailsList({})?.data?.data?.rows;
+    const stockDetails = useCompanyStockDetailsList({ limit: 100, offset: 0 })?.data?.data?.rows;
 
     const discountLabel = isGoodsDiscount ? 'Goods' : 'Sales';
     const userLabel = isGoodsDiscount ? 'Creditor' : 'Debtor';
@@ -61,12 +61,19 @@ const QuantityWiseDiscountForm = ({
                 : quantityWiseDiscountCreateSchema(isGoodsDiscount),
         ),
         defaultValues: {
+            id: editData?.id,
             companyCreditorId: editData?.companyCreditorId || editData?.CompanyCreditor?.id || '',
             companyDebtorId: editData?.companyDebtorId || editData?.CompanyDebtor?.id || '',
             companyWarehouseId: editData?.companyWarehouseId || '',
             companyStockDetailId: editData?.companyStockDetailId || editData?.CompanyStockDetail?.id || '',
             isApplicableForCashSale: false,
-            discounts: editData?.discounts || [],
+            discounts: (editData?.discounts || []).map((discount) => ({
+                quantity: Number(discount.quantity),
+                maximumQuantity: discount.maximumQuantity != null ? Number(discount.maximumQuantity) : null,
+                discountPercent: Number(discount.discountPercent),
+                priority: Number(discount.priority ?? 0),
+                allowStacking: discount.allowStacking ?? false,
+            })),
             timezone: moment.tz.guess(),
         },
     });
@@ -119,6 +126,11 @@ const QuantityWiseDiscountForm = ({
         });
     }
 
+    function onInvalid(errors: Record<string, unknown>) {
+        const [fieldName, fieldError] = Object.entries(errors)[0] || [];
+        toast.error(`${fieldName}: ${(fieldError as { message?: string })?.message || 'Invalid value'}`);
+    }
+
     function onOpenChange() {
         form.reset();
         onClose();
@@ -150,7 +162,7 @@ const QuantityWiseDiscountForm = ({
 
                 <Form {...form}>
                     <form
-                        onSubmit={handleSubmit(onSubmit)}
+                        onSubmit={handleSubmit(onSubmit, onInvalid)}
                         className="space-y-3 rounded-md border border-blue-500 bg-gray-100 p-3 text-xs"
                     >
                         <div className="max-h-[70vh] space-y-3 overflow-auto" onWheel={(e) => e.stopPropagation()}>
