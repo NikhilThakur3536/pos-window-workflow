@@ -37,7 +37,7 @@ const NSTReport = () => {
     });
 
     const { data, isLoading } = query;
-    const summary = data?.data?.totals;
+    const summary = data?.data;
     const rows = useMemo(() => summary?.rows || [], [summary?.rows]);
     const totalRowCount = rows.length;
 
@@ -114,39 +114,39 @@ const NSTReport = () => {
     const summaryCards = [
         {
             label: 'Near-Expiry Available',
-            value: summary?.nearExpiryAvailable ?? 0,
+            value: summary?.totals?.nearExpiryAvailable ?? 0,
         },
         {
             label: 'Damaged Available',
-            value: summary?.damagedAvailable ?? 0,
+            value: summary?.totals?.damagedAvailable ?? 0,
         },
         {
             label: 'Expired Available',
-            value: summary?.expiredAvailable ?? 0,
+            value: summary?.totals?.expiredAvailable ?? 0,
         },
         {
             label: 'Discounted Qty Sold',
-            value: summary?.discountedQuantitySold ?? 0,
+            value: summary?.totals?.discountedQuantitySold ?? 0,
         },
         {
             label: 'Original Value',
-            value: `${currencySymbol} ${(summary?.originalValue ?? 0).toFixed(2)}`,
+            value: `${currencySymbol} ${(summary?.totals?.originalValue ?? 0).toFixed(2)}`,
         },
         {
             label: 'Realised Value',
-            value: `${currencySymbol} ${(summary?.realisedValue ?? 0).toFixed(2)}`,
+            value: `${currencySymbol} ${(summary?.totals?.realisedValue ?? 0).toFixed(2)}`,
         },
         {
             label: 'Discount Loss',
-            value: `${currencySymbol} ${(summary?.discountLoss ?? 0).toFixed(2)}`,
+            value: `${currencySymbol} ${(summary?.totals?.discountLoss ?? 0).toFixed(2)}`,
         },
         {
             label: 'Returns',
-            value: summary?.returnedQuantity ?? 0,
+            value: summary?.totals?.returnedQuantity ?? 0,
         },
         {
             label: 'Write-offs',
-            value: summary?.writtenOffQuantity ?? 0,
+            value: summary?.totals?.writtenOffQuantity ?? 0,
         },
     ];
 
