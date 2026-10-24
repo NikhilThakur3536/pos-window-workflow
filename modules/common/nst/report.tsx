@@ -37,7 +37,7 @@ const NSTReport = () => {
     });
 
     const { data, isLoading } = query;
-    const summary = data?.data;
+    const summary = data?.data?.totals;
     const rows = useMemo(() => summary?.rows || [], [summary?.rows]);
     const totalRowCount = rows.length;
 
@@ -49,7 +49,7 @@ const NSTReport = () => {
                 <div className="space-y-1">
                     <div className="flex items-center gap-2">
                         <Box className="!h-4 !w-4" />
-                        {row.original.description || 'N/A'}
+                        {row.original.itemDescription || 'N/A'}
                     </div>
                     <div className="text-muted-foreground flex items-center gap-2 text-xs">
                         <QrCode className="!h-3 !w-3" /> {row.original.itemCode || 'N/A'}
@@ -114,15 +114,15 @@ const NSTReport = () => {
     const summaryCards = [
         {
             label: 'Near-Expiry Available',
-            value: summary?.availableNearExpiryQuantity ?? 0,
+            value: summary?.nearExpiryAvailable ?? 0,
         },
         {
             label: 'Damaged Available',
-            value: summary?.availableDamagedQuantity ?? 0,
+            value: summary?.damagedAvailable ?? 0,
         },
         {
             label: 'Expired Available',
-            value: summary?.availableExpiredQuantity ?? 0,
+            value: summary?.expiredAvailable ?? 0,
         },
         {
             label: 'Discounted Qty Sold',
@@ -130,23 +130,23 @@ const NSTReport = () => {
         },
         {
             label: 'Original Value',
-            value: `${currencySymbol} ${(summary?.totalOriginalValue ?? 0).toFixed(2)}`,
+            value: `${currencySymbol} ${(summary?.originalValue ?? 0).toFixed(2)}`,
         },
         {
             label: 'Realised Value',
-            value: `${currencySymbol} ${(summary?.totalRealisedValue ?? 0).toFixed(2)}`,
+            value: `${currencySymbol} ${(summary?.realisedValue ?? 0).toFixed(2)}`,
         },
         {
             label: 'Discount Loss',
-            value: `${currencySymbol} ${(summary?.totalDiscountLoss ?? 0).toFixed(2)}`,
+            value: `${currencySymbol} ${(summary?.discountLoss ?? 0).toFixed(2)}`,
         },
         {
             label: 'Returns',
-            value: summary?.totalReturns ?? 0,
+            value: summary?.returnedQuantity ?? 0,
         },
         {
             label: 'Write-offs',
-            value: summary?.totalWriteOffs ?? 0,
+            value: summary?.writtenOffQuantity ?? 0,
         },
     ];
 
