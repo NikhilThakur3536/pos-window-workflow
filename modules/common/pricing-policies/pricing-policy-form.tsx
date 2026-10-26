@@ -499,7 +499,6 @@ const PricingPolicyForm = ({ open, editData, onClose }: PricingPolicyFormProps) 
                                         ['minGpPercent', 'Min GP%'],
                                         ['maxGpPercent', 'Max GP%'],
                                         ['gpTolerancePercent', 'Tolerance%'],
-                                        ['blockingGpVariancePercent', 'Blocking Variance%'],
                                     ] as const
                                 ).map(([name, label]) => (
                                     <FormField
@@ -528,36 +527,66 @@ const PricingPolicyForm = ({ open, editData, onClose }: PricingPolicyFormProps) 
                                         )}
                                     />
                                 ))}
+                            </div>
+                            <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-2">
                                 <FormField
                                     control={control}
                                     name="enforceGpPolicy"
                                     render={({ field }) => (
-                                        <FormItem className="flex items-center gap-2 space-y-0 self-end pb-2">
+                                        <FormItem className="space-y-2">
+                                            <Label className="text-sm font-medium">When GP limits are exceeded</Label>
                                             <FormControl>
-                                                <Checkbox
-                                                    checked={!!field.value}
-                                                    onCheckedChange={(checked) => field.onChange(checked)}
-                                                />
+                                                <div className="flex flex-col gap-2">
+                                                    <label className="flex items-center gap-2 text-sm">
+                                                        <input
+                                                            type="radio"
+                                                            checked={field.value === false}
+                                                            onChange={() => field.onChange(false)}
+                                                        />
+                                                        Warning only
+                                                    </label>
+                                                    <label className="flex items-center gap-2 text-sm">
+                                                        <input
+                                                            type="radio"
+                                                            checked={field.value === true}
+                                                            onChange={() => field.onChange(true)}
+                                                        />
+                                                        Require approval
+                                                    </label>
+                                                </div>
                                             </FormControl>
-                                            <Label className="text-sm">Enforce GP policy</Label>
                                         </FormItem>
                                     )}
                                 />
-                                <FormField
-                                    control={control}
-                                    name="isCompanyGpDefault"
-                                    render={({ field }) => (
-                                        <FormItem className="flex items-center gap-2 space-y-0 self-end pb-2">
-                                            <FormControl>
-                                                <Checkbox
-                                                    checked={!!field.value}
-                                                    onCheckedChange={(checked) => field.onChange(checked)}
-                                                />
-                                            </FormControl>
-                                            <Label className="text-sm">Company GP default</Label>
-                                        </FormItem>
-                                    )}
-                                />
+                                <div className="flex flex-col gap-2">
+                                    <FormField
+                                        control={control}
+                                        name="requireApprovalAboveLimit"
+                                        render={({ field }) => (
+                                            <FormItem className="flex items-center gap-2 space-y-0">
+                                                <FormControl>
+                                                    <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+                                                </FormControl>
+                                                <Label className="text-sm">Require approval above discount limit</Label>
+                                            </FormItem>
+                                        )}
+                                    />
+                                    <FormField
+                                        control={control}
+                                        name="isCompanyGpDefault"
+                                        render={({ field }) => (
+                                            <FormItem className="flex items-center gap-2 space-y-0">
+                                                <FormControl>
+                                                    <Checkbox
+                                                        checked={!!field.value}
+                                                        onCheckedChange={(checked) => field.onChange(checked)}
+                                                    />
+                                                </FormControl>
+                                                <Label className="text-sm">Company GP default</Label>
+                                            </FormItem>
+                                        )}
+                                    />
+                                </div>
                             </div>
                         </div>
 

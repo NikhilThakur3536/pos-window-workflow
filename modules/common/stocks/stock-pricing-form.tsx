@@ -816,7 +816,6 @@ function StockPricingWrapper({
                                             ['minGpPercent', 'Min GP%'],
                                             ['maxGpPercent', 'Max GP%'],
                                             ['gpTolerancePercent', 'GP Tolerance%'],
-                                            ['blockingGpVariancePercent', 'Blocking Variance%'],
                                         ] as const
                                     ).map(([name, label]) => (
                                         <FormField
@@ -844,34 +843,44 @@ function StockPricingWrapper({
                                         />
                                     ))}
 
-                                    <div className="flex flex-wrap items-center gap-4">
-                                        <FormField
-                                            control={form.control}
-                                            name="settings.enforceGpPolicy"
-                                            render={({ field }) => (
-                                                <label className="flex items-center gap-2 text-xs">
-                                                    <Checkbox
-                                                        checked={!!field.value}
-                                                        onCheckedChange={(checked) => field.onChange(checked)}
+                                    <FormField
+                                        control={form.control}
+                                        name="settings.enforceGpPolicy"
+                                        render={({ field }) => (
+                                            <div className="mt-2 flex flex-col gap-1 text-xs">
+                                                <span className="font-medium">When GP limits are exceeded</span>
+                                                <label className="flex items-center gap-2">
+                                                    <input
+                                                        type="radio"
+                                                        checked={field.value === false}
+                                                        onChange={() => field.onChange(false)}
                                                     />
-                                                    Enforce GP policy
+                                                    Warning only
                                                 </label>
-                                            )}
-                                        />
-                                        <FormField
-                                            control={form.control}
-                                            name="settings.overrideCategoryGpPolicy"
-                                            render={({ field }) => (
-                                                <label className="flex items-center gap-2 text-xs">
-                                                    <Checkbox
-                                                        checked={!!field.value}
-                                                        onCheckedChange={(checked) => field.onChange(checked)}
+                                                <label className="flex items-center gap-2">
+                                                    <input
+                                                        type="radio"
+                                                        checked={field.value === true}
+                                                        onChange={() => field.onChange(true)}
                                                     />
-                                                    Override category GP policy
+                                                    Require approval
                                                 </label>
-                                            )}
-                                        />
-                                    </div>
+                                            </div>
+                                        )}
+                                    />
+                                    <FormField
+                                        control={form.control}
+                                        name="settings.overrideCategoryGpPolicy"
+                                        render={({ field }) => (
+                                            <label className="mt-2 flex items-center gap-2 text-xs">
+                                                <Checkbox
+                                                    checked={!!field.value}
+                                                    onCheckedChange={(checked) => field.onChange(checked)}
+                                                />
+                                                Override category GP policy
+                                            </label>
+                                        )}
+                                    />
                                 </div>
                             </div>
                         </div>

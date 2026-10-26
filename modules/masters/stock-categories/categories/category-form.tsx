@@ -186,7 +186,6 @@ const CategoryForm = ({ open, editData, onClose }: CategoryFormProps) => {
                                             ['minGpPercent', 'Min GP%', 'eg : 15%'],
                                             ['maxGpPercent', 'Max GP%', 'eg : 45%'],
                                             ['gpTolerancePercent', 'Tolerance%', 'eg : 2%'],
-                                            ['blockingGpVariancePercent', 'Blocking Variance%', 'eg : 5%'],
                                         ] as const
                                     ).map(([name, label, placeholder]) => (
                                         <div key={name}>
@@ -224,16 +223,30 @@ const CategoryForm = ({ open, editData, onClose }: CategoryFormProps) => {
                                             control={control}
                                             name="enforceGpPolicy"
                                             render={({ field }) => (
-                                                <FormItem className="flex items-center gap-2">
-                                                    <FormControl>
-                                                        <Checkbox
-                                                            checked={!!field.value}
-                                                            onCheckedChange={(checked) => field.onChange(checked)}
-                                                        />
-                                                    </FormControl>
-                                                    <Label htmlFor="enforceGpPolicy" className="text-sm">
-                                                        Enforce GP policy for this category
+                                                <FormItem className="space-y-2">
+                                                    <Label htmlFor="enforceGpPolicy" className="text-sm font-medium">
+                                                        When GP limits are exceeded
                                                     </Label>
+                                                    <FormControl>
+                                                        <div className="flex flex-col gap-2">
+                                                            <label className="flex items-center gap-2 text-sm">
+                                                                <input
+                                                                    type="radio"
+                                                                    checked={field.value === false}
+                                                                    onChange={() => field.onChange(false)}
+                                                                />
+                                                                Warning only
+                                                            </label>
+                                                            <label className="flex items-center gap-2 text-sm">
+                                                                <input
+                                                                    type="radio"
+                                                                    checked={field.value === true}
+                                                                    onChange={() => field.onChange(true)}
+                                                                />
+                                                                Require approval
+                                                            </label>
+                                                        </div>
+                                                    </FormControl>
                                                     <FormMessage className="!text-xs" />
                                                 </FormItem>
                                             )}
