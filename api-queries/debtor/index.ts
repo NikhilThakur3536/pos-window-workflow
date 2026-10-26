@@ -90,8 +90,11 @@ export function useDebtor(id: string, enabled = true) {
 // typed against CompanyDebtor rather than the older CompanyCreditor shape.
 export type CreateDebtorInput = Omit<
     Partial<CompanyDebtor>,
-    'CompanyDebtorBankingInfo' | 'CompanyDebtorSetting'
+    'CompanyDebtorBankingInfo' | 'CompanyDebtorSetting' | 'bankingInfo'
 > & {
+    // Banking details are read/written through `bankingInfo`.
+    bankingInfo?: Partial<CompanyDebtorBankingInfo> | null;
+    // Accepted for older callers; new code should send `bankingInfo`.
     CompanyDebtorBankingInfo?: Partial<CompanyDebtorBankingInfo> | null;
     CompanyDebtorSetting?: Partial<CompanyDebtorSetting> | null;
     // The create/update DTOs read the additional settings block under `settings`

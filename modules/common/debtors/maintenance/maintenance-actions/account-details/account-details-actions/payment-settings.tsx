@@ -1,19 +1,25 @@
 import { useForm, Controller } from 'react-hook-form';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import { CompanyDebtor, CompanyDebtorBankingInfo } from '@/types/creditor.types';
 import { useUpdateDebtorFn } from '@/api-queries/debtor';
-import { toNumber } from '@/utils/helpers';
+import { cleanDataPayload, toNumber } from '@/utils/helpers';
 import BankAccountTypeSelect from '@/components/custom-components/bank-account-type-select';
 import { toast } from 'sonner';
 
 // Bank Proof Of Payment is a checkbox on screen but a boolean column in the API.
 const toBool = (value: string | boolean | undefined | null) => (typeof value === 'boolean' ? value : value === 'true');
+
+// Account numbers and branch codes are strings: converting them to numbers would strip
+// leading zeroes.
+const asString = (value: string | number | null | undefined) => (value == null ? '' : String(value));
 
 interface PaymentSettingsFormData {
     bankName?: string;
@@ -25,8 +31,6 @@ interface PaymentSettingsFormData {
     currency: string;
     bankProofOfPayment?: string | boolean;
     groupAccount?: string;
-    terms?: string;
-    creditLimit: string | number;
     insuredCreditLimit: string | number;
     interestRiskProfile?: string;
     enforceCreditLimitChecking: boolean;
@@ -46,25 +50,29 @@ const PaymentSettings = ({
     onDraftChange?: (bankingInfo: Partial<CompanyDebtorBankingInfo>) => void;
     onAccept?: () => void;
 }) => {
-    const CompanyDebtorBankingInfo = debtor?.CompanyDebtorBankingInfo || undefined;
+    const bankingInfo = debtor?.bankingInfo ?? debtor?.CompanyDebtorBankingInfo;
+    const reviewRequired = !!bankingInfo?.reviewRequired;
+    // While a review is pending the bank fields are intentionally left blank: the review
+    // record is a placeholder and must not be reused as payment bank details.
+    const source = reviewRequired ? undefined : bankingInfo;
+    const [reviewResolved, setReviewResolved] = useState(false);
+    const showReview = reviewRequired && !reviewResolved;
 
-    // Pre-filled from POST /api/company/debtor/get -> CompanyDebtorBankingInfo.
+    // Pre-filled from POST /api/company/debtor/get -> bankingInfo.
     const buildDefaults = (): PaymentSettingsFormData => ({
-        bankName: CompanyDebtorBankingInfo?.bankName ?? '',
-        bankAccount: CompanyDebtorBankingInfo?.bankAccount ?? '',
-        bankSubAccount: CompanyDebtorBankingInfo?.bankSubAccount ?? '',
-        bankBranchCode: CompanyDebtorBankingInfo?.bankBranchCode ?? '',
-        bankEftNumber: CompanyDebtorBankingInfo?.bankEftNumber ?? '',
-        bankAccountType: CompanyDebtorBankingInfo?.bankAccountType ?? '',
-        currency: CompanyDebtorBankingInfo?.currencyId ?? '',
-        bankProofOfPayment: String(CompanyDebtorBankingInfo?.bankProofOfPayment ?? ''),
-        groupAccount: CompanyDebtorBankingInfo?.groupAccountDebtorId ?? '',
-        terms: CompanyDebtorBankingInfo?.terms ?? '',
-        creditLimit: String(CompanyDebtorBankingInfo?.creditLimit ?? 0),
-        insuredCreditLimit: String(CompanyDebtorBankingInfo?.InsuredCreditLimit ?? 0),
-        interestRiskProfile: CompanyDebtorBankingInfo?.interesetRiskProfile ?? '',
-        enforceCreditLimitChecking: !!CompanyDebtorBankingInfo?.enforceCreditLimitChecking,
-        excludeFromInterest: !!CompanyDebtorBankingInfo?.excludeFromInterest,
+        bankName: asString(source?.bankName),
+        bankAccount: asString(source?.bankAccount),
+        bankSubAccount: asString(source?.bankSubAccount),
+        bankBranchCode: asString(source?.bankBranchCode),
+        bankEftNumber: asString(source?.bankEftNumber),
+        bankAccountType: asString(source?.bankAccountType),
+        currency: asString(source?.currencyId),
+        bankProofOfPayment: toBool(source?.bankProofOfPayment),
+        groupAccount: asString(source?.groupAccountDebtorId),
+        insuredCreditLimit: asString(source?.InsuredCreditLimit),
+        interestRiskProfile: asString(source?.interesetRiskProfile),
+        enforceCreditLimitChecking: !!source?.enforceCreditLimitChecking,
+        excludeFromInterest: !!source?.excludeFromInterest,
     });
 
     const { register, handleSubmit, control, reset, watch, getValues } = useForm<PaymentSettingsFormData>({
@@ -74,70 +82,48 @@ const PaymentSettings = ({
     // Re-open the tab for a different debtor and the form must show that debtor's values.
     useEffect(() => {
         reset(buildDefaults());
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        setReviewResolved(false);
     }, [debtor?.id]);
 
-    const { mutate: updateDebtorFn } = useUpdateDebtorFn();
+    const { mutate: updateDebtorFn, isPending } = useUpdateDebtorFn();
 
-    // Every field is sent back, changed or not. The banking block is merged onto the
-    // one the GET returned so fields this tab does not render (currency, group account,
-    // the credit flags) are not lost, and the API column names are used as-is -
-    // including the capitalised InsuredCreditLimit and the "interesetRiskProfile"
-    // spelling the backend actually stores.
-    const buildBankingInfo = (data: PaymentSettingsFormData): Partial<CompanyDebtorBankingInfo> => ({
-        ...(debtor?.CompanyDebtorBankingInfo ?? {}),
-        id: debtor?.CompanyDebtorBankingInfo?.id ?? '',
-        companyDebtorId: debtor?.id ?? '',
-        bankName: data.bankName,
-        bankAccount: data.bankAccount,
-        bankSubAccount: data.bankSubAccount,
-        bankBranchCode: data.bankBranchCode,
-        bankEftNumber: data.bankEftNumber,
-        bankAccountType: data.bankAccountType,
-        bankProofOfPayment: toBool(data.bankProofOfPayment),
-        currencyId: data.currency,
-        groupAccountDebtorId: data.groupAccount,
-        terms: data.terms,
-        creditLimit: toNumber(data.creditLimit),
-        enforceCreditLimitChecking: data.enforceCreditLimitChecking,
-        excludeFromInterest: data.excludeFromInterest,
-        InsuredCreditLimit: toNumber(data.insuredCreditLimit),
-        interesetRiskProfile: data.interestRiskProfile,
-    });
+    // Only bank fields and the credit block that lives in bankingInfo are sent. Bank-row
+    // ids, ownership ids and review timestamps are never sent: the backend owns them.
+    const buildBankingInfo = (data: PaymentSettingsFormData): Partial<CompanyDebtorBankingInfo> =>
+        cleanDataPayload({
+            bankName: data.bankName,
+            bankAccount: data.bankAccount,
+            bankSubAccount: data.bankSubAccount,
+            bankBranchCode: data.bankBranchCode,
+            bankEftNumber: data.bankEftNumber,
+            bankAccountType: data.bankAccountType,
+            bankProofOfPayment: toBool(data.bankProofOfPayment),
+            currencyId: data.currency,
+            groupAccountDebtorId: data.groupAccount,
+            enforceCreditLimitChecking: data.enforceCreditLimitChecking,
+            excludeFromInterest: data.excludeFromInterest,
+            InsuredCreditLimit: toNumber(data.insuredCreditLimit),
+            interesetRiskProfile: data.interestRiskProfile,
+        });
 
     // In add mode there is no debtor row to save against yet, so keep the parent's
     // create extras in sync while the user types in this tab.
     useEffect(() => {
         if (!createMode || !onDraftChange) return;
         onDraftChange(buildBankingInfo(getValues()));
-        const subscription = watch((values) =>
-            onDraftChange(buildBankingInfo(values as PaymentSettingsFormData)),
-        );
+        const subscription = watch((values) => onDraftChange(buildBankingInfo(values as PaymentSettingsFormData)));
         return () => subscription.unsubscribe();
     }, [createMode, onDraftChange]);
 
     const onSubmit = (data: PaymentSettingsFormData) => {
         if (!debtor) return;
 
-        const bankingInfo = buildBankingInfo(data);
-
-        const {
-            CompanyDebtorSetting: _setting,
-            CompanyDebtorBankingInfo: _banking,
-            companyDebtorGroup,
-            company,
-            BillingCompany,
-            taxProfile,
-            ...record
-        } = debtor;
-
         updateDebtorFn(
             {
                 debtorId: debtor.id,
-                ...record,
-                // The update DTO reads the banking block under the same association key
-                // /debtor/get returns (CompanyDebtorBankingInfo), not `bankingInfo`.
-                CompanyDebtorBankingInfo: bankingInfo,
+                // Terms and credit limit are main-account fields and are edited on the
+                // Account Information tab, so they are not sent from here.
+                bankingInfo: buildBankingInfo(data),
             },
             {
                 onSuccess: () => {
@@ -151,9 +137,44 @@ const PaymentSettings = ({
         );
     };
 
+    const handleConfirmReview = () => {
+        if (!debtor) return;
+
+        const values = getValues();
+        if (!values.bankName?.trim() || !values.bankAccount?.trim()) {
+            toast.error('Bank name and account number are required to confirm banking details');
+            return;
+        }
+
+        updateDebtorFn(
+            {
+                debtorId: debtor.id,
+                bankingInfo: {
+                    confirmReview: true,
+                    bankName: values.bankName,
+                    bankAccount: values.bankAccount,
+                    ...(values.bankBranchCode ? { bankBranchCode: values.bankBranchCode } : {}),
+                },
+            },
+            {
+                onSuccess: () => {
+                    toast.success('Banking details confirmed');
+                    setReviewResolved(true);
+                },
+                onError: (error: any) => {
+                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                },
+            },
+        );
+    };
+
     const handleShowHints = () => {
         console.log('Show Hints clicked for Payment Settings');
     };
+
+    const bankName = watch('bankName');
+    const bankAccount = watch('bankAccount');
+    const canConfirmReview = Boolean(bankName?.trim() && bankAccount?.trim());
 
     return (
         <form onSubmit={handleSubmit(onSubmit)} className="flex h-full flex-col">
@@ -161,9 +182,22 @@ const PaymentSettings = ({
                 <div className="grid grid-cols-2 gap-3 p-2">
                     <Card className="flex-1 gap-0 overflow-hidden py-0 pb-2">
                         <CardHeader className="mb-2 gap-0 bg-white px-4 py-1">
-                            <CardTitle className="text-sm">Banking Information</CardTitle>
+                            <CardTitle className="flex items-center gap-2 text-sm">
+                                Banking Information
+                                {showReview ? (
+                                    <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-700">
+                                        Banking details need review
+                                    </Badge>
+                                ) : null}
+                            </CardTitle>
                         </CardHeader>
                         <CardContent className="grid grid-cols-1 gap-2 p-4 py-0">
+                            {showReview ? (
+                                <p className="text-muted-foreground text-xs">
+                                    Verify the bank name, account number and branch code, then confirm the details
+                                    below.
+                                </p>
+                            ) : null}
                             <div className="grid grid-cols-3 items-center gap-2">
                                 <Label htmlFor="bankName" className="text-sm">
                                     Bank Name
@@ -174,7 +208,12 @@ const PaymentSettings = ({
                                 <Label htmlFor="bankAccount" className="text-sm">
                                     Bank Account
                                 </Label>
-                                <Input id="bankAccount" {...register('bankAccount')} className="col-span-2 h-8" />
+                                <Input
+                                    id="bankAccount"
+                                    inputMode="numeric"
+                                    {...register('bankAccount')}
+                                    className="col-span-2 h-8"
+                                />
                             </div>
                             <div className="grid grid-cols-3 items-center gap-2">
                                 <Label htmlFor="bankSubAccount" className="text-sm">
@@ -186,7 +225,12 @@ const PaymentSettings = ({
                                 <Label htmlFor="bankBranchCode" className="text-sm">
                                     Bank Branch Code
                                 </Label>
-                                <Input id="bankBranchCode" {...register('bankBranchCode')} className="col-span-2 h-8" />
+                                <Input
+                                    id="bankBranchCode"
+                                    inputMode="numeric"
+                                    {...register('bankBranchCode')}
+                                    className="col-span-2 h-8"
+                                />
                             </div>
                             <div className="grid grid-cols-3 items-center gap-2">
                                 <Label htmlFor="bankEftNumber" className="text-sm">
@@ -243,6 +287,18 @@ const PaymentSettings = ({
                                     />
                                 </div>
                             </div>
+                            {showReview ? (
+                                <div className="flex justify-end pt-1">
+                                    <Button
+                                        type="button"
+                                        size="sm"
+                                        onClick={handleConfirmReview}
+                                        disabled={!canConfirmReview || isPending}
+                                    >
+                                        Confirm Banking Details
+                                    </Button>
+                                </div>
+                            ) : null}
                         </CardContent>
                     </Card>
 
@@ -273,45 +329,13 @@ const PaymentSettings = ({
                                 />
                             </div>
                             <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="terms" className="text-sm">
-                                    Terms
-                                </Label>
-                                <Controller
-                                    name="terms"
-                                    control={control}
-                                    render={({ field }) => (
-                                        <Select onValueChange={field.onChange} value={field.value}>
-                                            <SelectTrigger className="col-span-2 h-8 w-full">
-                                                <SelectValue placeholder="Select terms" />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value="N/A">N/A</SelectItem>
-                                                <SelectItem value="30 Days">30 Days</SelectItem>
-                                                <SelectItem value="60 Days">60 Days</SelectItem>
-                                            </SelectContent>
-                                        </Select>
-                                    )}
-                                />
-                            </div>
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="creditLimit" className="text-sm">
-                                    Credit Limit
-                                </Label>
-                                <Input
-                                    id="creditLimit"
-                                    type="number"
-                                    {...register('creditLimit', { valueAsNumber: true })}
-                                    className="col-span-2 h-8"
-                                />
-                            </div>
-                            <div className="grid grid-cols-3 items-center gap-2">
                                 <Label htmlFor="insuredCreditLimit" className="text-sm">
                                     Insured Credit Limit
                                 </Label>
                                 <Input
                                     id="insuredCreditLimit"
                                     type="number"
-                                    {...register('insuredCreditLimit', { valueAsNumber: true })}
+                                    {...register('insuredCreditLimit')}
                                     className="col-span-2 h-8"
                                 />
                             </div>
@@ -355,10 +379,7 @@ const PaymentSettings = ({
             </div>
 
             <div className="mt-4 flex-none">
-                <AcceptHintActions
-                    onShowHints={handleShowHints}
-                    onAccept={onAccept ?? handleSubmit(onSubmit)}
-                />
+                <AcceptHintActions onShowHints={handleShowHints} onAccept={onAccept ?? handleSubmit(onSubmit)} />
             </div>
         </form>
     );

@@ -51,13 +51,15 @@ interface AccountInformationFormData {
     useAlternateBillingCompany?: boolean;
     billingCompanyId?: string | null;
     terms: string;
-    requireTenderOnAccountSale: boolean;
+    creditLimit: string;
 }
 
 type CreateExtras = {
     bankingInfo?: Partial<CompanyDebtorBankingInfo>;
     settings?: Partial<CompanyDebtorSetting>;
 };
+
+const PAYMENT_TERM_OPTIONS = ['COD', '7 Days', '15 Days', '30 Days', '45 Days', '60 Days', '90 Days'];
 
 const AccountInformation = ({
     debtor,
@@ -91,8 +93,6 @@ const AccountInformation = ({
     const [companies, setCompanies] = useState<Company[]>([]);
     const [loadingCompanies, setLoadingCompanies] = useState(false);
 
-    const banking = debtor?.CompanyDebtorBankingInfo;
-
     // Pre-filled straight from POST /api/company/debtor/get, matching its field names.
     const buildDefaults = (): AccountInformationFormData => ({
         accountNumber: debtor?.accountNumber ?? '',
@@ -124,10 +124,10 @@ const AccountInformation = ({
         useAlternateBillingCompany: debtor?.useAlternateBillingCompany ?? false,
         billingCompanyId: debtor?.billingCompanyId ?? companyData.id,
         terms: debtor?.terms ?? 'COD',
-        requireTenderOnAccountSale: debtor?.requireTenderOnAccountSale ?? true,
+        creditLimit: debtor?.creditLimit != null ? String(debtor.creditLimit) : '',
     });
 
-    const { register, handleSubmit, control, watch, reset, setValue } = useForm<AccountInformationFormData>({
+    const { register, handleSubmit, control, watch, reset } = useForm<AccountInformationFormData>({
         defaultValues: buildDefaults(),
     });
 
@@ -172,11 +172,6 @@ const AccountInformation = ({
     const buildPayload = (data: AccountInformationFormData) => {
         const record: Partial<CompanyDebtor> = debtor ?? {};
         const createExtras = createExtrasRef?.current;
-        const bankingInfo: Partial<CompanyDebtorBankingInfo> = {
-            // Banking is edited on the Payment Settings tab. Echo the stored
-            // values back unchanged so saving this tab can never blank them.
-            ...(banking ?? {}),
-        };
 
         return {
             debtorId: record.id,
@@ -194,10 +189,11 @@ const AccountInformation = ({
             preferredTaxRate: toNumber(data.preferredTaxRate),
             title: data.title,
             branch: record.branch ?? null,
+            // Terms and credit limit are main-account fields. The backend derives
+            // paymentMode, creditTermDays and requireTenderOnAccountSale from `terms`,
+            // so they are deliberately not sent from here.
             terms: data.terms,
-            paymentMode: record.paymentMode ?? data.terms,
-            creditTermDays: record.creditTermDays ?? 0,
-            creditLimit: record.creditLimit ?? null,
+            creditLimit: data.creditLimit === '' ? null : toNumber(data.creditLimit),
             normalRep: record.normalRep ?? null,
             initials: data.initials,
             idNumber: data.idNumber,
@@ -227,23 +223,19 @@ const AccountInformation = ({
             deliveryRoutes: data.deliveryRoute,
             onHold: record.onHold ?? false,
             status: debtor ? (record.status ?? null) : (createExtras?.settings?.status ?? record.status ?? null),
-            branchCode: record.branchCode ?? null,
-            branchEFT: record.branchEFT ?? null,
-            bankNumber: record.bankNumber ?? null,
-            bankSubNumber: record.bankSubNumber ?? null,
-            bankProof: record.bankProof ?? null,
             currency: record.currency ?? null,
             vatStatus: record.vatStatus ?? null,
-            bankers: record.bankers ?? null,
             companyDebtorType: data.companyDebtorType,
             useAlternateBillingCompany: data.useAlternateBillingCompany,
             // Never send a biller while the option is switched off.
             billingCompanyId: data.useAlternateBillingCompany ? (data.billingCompanyId ?? null) : null,
-            requireTenderOnAccountSale: data.requireTenderOnAccountSale,
             companyDebtorGroupId: record.companyDebtorGroupId ?? null,
-            // Same association key /debtor/get returns; banking is edited on the Payment
-            // Settings tab so this echoes the stored values back unchanged.
-            CompanyDebtorBankingInfo: debtor ? bankingInfo : (createExtras?.bankingInfo ?? bankingInfo),
+            // Banking belongs to the Payment Settings tab. On update it is omitted so the
+            // stored bank details stay untouched; the create request still needs the draft
+            // because no debtor row exists yet.
+            ...(!debtor && createExtras?.bankingInfo?.bankName && createExtras?.bankingInfo?.bankAccount
+                ? { bankingInfo: createExtras.bankingInfo }
+                : {}),
             // When creating, the Additional Information tab is mounted but has no record
             // to save against yet, so its values ride along with the create request.
             // The backend reads this block as `settings` on create/update.
@@ -485,36 +477,45 @@ const AccountInformation = ({
                                 </div>
                             </div>
 
-                            {/* ========== NEW FIELD: Payment Terms ========== */}
+                            {/* ========== Payment Terms / Credit Limit ========== */}
                             <div className="grid grid-cols-3 items-center gap-2">
                                 <Label className="text-sm">Payment Terms</Label>
                                 <Controller
                                     name="terms"
                                     control={control}
                                     render={({ field }) => (
-                                        <Select
-                                            onValueChange={(value) => {
-                                                field.onChange(value);
-                                                setValue('requireTenderOnAccountSale', value === 'COD');
-                                            }}
-                                            value={field.value}
-                                        >
+                                        <Select onValueChange={field.onChange} value={field.value}>
                                             <SelectTrigger className="col-span-2 h-8 w-full">
                                                 <SelectValue placeholder="Select payment terms" />
                                             </SelectTrigger>
                                             <SelectContent>
-                                                <SelectItem value="COD">COD</SelectItem>
-                                                <SelectItem value="7 Days">7 Days</SelectItem>
-                                                <SelectItem value="15 Days">15 Days</SelectItem>
-                                                <SelectItem value="30 Days">30 Days</SelectItem>
-                                                <SelectItem value="45 Days">45 Days</SelectItem>
-                                                <SelectItem value="60 Days">60 Days</SelectItem>
-                                                <SelectItem value="90 Days">90 Days</SelectItem>
+                                                {field.value && !PAYMENT_TERM_OPTIONS.includes(field.value) ? (
+                                                    <SelectItem value={field.value}>{field.value}</SelectItem>
+                                                ) : null}
+                                                {PAYMENT_TERM_OPTIONS.map((term) => (
+                                                    <SelectItem key={term} value={term}>
+                                                        {term}
+                                                    </SelectItem>
+                                                ))}
                                             </SelectContent>
                                         </Select>
                                     )}
                                 />
                             </div>
+                            <div className="grid grid-cols-3 items-center gap-2">
+                                <Label htmlFor="creditLimit" className="text-sm">
+                                    Credit Limit
+                                </Label>
+                                <Input
+                                    id="creditLimit"
+                                    type="number"
+                                    step="0.01"
+                                    {...register('creditLimit')}
+                                    className="col-span-2 h-8"
+                                />
+                            </div>
+                            {/* Payment mode, credit term days and tender-on-account-sale are
+                                derived by the backend from the selected terms. */}
                             {/* ============================================== */}
                         </CardContent>
                     </Card>

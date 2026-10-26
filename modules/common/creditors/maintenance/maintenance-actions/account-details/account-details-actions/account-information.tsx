@@ -10,8 +10,9 @@ import { TaxStatus, UpdatedCompanyCreditor } from '@/types/creditor.types';
 import { useCreateCreditorFn, useUpdateCreditorFn } from '@/api-queries/creditor';
 import { toast } from 'sonner';
 import moment from 'moment-timezone';
-import { cleanDataPayload } from '@/utils/helpers';
-import BankAccountTypeSelect from '@/components/custom-components/bank-account-type-select';
+import { cleanDataPayload, toNumber } from '@/utils/helpers';
+
+const PAYMENT_TERM_OPTIONS = ['COD', '7 Days', '15 Days', '30 Days', '45 Days', '60 Days', '90 Days'];
 
 interface AccountInformationFormData {
     accountNumber: string;
@@ -40,11 +41,8 @@ interface AccountInformationFormData {
     deliveryAddressPostalCode?: string;
     deliveryRoute?: string;
     picture?: FileList | null;
-    bankName?: string;
-    bankAccount?: string;
-    bankBranchCode?: string;
-    bankAccountType?: string;
-    bankEftNumber?: string;
+    terms: string;
+    creditLimit: string;
 }
 
 type CreateExtras = {
@@ -90,34 +88,30 @@ const AccountInformation = ({
             deliveryAddress: creditor?.deliveryAddress || '',
             deliveryAddressPostalCode: creditor?.deliveryAddressPostalCode || '',
             deliveryRoute: creditor?.deliveryAddress || '',
-            bankName: creditor?.CompanyCreditorBankingInfo?.bankName || '',
-            bankAccount: creditor?.CompanyCreditorBankingInfo?.bankAccount || '',
-            bankBranchCode: creditor?.CompanyCreditorBankingInfo?.bankBranchCode || '',
-            bankAccountType: creditor?.CompanyCreditorBankingInfo?.bankAccountType || '',
-            bankEftNumber: creditor?.CompanyCreditorBankingInfo?.bankEftNumber || '',
+            terms: creditor?.terms ?? 'COD',
+            creditLimit: creditor?.creditLimit != null ? String(creditor.creditLimit) : '',
         },
     });
     const { mutate: createCreditor } = useCreateCreditorFn();
     const { mutate: updateCreditor } = useUpdateCreditorFn();
 
     const onSubmit = (data: AccountInformationFormData) => {
-        const { bankName, bankAccount, bankBranchCode, bankAccountType, bankEftNumber, ...rest } = data;
         const createExtras = createExtrasRef?.current;
-        const bankingInfo = cleanDataPayload({ bankName, bankAccount, bankBranchCode, bankAccountType, bankEftNumber });
-        const hasBankingDetails = Boolean(bankingInfo?.bankName && bankingInfo?.bankAccount);
-        const mergedBankingInfo = cleanDataPayload({
-            ...(hasBankingDetails ? bankingInfo : {}),
-            ...(createExtras?.bankingInfo ?? {}),
+        const payload = cleanDataPayload({
+            ...data,
+            creditLimit: data.creditLimit === '' ? undefined : toNumber(data.creditLimit),
         });
-        const hasMergedBankingDetails = Boolean(mergedBankingInfo?.bankName && mergedBankingInfo?.bankAccount);
-        const payload = cleanDataPayload(rest);
+        // Banking details are read/written through `bankingInfo` and are edited only on the
+        // Payment Settings tab. On update they are omitted so stored bank details stay
+        // untouched; create still needs the draft because no creditor row exists yet.
+        const bankingInfo = cleanDataPayload(createExtras?.bankingInfo ?? {});
+        const hasBankingDetails = Boolean(bankingInfo?.bankName && bankingInfo?.bankAccount);
 
         if (creditor) {
             updateCreditor(
                 {
                     creditorId: creditor?.id,
                     ...payload,
-                    ...(hasBankingDetails ? { bankingInfo } : {}),
                 },
                 {
                     onSuccess: () => {
@@ -136,7 +130,7 @@ const AccountInformation = ({
                 {
                     ...payload,
                     timezone: moment.tz.guess(),
-                    ...(hasMergedBankingDetails ? { bankingInfo: mergedBankingInfo } : {}),
+                    ...(hasBankingDetails ? { bankingInfo } : {}),
                     ...(createExtras?.settings?.status ? { status: String(createExtras.settings.status) } : {}),
                     ...(createExtras?.settings ? { settings: createExtras.settings } : {}),
                 },
@@ -279,6 +273,45 @@ const AccountInformation = ({
                                         </SelectContent>
                                     </Select>
                                 </div>
+                            </div>
+
+                            {/* Terms and credit limit live on the main creditor account, not in
+                                bankingInfo. Payment Settings owns the bank details. */}
+                            <div className="grid grid-cols-3 items-center gap-2">
+                                <Label className="text-sm">Payment Terms</Label>
+                                <Controller
+                                    name="terms"
+                                    control={control}
+                                    render={({ field }) => (
+                                        <Select onValueChange={field.onChange} value={field.value}>
+                                            <SelectTrigger className="col-span-2 h-8 w-full">
+                                                <SelectValue placeholder="Select payment terms" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                {field.value && !PAYMENT_TERM_OPTIONS.includes(field.value) ? (
+                                                    <SelectItem value={field.value}>{field.value}</SelectItem>
+                                                ) : null}
+                                                {PAYMENT_TERM_OPTIONS.map((term) => (
+                                                    <SelectItem key={term} value={term}>
+                                                        {term}
+                                                    </SelectItem>
+                                                ))}
+                                            </SelectContent>
+                                        </Select>
+                                    )}
+                                />
+                            </div>
+                            <div className="grid grid-cols-3 items-center gap-2">
+                                <Label htmlFor="creditLimit" className="text-sm">
+                                    Credit Limit
+                                </Label>
+                                <Input
+                                    id="creditLimit"
+                                    type="number"
+                                    step="0.01"
+                                    {...register('creditLimit')}
+                                    className="col-span-2 h-8"
+                                />
                             </div>
                         </CardContent>
                     </Card>
@@ -480,53 +513,8 @@ const AccountInformation = ({
                         </CardContent>
                     </Card>
 
-                    <Card className="flex-1 gap-0 overflow-hidden py-0 pb-2">
-                        <CardHeader className="mb-2 gap-0 bg-white px-4 py-1">
-                            <CardTitle className="text-sm">Banking Information</CardTitle>
-                        </CardHeader>
-                        <CardContent className="grid gap-2 p-4 py-0">
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="bankName" className="text-sm">
-                                    Bank Name
-                                </Label>
-                                <Input id="bankName" {...register('bankName')} className="col-span-2 h-8" />
-                            </div>
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="bankAccount" className="text-sm">
-                                    Bank Account
-                                </Label>
-                                <Input id="bankAccount" {...register('bankAccount')} className="col-span-2 h-8" />
-                            </div>
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="bankBranchCode" className="text-sm">
-                                    Branch Code
-                                </Label>
-                                <Input id="bankBranchCode" {...register('bankBranchCode')} className="col-span-2 h-8" />
-                            </div>
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="bankAccountType" className="text-sm">
-                                    Bank Account Type
-                                </Label>
-                                <Controller
-                                    name="bankAccountType"
-                                    control={control}
-                                    render={({ field }) => (
-                                        <BankAccountTypeSelect
-                                            value={field.value}
-                                            onValueChange={field.onChange}
-                                            className="col-span-2 h-8 w-full"
-                                        />
-                                    )}
-                                />
-                            </div>
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="bankEftNumber" className="text-sm">
-                                    Bank EFT Number
-                                </Label>
-                                <Input id="bankEftNumber" {...register('bankEftNumber')} className="col-span-2 h-8" />
-                            </div>
-                        </CardContent>
-                    </Card>
+                    {/* Picture card intentionally disabled. Banking details live only on the
+                        Payment Settings tab so there is a single Banking Information section. */}
 
                     {/* <Card className="flex-1 gap-0 overflow-hidden py-0 pb-2">
                         <CardHeader className="mb-2 gap-0 bg-white px-4 py-1">

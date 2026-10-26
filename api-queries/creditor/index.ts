@@ -1,5 +1,5 @@
 import { apiUrls, axiosDownloadCSV, axiosInstance, handleError, queryKeys } from '@/api-queries';
-import { BaseBankingInfo, CompanyCreditor } from '@/types';
+import { CompanyCreditor, CompanyCreditorAccountSaleSettings, CompanyCreditorBankingInfo } from '@/types';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 export interface CreditorListResponse {
@@ -46,9 +46,10 @@ export function useCreditor(id: string, enabled = true) {
     });
 }
 
-export type CreateCreditorInput = Partial<CompanyCreditor> & {
+export type CreateCreditorInput = Omit<Partial<CompanyCreditor>, 'settings'> & {
     creditorId?: string;
-    bankingInfo?: Partial<BaseBankingInfo>;
+    bankingInfo?: Partial<CompanyCreditorBankingInfo> | null;
+    settings?: Record<string, unknown> | CompanyCreditorAccountSaleSettings | null;
     status?: string | null;
 };
 
@@ -69,9 +70,10 @@ export const useCreateCreditorFn = () => {
     });
 };
 
-export type UpdateCreditorInput = Partial<CompanyCreditor> & {
+export type UpdateCreditorInput = Omit<Partial<CompanyCreditor>, 'settings'> & {
     creditorId?: string;
-    bankingInfo?: Partial<BaseBankingInfo>;
+    bankingInfo?: Partial<CompanyCreditorBankingInfo> | null;
+    settings?: Record<string, unknown> | CompanyCreditorAccountSaleSettings | null;
     status?: string | null;
 };
 

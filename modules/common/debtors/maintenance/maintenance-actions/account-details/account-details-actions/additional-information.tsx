@@ -167,6 +167,7 @@ const AdditionalInformation = ({
         const {
             CompanyDebtorSetting: _setting,
             CompanyDebtorBankingInfo: _banking,
+            bankingInfo: _bankingInfo,
             companyDebtorGroup,
             company,
             BillingCompany,
@@ -460,6 +461,9 @@ const AdditionalInformation = ({
                                                 <SelectItem value="Not Selected">Not Selected</SelectItem>
                                                 <SelectItem value="Cash">Cash</SelectItem>
                                                 <SelectItem value="Card">Card</SelectItem>
+                                                <SelectItem value="EFT">EFT</SelectItem>
+                                                <SelectItem value="Cheque">Cheque</SelectItem>
+                                                <SelectItem value="Bank Transfer">Bank Transfer</SelectItem>
                                             </SelectContent>
                                         </Select>
                                     )}

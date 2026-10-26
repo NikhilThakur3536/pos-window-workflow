@@ -111,8 +111,16 @@ const AdditionalInformation = ({
                 ...data,
                 status: data.status ? String(data.status).toUpperCase() : data.status,
             };
+            // Banking is owned by the Payment Settings tab: never send its row id or
+            // ownership columns from this tab.
+            const {
+                bankingInfo: _bankingInfo,
+                CompanyCreditorBankingInfo: _banking,
+                CompanyCreditorSetting: _setting,
+                ...record
+            } = creditor;
             const payload = {
-                ...creditor,
+                ...record,
                 creditorId: creditor.id,
                 // Keep a top-level status for APIs that read it from the record
                 // instead of the settings block.
@@ -394,6 +402,9 @@ const AdditionalInformation = ({
                                                 <SelectItem value="Not Selected">Not Selected</SelectItem>
                                                 <SelectItem value="Cash">Cash</SelectItem>
                                                 <SelectItem value="Card">Card</SelectItem>
+                                                <SelectItem value="EFT">EFT</SelectItem>
+                                                <SelectItem value="Cheque">Cheque</SelectItem>
+                                                <SelectItem value="Bank Transfer">Bank Transfer</SelectItem>
                                             </SelectContent>
                                         </Select>
                                     )}

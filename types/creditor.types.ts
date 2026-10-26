@@ -1,11 +1,4 @@
-import {
-    BankAccountType,
-    BaseBankingInfo,
-    BaseCompanySettings,
-    CompanyStatus,
-    PaymentMethod,
-    TaxStatus,
-} from './company.types';
+import { BankAccountType, BaseCompanySettings, CompanyStatus, PaymentMethod, TaxStatus } from './company.types';
 
 export interface CompanyCreditorSetting extends BaseCompanySettings {
     creditorGroupId: string;
@@ -31,6 +24,33 @@ export const COMPANY_DEBTOR_TYPES = [
 
 export type CompanyDebtorType = (typeof COMPANY_DEBTOR_TYPES)[number]['value'];
 
+// POST /api/company/creditor/get returns the bank block as `bankingInfo`.
+// CompanyCreditorBankingInfo is kept as a fallback for older responses.
+export interface CompanyCreditorBankingInfo {
+    id?: string;
+    companyId?: string;
+    bankName?: string | null;
+    bankAccount?: string | null;
+    bankSubAccount?: string | null;
+    bankBranchCode?: string | null;
+    bankEftNumber?: string | null;
+    bankAccountType?: string | null;
+    bankProofOfPayment?: boolean | string | null;
+    currencyId?: string | null;
+    groupAccountId?: string | null;
+    terms?: string | null;
+    creditLimit?: number | string | null;
+    enforceCreditLimitChecking?: boolean | null;
+    excludeFromInterest?: boolean | null;
+    InsuredCreditLimit?: number | string | null;
+    interesetRiskProfile?: string | null;
+    reviewRequired?: boolean | null;
+    reviewRequiredAt?: string | null;
+    reviewResolvedAt?: string | null;
+    // Only sent while confirming a record that needs review; never sent on ordinary saves.
+    confirmReview?: boolean;
+}
+
 export interface CompanyCreditor {
     id: string;
     timezone: string;
@@ -51,7 +71,9 @@ export interface CompanyCreditor {
     birthday?: string | null;
     cellphoneNumber: string;
     faxNumber?: string | null;
-    terms?: string;
+    terms?: string | null;
+    // Credit limit lives on the main creditor account, not in bankingInfo.
+    creditLimit?: number | string | null;
     emailAddress?: string | null;
     telephoneNumberOne?: string | null;
     telephoneNumberTwo?: string | null;
@@ -65,7 +87,8 @@ export interface CompanyCreditor {
     isPromotionExist: boolean;
     updatedAt: string;
     CompanyCreditorSetting: CompanyCreditorSetting;
-    CompanyCreditorBankingInfo: BaseBankingInfo;
+    bankingInfo?: CompanyCreditorBankingInfo | null;
+    CompanyCreditorBankingInfo?: CompanyCreditorBankingInfo | null;
     companyDebtorType: CompanyDebtorType;
     useAlternateBillingCompany: boolean;
     billingCompanyId: string | null;
@@ -124,8 +147,8 @@ export interface CompanyDebtorSetting {
 }
 
 export interface CompanyDebtorBankingInfo {
-    id: string;
-    companyDebtorId: string;
+    id?: string;
+    companyDebtorId?: string;
     bankName?: string | null;
     bankAccount?: string | null;
     bankSubAccount?: string | null;
@@ -143,6 +166,11 @@ export interface CompanyDebtorBankingInfo {
     InsuredCreditLimit?: number | string | null;
     // misspelled on the API
     interesetRiskProfile?: string | null;
+    reviewRequired?: boolean | null;
+    reviewRequiredAt?: string | null;
+    reviewResolvedAt?: string | null;
+    // Only sent while confirming a record that needs review; never sent on ordinary saves.
+    confirmReview?: boolean;
 }
 
 export interface CompanyDebtorGroup {
@@ -216,6 +244,9 @@ export interface CompanyDebtor {
     billingCompanyId?: string | null;
     requireTenderOnAccountSale?: boolean | null;
     CompanyDebtorSetting?: CompanyDebtorSetting | null;
+    // POST /api/company/debtor/get returns the bank block as `bankingInfo`.
+    // CompanyDebtorBankingInfo is kept as a fallback for older responses.
+    bankingInfo?: CompanyDebtorBankingInfo | null;
     CompanyDebtorBankingInfo?: CompanyDebtorBankingInfo | null;
     companyDebtorGroup?: CompanyDebtorGroup | null;
     taxProfile?: unknown;
