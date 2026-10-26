@@ -1,6 +1,7 @@
 import { TableHeaderToggle } from '@/components/table';
 import { DataTable } from '@/components/dynamic-table/data-table';
 import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
 import { CompanyCreditor, CompanyDebtor } from '@/types';
 import { ColumnDef } from '@tanstack/react-table';
 import { Edit, Plus, Trash2, Phone, Smartphone, Mail, MapPin, User, Copy } from 'lucide-react';
@@ -80,6 +81,32 @@ const Maintenance = () => {
     const columns: ColumnDef<any>[] = [
         { accessorKey: 'accountNumber', header: (data) => <TableHeaderToggle {...data}>Account</TableHeaderToggle> },
         { accessorKey: 'name', header: (data) => <TableHeaderToggle {...data}>Name</TableHeaderToggle> },
+        {
+            accessorKey: 'status',
+            header: (data) => <TableHeaderToggle {...data}>Status</TableHeaderToggle>,
+            cell: ({ row }) => {
+                const status = row.original?.status ?? row.original?.CompanyDebtorSetting?.status;
+
+                if (!status) {
+                    return <span className="text-muted-foreground text-xs italic">—</span>;
+                }
+
+                const normalized = String(status).toUpperCase();
+
+                return (
+                    <Badge
+                        variant="outline"
+                        className={
+                            normalized === 'INACTIVE'
+                                ? 'bg-gray-100 text-gray-600'
+                                : 'bg-emerald-100 text-emerald-800'
+                        }
+                    >
+                        {normalized}
+                    </Badge>
+                );
+            },
+        },
         {
             accessorKey: 'companyDebtorType',// this is the 
             header: () => <div className="text-center">Debtor Type</div>,

@@ -2360,6 +2360,7 @@ export const apiUrls = {
         writeOff: { url: '/api/company/stockDisposition/writeOff', method: 'post' },
         returnToSupplier: { url: '/api/company/stockDisposition/returnToSupplier', method: 'post' },
         report: { url: '/api/company/stockDisposition/report', method: 'post' },
+        reportExport: { url: '/api/company/stockDisposition/report/export', method: 'post' },
     },
 
     // Store Assets & Maintenance

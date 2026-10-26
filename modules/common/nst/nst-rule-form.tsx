@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm, type Resolver } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Button } from '@/components/ui/button';
@@ -8,6 +8,7 @@ import { Switch } from '@/components/ui/switch';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Form, FormItem, FormField, FormControl, FormMessage } from '@/components/ui/form';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { toast } from 'sonner';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
 import { cleanDataPayload } from '@/utils/helpers';
@@ -16,6 +17,7 @@ import { useGetCategories } from '@/api-queries/categories';
 import { useGetSubCategories } from '@/api-queries/categories/sub-categories';
 import { useGetWarehouses } from '@/api-queries/warehouse';
 import { useCreditorList, type CreditorListPayload } from '@/api-queries/creditor';
+import { StockDetails, useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
 import {
     DispositionRule,
     DispositionRuleCreateSchema,
@@ -64,6 +66,87 @@ const firstErrorMessage = (errors: unknown): string | undefined => {
         if (message) return message;
     }
     return undefined;
+};
+
+interface StockScopeSelectProps {
+    value: string | null;
+    onSelect: (value: string) => void;
+}
+
+const StockScopeSelect = ({ value, onSelect }: StockScopeSelectProps) => {
+    const [popoverOpen, setPopoverOpen] = useState(false);
+    const [search, setSearch] = useState('');
+    const [debouncedSearch, setDebouncedSearch] = useState('');
+    const [selectedLabel, setSelectedLabel] = useState('');
+
+    useEffect(() => {
+        const timer = setTimeout(() => setDebouncedSearch(search.trim()), 300);
+        return () => clearTimeout(timer);
+    }, [search]);
+
+    const stockRows: StockDetails[] =
+        useCompanyStockDetailsList({
+            limit: 100,
+            offset: 0,
+            ...(debouncedSearch ? { search: debouncedSearch } : {}),
+        })?.data?.data?.rows || [];
+
+    const matched = stockRows.find((s) => s.id === value);
+    const triggerLabel = matched
+        ? `${matched.description} (${matched.itemCode})`
+        : selectedLabel || value || 'Select stock';
+
+    return (
+        <Popover
+            open={popoverOpen}
+            onOpenChange={(next) => {
+                setPopoverOpen(next);
+                if (!next) setSearch('');
+            }}
+        >
+            <PopoverTrigger asChild>
+                <Button
+                    type="button"
+                    variant="outline"
+                    className="h-7 w-full justify-start px-2 text-xs font-normal"
+                >
+                    <span className="truncate">{triggerLabel}</span>
+                </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-[360px] p-2" align="start" onWheel={(e) => e.stopPropagation()}>
+                <Input
+                    autoFocus
+                    className="mb-2 h-7 text-xs"
+                    placeholder="Search stock..."
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                />
+                <div className="max-h-48 overflow-y-auto" onWheel={(e) => e.stopPropagation()}>
+                    {stockRows.length === 0 ? (
+                        <div className="p-2 text-center text-xs text-gray-500">No stock found</div>
+                    ) : (
+                        stockRows.map((stock) => (
+                            <button
+                                key={stock.id}
+                                type="button"
+                                className={`w-full rounded-sm px-2 py-1 text-left text-xs hover:bg-gray-100 ${
+                                    stock.id === value ? 'bg-blue-50 font-semibold' : ''
+                                }`}
+                                onClick={() => {
+                                    setSelectedLabel(`${stock.description} (${stock.itemCode})`);
+                                    onSelect(stock.id);
+                                    setPopoverOpen(false);
+                                    setSearch('');
+                                }}
+                            >
+                                {stock.description} ({stock.itemCode})
+                            </button>
+                        ))
+                    )}
+                </div>
+            </PopoverContent>
+        </Popover>
+    );
 };
 
 const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
@@ -692,6 +775,11 @@ const NSTRuleForm = ({ open, onClose, editData }: NSTRuleFormProps) => {
                                                     options={supplierOptions}
                                                     onSelect={(v) => onScopeChange(index, 'scopeId', v || '')}
                                                     selectClass="h-7 text-xs"
+                                                />
+                                            ) : scope.scopeType === 'STOCK' ? (
+                                                <StockScopeSelect
+                                                    value={scope.scopeId || null}
+                                                    onSelect={(v) => onScopeChange(index, 'scopeId', v || '')}
                                                 />
                                             ) : (
                                                 <Input

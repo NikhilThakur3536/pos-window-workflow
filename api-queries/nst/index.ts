@@ -898,8 +898,10 @@ export const useReturnStockDispositionToSupplier = () => {
 export interface NSTReportLine {
     companyStockDetailId?: string;
     description?: string;
+    itemDescription?: string;
     itemCode?: string;
     categoryId?: string;
+    subCategoryId?: string;
     dispositionType: NSTDispositionType;
     availableQuantity?: number;
     soldQuantity?: number;
@@ -913,7 +915,30 @@ export interface NSTReportLine {
     writeOffs?: number;
 }
 
+export interface NSTReportTotals {
+    nearExpiryAvailable?: number;
+    damagedAvailable?: number;
+    expiredAvailable?: number;
+    availableDamagedQuantity?: number;
+    availableNearExpiryQuantity?: number;
+    availableExpiredQuantity?: number;
+    discountedQuantitySold?: number;
+    originalValue?: number;
+    realisedValue?: number;
+    discountLoss?: number;
+    returnedQuantity?: number;
+    writtenOffQuantity?: number;
+    totalOriginalValue?: number;
+    totalRealisedValue?: number;
+    totalDiscountLoss?: number;
+    totalReturns?: number;
+    totalWriteOffs?: number;
+}
+
 export interface NSTReportSummary {
+    // The backend groups the headline figures under `totals`. The flat fields are kept
+    // for older responses that returned them at the top level.
+    totals?: NSTReportTotals;
     availableDamagedQuantity?: number;
     availableNearExpiryQuantity?: number;
     availableExpiredQuantity?: number;
@@ -928,10 +953,16 @@ export interface NSTReportSummary {
 
 export interface GetNSTReportProps {
     companyDebtorId?: string;
+    warehouseId?: string;
     dateFrom?: string;
     dateTo?: string;
+    expiryAfter?: string;
+    expiryBefore?: string;
     categoryId?: string;
+    subCategoryId?: string;
+    companyStockDetailId?: string;
     dispositionType?: NSTDispositionType;
+    approvalStatus?: string;
     status?: string;
 }
 
@@ -949,6 +980,73 @@ export const useGetNSTReport = (props?: GetNSTReportProps) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.stockDisposition), 'report', props],
         queryFn: async () => await getNSTReport(props),
+    });
+};
+
+// ------------------------- Report Export -------------------------
+// The export endpoint streams the same report as xlsx/csv bytes, so it must be requested
+// as a blob and saved manually; parsing it as JSON would corrupt the file.
+
+export type NSTReportExportFormat = 'xlsx' | 'csv';
+
+export interface ExportNSTReportProps extends GetNSTReportProps {
+    format?: NSTReportExportFormat;
+}
+
+const NST_REPORT_EXPORT_MIME_TYPES: Record<NSTReportExportFormat, string> = {
+    xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    csv: 'text/csv',
+};
+
+export async function exportNSTReport(props: ExportNSTReportProps): Promise<void> {
+    const format = props.format || 'xlsx';
+
+    const response = await axiosInstance({
+        url: apiUrls.stockDisposition.reportExport.url,
+        method: apiUrls.stockDisposition.reportExport.method,
+        data: { ...props, format },
+        responseType: 'blob',
+        headers: {
+            Accept: NST_REPORT_EXPORT_MIME_TYPES[format],
+        },
+    });
+
+    const contentDisposition = (response.headers?.['content-disposition'] as string) || '';
+    const filenameMatch = contentDisposition.match(/filename\*?=(?:UTF-8''|")?([^";]+)/i);
+    const fileName = filenameMatch?.[1]?.replace(/"/g, '') || `nst-report.${format}`;
+
+    const contentType = (response.headers?.['content-type'] as string) || '';
+    // Some failures come back as a 200 JSON body instead of a file; surface the message
+    // rather than saving a broken workbook.
+    if (contentType.includes('application/json')) {
+        const text = await (response.data as Blob).text();
+        let message = 'Failed to export the NST report';
+        try {
+            message = JSON.parse(text)?.message || message;
+        } catch {
+            // Keep the fallback message when the body is not valid JSON.
+        }
+        throw new Error(message);
+    }
+
+    const blob = new Blob([response.data as BlobPart], {
+        type: contentType || NST_REPORT_EXPORT_MIME_TYPES[format],
+    });
+
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.style.display = 'none';
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    window.URL.revokeObjectURL(url);
+}
+
+export const useExportNSTReport = () => {
+    return useMutation({
+        mutationFn: exportNSTReport,
     });
 };
 
