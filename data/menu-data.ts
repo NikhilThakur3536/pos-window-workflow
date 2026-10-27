@@ -249,9 +249,7 @@ export const getMenuData = (
                           : []),
                       ...(isMenuPermission(SYSTEM_MODULES.STOCK.code) ? [{ id: 'stock', label: 'Stock' }] : []),
                       //   { id: 'ledger', label: 'Ledger' },
-                      ...(authUserType === 'COMPANY-USER' || authUserType !== 'WAREHOUSE-USER'
-                          ? [{ id: 'utilities', label: 'Utilities' }]
-                          : []),
+                      { id: 'utilities', label: 'Utilities' },
                       ...(isMenuPermission(SYSTEM_MODULES.POINT_OF_SALE.code)
                           ? [{ id: 'point-of-sale', label: 'Point of Sale' }]
                           : []),
@@ -958,6 +956,7 @@ export const getMenuData = (
                               : []),
                       ],
 
+                      'attendance': [],
                       'utilities': [
                           ...(isMenuPermission(SYSTEM_MODULES.UTILITIES.SETUP.code)
                               ? [
@@ -1067,6 +1066,82 @@ export const getMenuData = (
                                                                     ]
                                                                   : []),
                                                           ],
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
+                                    },
+                                ]
+                              : []),
+                          ...(isAnyMenuPermission(
+                              SYSTEM_MODULES.UTILITIES.USER_MONITORING?.code || '11100',
+                              SYSTEM_MODULES.UTILITIES.USER_MONITORING?.USER_SESSIONS?.code || '11101',
+                              SYSTEM_MODULES.UTILITIES.USER_MONITORING?.USER_ACTIVITY?.code || '11102',
+                          )
+                              ? [
+                                    {
+                                        label: 'User Monitoring',
+                                        icon: MonitorDot,
+                                        subMenuItems: [
+                                            ...(isAnyMenuPermission(
+                                                SYSTEM_MODULES.UTILITIES.USER_MONITORING?.USER_SESSIONS?.code || '11101',
+                                                SYSTEM_MODULES.UTILITIES.USER_MONITORING?.code || '11100',
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'User Sessions',
+                                                          href: '/utilities/user-monitoring/sessions',
+                                                          icon: Users,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isAnyMenuPermission(
+                                                SYSTEM_MODULES.UTILITIES.USER_MONITORING?.USER_ACTIVITY?.code || '11102',
+                                                SYSTEM_MODULES.UTILITIES.USER_MONITORING?.code || '11100',
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'User Activity',
+                                                          href: '/utilities/user-monitoring/activity',
+                                                          icon: FileText,
+                                                      },
+                                                  ]
+                                                : []),
+                                        ],
+                                    },
+                                ]
+                              : []),
+                          ...(isAnyMenuPermission(
+                              SYSTEM_MODULES.UTILITIES.ATTENDANCE?.code || '11103',
+                              SYSTEM_MODULES.UTILITIES.ATTENDANCE?.ATTENDANCE_CLOCK?.code || '11104',
+                              SYSTEM_MODULES.UTILITIES.ATTENDANCE?.ATTENDANCE_REPORTS?.code || '11105',
+                          )
+                              ? [
+                                    {
+                                        label: 'Attendance',
+                                        icon: Clock,
+                                        subMenuItems: [
+                                            ...(isAnyMenuPermission(
+                                                SYSTEM_MODULES.UTILITIES.ATTENDANCE?.ATTENDANCE_CLOCK?.code || '11104',
+                                                SYSTEM_MODULES.UTILITIES.ATTENDANCE?.code || '11103',
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Attendance Clock',
+                                                          href: '/utilities/attendance/clock',
+                                                          icon: Clock,
+                                                      },
+                                                  ]
+                                                : []),
+                                            ...(isAnyMenuPermission(
+                                                SYSTEM_MODULES.UTILITIES.ATTENDANCE?.ATTENDANCE_REPORTS?.code || '11105',
+                                                SYSTEM_MODULES.UTILITIES.ATTENDANCE?.code || '11103',
+                                            )
+                                                ? [
+                                                      {
+                                                          label: 'Attendance Reports',
+                                                          href: '/utilities/attendance/reports',
+                                                          icon: FileBarChart,
                                                       },
                                                   ]
                                                 : []),
@@ -2397,6 +2472,38 @@ export const getMenuData = (
                                                 : []),
                                         ],
                                     },
+                                    {
+                              label: 'User Monitoring',
+                              icon: MonitorDot,
+                              subMenuItems: [
+                                  {
+                                      label: 'User Sessions',
+                                      href: '/utilities/user-monitoring/sessions',
+                                      icon: Users,
+                                  },
+                                  {
+                                      label: 'User Activity',
+                                      href: '/utilities/user-monitoring/activity',
+                                      icon: FileText,
+                                  },
+                              ],
+                          },
+                          {
+                              label: 'Attendance',
+                              icon: Clock,
+                              subMenuItems: [
+                                  {
+                                      label: 'Attendance Clock',
+                                      href: '/utilities/attendance/clock',
+                                      icon: Clock,
+                                  },
+                                  {
+                                      label: 'Attendance Reports',
+                                      href: '/utilities/attendance/reports',
+                                      icon: FileBarChart,
+                                  },
+                              ],
+                          },
                                     {
                                         label: 'Data Import Center',
                                         href: '/utilities/data-import-center',

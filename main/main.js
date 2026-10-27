@@ -2010,6 +2010,39 @@ ipcMain.handle('fingerprint-enroll', async (_event, { userId, userName, deviceId
     }
 });
 
+// Capture one fingerprint sample and return the base64 template to the renderer.
+// Approval uses this directly in /security/approvals/approve, so the supervisor
+// authenticates with the current scan instead of a separate fingerprint login.
+ipcMain.handle('fingerprint-capture', async (_event, { deviceId } = {}) => {
+    fingerprintLog('INFO', '[Fingerprint] fingerprint-capture IPC received.', { deviceId });
+
+    try {
+        fingerprintLog('INFO', '[Fingerprint] Capturing approval sample... waiting for finger on reader');
+        const capture = await fingerprint.captureFingerprintSample();
+
+        if (!capture.success) {
+            fingerprintLog('ERROR', '[Fingerprint] Approval capture failed:', capture.error);
+            return { success: false, error: capture.error, rejectDetail: capture.rejectDetail };
+        }
+
+        fingerprintLog(
+            'INFO',
+            '[Fingerprint] Approval capture succeeded. Template length:',
+            capture.templateReference?.length || 0,
+        );
+        return {
+            success: true,
+            data: {
+                templateReference: capture.templateReference,
+                deviceId,
+            },
+        };
+    } catch (err) {
+        fingerprintLog('ERROR', '[Fingerprint] fingerprint-capture EXCEPTION:', err.message, err.body || '');
+        return { success: false, error: err.message, status: err.status, body: err.body };
+    }
+});
+
 ipcMain.handle('fingerprint-login', async (_event, { domainId, deviceId, terminalId } = {}) => {
     fingerprintLog('INFO', '[Fingerprint] fingerprint-login IPC received.', { domainId, deviceId, terminalId });
 

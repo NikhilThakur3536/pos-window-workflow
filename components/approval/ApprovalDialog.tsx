@@ -245,61 +245,14 @@ const ApprovalDialog = ({
         form.setValue('deviceId', '');
     };
 
-    const handleFingerprintScan = async () => {
-        const electronAPI = (window as any).electronAPI;
-
-        if (!electronAPI?.fingerprintLogin) {
-            toast.error('Fingerprint scanner is only available in the desktop app.');
-            return;
-        }
-
-        setFingerprintStatus('scanning');
-        setFingerprintError(null);
-
-        try {
-            const deviceId = electronAPI.getDeviceId ? await electronAPI.getDeviceId() : undefined;
-
-            const result = await electronAPI.fingerprintLogin({
-                domainId: undefined,
-                deviceId,
-                terminalId: localStorage.getItem('terminalId') || undefined,
-            });
-
-            if (result.success) {
-                const templateRef = result.data?.templateReference || result.data?.user?.fingerprintTemplateReference || '';
-                const devId = deviceId || result.data?.deviceId || '';
-
-                form.setValue('templateReference', templateRef);
-                form.setValue('deviceId', devId);
-                setFingerprintStatus('scanned');
-                toast.success('Fingerprint captured successfully');
-            } else {
-                setFingerprintStatus('error');
-                setFingerprintError(result.error || 'Fingerprint not recognized');
-                toast.error(result.error || 'Fingerprint not recognized');
-            }
-        } catch (err: any) {
-            setFingerprintStatus('error');
-            setFingerprintError(err?.message || 'Fingerprint scan failed');
-            toast.error(err?.message || 'Fingerprint scan failed');
-        }
-    };
-
-    const onSubmit = async (values: ApprovalFormValues) => {
+    const submitApproval = async (authPayload: {
+        authenticationMethod: AuthMethod;
+        staffNumber?: string;
+        password?: string;
+        templateReference?: string;
+        deviceId?: string;
+    }) => {
         if (!targets.length) return;
-
-        const authPayload =
-            values.authenticationMethod === 'PASSWORD'
-                ? {
-                    authenticationMethod: values.authenticationMethod,
-                    staffNumber: values.staffNumber,
-                    password: values.password,
-                }
-                : {
-                    authenticationMethod: values.authenticationMethod,
-                    templateReference: values.templateReference,
-                    deviceId: values.deviceId,
-                };
 
         try {
             const tokens: Record<string, string> = {};
@@ -331,6 +284,68 @@ const ApprovalDialog = ({
         } catch (error: any) {
             toast.error(error?.response?.data?.message || 'Internal Server Error!');
         }
+    };
+
+    const handleFingerprintScan = async () => {
+        if (approveMutation.isPending) return;
+
+        const electronAPI = (window as any).electronAPI;
+
+        if (!electronAPI?.fingerprintCapture) {
+            toast.error('Fingerprint scanner is only available in the desktop app.');
+            return;
+        }
+
+        setFingerprintStatus('scanning');
+        setFingerprintError(null);
+
+        try {
+            const deviceId = electronAPI.getDeviceId ? await electronAPI.getDeviceId() : undefined;
+            if (!deviceId) {
+                throw new Error('Scanner device id is unavailable. Restart the desktop app and try again.');
+            }
+
+            const result = await electronAPI.fingerprintCapture({ deviceId });
+            const templateRef = result?.data?.templateReference || '';
+
+            if (!result?.success || !templateRef) {
+                setFingerprintStatus('error');
+                setFingerprintError(result?.error || 'Fingerprint not recognized');
+                toast.error(result?.error || 'Fingerprint not recognized');
+                return;
+            }
+
+            form.setValue('templateReference', templateRef);
+            form.setValue('deviceId', result?.data?.deviceId || deviceId);
+            setFingerprintStatus('scanned');
+            toast.success('Fingerprint captured. Approving...');
+
+            await submitApproval({
+                authenticationMethod: 'FINGERPRINT',
+                templateReference: templateRef,
+                deviceId: result?.data?.deviceId || deviceId,
+            });
+        } catch (err: any) {
+            setFingerprintStatus('error');
+            setFingerprintError(err?.message || 'Fingerprint scan failed');
+            toast.error(err?.message || 'Fingerprint scan failed');
+        }
+    };
+
+    const onSubmit = async (values: ApprovalFormValues) => {
+        await submitApproval(
+            values.authenticationMethod === 'PASSWORD'
+                ? {
+                    authenticationMethod: values.authenticationMethod,
+                    staffNumber: values.staffNumber,
+                    password: values.password,
+                }
+                : {
+                    authenticationMethod: values.authenticationMethod,
+                    templateReference: values.templateReference,
+                    deviceId: values.deviceId,
+                },
+        );
     };
 
     const handleCancelRequest = async () => {
@@ -658,7 +673,9 @@ const ApprovalDialog = ({
                                                         : ''
                                                 }`}
                                                 onClick={handleFingerprintScan}
-                                                disabled={fingerprintStatus === 'scanning'}
+                                                disabled={
+                                                    fingerprintStatus === 'scanning' || approveMutation.isPending
+                                                }
                                             >
                                                 {fingerprintStatus === 'scanning' ? (
                                                     <>

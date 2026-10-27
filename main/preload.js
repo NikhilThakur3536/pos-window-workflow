@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     listFingerprints: (payload) => ipcRenderer.invoke('fingerprint-list', payload),
     removeFingerprint: (payload) => ipcRenderer.invoke('fingerprint-remove', payload),
     fingerprintLogin: (payload) => ipcRenderer.invoke('fingerprint-login', payload),
+    fingerprintCapture: (payload) => ipcRenderer.invoke('fingerprint-capture', payload),
     onFingerprintEnrollProgress: (callback) => ipcRenderer.on('fingerprint-enroll-progress', (_, value) => callback(value)),
     removeFingerprintEnrollProgressListeners: () => ipcRenderer.removeAllListeners('fingerprint-enroll-progress'),
 

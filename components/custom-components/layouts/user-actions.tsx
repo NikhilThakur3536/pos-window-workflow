@@ -79,7 +79,13 @@ const UserActions = () => {
         }
     };
 
-    function handleLogout() {
+    async function handleLogout() {
+        try {
+            const { axiosInstance } = await import('@/api-queries');
+            await axiosInstance.post('/api/company/users/logout', {}).catch(() => {});
+        } catch (e) {
+            // ignore
+        }
         clearDB();
         localStorage.removeItem(AUTH_TOKEN_KEY);
         authStore.logout();

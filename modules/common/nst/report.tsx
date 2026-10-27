@@ -159,19 +159,19 @@ const NSTReport = () => {
         {
             accessorKey: 'availableQuantity',
             header: 'Available',
-            cell: ({ row }) => <div>{row.original.availableQuantity ?? 0}</div>,
+            cell: ({ row }) => <div>{row.original.remainingQuantity ?? 0}</div>,
         },
         {
             accessorKey: 'soldQuantity',
             header: 'Discounted Sold',
-            cell: ({ row }) => <div>{row.original.soldQuantity ?? row.original.discountedQuantity ?? 0}</div>,
+            cell: ({ row }) => <div>{row.original.soldQuantity ?? row.original.discountedUnitPrice ?? 0}</div>,
         },
         {
             accessorKey: 'originalValue',
             header: 'Original Value',
             cell: ({ row }) => (
                 <div>
-                    {currencySymbol} {(row.original.originalValue ?? 0).toFixed(2)}
+                    {currencySymbol} {(row.original.originalUnitPrice ?? 0)}
                 </div>
             ),
         },
@@ -180,7 +180,7 @@ const NSTReport = () => {
             header: 'Realised Value',
             cell: ({ row }) => (
                 <div>
-                    {currencySymbol} {(row.original.realisedValue ?? 0).toFixed(2)}
+                    {currencySymbol} {(row.original.soldRealisedValue ?? 0).toFixed(2)}
                 </div>
             ),
         },
@@ -189,7 +189,7 @@ const NSTReport = () => {
             header: 'Discount Loss',
             cell: ({ row }) => (
                 <div>
-                    {currencySymbol} {(row.original.discountLoss ?? 0).toFixed(2)}
+                    {currencySymbol} {(row.original.soldDiscountLoss ?? 0).toFixed(2)}
                 </div>
             ),
         },

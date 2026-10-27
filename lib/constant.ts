@@ -227,6 +227,16 @@ export const SYSTEM_MODULES = {
             PENDING_REQUESTS: { code: '11091' },
             MY_APPROVAL_HISTORY: { code: '11092' },
         },
+        USER_MONITORING: {
+            code: '11100',
+            USER_SESSIONS: { code: '11101' },
+            USER_ACTIVITY: { code: '11102' },
+        },
+        ATTENDANCE: {
+            code: '11103',
+            ATTENDANCE_CLOCK: { code: '11104' },
+            ATTENDANCE_REPORTS: { code: '11105' },
+        },
     },
     STOCK: {
         code: '30000',

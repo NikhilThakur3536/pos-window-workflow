@@ -13,10 +13,16 @@ import Head from 'next/head';
 import AuthLayout from '@/components/custom-components/layouts/auth-layout';
 import DashboardLayout from '@/components/custom-components/layouts/dashboard-layout';
 import AppOfflineWrapper from '@/offline/app-offline-wrapper';
+import useSessionHeartbeat from '@/hooks/use-session-heartbeat';
 
 type AppPropsWithLayout = AppProps & {
     Component: NextPageWithLayout;
 };
+
+function AppHeartbeat() {
+    useSessionHeartbeat();
+    return null;
+}
 
 export default function MyApp({ Component, pageProps }: AppPropsWithLayout) {
     const layoutType = Component.layoutType;
@@ -37,6 +43,7 @@ export default function MyApp({ Component, pageProps }: AppPropsWithLayout) {
                             <title>{deviceType === 'WAREHOUSE-USER' ? 'DC' : 'Retail'} POS</title>
                         </Head>
                         <div className={cn('antialiased')}>
+                            <AppHeartbeat />
                             {Layout ? (
                                 <Layout>
                                     <Component {...pageProps} />
