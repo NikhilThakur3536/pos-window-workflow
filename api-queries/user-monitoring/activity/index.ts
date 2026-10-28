@@ -62,3 +62,17 @@ export const useGetActivityList = (params: ActivityListParams = {}, options: any
         ...options,
     });
 };
+
+
+export async function getActivityFilters(params: any = {}): Promise<any> {
+    const res = await axiosInstance.post('/api/company/userMonitoring/activity/filters', params);
+    return res.data;
+}
+
+export const useGetActivityFilters = (params: any = {}, options: any = {}) => {
+    return useQuery({
+        queryKey: ['userMonitoring', 'activity', 'filters', params],
+        queryFn: async () => await getActivityFilters(params),
+        ...options,
+    });
+};

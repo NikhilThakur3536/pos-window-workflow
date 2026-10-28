@@ -1,22 +1,42 @@
 import { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
-import { Fingerprint, Clock, LogIn, LogOut } from 'lucide-react';
+import { Fingerprint, Clock, LogIn, LogOut, AlertCircle } from 'lucide-react';
 import { useGetAttendanceStatus, useRecordAttendance } from '@/api-queries/attendance';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { toast } from 'sonner';
 import { v4 as uuidv4 } from '@/utils/uuid';
 import moment from 'moment';
+import { useGetUserMonitoringConfiguration } from '@/api-queries/user-monitoring/sessions';
 
 const AttendanceClockModule = () => {
     const currentUser = useAuthUser((state) => state.user);
     const statusQuery = useGetAttendanceStatus();
     const recordMutation = useRecordAttendance();
+    const configQuery = useGetUserMonitoringConfiguration();
     const [isSubmitting, setIsSubmitting] = useState(false);
 
+    const config = (configQuery.data as any)?.data || {};
     const status = (statusQuery.data as any)?.data || statusQuery.data;
     const checkedIn = status?.checkedIn;
     const lastEvent = status?.lastEvent;
+
+    if (config.attendanceEnabled === false) {
+        return (
+            <div className="p-4 space-y-4">
+                <div>
+                    <h1 className="text-xl font-semibold">Attendance Clock</h1>
+                    <p className="text-sm text-muted-foreground">Fingerprint-based check in and check out</p>
+                </div>
+                <Card>
+                    <CardContent className="p-6 flex items-center gap-2 text-muted-foreground">
+                        <AlertCircle className="h-4 w-4" />
+                        <span>Attendance is disabled in company configuration</span>
+                    </CardContent>
+                </Card>
+            </div>
+        );
+    }
 
     const handleAttendance = async (eventType: 'CHECK_IN' | 'CHECK_OUT') => {
         setIsSubmitting(true);
@@ -25,7 +45,8 @@ const AttendanceClockModule = () => {
             const clientEventId = uuidv4();
             // For testing/console use as requested - in real scanner would get templateReference
             const templateReference = `scan-${Date.now()}-${Math.random().toString(36).substring(7)}`;
-            console.log('Fingerprint scan (console):', { deviceId, templateReference });
+            // Fingerprint scan must not be stored/logged in persistent logs; console only for testing
+            console.log('Fingerprint scan (console):', { deviceId });
             
             const res = await recordMutation.mutateAsync({
                 eventType,

@@ -141,3 +141,64 @@ export const useRemoveShift = () => {
         },
     });
 };
+
+
+export async function getCurrentShift(): Promise<any> {
+    const res = await axiosInstance.post('/api/company/shift/current', {});
+    return res.data;
+}
+
+export const useGetCurrentShift = (options: any = {}) => {
+    return useQuery({
+        queryKey: ['shift', 'current'],
+        queryFn: async () => await getCurrentShift(),
+        ...options,
+    });
+};
+
+export async function openShift(data: { tillId: string; openingFloat?: number }): Promise<any> {
+    const res = await axiosInstance.post('/api/company/shift/open', data);
+    return res.data;
+}
+
+export const useOpenShift = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: (data: { tillId: string; openingFloat?: number }) => openShift(data),
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['shift', 'current'] });
+        },
+    });
+};
+
+export async function shiftHandover(data: { cashUpId: string; handoverRequestId: string }): Promise<any> {
+    const res = await axiosInstance.post('/api/company/shift/handover', data);
+    return res.data;
+}
+
+export const useShiftHandover = () => {
+    return useMutation({
+        mutationFn: (data: { cashUpId: string; handoverRequestId: string }) => shiftHandover(data),
+    });
+};
+
+export async function recoverShiftHandover(data: {
+    shiftId: string;
+    cashUpId: string;
+    handoverRequestId: string;
+    reason: string;
+}): Promise<any> {
+    const res = await axiosInstance.post('/api/company/shift/handover/recover', data);
+    return res.data;
+}
+
+export const useRecoverShiftHandover = () => {
+    return useMutation({
+        mutationFn: (data: {
+            shiftId: string;
+            cashUpId: string;
+            handoverRequestId: string;
+            reason: string;
+        }) => recoverShiftHandover(data),
+    });
+};

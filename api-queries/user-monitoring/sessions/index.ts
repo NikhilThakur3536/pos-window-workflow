@@ -59,7 +59,6 @@ export const useGetSessionsList = (params: SessionsListParams = {}, options: any
     return useQuery({
         queryKey: ['userMonitoring', 'sessions', 'list', params],
         queryFn: async () => await getSessionsList(params),
-        refetchInterval: 15000,
         ...options,
     });
 };
@@ -88,7 +87,6 @@ export const useGetSessionsSummary = (options: any = {}) => {
     return useQuery({
         queryKey: ['userMonitoring', 'sessions', 'summary'],
         queryFn: async () => await getSessionsSummary(),
-        refetchInterval: 15000,
         ...options,
     });
 };
@@ -107,4 +105,53 @@ export const useRevokeSession = () => {
 export async function sendSessionHeartbeat(): Promise<any> {
     const res = await axiosInstance.post('/api/company/userMonitoring/sessions/heartbeat', {});
     return res.data;
+}
+
+
+export interface CompanyConfiguration {
+    attendanceEnabled?: boolean;
+    requireClockInBeforePos?: boolean;
+    sessionIdleTimeoutMinutes?: number | null;
+}
+
+export interface GetConfigurationResponse {
+    success: boolean;
+    data: CompanyConfiguration;
+    message?: string;
+}
+
+export async function getUserMonitoringConfiguration(): Promise<GetConfigurationResponse> {
+    const res = await axiosInstance.post('/api/company/userMonitoring/configuration/get', {});
+    return res.data;
+}
+
+export const useGetUserMonitoringConfiguration = (options: any = {}) => {
+    return useQuery({
+        queryKey: ['userMonitoring', 'configuration'],
+        queryFn: async () => await getUserMonitoringConfiguration(),
+        ...options,
+    });
+};
+
+export async function saveUserMonitoringConfiguration(config: CompanyConfiguration): Promise<any> {
+    const res = await axiosInstance.post('/api/company/userMonitoring/configuration/save', config);
+    return res.data;
+}
+
+export const useSaveUserMonitoringConfiguration = () => {
+    return useMutation({
+        mutationFn: (config: CompanyConfiguration) => saveUserMonitoringConfiguration(config),
+    });
+};
+
+
+export async function switchUser(): Promise<any> {
+    const res = await axiosInstance.post('/api/company/userMonitoring/sessions/switch-user', {});
+    return res.data;
+}
+
+export const useSwitchUser = () => {
+    return useMutation({
+        mutationFn: () => switchUser(),
+    });
 }

@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
-import { useGetSessionsList, useGetSessionsSummary, useRevokeSession } from '@/api-queries/user-monitoring/sessions';
+import { useGetSessionsList, useGetSessionsSummary, useRevokeSession, useGetUserMonitoringConfiguration, useSaveUserMonitoringConfiguration } from '@/api-queries/user-monitoring/sessions';
 import { useAuthUser } from '@/stores/auth-user.store';
 import moment from 'moment';
 import { toast } from 'sonner';
@@ -13,7 +13,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { DataTable } from '@/components/dynamic-table/data-table';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Activity, Users, UserCheck, UserX, AlertCircle, Clock } from 'lucide-react';
+import { Activity, Users, UserCheck, UserX, AlertCircle, Clock, Settings, RefreshCw } from 'lucide-react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Switch } from '@/components/ui/switch';
 const statusColors: Record<string, string> = {
     ACTIVE: 'bg-green-100 text-green-800',
     INACTIVE: 'bg-yellow-100 text-yellow-800',
@@ -38,13 +40,24 @@ const UserSessionsModule = () => {
             offset: pagination.pageIndex * pagination.pageSize,
             ...(filters as any),
         },
-        { refetchInterval: 15000 },
     );
     const revokeMutation = useRevokeSession();
+    const configQuery = useGetUserMonitoringConfiguration();
+    const saveConfigMutation = useSaveUserMonitoringConfiguration();
+    const [configOpen, setConfigOpen] = useState(false);
+    const [lastRefreshed, setLastRefreshed] = useState<Date>(new Date());
 
     const summary = (summaryQuery.data as any)?.data || {};
     const rows = (listQuery.data as any)?.data?.rows || (listQuery.data as any)?.rows || [];
     const count = (listQuery.data as any)?.data?.count || (listQuery.data as any)?.count || 0;
+    const config = (configQuery.data as any)?.data || {};
+
+    const handleRefresh = () => {
+        queryClient.invalidateQueries({ queryKey: ['userMonitoring', 'sessions'] });
+        queryClient.invalidateQueries({ queryKey: ['userMonitoring', 'activity'] });
+        setLastRefreshed(new Date());
+        toast.success('Refreshed');
+    };
 
     const columns: ColumnDef<any>[] = [
         {
@@ -201,9 +214,21 @@ const UserSessionsModule = () => {
 
     return (
         <div className="p-6 space-y-6">
-            <div>
-                <h1 className="text-xl font-semibold">User Sessions</h1>
-                <p className="text-sm text-muted-foreground">Monitor active and historical user sessions</p>
+            <div className="flex items-center justify-between">
+                <div>
+                    <h1 className="text-xl font-semibold">User Sessions</h1>
+                    <p className="text-sm text-muted-foreground">Monitor active and historical user sessions · Last refreshed: {lastRefreshed.toLocaleString()}</p>
+                </div>
+                <div className="flex items-center gap-2">
+                    <Button variant="outline" size="sm" onClick={handleRefresh}>
+                        <RefreshCw className="h-4 w-4 mr-2" />
+                        Refresh
+                    </Button>
+                    <Button variant="outline" size="sm" onClick={() => setConfigOpen(true)}>
+                        <Settings className="h-4 w-4 mr-2" />
+                        Settings
+                    </Button>
+                </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
@@ -288,7 +313,8 @@ const UserSessionsModule = () => {
                                     <Label className="text-xs font-medium text-muted-foreground">Date From</Label>
                                     <Input
                                         type="datetime-local"
-                                        className="w-[220px] h-9 bg-background"
+                                        className="w-[220px] h-9 bg-background cursor-pointer [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-100 [&::-webkit-calendar-picker-indicator]:block [&::-webkit-calendar-picker-indicator]:ml-auto"
+                                        style={{ colorScheme: 'light' }}
                                         onChange={(e) => {
                                             if (e.target.value) {
                                                 handleFilters({ ...(filters as any), dateFrom: new Date(e.target.value).toISOString() });
@@ -303,7 +329,8 @@ const UserSessionsModule = () => {
                                     <Label className="text-xs font-medium text-muted-foreground">Date To</Label>
                                     <Input
                                         type="datetime-local"
-                                        className="w-[220px] h-9 bg-background"
+                                        className="w-[220px] h-9 bg-background cursor-pointer [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-100 [&::-webkit-calendar-picker-indicator]:block [&::-webkit-calendar-picker-indicator]:ml-auto"
+                                        style={{ colorScheme: 'light' }}
                                         onChange={(e) => {
                                             if (e.target.value) {
                                                 handleFilters({ ...(filters as any), dateTo: new Date(e.target.value).toISOString() });
@@ -319,6 +346,88 @@ const UserSessionsModule = () => {
                     </DataTable>
                 </CardContent>
             </Card>
+
+            <Dialog open={configOpen} onOpenChange={setConfigOpen}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>Company Configuration</DialogTitle>
+                    </DialogHeader>
+                    <div className="space-y-4">
+                        <div className="flex items-center justify-between">
+                            <div>
+                                <Label>Enable Attendance</Label>
+                                <p className="text-xs text-muted-foreground">Enables fingerprint attendance recording</p>
+                            </div>
+                            <Switch
+                                checked={!!config.attendanceEnabled}
+                                onCheckedChange={(checked) => {
+                                    saveConfigMutation.mutate(
+                                        { ...(config || {}), attendanceEnabled: checked },
+                                        {
+                                            onSuccess: () => {
+                                                queryClient.invalidateQueries({ queryKey: ['userMonitoring', 'configuration'] });
+                                                toast.success('Configuration updated');
+                                            },
+                                            onError: (err: any) => {
+                                                toast.error(err?.response?.data?.message || 'Failed to update configuration');
+                                            },
+                                        },
+                                    );
+                                }}
+                            />
+                        </div>
+                        <div className="flex items-center justify-between">
+                            <div>
+                                <Label>Require Clock-in Before POS</Label>
+                                <p className="text-xs text-muted-foreground">Requires clock-in before opening a till or creating a POS sale</p>
+                            </div>
+                            <Switch
+                                checked={!!config.requireClockInBeforePos}
+                                onCheckedChange={(checked) => {
+                                    saveConfigMutation.mutate(
+                                        { ...(config || {}), requireClockInBeforePos: checked },
+                                        {
+                                            onSuccess: () => {
+                                                queryClient.invalidateQueries({ queryKey: ['userMonitoring', 'configuration'] });
+                                                toast.success('Configuration updated');
+                                            },
+                                            onError: (err: any) => {
+                                                toast.error(err?.response?.data?.message || 'Failed to update configuration');
+                                            },
+                                        },
+                                    );
+                                }}
+                            />
+                        </div>
+                        <div className="space-y-2">
+                            <Label>Session Idle Timeout (minutes)</Label>
+                            <Input
+                                type="number"
+                                min={1}
+                                max={10080}
+                                value={config.sessionIdleTimeoutMinutes ?? ''}
+                                onChange={(e) => {
+                                    const val = e.target.value === '' ? null : parseInt(e.target.value);
+                                    saveConfigMutation.mutate(
+                                        { ...(config || {}), sessionIdleTimeoutMinutes: val },
+                                        {
+                                            onSuccess: () => {
+                                                queryClient.invalidateQueries({ queryKey: ['userMonitoring', 'configuration'] });
+                                                toast.success('Configuration updated');
+                                            },
+                                            onError: (err: any) => {
+                                                toast.error(err?.response?.data?.message || 'Failed to update configuration');
+                                            },
+                                        },
+                                    );
+                                }}
+                                placeholder="null (disabled)"
+                            />
+                            <p className="text-xs text-muted-foreground">1-10080 minutes or leave empty to disable</p>
+                        </div>
+                    </div>
+                </DialogContent>
+            </Dialog>
         </div>
     );
 };

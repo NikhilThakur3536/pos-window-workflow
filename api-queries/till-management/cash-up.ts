@@ -215,7 +215,7 @@ export const useCreateCashUp = () => {
     });
 };
 
-export async function updateCashUp(data: CashUpUpdatePayload): Promise<MutateCashUpResponse> {
+export async function updateCashUp(data: CashUpUpdatePayload | any): Promise<MutateCashUpResponse> {
     return (
         await axiosInstance({
             url: apiUrls.cashUp.update.url,

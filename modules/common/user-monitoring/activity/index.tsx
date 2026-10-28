@@ -4,19 +4,30 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
-import { useGetActivityList } from '@/api-queries/user-monitoring/activity';
+import { Button } from '@/components/ui/button';
+import { useGetActivityList, useGetActivityFilters } from '@/api-queries/user-monitoring/activity';
 import moment from 'moment';
 import { DataTable } from '@/components/dynamic-table/data-table';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Activity, CheckCircle, XCircle, Clock } from 'lucide-react';
+import { Activity, CheckCircle, XCircle, Clock, RefreshCw } from 'lucide-react';
+import { useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 
 const UserActivityModule = () => {
+    const queryClient = useQueryClient();
     const { filters, handleFilters, pagination, setPagination } = useTableFilters<any>({
         dateFrom: moment().startOf('day').toISOString(),
         dateTo: moment().endOf('day').toISOString(),
     });
     const [resultFilter, setResultFilter] = useState<string>('');
+    const [lastRefreshed, setLastRefreshed] = useState<Date>(new Date());
+
+    const filtersQuery = useGetActivityFilters({
+        dateFrom: moment().format('YYYY-MM-DD'),
+        dateTo: moment().format('YYYY-MM-DD'),
+        includeReadOnly: true,
+    });
 
     const listQuery = useGetActivityList(
         {
@@ -29,6 +40,13 @@ const UserActivityModule = () => {
 
     const rows = (listQuery.data as any)?.data?.rows || (listQuery.data as any)?.rows || [];
     const count = (listQuery.data as any)?.data?.count || (listQuery.data as any)?.count || rows.length;
+    const filterOptions = (filtersQuery.data as any)?.data || {};
+
+    const handleRefresh = () => {
+        queryClient.invalidateQueries({ queryKey: ['userMonitoring', 'activity'] });
+        setLastRefreshed(new Date());
+        toast.success('Refreshed');
+    };
 
     const columns: ColumnDef<any>[] = [
         {
@@ -114,11 +132,17 @@ const UserActivityModule = () => {
             <div className="flex items-center justify-between">
                 <div>
                     <h1 className="text-3xl font-bold tracking-tight">User Activity</h1>
-                    <p className="text-sm text-muted-foreground mt-1">Track user actions and API activity across the system</p>
+                    <p className="text-sm text-muted-foreground mt-1">Track user actions and API activity across the system · Last refreshed: {lastRefreshed.toLocaleString()}</p>
                 </div>
-                <div className="flex items-center gap-2 rounded-full bg-blue-50 px-3 py-1.5 text-sm text-blue-700">
-                    <Activity className="h-4 w-4" />
-                    <span>Live monitoring</span>
+                <div className="flex items-center gap-2">
+                    <Button variant="outline" size="sm" onClick={handleRefresh}>
+                        <RefreshCw className="h-4 w-4 mr-2" />
+                        Refresh
+                    </Button>
+                    <div className="flex items-center gap-2 rounded-full bg-blue-50 px-3 py-1.5 text-sm text-blue-700">
+                        <Activity className="h-4 w-4" />
+                        <span>Live monitoring</span>
+                    </div>
                 </div>
             </div>
 
@@ -180,25 +204,66 @@ const UserActivityModule = () => {
                             <div className="flex flex-wrap items-end gap-4">
                                 <div className="space-y-1.5">
                                     <Label className="text-xs font-medium text-muted-foreground">Module</Label>
-                                    <Input className="h-9 w-[150px] bg-background" placeholder="e.g. SALES" onChange={(e) => handleFilters({ ...(filters as any), module: e.target.value || undefined })} />
+                                    <Select value={(filters as any)?.module || 'ALL'} onValueChange={(v) => handleFilters({ ...(filters as any), module: v === 'ALL' ? undefined : v })}>
+                                        <SelectTrigger className="h-9 w-[180px] bg-background">
+                                            <SelectValue placeholder="All" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="ALL">All</SelectItem>
+                                            {(filterOptions.modules || []).map((m: string) => (
+                                                <SelectItem key={m} value={m}>{m}</SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
                                 </div>
                                 <div className="space-y-1.5">
                                     <Label className="text-xs font-medium text-muted-foreground">Action</Label>
-                                    <Input className="h-9 w-[150px] bg-background" placeholder="e.g. CREATE" onChange={(e) => handleFilters({ ...(filters as any), action: e.target.value || undefined })} />
+                                    <Select value={(filters as any)?.actionCode || (filters as any)?.action || 'ALL'} onValueChange={(v) => handleFilters({ ...(filters as any), actionCode: v === 'ALL' ? undefined : v, action: v === 'ALL' ? undefined : v })}>
+                                        <SelectTrigger className="h-9 w-[280px] bg-background">
+                                            <SelectValue placeholder="All" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="ALL">All</SelectItem>
+                                            {(filterOptions.actionCodes || []).map((a: any) => (
+                                                <SelectItem key={a.code} value={a.code}>{a.label || a.code}</SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
                                 </div>
                                 <div className="space-y-1.5">
-                                    <Label className="text-xs font-medium text-muted-foreground">User ID</Label>
-                                    <Input className="h-9 w-[150px] bg-background" placeholder="User ID" onChange={(e) => handleFilters({ ...(filters as any), userId: e.target.value || undefined })} />
+                                    <Label className="text-xs font-medium text-muted-foreground">User</Label>
+                                    <Select value={(filters as any)?.userId || 'ALL'} onValueChange={(v) => handleFilters({ ...(filters as any), userId: v === 'ALL' ? undefined : v })}>
+                                        <SelectTrigger className="h-9 w-[220px] bg-background">
+                                            <SelectValue placeholder="All" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="ALL">All</SelectItem>
+                                            {(filterOptions.users || []).map((u: any) => (
+                                                <SelectItem key={u.id} value={u.id}>{[u.firstName, u.surname].filter(Boolean).join(' ')} {u.staffNumber ? `#${u.staffNumber}` : ''}</SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
                                 </div>
                                 <div className="space-y-1.5">
-                                    <Label className="text-xs font-medium text-muted-foreground">Resource ID</Label>
-                                    <Input className="h-9 w-[150px] bg-background" placeholder="Resource ID" onChange={(e) => handleFilters({ ...(filters as any), resourceId: e.target.value || undefined })} />
+                                    <Label className="text-xs font-medium text-muted-foreground">Resource Type</Label>
+                                    <Select value={(filters as any)?.resourceType || 'ALL'} onValueChange={(v) => handleFilters({ ...(filters as any), resourceType: v === 'ALL' ? undefined : v })}>
+                                        <SelectTrigger className="h-9 w-[180px] bg-background">
+                                            <SelectValue placeholder="All" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                            <SelectItem value="ALL">All</SelectItem>
+                                            {(filterOptions.resourceTypes || []).map((r: string) => (
+                                                <SelectItem key={r} value={r}>{r}</SelectItem>
+                                            ))}
+                                        </SelectContent>
+                                    </Select>
                                 </div>
                                 <div className="space-y-1.5">
                                     <Label className="text-xs font-medium text-muted-foreground">Date From</Label>
                                     <Input
                                         type="datetime-local"
-                                        className="h-9 w-[200px] bg-background"
+                                        className="h-9 w-[220px] bg-background cursor-pointer [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-100 [&::-webkit-calendar-picker-indicator]:block [&::-webkit-calendar-picker-indicator]:ml-auto"
+                                        style={{ colorScheme: 'light' }}
                                         defaultValue={moment().startOf('day').format('YYYY-MM-DDTHH:mm')}
                                         onChange={(e) => {
                                             if (e.target.value) {
@@ -214,7 +279,8 @@ const UserActivityModule = () => {
                                     <Label className="text-xs font-medium text-muted-foreground">Date To</Label>
                                     <Input
                                         type="datetime-local"
-                                        className="h-9 w-[200px] bg-background"
+                                        className="h-9 w-[220px] bg-background cursor-pointer [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-100 [&::-webkit-calendar-picker-indicator]:block [&::-webkit-calendar-picker-indicator]:ml-auto"
+                                        style={{ colorScheme: 'light' }}
                                         defaultValue={moment().endOf('day').format('YYYY-MM-DDTHH:mm')}
                                         onChange={(e) => {
                                             if (e.target.value) {
@@ -234,8 +300,9 @@ const UserActivityModule = () => {
                                         </SelectTrigger>
                                         <SelectContent>
                                             <SelectItem value="ALL">All Results</SelectItem>
-                                            <SelectItem value="SUCCESS">Success</SelectItem>
-                                            <SelectItem value="FAILED">Failed</SelectItem>
+                                            {(filterOptions.results || ['SUCCESS', 'FAILED']).map((r: string) => (
+                                                <SelectItem key={r} value={r}>{r}</SelectItem>
+                                            ))}
                                         </SelectContent>
                                     </Select>
                                 </div>

@@ -213,3 +213,49 @@ export const useGetLiveTillDrawerBalance = (filter: TillCashierReportFilter, ena
         refetchOnWindowFocus: true,
     });
 };
+
+
+export async function getActiveShiftSession(): Promise<any> {
+    return (
+        await axiosInstance({
+            url: '/api/company/shift/current',
+            method: 'POST',
+            data: {},
+        })
+    ).data;
+}
+
+export async function openNewShift(data: { tillId: string; openingFloat?: number }): Promise<any> {
+    return (
+        await axiosInstance({
+            url: '/api/company/shift/open',
+            method: 'POST',
+            data,
+        })
+    ).data;
+}
+
+export async function handoverShift(data: { cashUpId: string; handoverRequestId: string }): Promise<any> {
+    return (
+        await axiosInstance({
+            url: '/api/company/shift/handover',
+            method: 'POST',
+            data,
+        })
+    ).data;
+}
+
+export async function recoverShiftHandover(data: {
+    shiftId: string;
+    cashUpId: string;
+    handoverRequestId: string;
+    reason: string;
+}): Promise<any> {
+    return (
+        await axiosInstance({
+            url: '/api/company/shift/handover/recover',
+            method: 'POST',
+            data,
+        })
+    ).data;
+}
