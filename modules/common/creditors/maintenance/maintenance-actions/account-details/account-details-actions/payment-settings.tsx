@@ -13,6 +13,7 @@ import { useUpdateCreditorFn } from '@/api-queries/creditor';
 import BankAccountTypeSelect from '@/components/custom-components/bank-account-type-select';
 import { toast } from 'sonner';
 import { cleanDataPayload, toNumber } from '@/utils/helpers';
+import { useGetCurrencies } from '@/api-queries/currency';
 
 // Bank Proof Of Payment is a checkbox on screen but a boolean column in the API.
 const toBool = (value: string | boolean | undefined | null) => (typeof value === 'boolean' ? value : value === 'true');
@@ -50,6 +51,8 @@ const PaymentSettings = ({
     onDraftChange?: (bankingInfo: Record<string, unknown>) => void;
     onAccept?: () => void;
 }) => {
+    const { data: currenciesData } = useGetCurrencies({ limit: 100, offset: 0 });
+    const currencies = currenciesData?.data?.rows || [];
     const bankingInfo = creditor?.bankingInfo ?? creditor?.CompanyCreditorBankingInfo;
     const reviewRequired = !!bankingInfo?.reviewRequired;
     // While a review is pending the bank fields are intentionally left blank: the review
@@ -269,9 +272,14 @@ const PaymentSettings = ({
                                                 <SelectValue placeholder="Currency" />
                                             </SelectTrigger>
                                             <SelectContent>
-                                                <SelectItem value="ZAR">ZAR</SelectItem>
-                                                <SelectItem value="USD">USD</SelectItem>
-                                                <SelectItem value="EUR">EUR</SelectItem>
+                                                {currencies.map((currency: any) => (
+                                                    <SelectItem key={currency.id} value={currency.id}>
+                                                        {currency.code || currency.name}
+                                                    </SelectItem>
+                                                ))}
+                                                {field.value && !currencies.some((c: any) => c.id === field.value) && (
+                                                    <SelectItem value={field.value}>{field.value}</SelectItem>
+                                                )}
                                             </SelectContent>
                                         </Select>
                                     )}
