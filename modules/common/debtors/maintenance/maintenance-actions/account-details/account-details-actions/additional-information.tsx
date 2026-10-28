@@ -117,8 +117,8 @@ const AdditionalInformation = ({
 
         return {
             ...(debtor?.CompanyDebtorSetting ?? {}),
-            id: debtor?.CompanyDebtorSetting?.id ?? '',
-            companyDebtorId: debtor?.id ?? '',
+            ...(debtor?.CompanyDebtorSetting?.id ? { id: debtor.CompanyDebtorSetting.id } : {}),
+            ...(debtor?.id ? { companyDebtorId: debtor.id } : {}),
             debtorGroupId: resolvedGroupId,
             debtorSubGroupId: data.debtorSubGroup,
             onHold: data.onHold,
