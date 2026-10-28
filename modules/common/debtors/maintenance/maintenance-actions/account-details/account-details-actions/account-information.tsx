@@ -174,8 +174,7 @@ const AccountInformation = ({
         const createExtras = createExtrasRef?.current;
 
         return {
-            debtorId: record.id,
-            id: record.id,
+            ...(debtor?.id ? { debtorId: record.id, id: record.id } : {}),
             timezone: record.timezone,
             domainId: record.domainId,
             companyId: record.companyId,
