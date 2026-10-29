@@ -23,6 +23,8 @@ interface ProductSelectionProps {
     onClose: () => void;
     onSelectProduct: (product: StockDetails, companyStockPrice: CartItemPricingType | null) => void;
     companyDebtorId?: string | null;
+    // When set, the products list is filtered to this warehouse.
+    warehouseId?: string;
     // onSelectSerialNumber?: (serialNumber: SerialNumber, selectedProductForSerialNumber: StockDetails) => void;
     // isSerialNumberOpen?: boolean;
     // setIsSerialNumberOpen?: Dispatch<SetStateAction<boolean>>;
@@ -41,6 +43,7 @@ export function ProductSelection({
     onClose,
     onSelectProduct,
     companyDebtorId = null,
+    warehouseId,
     // isSerialNumberOpen,
     // setIsSerialNumberOpen,
     // onSelectSerialNumber,
@@ -113,6 +116,7 @@ export function ProductSelection({
               ...(isGRV ? {} : { pricing: true }),
               ...(isReportToItem ? { isReportToItem: false } : {}),
               ...(companyDebtorId ? { companyCreditorId: companyDebtorId } : {}),
+              ...(warehouseId ? { warehouseId } : {}),
           })
         : useCompanyStockDetailsOffline(isOnline);
 

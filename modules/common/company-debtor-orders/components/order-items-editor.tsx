@@ -13,6 +13,7 @@ interface OrderItemsEditorProps {
     items: CompanyDebtorOrderItem[];
     onChange: (items: CompanyDebtorOrderItem[]) => void;
     companyDebtorId?: string;
+    warehouseId?: string;
     skipDebtorProductFilter?: boolean;
     readonly?: boolean;
     showRejected?: boolean;
@@ -22,6 +23,7 @@ const OrderItemsEditor = ({
     items,
     onChange,
     companyDebtorId,
+    warehouseId,
     skipDebtorProductFilter = false,
     readonly = false,
     showRejected = false,
@@ -149,32 +151,41 @@ const OrderItemsEditor = ({
                 </TableBody>
             </Table>
 
-            <ProductSelection
-                isOpen={isItemDialogOpen}
-                onClose={() => setIsItemDialogOpen(false)}
-                companyDebtorId={skipDebtorProductFilter ? null : companyDebtorId}
-                isOnline={isOnline}
-                onSelectProduct={(product, price) => {
-                    const unitPrice = price ? price.priceInclusive || price.priceExclusive : 0;
-                    const existing = items.findIndex((i) => i.companyStockDetailId === product.id);
-                    if (existing !== -1) {
-                        updateItem(existing, { quantity: items[existing].quantity + 1 });
-                    } else {
-                        onChange([
-                            ...items,
-                            {
-                                companyStockDetailId: product.id,
-                                description: product.description,
-                                itemCode: product.itemCode,
-                                quantity: 1,
-                                unitPrice,
-                                lineTotal: unitPrice,
-                            },
-                        ]);
-                    }
-                    setIsItemDialogOpen(false);
-                }}
-            />
+            {/*
+              Mounted only while the dialog is open and keyed on the warehouse, so every
+              time it opens (or the warehouse changes) it starts fresh and the products
+              request is made again with the current warehouseId.
+            */}
+            {isItemDialogOpen && (
+                <ProductSelection
+                    key={warehouseId || 'default'}
+                    isOpen={isItemDialogOpen}
+                    onClose={() => setIsItemDialogOpen(false)}
+                    companyDebtorId={skipDebtorProductFilter ? null : companyDebtorId}
+                    warehouseId={warehouseId || undefined}
+                    isOnline={isOnline}
+                    onSelectProduct={(product, price) => {
+                        const unitPrice = price ? price.priceInclusive || price.priceExclusive : 0;
+                        const existing = items.findIndex((i) => i.companyStockDetailId === product.id);
+                        if (existing !== -1) {
+                            updateItem(existing, { quantity: items[existing].quantity + 1 });
+                        } else {
+                            onChange([
+                                ...items,
+                                {
+                                    companyStockDetailId: product.id,
+                                    description: product.description,
+                                    itemCode: product.itemCode,
+                                    quantity: 1,
+                                    unitPrice,
+                                    lineTotal: unitPrice,
+                                },
+                            ]);
+                        }
+                        setIsItemDialogOpen(false);
+                    }}
+                />
+            )}
         </div>
     );
 };
