@@ -702,20 +702,20 @@ const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId, isStoreUser 
 
     return (
         <Dialog open={open} onOpenChange={onClose}>
-            <DialogContent className="sm:max-w-3xl">
-                <DialogHeader>
+            <DialogContent className="w-[95vw] max-w-6xl sm:max-w-6xl">
+                <DialogHeader className="space-y-1">
                     <DialogTitle>Create Company Debtor Order</DialogTitle>
                     <DialogDescription>
                         Reference: <span className="font-mono">{clientDocumentId}</span>. Creating does not reserve
                         inventory.
                     </DialogDescription>
                 </DialogHeader>
-                <div className="space-y-4">
-                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-                        <div>
-                            <div className="text-muted-foreground mb-1 text-sm font-medium">Debtor / Store</div>
+                <div className="space-y-5">
+                    <div className="grid grid-cols-1 gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
+                        <div className="space-y-1.5">
+                            <Label className="text-sm font-medium">Debtor / Store</Label>
                             {isStoreUser && defaultStoreId ? (
-                                <div className="bg-muted flex h-10 items-center rounded-md border px-3 text-sm">
+                                <div className="bg-muted flex h-9 items-center rounded-md border px-3 text-sm">
                                     {stores.find((s) => s.id === defaultStoreId)?.name ||
                                         stores.find((s) => s.id === defaultStoreId)?.tradingAs ||
                                         'My store'}
@@ -730,8 +730,8 @@ const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId, isStoreUser 
                                 />
                             )}
                         </div>
-                        <div>
-                            <div className="text-muted-foreground mb-1 text-sm font-medium">Order Source</div>
+                        <div className="space-y-1.5">
+                            <Label className="text-sm font-medium">Order Source</Label>
                             <SelectPopover
                                 title="Source"
                                 onlyTitle="Select source"
@@ -740,7 +740,7 @@ const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId, isStoreUser 
                                 onSelect={(value) => setSource(String(value || 'MANUAL'))}
                             />
                         </div>
-                        <div>
+                        <div className="space-y-1.5">
                             <Label className="text-sm font-medium">Destination Warehouse</Label>
                             <SelectPopover
                                 title="Warehouse"
@@ -753,20 +753,20 @@ const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId, isStoreUser 
                                 onSelect={(value) => setWarehouseId(String(value || ''))}
                             />
                         </div>
-                        <div>
+                        <div className="space-y-1.5">
                             <Label className="text-sm font-medium">Requested Delivery Date</Label>
                             <Input
                                 type="date"
-                                className="mt-1"
+                                className="h-9"
                                 value={date}
                                 onChange={(e) => setDate(e.target.value)}
                             />
                         </div>
                     </div>
-                    <div>
+                    <div className="space-y-1.5">
                         <Label className="text-sm font-medium">Sales Memo</Label>
                         <Input
-                            className="mt-1"
+                            className="h-9"
                             value={memo}
                             onChange={(e) => setMemo(e.target.value)}
                             placeholder="Optional"
@@ -848,8 +848,8 @@ const UpdateOrderDialog = ({ record, onClose }: { record: CompanyDebtorOrder; on
 
     return (
         <Dialog open onOpenChange={onClose}>
-            <DialogContent className="sm:max-w-3xl">
-                <DialogHeader>
+            <DialogContent className="w-[95vw] max-w-5xl">
+                <DialogHeader className="space-y-1">
                     <DialogTitle>Edit Company Debtor Order</DialogTitle>
                     <DialogDescription>
                         Reference: <span className="font-mono">{liveOrder.clientDocumentId || '—'}</span> • v{version} →
@@ -857,28 +857,28 @@ const UpdateOrderDialog = ({ record, onClose }: { record: CompanyDebtorOrder; on
                     </DialogDescription>
                 </DialogHeader>
                 <PageLoader isLoading={isLoading}>
-                    <div className="space-y-4">
-                        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                            <div>
+                    <div className="space-y-5">
+                        <div className="grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-2">
+                            <div className="space-y-1.5">
                                 <Label className="text-sm font-medium">Debtor / Store</Label>
-                                <div className="bg-muted mt-1 flex h-10 items-center rounded-md border px-3 text-sm">
+                                <div className="bg-muted flex h-9 items-center rounded-md border px-3 text-sm">
                                     {storeName}
                                 </div>
                             </div>
-                            <div>
+                            <div className="space-y-1.5">
                                 <Label className="text-sm font-medium">Requested Delivery Date</Label>
                                 <Input
                                     type="date"
-                                    className="mt-1"
+                                    className="h-9"
                                     value={date}
                                     onChange={(e) => setDate(e.target.value)}
                                 />
                             </div>
                         </div>
-                        <div>
+                        <div className="space-y-1.5">
                             <Label className="text-sm font-medium">Sales Memo</Label>
                             <Input
-                                className="mt-1"
+                                className="h-9"
                                 value={memo}
                                 onChange={(e) => setMemo(e.target.value)}
                                 placeholder="Optional"
