@@ -472,6 +472,29 @@ export const apiUrls = {
             method: 'post',
         },
     },
+    // Creditor Groups master
+    companyCreditorGroup: {
+        create: {
+            url: '/api/company/companyCreditorGroups/create',
+            method: 'post',
+        },
+        list: {
+            url: '/api/company/companyCreditorGroups/all',
+            method: 'post',
+        },
+        get: {
+            url: '/api/company/companyCreditorGroups/get',
+            method: 'post',
+        },
+        update: {
+            url: '/api/company/companyCreditorGroups/update',
+            method: 'post',
+        },
+        delete: {
+            url: '/api/company/companyCreditorGroups/delete',
+            method: 'post',
+        },
+    },
     debtorReceipts: {
         list: {
             url: '/api/company/debtorReceipts/all',
