@@ -1,5 +1,5 @@
 import { useForm, Controller } from 'react-hook-form';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import { CompanyCreditorBankingInfo, UpdatedCompanyCreditor } from '@/types/creditor.types';
-import { useUpdateCreditorFn } from '@/api-queries/creditor';
+import { useCreditorList, useUpdateCreditorFn } from '@/api-queries/creditor';
 import BankAccountTypeSelect from '@/components/custom-components/bank-account-type-select';
 import { toast } from 'sonner';
 import { cleanDataPayload, toNumber } from '@/utils/helpers';
@@ -53,6 +53,9 @@ const PaymentSettings = ({
 }) => {
     const { data: currenciesData } = useGetCurrencies({ limit: 100, offset: 0 });
     const currencies = currenciesData?.data?.rows || [];
+    // Group Account -> /api/company/creditor/all, selected creditor’s id in bankingInfo.groupAccountCreditorId
+    const creditorsQuery = useCreditorList({ limit: 1000, offset: 0 });
+    const allCreditors = useMemo(() => creditorsQuery.data?.data?.rows || [], [creditorsQuery.data]);
     const bankingInfo = creditor?.bankingInfo ?? creditor?.CompanyCreditorBankingInfo;
     const reviewRequired = !!bankingInfo?.reviewRequired;
     // While a review is pending the bank fields are intentionally left blank: the review
@@ -70,7 +73,7 @@ const PaymentSettings = ({
         bankAccountType: asString(source?.bankAccountType),
         currency: asString(source?.currencyId),
         bankProofOfPayment: toBool(source?.bankProofOfPayment),
-        groupAccount: asString(source?.groupAccountId),
+        groupAccount: asString((source as any)?.groupAccountCreditorId ?? source?.groupAccountId),
         insuredCreditLimit: asString(source?.InsuredCreditLimit),
         interestRiskProfile: asString(source?.interesetRiskProfile),
         enforceCreditLimitChecking: !!source?.enforceCreditLimitChecking,
@@ -101,12 +104,12 @@ const PaymentSettings = ({
             bankAccountType: data.bankAccountType,
             bankProofOfPayment: toBool(data.bankProofOfPayment),
             currencyId: data.currency,
-            groupAccountId: data.groupAccount,
+            groupAccountCreditorId: data.groupAccount && data.groupAccount !== 'N/A' ? data.groupAccount : null,
             enforceCreditLimitChecking: data.enforceCreditLimitChecking,
             excludeFromInterest: data.excludeFromInterest,
             InsuredCreditLimit: toNumber(data.insuredCreditLimit),
             interesetRiskProfile: data.interestRiskProfile,
-        });
+        } as any);
 
     // In add mode there is no creditor row to save against yet, so keep the parent's
     // create extras in sync while the user types in this tab.
@@ -331,8 +334,14 @@ const PaymentSettings = ({
                                             </SelectTrigger>
                                             <SelectContent>
                                                 <SelectItem value="N/A">N/A</SelectItem>
-                                                <SelectItem value="Group A">Group A</SelectItem>
-                                                <SelectItem value="Group B">Group B</SelectItem>
+                                                {allCreditors.map((c: any) => (
+                                                    <SelectItem key={c.id} value={c.id}>
+                                                        {c.name || c.accountNumber || c.id}
+                                                    </SelectItem>
+                                                ))}
+                                                {field.value && field.value !== 'N/A' && !allCreditors.some((c: any) => c.id === field.value) && (
+                                                    <SelectItem value={field.value}>{field.value}</SelectItem>
+                                                )}
                                             </SelectContent>
                                         </Select>
                                     )}

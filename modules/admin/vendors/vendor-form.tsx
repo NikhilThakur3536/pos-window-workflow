@@ -122,7 +122,7 @@ const VendorForm = ({ open, editData, onClose }: VendorFormProps) => {
 
                             <div className="flex items-start gap-4">
                                 <Label htmlFor="companyName" className="min-w-[120px] text-sm font-medium">
-                                    Company Name <MandatoryField />
+                                    Company Name
                                 </Label>
                                 <div className="flex-1">
                                     <FormField

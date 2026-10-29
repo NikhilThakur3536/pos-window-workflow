@@ -1,5 +1,5 @@
 import { useForm, Controller } from 'react-hook-form';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -10,18 +10,15 @@ import { UpdatedCompanyCreditor } from '@/types/creditor.types';
 import { useUpdateCreditorFn } from '@/api-queries/creditor';
 import { toast } from 'sonner';
 import { cleanDataPayload } from '@/utils/helpers';
+import { useGetActiveCompanyCreditorGroups, companyCreditorGroupLabel } from '@/api-queries/creditor/company-creditor-group';
 
 interface AdditionalInformationFormData {
     creditorGroup?: string;
-    creditorSubGroup?: string;
     onHold: boolean;
     onHoldDays?: number;
     status?: string;
     expiryDate?: string;
-    defaultPrintLayout?: string;
-    defaultEmailLayout?: string;
     notification?: string;
-    loyaltyAccount?: string;
     emailDocuments: boolean;
     autoEmailInvoices: boolean;
     autoEmailCreditNotes: boolean;
@@ -29,15 +26,12 @@ interface AdditionalInformationFormData {
     requireInvOrderNo: boolean;
     autoDeleteBackOrder: boolean;
     paymentMethod?: string;
-    exportStatus?: string;
     invoiceDisc: number;
     settlementDisc: number;
     applyAsLineDiscount: boolean;
     allowCashSale: boolean;
     sellPrice?: string;
-    ownPriceList?: number;
     defaultSellPrice?: string;
-    normalRep?: number;
 }
 
 const AdditionalInformation = ({
@@ -53,20 +47,23 @@ const AdditionalInformation = ({
     onDraftChange?: (settings: Record<string, unknown>) => void;
     onAccept?: () => void;
 }) => {
+    const creditorGroupsQuery = useGetActiveCompanyCreditorGroups?.();
+    const creditorGroups = useMemo(
+        () => creditorGroupsQuery?.data?.data?.rows || [],
+        [creditorGroupsQuery?.data],
+    );
+    const currentGroupId = creditor?.CompanyCreditorSetting?.creditorGroupId || '';
+
     const { register, handleSubmit, control, reset, watch, getValues } = useForm<AdditionalInformationFormData>({
         defaultValues: {
             creditorGroup: creditor?.CompanyCreditorSetting?.creditorGroupId || '',
-            creditorSubGroup: creditor?.CompanyCreditorSetting?.creditorSubGroupId || '',
             onHold: creditor?.CompanyCreditorSetting?.onHold || false,
             onHoldDays: creditor?.CompanyCreditorSetting?.dormantDays || 0,
             status: creditor?.CompanyCreditorSetting?.status
                 ? String(creditor.CompanyCreditorSetting.status).toUpperCase()
                 : '',
             expiryDate: creditor?.CompanyCreditorSetting?.expiryDate || '',
-            defaultPrintLayout: creditor?.CompanyCreditorSetting?.defaultLayoutId || '',
-            defaultEmailLayout: creditor?.CompanyCreditorSetting?.defaultLayoutId || '',
             notification: creditor?.CompanyCreditorSetting?.smsRecipient || '',
-            loyaltyAccount: '',
             emailDocuments: creditor?.CompanyCreditorSetting?.emailDocuments || false,
             autoEmailInvoices: false,
             autoEmailCreditNotes: true,
@@ -74,15 +71,12 @@ const AdditionalInformation = ({
             requireInvOrderNo: creditor?.CompanyCreditorSetting?.requireGRVOrder || false,
             autoDeleteBackOrder: creditor?.CompanyCreditorSetting?.autoDeleteBackOrder || false,
             paymentMethod: creditor?.CompanyCreditorSetting?.paymentMethod || '',
-            exportStatus: '',
             invoiceDisc: creditor?.CompanyCreditorSetting?.rebatePercentage || 0,
             settlementDisc: creditor?.CompanyCreditorSetting?.settlementDiscountPercentage || 0,
             applyAsLineDiscount: true,
             allowCashSale: false,
             sellPrice: 'Own pricelist',
-            ownPriceList: 0,
             defaultSellPrice: 'Retail Price',
-            normalRep: 0,
         },
     });
 
@@ -105,12 +99,61 @@ const AdditionalInformation = ({
         return () => subscription.unsubscribe();
     }, [createMode, onDraftChange]);
 
+    useEffect(() => {
+        if (creditor) {
+            reset({
+                creditorGroup: creditor?.CompanyCreditorSetting?.creditorGroupId || '',
+                onHold: creditor?.CompanyCreditorSetting?.onHold || false,
+                onHoldDays: creditor?.CompanyCreditorSetting?.dormantDays || 0,
+                status: creditor?.CompanyCreditorSetting?.status
+                    ? String(creditor.CompanyCreditorSetting.status).toUpperCase()
+                    : '',
+                expiryDate: creditor?.CompanyCreditorSetting?.expiryDate || '',
+                notification: creditor?.CompanyCreditorSetting?.smsRecipient || '',
+                emailDocuments: creditor?.CompanyCreditorSetting?.emailDocuments || false,
+                autoEmailInvoices: false,
+                autoEmailCreditNotes: true,
+                smsMarketing: false,
+                requireInvOrderNo: creditor?.CompanyCreditorSetting?.requireGRVOrder || false,
+                autoDeleteBackOrder: creditor?.CompanyCreditorSetting?.autoDeleteBackOrder || false,
+                paymentMethod: creditor?.CompanyCreditorSetting?.paymentMethod || '',
+                invoiceDisc: creditor?.CompanyCreditorSetting?.rebatePercentage || 0,
+                settlementDisc: creditor?.CompanyCreditorSetting?.settlementDiscountPercentage || 0,
+                applyAsLineDiscount: true,
+                allowCashSale: false,
+                sellPrice: 'Own pricelist',
+                defaultSellPrice: 'Retail Price',
+            });
+        }
+    }, [creditor?.id]);
+
     const onSubmit = (data: AdditionalInformationFormData) => {
         if (creditor) {
-            const settings = {
-                ...data,
+            const resolvedGroupId = !data.creditorGroup || data.creditorGroup === '__none__' || data.creditorGroup === 'No Group' ? null : data.creditorGroup;
+            const settings = cleanDataPayload({
+                ...(creditor?.CompanyCreditorSetting ?? {}),
+                ...(creditor?.CompanyCreditorSetting?.id ? { id: creditor.CompanyCreditorSetting.id } : {}),
+                ...(creditor?.id ? { companyCreditorId: creditor.id } : {}),
+                creditorGroupId: resolvedGroupId,
+                onHold: data.onHold,
+                dormantDays: data.onHoldDays,
                 status: data.status ? String(data.status).toUpperCase() : data.status,
-            };
+                expiryDate: data.expiryDate,
+                smsRecipient: data.notification,
+                autoEmailInvoice: data.autoEmailInvoices,
+                autoEmailCreditNote: data.autoEmailCreditNotes,
+                smsMarketing: data.smsMarketing,
+                requireGRVOrder: data.requireInvOrderNo,
+                emailDocuments: data.emailDocuments,
+                autoDeleteBackOrder: data.autoDeleteBackOrder,
+                paymentMethod: data.paymentMethod,
+                allowCashSale: data.allowCashSale,
+                applyAsLineDiscount: data.applyAsLineDiscount,
+                defaultSellPrice: data.defaultSellPrice,
+                rebatePercentage: data.invoiceDisc,
+                settlementDiscountPercentage: data.settlementDisc,
+                sellPrice: data.sellPrice,
+            });
             // Banking is owned by the Payment Settings tab: never send its row id or
             // ownership columns from this tab.
             const {
@@ -171,22 +214,21 @@ const AdditionalInformation = ({
                                                 <SelectValue placeholder="Select creditor group" />
                                             </SelectTrigger>
                                             <SelectContent>
-                                                <SelectItem value="No Group">No Group</SelectItem>
-                                                <SelectItem value="Group A">Group A</SelectItem>
-                                                <SelectItem value="Group B">Group B</SelectItem>
+                                                <SelectItem value="__none__">No Group</SelectItem>
+                                                {creditorGroups.map((group: any) => (
+                                                    <SelectItem key={group.id} value={group.id}>
+                                                        {companyCreditorGroupLabel?.(group) || group.groupId || group.description || group.id}
+                                                    </SelectItem>
+                                                ))}
+                                                {currentGroupId &&
+                                                    !creditorGroups.some((group: any) => group.id === currentGroupId) && (
+                                                        <SelectItem value={currentGroupId}>
+                                                            {(companyCreditorGroupLabel?.({ id: currentGroupId } as any) || currentGroupId)} (inactive group)
+                                                        </SelectItem>
+                                                    )}
                                             </SelectContent>
                                         </Select>
                                     )}
-                                />
-                            </div>
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="creditorSubGroup" className="text-sm">
-                                    Creditor Sub Group
-                                </Label>
-                                <Input
-                                    id="creditorSubGroup"
-                                    {...register('creditorSubGroup')}
-                                    className="col-span-2 h-8"
                                 />
                             </div>
                             <div className="grid grid-cols-3 items-center gap-2">
@@ -241,46 +283,6 @@ const AdditionalInformation = ({
                                 />
                             </div>
                             <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="defaultPrintLayout" className="text-sm">
-                                    Default Print Layout
-                                </Label>
-                                <Controller
-                                    name="defaultPrintLayout"
-                                    control={control}
-                                    render={({ field }) => (
-                                        <Select onValueChange={field.onChange} value={field.value}>
-                                            <SelectTrigger className="col-span-2 h-8 w-full">
-                                                <SelectValue placeholder="Select layout" />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value="Layout 1">Layout 1</SelectItem>
-                                                <SelectItem value="Layout 2">Layout 2</SelectItem>
-                                            </SelectContent>
-                                        </Select>
-                                    )}
-                                />
-                            </div>
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="defaultEmailLayout" className="text-sm">
-                                    Default Email Layout
-                                </Label>
-                                <Controller
-                                    name="defaultEmailLayout"
-                                    control={control}
-                                    render={({ field }) => (
-                                        <Select onValueChange={field.onChange} value={field.value}>
-                                            <SelectTrigger className="col-span-2 h-8 w-full">
-                                                <SelectValue placeholder="Select layout" />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value="Layout 1">Layout 1</SelectItem>
-                                                <SelectItem value="Layout 2">Layout 2</SelectItem>
-                                            </SelectContent>
-                                        </Select>
-                                    )}
-                                />
-                            </div>
-                            <div className="grid grid-cols-3 items-center gap-2">
                                 <Label htmlFor="notification" className="text-sm">
                                     Notification
                                 </Label>
@@ -299,12 +301,6 @@ const AdditionalInformation = ({
                                         </Select>
                                     )}
                                 />
-                            </div>
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="loyaltyAccount" className="text-sm">
-                                    Loyalty Account
-                                </Label>
-                                <Input id="loyaltyAccount" {...register('loyaltyAccount')} className="col-span-2 h-8" />
                             </div>
                             <div className="grid grid-cols-3 items-center gap-2">
                                 <Label className="text-sm">E-Mail Documents</Label>
@@ -410,12 +406,7 @@ const AdditionalInformation = ({
                                     )}
                                 />
                             </div>
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="exportStatus" className="text-sm">
-                                    Export Status
-                                </Label>
-                                <Input id="exportStatus" {...register('exportStatus')} className="col-span-2 h-8" />
-                            </div>
+
                             <div className="grid grid-cols-3 items-center gap-2">
                                 <Label htmlFor="invoiceDisc" className="text-sm">
                                     Invoice Disc%
@@ -485,17 +476,6 @@ const AdditionalInformation = ({
                                 />
                             </div>
                             <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="ownPriceList" className="text-sm">
-                                    Own Price List
-                                </Label>
-                                <Input
-                                    id="ownPriceList"
-                                    type="number"
-                                    {...register('ownPriceList', { valueAsNumber: true })}
-                                    className="col-span-2 h-8"
-                                />
-                            </div>
-                            <div className="grid grid-cols-3 items-center gap-2">
                                 <Label htmlFor="defaultSellPrice" className="text-sm">
                                     Default Sell Price
                                 </Label>
@@ -513,17 +493,6 @@ const AdditionalInformation = ({
                                             </SelectContent>
                                         </Select>
                                     )}
-                                />
-                            </div>
-                            <div className="grid grid-cols-3 items-center gap-2">
-                                <Label htmlFor="normalRep" className="text-sm">
-                                    Normal Rep
-                                </Label>
-                                <Input
-                                    id="normalRep"
-                                    type="number"
-                                    {...register('normalRep', { valueAsNumber: true })}
-                                    className="col-span-2 h-8"
                                 />
                             </div>
                         </CardContent>

@@ -1,5 +1,5 @@
 import { useForm, Controller } from 'react-hook-form';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -9,7 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import AcceptHintActions from '@/components/custom-components/accept-hints-actions';
 import { CompanyDebtor, CompanyDebtorBankingInfo } from '@/types/creditor.types';
-import { useUpdateDebtorFn } from '@/api-queries/debtor';
+import { useDebtorList, useUpdateDebtorFn } from '@/api-queries/debtor';
 import { cleanDataPayload, toNumber } from '@/utils/helpers';
 import BankAccountTypeSelect from '@/components/custom-components/bank-account-type-select';
 import { toast } from 'sonner';
@@ -53,6 +53,12 @@ const PaymentSettings = ({
 }) => {
     const { data: currenciesData } = useGetCurrencies({ limit: 100, offset: 0 });
     const currencies = currenciesData?.data?.rows || [];
+    // Group Account -> POST /api/company/debtor/all, send selected debtor’s id in bankingInfo.groupAccountDebtorId
+    const debtorsQuery = useDebtorList({ limit: 1000, offset: 0 });
+    const allDebtors = useMemo(
+        () => debtorsQuery.data?.data?.rows || [],
+        [debtorsQuery.data],
+    );
     const bankingInfo = debtor?.bankingInfo ?? debtor?.CompanyDebtorBankingInfo;
     const reviewRequired = !!bankingInfo?.reviewRequired;
     // While a review is pending the bank fields are intentionally left blank: the review
@@ -329,8 +335,14 @@ const PaymentSettings = ({
                                             </SelectTrigger>
                                             <SelectContent>
                                                 <SelectItem value="N/A">N/A</SelectItem>
-                                                <SelectItem value="Group A">Group A</SelectItem>
-                                                <SelectItem value="Group B">Group B</SelectItem>
+                                                {allDebtors.map((d: any) => (
+                                                    <SelectItem key={d.id} value={d.id}>
+                                                        {d.name || d.accountNumber || d.id}
+                                                    </SelectItem>
+                                                ))}
+                                                {field.value && field.value !== 'N/A' && !allDebtors.some((d: any) => d.id === field.value) && (
+                                                    <SelectItem value={field.value}>{field.value}</SelectItem>
+                                                )}
                                             </SelectContent>
                                         </Select>
                                     )}
