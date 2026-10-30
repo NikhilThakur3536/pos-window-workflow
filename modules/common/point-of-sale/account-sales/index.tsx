@@ -2447,7 +2447,11 @@ const AccountSales = () => {
         [applyDispositionToLine],
     );
 
-    const handleSelectProduct = async (product: StockDetails, companyStockPrice: CartItemPricingType | null) => {
+    const handleSelectProduct = async (
+        product: StockDetails,
+        companyStockPrice: CartItemPricingType | null,
+        scannedBaseQuantity = 1,
+    ) => {
         if (!companyStockPrice) {
             toast.error('Invalid pricing! Please choose another product.');
             return;
@@ -2456,6 +2460,11 @@ const AccountSales = () => {
         setIsProductSelectionOpen(false);
         setScannedBarcode('');
 
+        // A package barcode resolves to the converted base quantity (e.g. one SHRINK scan
+        // -> 6 base units). A pack SKU stays at one selling unit because its own conversion
+        // already deducts the base units.
+        const quantityToAdd = Math.max(1, Number(scannedBaseQuantity) || 1);
+
         const currentItems = cartItemsRef.current;
         const existingItemIndex = currentItems.findIndex(
             (item) => item.id === product.id && !item.selectedSerialNumber,
@@ -2463,7 +2472,7 @@ const AccountSales = () => {
 
         if (existingItemIndex !== -1) {
             const existingItem = currentItems[existingItemIndex];
-            handleCartQuantityChange(existingItem.id, 1, existingItem.selectedSerialNumber);
+            handleCartQuantityChange(existingItem.id, quantityToAdd, existingItem.selectedSerialNumber);
             return;
         }
 
@@ -2475,13 +2484,13 @@ const AccountSales = () => {
             const result = await getApplicableDiscount({
                 companyDebtorId,
                 companyStockDetailId: product.id,
-                quantity: 1,
+                quantity: quantityToAdd,
             });
             discountPercentage = result?.data?.discountPercent || 0;
         }
 
-        const discountAmount = inclusiveUnitPrice * (discountPercentage / 100);
-        const lineTotal = inclusiveUnitPrice * 1 - discountAmount;
+        const discountAmount = inclusiveUnitPrice * (discountPercentage / 100) * quantityToAdd;
+        const lineTotal = inclusiveUnitPrice * quantityToAdd - discountAmount;
 
         if (discountAmount) {
             toast.success(
@@ -2494,13 +2503,13 @@ const AccountSales = () => {
         // allocation on the line, so no NST lookup happens for an ordinary product.
         const newCartItem: AccountSaleCartItem = {
             ...product,
-            quantity: 1,
+            quantity: quantityToAdd,
             discount: discountAmount || 0,
             manualDiscountType: 'AMOUNT',
             manualDiscountAmount: 0,
             discountPercentage: 0,
             unitPrice: inclusiveUnitPrice,
-            lineTotal: inclusiveUnitPrice * 1 - (discountAmount || 0),
+            lineTotal: inclusiveUnitPrice * quantityToAdd - (discountAmount || 0),
             companyStockPricingId: companyStockPrice?.id,
             companyStockPricingTypeId: companyStockPrice?.companyStockPricingTypeId,
             type: companyStockPrice?.type,
@@ -2626,19 +2635,6 @@ const AccountSales = () => {
             setScannedBarcode('');
             setIsProductSelectionOpen(false);
             void addScannedNSTLine(nstScanId);
-            return;
-        }
-
-        const existingItemIndex = cartItemsRef.current.findIndex(
-            (item) => item.barcode?.toLowerCase() === trimmedBarcode.toLowerCase() && !item.selectedSerialNumber,
-            // setIsProductSelectionOpen(false)
-        );
-
-        if (existingItemIndex !== -1) {
-            const item = cartItemsRef.current[existingItemIndex];
-            handleCartQuantityChange(item.id, 1, item.selectedSerialNumber);
-            setScannedBarcode('');
-            setIsProductSelectionOpen(false);
             return;
         }
 
@@ -4242,6 +4238,7 @@ const AccountSales = () => {
                     onClose={onProductSelectionClose}
                     onSelectProduct={handleSelectProduct}
                     companyDebtorId={companyDebtorId}
+                    warehouseId={authUser?.warehouseId}
                     key={companyDebtorId}
                     isOnline={isOnline}
                     isEmptyStockValidation={true}

@@ -28,6 +28,7 @@ import { useCreditorList } from '@/api-queries/creditor';
 import { useGetWarehouses } from '@/api-queries/warehouse';
 import { useGetCheckingTemplate } from '@/api-queries/company-debtor-orders';
 import { ProductSelection } from '@/modules/common/hoc/product-selection';
+import BarcodeScanner from '@/modules/common/hoc/bar-code-scanner';
 import type { StockDetails } from '@/api-queries/company/stock-details';
 import { useNetworkStore } from '@/stores/network.store';
 import SourceDocumentSelect, { SOURCE_DOCUMENT_LIST_TYPES, toApiSourceDocumentType } from './source-document-select';
@@ -73,14 +74,28 @@ const OpenInvoiceCheckDialog = ({ open, onClose }: OpenInvoiceCheckDialogProps) 
     const [notes, setNotes] = useState('');
     const [items, setItems] = useState<OpenItem[]>([]);
     const [isProductSelectionOpen, setIsProductSelectionOpen] = useState(false);
+    const [scannedBarcode, setScannedBarcode] = useState('');
     const [isPending, setIsPending] = useState(false);
 
     const totalQuantity = useMemo(() => items.reduce((sum, it) => sum + (it.expectedQuantity || 0), 0), [items]);
 
-    const handleSelectProduct = (product: StockDetails) => {
+    const handleSelectProduct = (product: StockDetails, scannedBaseQuantity = 1) => {
         setIsProductSelectionOpen(false);
-        if (items.some((it) => it.companyStockDetailId === product.id)) {
-            toast.error('This item is already on the check.');
+        const quantity = Math.max(1, Number(scannedBaseQuantity) || 1);
+        const existingIndex = items.findIndex((it) => it.companyStockDetailId === product.id);
+        if (existingIndex !== -1) {
+            if (!scannedBarcode) {
+                toast.error('This item is already on the check.');
+                return;
+            }
+            setItems((current) =>
+                current.map((item, index) =>
+                    index === existingIndex
+                        ? { ...item, expectedQuantity: (item.expectedQuantity || 0) + quantity }
+                        : item,
+                ),
+            );
+            setScannedBarcode('');
             return;
         }
         setItems((prev) => [
@@ -89,10 +104,11 @@ const OpenInvoiceCheckDialog = ({ open, onClose }: OpenInvoiceCheckDialogProps) 
                 companyStockDetailId: product.id,
                 itemCode: product.itemCode,
                 description: product.description,
-                expectedQuantity: 1,
+                expectedQuantity: quantity,
                 expectedUnitPrice: 0,
             },
         ]);
+        setScannedBarcode('');
     };
 
     const updateItem = (index: number, patch: Partial<OpenItem>) => {
@@ -541,12 +557,27 @@ const OpenInvoiceCheckDialog = ({ open, onClose }: OpenInvoiceCheckDialogProps) 
             {isProductSelectionOpen && (
                 <ProductSelection
                     isOpen={isProductSelectionOpen}
-                    onClose={() => setIsProductSelectionOpen(false)}
-                    onSelectProduct={(product) => handleSelectProduct(product)}
+                    onClose={() => {
+                        setIsProductSelectionOpen(false);
+                        setScannedBarcode('');
+                    }}
+                    onSelectProduct={(product, _price, scannedBaseQuantity) =>
+                        handleSelectProduct(product, scannedBaseQuantity)
+                    }
+                    warehouseId={warehouseId || undefined}
                     isOnline={isOnline}
+                    scannedBarcode={scannedBarcode}
+                    setScannedBarcode={setScannedBarcode}
                     isGRV
                 />
             )}
+            <BarcodeScanner
+                onScan={(barcode) => {
+                    setScannedBarcode(String(barcode).trim());
+                    setIsProductSelectionOpen(true);
+                }}
+                active={open}
+            />
         </>
     );
 };

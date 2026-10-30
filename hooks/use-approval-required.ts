@@ -47,12 +47,15 @@ export const isApprovalRequiredError = (error: unknown): ApprovalRequiredInfo | 
 
     // Both the generic security approval and the over-supply approval answer 428.
     // OVER_SUPPLY_APPROVAL_REQUIRED carries a flat payload (approvalRequestId is a
-    // sibling of `code`, not nested under `data`), so both shapes are read.
+    // sibling of `code`, not nested under `data`), so both shapes are read. Some
+    // endpoints answer 428 with only data.approvalRequestId (no code); that is still
+    // an approval-required response, so it is accepted too.
     const code = response?.data?.code;
-    if (code !== 'APPROVAL_REQUIRED' && code !== 'OVER_SUPPLY_APPROVAL_REQUIRED') return null;
-
     const flat = response?.data as unknown as ApprovalRequiredPayload & { code?: string };
     const payload = response?.data?.data ?? flat;
+    const hasApprovalRequestId = !!payload?.approvalRequestId;
+
+    if (code !== 'APPROVAL_REQUIRED' && code !== 'OVER_SUPPLY_APPROVAL_REQUIRED' && !hasApprovalRequestId) return null;
 
     let approvals: ApprovalAction[] = [];
     if (Array.isArray(payload?.approvals) && payload.approvals.length) {

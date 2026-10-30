@@ -74,6 +74,14 @@ const FIELD_KEYS: FIELD_KEYS_TYPE[] = [
     // { key: 'gpPercentFutureCost', label: 'GP % (Future Cost)', type: 'number', disabled: true },
 ];
 
+// Preview result for a single edited price level. Each row is validated separately so the
+// metrics shown belong to the row the operator is editing.
+interface RowPolicyCheck {
+    loading: boolean;
+    result?: PricingPolicyValidationResult;
+    error?: string;
+}
+
 function StockPricingWrapper({
     initialData,
     stockId,
@@ -99,19 +107,22 @@ function StockPricingWrapper({
     const update = useUpdateCompanyStockPricing();
     const fn = !!stockId ? update : create;
 
-    // Cost consistency approval state: when the GP policy requires approval the backend
-    // answers HTTP 428 (APPROVAL_REQUIRED) and the exact same save is re-submitted with the
-    // supervisor-granted PRICING_MATRIX_MANAGE token.
+    // Cost consistency approval state:
+    // - /pricingPolicy/validate is a preview; the create/update API makes the final decision.
+    // - a 428 carries data.approvalRequestId, which opens the supervisor/fingerprint dialog.
+    // - the approved retry resends the exact same payload with the X-Approval-Token header.
     const pendingPayloadRef = useRef<any>(null);
+    const approvalRequestedRef = useRef(false);
     const approvalCtl = useApprovalRequired();
 
-    // Cost consistency: the backend is asked to validate as soon as the user enters or
-    // changes a selling price, so the outcome is known before the save is attempted.
+    // Each edited price level is validated separately and its result is kept against that row.
     const validateMutation = useValidatePricingPolicy();
-    const [policyCheck, setPolicyCheck] = useState<PricingPolicyValidationResult | null>(null);
-    const lastPriceRowRef = useRef(0);
-    // Responses can arrive out of order; only the latest request may set the result.
-    const validateSeqRef = useRef(0);
+    const [rowChecks, setRowChecks] = useState<Record<number, RowPolicyCheck>>({});
+    // The reason is hidden and empty on open; it is only requested for an approval.
+    const [reasonRequired, setReasonRequired] = useState(false);
+    const validateTimersRef = useRef<Record<number, ReturnType<typeof setTimeout>>>({});
+    // Responses can arrive out of order; only the latest request for a row may set its result.
+    const validateSeqRef = useRef<Record<number, number>>({});
 
     const costLevelsList = useCompanyStockPricingLevelList({})?.data?.data?.rows;
     const pricingTypesList = useCompanyStockPricingTypeList({})?.data?.data?.rows?.filter((data) =>
@@ -190,42 +201,118 @@ function StockPricingWrapper({
     });
 
     const pricingTypeValues = form.watch('pricingTypes');
-    const priceSignature = (pricingTypeValues || [])
-        .map((row) => `${row?.companyStockPricingTypeId || ''}:${Number(row?.priceExclusive) || 0}`)
-        .join('|');
+    const settingsValues = form.watch('settings');
+    const reasonValue = form.watch('reason');
+
+    // Identifies the exact payload an approval would cover. Any change to a price, a
+    // setting or the reason after a 428 was issued invalidates that request.
+    const approvalSignature = JSON.stringify({
+        pricingTypes: (pricingTypeValues || []).map((row) => ({
+            typeId: row?.companyStockPricingTypeId || '',
+            exclusive: Number(row?.priceExclusive) || 0,
+            inclusive: Number(row?.priceInclusive) || 0,
+            gp: Number(row?.gpPercent) || 0,
+            markup: Number(row?.markupPercent) || 0,
+            enable: !!row?.enable,
+        })),
+        settings: settingsValues,
+        reason: reasonValue || '',
+    });
 
     useEffect(() => {
-        const seq = ++validateSeqRef.current;
+        if (!approvalRequestedRef.current) return;
+        approvalRequestedRef.current = false;
+        pendingPayloadRef.current = null;
+        approvalCtl.closeApproval();
+        setReasonRequired(true);
+        form.setValue('reason', '');
+        toast.info('Pricing changed — a new supervisor approval is required');
+    }, [approvalSignature]);
+
+    // Validate one edited price level at a time. Starting a new check clears that row's
+    // previous result, so a stale "Within Policy" is never shown while the new one runs.
+    const schedulePolicyValidation = (idx: number, priceExclusive: number) => {
         if (!stockId) return;
-        const row = pricingTypeValues?.[lastPriceRowRef.current];
-        const price = Number(row?.priceExclusive) || 0;
-        if (price <= 0) {
-            setPolicyCheck(null);
+
+        const seq = (validateSeqRef.current[idx] || 0) + 1;
+        validateSeqRef.current[idx] = seq;
+
+        if (validateTimersRef.current[idx]) clearTimeout(validateTimersRef.current[idx]);
+
+        if (!(priceExclusive > 0)) {
+            setRowChecks((prev) => {
+                const next = { ...prev };
+                delete next[idx];
+                return next;
+            });
             return;
         }
-        const timer = setTimeout(() => {
+
+        setRowChecks((prev) => ({ ...prev, [idx]: { loading: true } }));
+
+        validateTimersRef.current[idx] = setTimeout(() => {
             validateMutation.mutate(
-                { companyStockDetailId: stockId, priceExclusive: price },
+                { companyStockDetailId: stockId, priceExclusive },
                 {
                     onSuccess: (res) => {
-                        if (seq !== validateSeqRef.current) return;
-                        if (res?.success && res.data) setPolicyCheck(res.data);
+                        if (seq !== validateSeqRef.current[idx]) return;
+                        if (res?.success && res.data) {
+                            setRowChecks((prev) => ({ ...prev, [idx]: { loading: false, result: res.data } }));
+                        } else {
+                            setRowChecks((prev) => ({
+                                ...prev,
+                                [idx]: { loading: false, error: res?.message || 'Validation failed' },
+                            }));
+                        }
                     },
                     // A failed check must not block typing; the save path still reports it.
-                    onError: () => {
-                        if (seq !== validateSeqRef.current) return;
-                        setPolicyCheck(null);
+                    onError: (error: any) => {
+                        if (seq !== validateSeqRef.current[idx]) return;
+                        setRowChecks((prev) => ({
+                            ...prev,
+                            [idx]: {
+                                loading: false,
+                                error: error?.response?.data?.message || 'Validation failed',
+                            },
+                        }));
                     },
                 },
             );
         }, 400);
-        return () => clearTimeout(timer);
-    }, [priceSignature, stockId]);
+    };
+
+    useEffect(
+        () => () => {
+            Object.values(validateTimersRef.current).forEach((timer) => clearTimeout(timer));
+        },
+        [],
+    );
+
+    const rowCheckList = Object.values(rowChecks);
+    const blockedCheck = rowCheckList.find((check) => check.result?.blocked || check.result?.outcome === 'BLOCKED');
+    const approvalRequired = rowCheckList.some(
+        (check) => check.result?.requiresApproval || check.result?.outcome === 'APPROVAL_REQUIRED',
+    );
+
+    useEffect(() => {
+        // Approval required is known from the preview: reveal the reason field now.
+        if (approvalRequired) setReasonRequired(true);
+    }, [approvalRequired]);
 
     function onSubmit(data: CreateStockPricingSchema) {
-        // BLOCKED: do not submit; surface the backend warning from the last validation.
-        if (policyCheck?.outcome === 'BLOCKED') {
-            toast.error(policyCheck.warning || 'This price is blocked by the cost consistency policy');
+        // BLOCKED: do not submit; surface the message from the last validation.
+        if (blockedCheck?.result) {
+            toast.error(blockedCheck.result.warning || 'This price is blocked by the cost consistency policy');
+            return;
+        }
+
+        const reason = String(data.reason || '').trim();
+
+        // Approval is required: prompt for a fresh reason before the update is sent.
+        if (approvalRequired && !reason) {
+            setReasonRequired(true);
+            setTimeout(() => form.setFocus('reason'), 50);
+            toast.error('Enter a reason for this price change');
             return;
         }
 
@@ -233,22 +320,30 @@ function StockPricingWrapper({
             ...data,
             timezone: moment.tz.guess(),
         };
+        // No reason is sent for a within-policy or warning-only save.
+        if (reason) payload.reason = reason;
+        else delete payload.reason;
         payload.pricingTypes = data.pricingTypes.filter((item) => item.companyStockPricingTypeId);
         submitPayload(payload);
     }
 
     // Company stock pricing runs the same cost consistency validation as pricingPolicy/validate.
-    // WITHIN_POLICY / WARNING saves normally; the pricing security action PRICING_MATRIX_MANAGE
-    // answers HTTP 428 when approval is required. The supervisor approval is then completed
-    // through the approvals dialog and the exact same payload is re-submitted with
-    // approvalTokens: { PRICING_MATRIX_MANAGE: <approvalToken> }. No overrideCostPolicy /
-    // approvalReference bypass is sent.
-    function submitPayload(payload: any) {
-        fn.mutate(payload, {
+    // WITHIN_POLICY / WARNING save normally. When the update answers HTTP 428 the approval
+    // request id opens the supervisor dialog, and the identical payload is retried with the
+    // granted token in the X-Approval-Token header.
+    function submitPayload(payload: any, approvalToken?: string) {
+        approvalRequestedRef.current = false;
+
+        const request = approvalToken ? { ...payload, approvalToken } : payload;
+
+        fn.mutate(request, {
             onSuccess: (res: any) => {
+                approvalRequestedRef.current = false;
+                pendingPayloadRef.current = null;
+
                 if (res?.success) {
                     toast.success(`Stock pricing ${stockId ? 'updated' : 'created'} successfully`);
-                    setPolicyCheck(null);
+                    setRowChecks({});
                     form.reset();
                     onClose();
                     return;
@@ -266,22 +361,40 @@ function StockPricingWrapper({
             onError: (error: any) => {
                 const approvalInfo = isApprovalRequiredError(error);
                 if (approvalInfo) {
+                    // The update may discover the approval requirement only at save time.
+                    // Prompt for the reason first, then resubmit so the approval request
+                    // covers the final payload (including the reason).
+                    const reason = String(payload?.reason || '').trim();
+                    if (!reason) {
+                        pendingPayloadRef.current = null;
+                        approvalRequestedRef.current = false;
+                        setReasonRequired(true);
+                        setTimeout(() => form.setFocus('reason'), 50);
+                        toast.error('Enter a reason for this price change');
+                        return;
+                    }
+
                     pendingPayloadRef.current = payload;
+                    approvalRequestedRef.current = true;
                     approvalCtl.setApproval({ ...approvalInfo, actionLabel: 'Manage Pricing Matrix' });
                     return;
                 }
+
+                pendingPayloadRef.current = null;
+                approvalRequestedRef.current = false;
                 toast.error(error?.response?.data?.message || 'Internal Server Error!');
             },
         });
     }
 
-    // Supervisor approved the PRICING_MATRIX_MANAGE request; re-submit the identical pricing
-    // payload carrying the granted approval token keyed by the action code.
-    const handleApproved = (_token: string, tokens?: Record<string, string>) => {
+    // Supervisor approved the request; retry the exact same update payload, this time with
+    // the granted token. Success is only shown once that update actually succeeds.
+    const handleApproved = (token: string, tokens?: Record<string, string>) => {
         const payload = pendingPayloadRef.current;
+        const approvalToken = token || Object.values(tokens || {})[0];
         approvalCtl.closeApproval();
-        if (!payload) return;
-        submitPayload({ ...payload, approvalTokens: tokens });
+        if (!payload || !approvalToken) return;
+        submitPayload(payload, approvalToken);
     };
 
     const handleShowHints = () => {
@@ -322,8 +435,11 @@ function StockPricingWrapper({
                                 </tr>
                             </thead>
                             <tbody>
-                                {pricingTypes.fields.map((field, idx) => (
-                                    <tr key={field.id} className="even:bg-gray-50">
+                                {pricingTypes.fields.map((field, idx) => {
+                                    const check = rowChecks[idx];
+                                    return (
+                                        <Fragment key={field.id}>
+                                            <tr className="even:bg-gray-50">
                                         <td className="border p-2 text-center font-semibold">{idx + 1}</td>
                                         <td className="border p-2 text-center font-semibold">
                                             {pricingTypesList && (
@@ -363,9 +479,9 @@ function StockPricingWrapper({
                                                                         const value =
                                                                             parseFloat(e.target.value) || 0;
                                                                         field.onChange(value);
-                                                                        // Any price-bearing edit re-runs the cost
-                                                                        // consistency check for this row.
-                                                                        lastPriceRowRef.current = idx;
+                                                                        // Any price-bearing edit re-runs the
+                                                                        // cost consistency check for this row.
+                                                                        let nextExclusive = 0;
 
 
                                                                             const latestCost =
@@ -383,6 +499,8 @@ function StockPricingWrapper({
                                                                             if (col.key === 'priceInclusive') {
                                                                                 const priceExclusive =
                                                                                     value / (1 + taxRate);
+                                                                                nextExclusive =
+                                                                                    +priceExclusive.toFixed(2);
 
                                                                                 const gpPercent = calculateGpPercent(
                                                                                     value,
@@ -431,6 +549,7 @@ function StockPricingWrapper({
                                                                                 //     ),
                                                                                 // );
                                                                             } else if (col.key === 'priceExclusive') {
+                                                                                nextExclusive = value;
                                                                                 const priceInclusive =
                                                                                     value * (1 + taxRate);
 
@@ -459,6 +578,10 @@ function StockPricingWrapper({
                                                                                     value,
                                                                                     latestCost,
                                                                                 );
+                                                                                nextExclusive =
+                                                                                    +(newPrice / (1 + taxRate)).toFixed(
+                                                                                        2,
+                                                                                    );
 
                                                                                 form.setValue(
                                                                                     `pricingTypes.${idx}.priceExclusive`,
@@ -509,6 +632,10 @@ function StockPricingWrapper({
                                                                                         value,
                                                                                         latestCost,
                                                                                     );
+                                                                                nextExclusive =
+                                                                                    +(newPrice / (1 + taxRate)).toFixed(
+                                                                                        2,
+                                                                                    );
                                                                                 form.setValue(
                                                                                     `pricingTypes.${idx}.priceInclusive`,
                                                                                     newPrice,
@@ -553,6 +680,10 @@ function StockPricingWrapper({
                                                                                 //     ),
                                                                                 // );
                                                                             }
+                                                                        schedulePolicyValidation(
+                                                                            idx,
+                                                                            nextExclusive,
+                                                                        );
                                                                         }}
                                                                     />
                                                                 )}
@@ -563,89 +694,146 @@ function StockPricingWrapper({
                                                 />
                                             </td>
                                         ))}
-                                    </tr>
-                                ))}
+                                            </tr>
+                                            {check ? (
+                                                <tr>
+                                                    <td
+                                                        colSpan={2 + FIELD_KEYS.length}
+                                                        className="border bg-slate-50 p-2"
+                                                    >
+                                                        {check.loading ? (
+                                                            <div className="text-muted-foreground flex items-center gap-2 text-xs">
+                                                                <Loader2 className="h-3 w-3 animate-spin" />
+                                                                Checking pricing policy…
+                                                            </div>
+                                                        ) : check.result ? (
+                                                            <div className="space-y-2">
+                                                                <div className="flex flex-wrap items-center gap-2">
+                                                                    <span className="text-xs font-semibold tracking-wide uppercase">
+                                                                        Cost Consistency
+                                                                    </span>
+                                                                    <Badge
+                                                                        variant="outline"
+                                                                        className={
+                                                                            OUTCOME_BADGE_CLASS[check.result.outcome]
+                                                                        }
+                                                                    >
+                                                                        {OUTCOME_LABELS[check.result.outcome]}
+                                                                    </Badge>
+                                                                    {check.result.ruleSource && (
+                                                                        <Badge
+                                                                            variant="outline"
+                                                                            className="bg-sky-100 text-sky-800"
+                                                                        >
+                                                                            {
+                                                                                RULE_SOURCE_LABELS[
+                                                                                    check.result.ruleSource
+                                                                                ]
+                                                                            }
+                                                                        </Badge>
+                                                                    )}
+                                                                </div>
+                                                                <div className="grid grid-cols-2 gap-3 text-xs md:grid-cols-4">
+                                                                    <div>
+                                                                        <p className="text-muted-foreground">
+                                                                            Cost Basis
+                                                                        </p>
+                                                                        <p className="font-mono font-semibold">
+                                                                            {check.result.costBasis != null
+                                                                                ? `${currencySymbol} ${Number(check.result.costBasis).toFixed(2)}`
+                                                                                : '—'}
+                                                                        </p>
+                                                                        <p className="text-muted-foreground">
+                                                                            {check.result.costBasisType || '—'}
+                                                                        </p>
+                                                                    </div>
+                                                                    <div>
+                                                                        <p className="text-muted-foreground">
+                                                                            Gross Profit
+                                                                        </p>
+                                                                        <p className="font-mono font-semibold">
+                                                                            {check.result.calculatedGpPercent != null
+                                                                                ? `${Number(check.result.calculatedGpPercent).toFixed(2)}%`
+                                                                                : '—'}
+                                                                        </p>
+                                                                    </div>
+                                                                    <div>
+                                                                        <p className="text-muted-foreground">
+                                                                            Markup
+                                                                        </p>
+                                                                        <p className="font-mono font-semibold">
+                                                                            {check.result.calculatedMarkupPercent != null
+                                                                                ? `${Number(check.result.calculatedMarkupPercent).toFixed(2)}%`
+                                                                                : '—'}
+                                                                        </p>
+                                                                    </div>
+                                                                    <div>
+                                                                        <p className="text-muted-foreground">
+                                                                            Variance From Target
+                                                                        </p>
+                                                                        <p className="font-mono font-semibold">
+                                                                            {check.result.varianceFromTargetPercent !=
+                                                                            null
+                                                                                ? `${Number(check.result.varianceFromTargetPercent).toFixed(2)}%`
+                                                                                : '—'}
+                                                                        </p>
+                                                                    </div>
+                                                                </div>
+                                                                {check.result.warning && (
+                                                                    <p
+                                                                        className={
+                                                                            check.result.blocked
+                                                                                ? 'text-xs text-red-700'
+                                                                                : 'text-xs text-amber-700'
+                                                                        }
+                                                                    >
+                                                                        {check.result.warning}
+                                                                    </p>
+                                                                )}
+                                                                {(check.result.requiresApproval ||
+                                                                    check.result.outcome ===
+                                                                        'APPROVAL_REQUIRED') && (
+                                                                    <p className="text-xs font-semibold text-orange-700">
+                                                                        Supervisor approval required.
+                                                                    </p>
+                                                                )}
+                                                            </div>
+                                                        ) : (
+                                                            <p className="text-xs text-red-700">
+                                                                {check.error || 'Validation failed for this price.'}
+                                                            </p>
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            ) : null}
+                                        </Fragment>
+                                    );
+                                })}
                             </tbody>
                         </table>
                     </div>
-                    <div className="mt-3">
-                        <Label className="text-xs">
-                            Reason <MandatoryField />
-                        </Label>
-                        <FormField
-                            control={form.control}
-                            name="reason"
-                            render={({ field }) => (
-                                <FormItem className="m-0">
-                                    <FormControl>
-                                        <Textarea
-                                            className="mt-1 text-xs"
-                                            rows={2}
-                                            placeholder="Reason for this price change"
-                                            {...field}
-                                        />
-                                    </FormControl>
-                                    <FormMessage />
-                                </FormItem>
-                            )}
-                        />
-                    </div>
-                    {policyCheck && (
-                        <div className="mt-3 rounded-md border p-3">
-                            <div className="mb-2 flex items-center gap-2">
-                                <span className="text-xs font-semibold uppercase tracking-wide">
-                                    Cost Consistency
-                                </span>
-                                <Badge variant="outline" className={OUTCOME_BADGE_CLASS[policyCheck.outcome]}>
-                                    {OUTCOME_LABELS[policyCheck.outcome]}
-                                </Badge>
-                                {policyCheck.ruleSource && (
-                                    <Badge variant="outline" className="bg-sky-100 text-sky-800">
-                                        {RULE_SOURCE_LABELS[policyCheck.ruleSource]}
-                                    </Badge>
+                    {reasonRequired && (
+                        <div className="mt-3">
+                            <Label className="text-xs">
+                                Reason <MandatoryField />
+                            </Label>
+                            <FormField
+                                control={form.control}
+                                name="reason"
+                                render={({ field }) => (
+                                    <FormItem className="m-0">
+                                        <FormControl>
+                                            <Textarea
+                                                className="mt-1 text-xs"
+                                                rows={2}
+                                                placeholder="Enter reason for this price change."
+                                                {...field}
+                                            />
+                                        </FormControl>
+                                        <FormMessage />
+                                    </FormItem>
                                 )}
-                                {validateMutation.isPending && (
-                                    <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />
-                                )}
-                            </div>
-                            <div className="grid grid-cols-2 gap-3 text-xs md:grid-cols-4">
-                                <div>
-                                    <p className="text-muted-foreground">Cost Basis</p>
-                                    <p className="font-mono font-semibold">
-                                        {policyCheck.costBasis != null
-                                            ? `${currencySymbol} ${Number(policyCheck.costBasis).toFixed(2)}`
-                                            : '—'}
-                                    </p>
-                                    <p className="text-muted-foreground">{policyCheck.costBasisType || '—'}</p>
-                                </div>
-                                <div>
-                                    <p className="text-muted-foreground">Gross Profit</p>
-                                    <p className="font-mono font-semibold">
-                                        {policyCheck.calculatedGpPercent != null
-                                            ? `${Number(policyCheck.calculatedGpPercent).toFixed(2)}%`
-                                            : '—'}
-                                    </p>
-                                </div>
-                                <div>
-                                    <p className="text-muted-foreground">Markup</p>
-                                    <p className="font-mono font-semibold">
-                                        {policyCheck.calculatedMarkupPercent != null
-                                            ? `${Number(policyCheck.calculatedMarkupPercent).toFixed(2)}%`
-                                            : '—'}
-                                    </p>
-                                </div>
-                                <div>
-                                    <p className="text-muted-foreground">Variance From Target</p>
-                                    <p className="font-mono font-semibold">
-                                        {policyCheck.varianceFromTargetPercent != null
-                                            ? `${Number(policyCheck.varianceFromTargetPercent).toFixed(2)}%`
-                                            : '—'}
-                                    </p>
-                                </div>
-                            </div>
-                            {policyCheck.warning && (
-                                <p className="mt-2 text-xs text-amber-700">{policyCheck.warning}</p>
-                            )}
+                            />
                         </div>
                     )}
                     {authUserType === 'COMPANY-DEBTOR-USER' ? null : (

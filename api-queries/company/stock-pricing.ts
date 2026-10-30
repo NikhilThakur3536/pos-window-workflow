@@ -148,8 +148,17 @@ export const useCompanyStockPricingList = (companyStockDetailId: string) => {
     });
 };
 
-export async function createCompanyStockPricing(data: CreateStockPricingSchema) {
-    return (await axiosInstance.post('/api/company/companyStockPricing/create', data)).data;
+export async function createCompanyStockPricing(data: CreateStockPricingSchema & { approvalToken?: string }) {
+    // A supervisor-approved retry resends the identical payload with the token in the
+    // X-Approval-Token header; the token is never part of the pricing payload itself.
+    const { approvalToken, ...payload } = data;
+    return (
+        await axiosInstance.post(
+            '/api/company/companyStockPricing/create',
+            payload,
+            approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : undefined,
+        )
+    ).data;
 }
 
 export const useCreateCompanyStockPricing = () => {
@@ -162,8 +171,16 @@ export const useCreateCompanyStockPricing = () => {
     });
 };
 
-export async function updateCompanyStockPricing(data: UpdateStockPricingSchema) {
-    return (await axiosInstance.post('/api/company/companyStockPricing/update', data)).data;
+export async function updateCompanyStockPricing(data: UpdateStockPricingSchema & { approvalToken?: string }) {
+    // Retried after supervisor approval: same payload, token carried in the header.
+    const { approvalToken, ...payload } = data;
+    return (
+        await axiosInstance.post(
+            '/api/company/companyStockPricing/update',
+            payload,
+            approvalToken ? { headers: { 'X-Approval-Token': approvalToken } } : undefined,
+        )
+    ).data;
 }
 
 export const useUpdateCompanyStockPricing = () => {

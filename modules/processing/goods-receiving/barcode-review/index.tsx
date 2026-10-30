@@ -33,6 +33,7 @@ import {
     ResolveBarcodeAction,
 } from '@/api-queries/goods-receiving/barcode-workflow';
 import { useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
+import { resolveStockBarcode } from '@/api-queries/company-stock-barcodes';
 import { useGetCompanyTaxRates } from '@/api-queries/company-tax-rate-master';
 import { useCompanyStockPricingTypeList } from '@/api-queries/company/stock-pricing-type';
 import { useApprovalRequired, isApprovalRequiredError } from '@/hooks/use-approval-required';
@@ -78,6 +79,7 @@ const GrvBarcodeReviewModule = ({ moduleCode }: GrvBarcodeReviewModuleProps) => 
     // 3078 Scan barcode
     const [barcode, setBarcode] = useState('');
     const scanMut = useScanBarcode();
+    const [isResolving, setIsResolving] = useState(false);
     const [scanResult, setScanResult] = useState<ScanBarcodeResult | null>(null);
 
     // 3079 Add temp item
@@ -150,13 +152,51 @@ const GrvBarcodeReviewModule = ({ moduleCode }: GrvBarcodeReviewModuleProps) => 
     const taxRateList = useGetCompanyTaxRates()?.data?.data?.rows || [];
     const pricingTypeList = useCompanyStockPricingTypeList({})?.data?.data?.rows || [];
 
-    const handleScan = () => {
+    const handleScan = async () => {
         if (!barcode.trim()) {
             toast.error('Enter a barcode to scan');
             return;
         }
+        const code = barcode.trim();
+        const scannedPackageQuantity = packageQty || 1;
+
+        // Product barcodes (including SHRINK/CASE/PALLET package mappings) resolve through
+        // the barcode service first so the converted base quantity is shown. Unmapped
+        // barcodes continue through the GRV scan endpoint below.
+        setIsResolving(true);
+        try {
+            const resolved = await resolveStockBarcode({
+                barcode: code,
+                scannedPackageQuantity,
+                ...(selectedGrv?.warehouseId ? { warehouseId: selectedGrv.warehouseId } : {}),
+            });
+            const data = resolved?.data;
+            if (resolved?.success && data?.companyStockDetailId) {
+                const result: ScanBarcodeResult = {
+                    companyStockDetailId: data.companyStockDetailId,
+                    matchedStockDetailId: data.companyStockDetailId,
+                    packageType: data.packageType,
+                    scannedPackageQuantity: data.scannedPackageQuantity ?? scannedPackageQuantity,
+                    baseQuantityPerScan: data.baseQuantityPerScan,
+                    baseStockQuantity: data.baseStockQuantity,
+                    itemCode: data.itemCode,
+                    description: data.description,
+                    barcode: code,
+                };
+                setScanResult(result);
+                if (result.baseStockQuantity) {
+                    setTempQty(Number(result.baseStockQuantity));
+                }
+                toast.success('Barcode matched to a product');
+                setIsResolving(false);
+                return;
+            }
+        } catch {
+            // Not a mapped barcode; use the GRV scan endpoint.
+        }
+        setIsResolving(false);
         scanMut.mutate(
-            { barcode: barcode.trim(), scannedPackageQuantity: packageQty || 1 },
+            { barcode: code, scannedPackageQuantity },
             {
                 onSuccess: (data) => {
                     if (data?.success) {
@@ -639,9 +679,9 @@ const GrvBarcodeReviewModule = ({ moduleCode }: GrvBarcodeReviewModuleProps) => 
                                                 aria-label="Scanned package quantity"
                                             />
                                         </div>
-                                        <Button className="bg-blue-600 hover:bg-blue-700" onClick={handleScan} disabled={scanMut.isPending}>
+                                        <Button className="bg-blue-600 hover:bg-blue-700" onClick={handleScan} disabled={scanMut.isPending || isResolving}>
                                             <ScanLine className="mr-1 h-4 w-4" />
-                                            {scanMut.isPending ? 'Scanning...' : 'Scan'}
+                                            {scanMut.isPending || isResolving ? 'Scanning...' : 'Scan'}
                                         </Button>
                                     </div>
 

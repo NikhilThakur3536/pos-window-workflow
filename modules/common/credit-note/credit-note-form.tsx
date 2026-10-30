@@ -140,22 +140,38 @@ const CreditNoteForm = ({ onClose }: { onClose: () => void }) => {
         return item.unitPrice * item.quantity - item.discount;
     };
 
-    const handleSelectProduct = (product: StockDetails, companyStockPrice: CartItemPricingType | null) => {
+    const handleSelectProduct = (
+        product: StockDetails,
+        companyStockPrice: CartItemPricingType | null,
+        scannedBaseQuantity = 1,
+    ) => {
         // if (product.hasSerialNumber) {
         //     setIsSerialNumberModalOpen(true);
         // } else {
+
+        if (
+            selectedAccountSale &&
+            !selectedAccountSale.DebtorInvoicingOrderItems?.some(
+                (item) => item.CompanyStockDetail.id === product.id,
+            )
+        ) {
+            toast.error('Credit note items must come from the selected account sale.');
+            return;
+        }
 
         if (!companyStockPrice) {
             toast.error('Invalid pricing! Please choose another product.');
             return;
         }
 
+        const quantity = Math.max(1, Number(scannedBaseQuantity) || 1);
+
         const newCartItem: CreditNoteCartItem = {
             ...product,
-            quantity: 1,
+            quantity,
             discount: 0,
             unitPrice: companyStockPrice?.priceInclusive || 0,
-            lineTotal: companyStockPrice?.priceInclusive || 0,
+            lineTotal: (companyStockPrice?.priceInclusive || 0) * quantity,
             companyStockPricingId: companyStockPrice?.id,
             type: companyStockPrice?.type,
         };

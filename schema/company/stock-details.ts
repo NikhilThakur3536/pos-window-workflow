@@ -184,11 +184,10 @@ export const createStockPricingSchema = z.object({
             overrideCategoryGpPolicy: z.boolean().nullable().optional(),
         })
         .optional(),
-    // Cost consistency approval (PRICING_MATRIX_MANAGE): when the configured GP policy requires
-    // approval the backend answers HTTP 428; the exact same payload is re-submitted with the
-    // supervisor-granted token under approvalTokens. reason is mandatory because the pricing
-    // security action records it.
-    reason: z.string().min(1, 'Reason is required'),
+    // Cost consistency: /pricingPolicy/validate is a preview and the create/update API makes
+    // the final decision. A reason is only required when an approval is needed, so it is
+    // optional here and prompted for by the screen at that point.
+    reason: z.string().optional(),
     approvalTokens: z.record(z.string(), z.string()).optional(),
     timezone: z.string().default('Asia/Kolkata'),
 });

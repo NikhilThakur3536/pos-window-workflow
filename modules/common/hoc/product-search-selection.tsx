@@ -53,6 +53,15 @@ export function ProductSearchSelection({
     const scannedBaseQuantityRef = useRef(1);
     const [internalOpen, setInternalOpen] = useState(false);
     const [isFocused, setIsFocused] = useState(false);
+    const processedBarcodeRef = useRef<string | null>(null);
+    // Package-barcode resolution is done before the product search, so its result is kept
+    // aside until it can be applied as a cart line.
+    const [resolvedScan, setResolvedScan] = useState<{
+        barcode: string;
+        product: StockDetails;
+        quantity: number;
+    } | null>(null);
+    const [resolveSettled, setResolveSettled] = useState<string | null>(null);
 
     const initialFilters = {
         search: scannedBarcode || '',
@@ -119,7 +128,7 @@ export function ProductSearchSelection({
         if (e.key === 'Escape') setPopoverOpen(false);
     };
 
-    const handleSelectAndClose = (product: StockDetails, scannedBaseQuantity = 1) => {
+    const handleSelectAndClose = (product: StockDetails, scannedBaseQuantity = 1, fromPackageScan = false) => {
         if (!product) return;
 
         if (product.itemOnHold) {
@@ -128,7 +137,10 @@ export function ProductSearchSelection({
             return;
         }
 
-        if (storeBilling && isPackSellingUnit(product)) {
+        // A pack/case row selected manually is rejected for store billing so the operator
+        // picks the unit item. A package barcode that resolves to that same pack SKU is
+        // valid: it is sold as one selling unit and the SKU's own conversion applies.
+        if (storeBilling && isPackSellingUnit(product) && !fromPackageScan) {
             setSelectedDefectiveProduct(product);
             setShowPackBlockedDialog(true);
             return;
@@ -222,36 +234,21 @@ export function ProductSearchSelection({
     //     }
     // }, [isLoading, products, scannedBarcode]);
 
+    // Every scanned barcode is resolved through the barcode service first. The product
+    // search is fuzzy and can return an unrelated first row, which previously hid package
+    // barcodes (SHRINK/CASE/PALLET) from the resolve call.
     useEffect(() => {
-        if (isLoading || !scannedBarcode) return;
-
-        if (processedBarcodeRef.current === scannedBarcode) {
+        if (!scannedBarcode) {
+            setResolvedScan(null);
+            setResolveSettled(null);
             return;
         }
+        if (!isOnline) return;
 
-        processedBarcodeRef.current = scannedBarcode;
-        const rows = products?.data?.rows || [];
-
-        if (rows.length) {
-            const exactMatch = rows.find((p) => p.barcode === scannedBarcode) || rows[0];
-
-            console.log('Barcode Match:', scannedBarcode, exactMatch?.itemCode, exactMatch?.barcode);
-
-            handleSelectAndClose(exactMatch);
-            console.log(
-                'Products Returned:',
-                rows.map((p) => ({
-                    itemCode: p.itemCode,
-                    barcode: p.barcode,
-                    stock: p.availableStock ?? p.stockOnHand,
-                })),
-            );
-            return;
-        }
-
-        // Not a product barcode. Try the package-barcode mapping and use the converted
-        // base quantity (e.g. one SHRINK scan -> 6 base units) as the selling quantity.
         let cancelled = false;
+        setResolvedScan(null);
+        setResolveSettled(null);
+
         (async () => {
             try {
                 const resolved = await resolveStockBarcode({
@@ -273,30 +270,54 @@ export function ProductSearchSelection({
                         // units, so submit one selling unit per scan instead of multiplying again.
                         const convertedQty = Number(data.baseStockQuantity ?? data.baseQuantityPerScan ?? 1);
                         const sellingQty = isPackSellingUnit(product) ? 1 : Math.max(1, convertedQty || 1);
-                        handleSelectAndClose(product, sellingQty);
+                        setResolvedScan({ barcode: scannedBarcode, product, quantity: sellingQty });
                         return;
                     }
                 }
             } catch {
-                // Not a package barcode either; show the normal not-found message below.
+                // Not a mapped barcode; fall back to the product search below.
             }
 
-            if (cancelled) return;
-            toast.error('No product found for the matched barcode');
-            setSelectedProduct(null);
-            onClose();
+            if (!cancelled) setResolveSettled(scannedBarcode);
         })();
 
         return () => {
             cancelled = true;
         };
-    }, [isLoading, products, scannedBarcode, warehouseId]);
+    }, [scannedBarcode, warehouseId, isOnline]);
 
+    // Apply the resolved package quantity first; only after resolution settles may the
+    // normal product barcode path use the search results.
     useEffect(() => {
         if (!scannedBarcode) {
             processedBarcodeRef.current = null;
+            return;
         }
-    }, [scannedBarcode]);
+        if (processedBarcodeRef.current === scannedBarcode) return;
+
+        if (resolvedScan?.barcode === scannedBarcode) {
+            processedBarcodeRef.current = scannedBarcode;
+            handleSelectAndClose(resolvedScan.product, resolvedScan.quantity, true);
+            return;
+        }
+
+        if (isOnline && resolveSettled !== scannedBarcode) return;
+        if (isLoading) return;
+
+        processedBarcodeRef.current = scannedBarcode;
+        const rows = products?.data?.rows || [];
+        const exactMatch = rows.find((p) => p.barcode === scannedBarcode);
+        const product = exactMatch;
+
+        if (product) {
+            handleSelectAndClose(product);
+            return;
+        }
+
+        toast.error('No product found for the matched barcode');
+        setSelectedProduct(null);
+        onClose();
+    }, [scannedBarcode, resolvedScan, resolveSettled, isLoading, products, isOnline]);
 
 
     useEffect(() => {
@@ -318,7 +339,6 @@ export function ProductSearchSelection({
 
     const [searchInput, setSearchInput] = useState(filters.search);
     const timerRef = useRef<NodeJS.Timeout | null>(null);
-    const processedBarcodeRef = useRef<string | null>(null);
 
     return (
         <>

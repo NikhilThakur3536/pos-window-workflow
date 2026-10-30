@@ -933,16 +933,23 @@ const GoodsReturnForm = ({ onClose }: { onClose: () => void }) => {
         return item.unitPrice * item.quantity - item.discount;
     };
 
-    const handleSelectProduct = (product: StockDetails) => {
+    const handleSelectProduct = (product: StockDetails, scannedBaseQuantity = 1) => {
         // if (product.hasSerialNumber) {
         //     setIsSerialNumberModalOpen(true);
         // } else {
-        const currentItems = form.getValues('items') || [];
+        const sourceItems = selectedGRV?.[
+            isCompanyDebtor ? 'DebtorGoodsReceivingOrderItems' : 'CreditorGoodsReceivingOrderItems'
+        ];
+        const sourceItem = sourceItems?.find((item) => item.companyStockDetailId === product.id);
+        if (selectedGRV && !sourceItem) {
+            toast.error('Goods return items must come from the selected GRV.');
+            return;
+        }
 
-        const existingItemIndex = currentItems.findIndex((item) => item.companyStockDetailId === product.id);
-        if (existingItemIndex !== -1) {
-            const existingItem = cartItems[existingItemIndex];
-            handleCartQuantityChange(existingItem.id, 1, existingItem.selectedSerialNumber);
+        const quantity = Math.max(1, Number(scannedBaseQuantity) || 1);
+        const existingItem = cartItems.find((item) => item.id === product.id && !item.selectedSerialNumber);
+        if (existingItem) {
+            handleCartQuantityChange(existingItem.id, quantity, existingItem.selectedSerialNumber);
             
             setIsProductSelectionOpen(false);
             setScannedBarcode('');
@@ -954,11 +961,11 @@ const GoodsReturnForm = ({ onClose }: { onClose: () => void }) => {
 
         const newCartItem: GoodsReturnCartItem = {
             ...product,
-            quantity: 1,
+            quantity,
             companyTaxRateId: product.subCategory?.taxRate.id  || product.companyTaxRateId,
             discount: 0,
             unitPrice: latestCost || 0,
-            lineTotal: latestCost || 0,
+            lineTotal: (latestCost || 0) * quantity,
         };
 
         setCartItems((prevItems) => {
@@ -1029,6 +1036,17 @@ const GoodsReturnForm = ({ onClose }: { onClose: () => void }) => {
             prevItems.map((item) => {
                 if (item.id === companyStockDetailId && item.selectedSerialNumber === selectedSerialNumber) {
                     const newQuantity = Math.max(1, item.quantity + delta);
+                    const sourceItems = selectedGRV?.[
+                        isCompanyDebtor ? 'DebtorGoodsReceivingOrderItems' : 'CreditorGoodsReceivingOrderItems'
+                    ];
+                    const sourceItem = sourceItems?.find((source) => source.companyStockDetailId === item.id);
+                    const maxAllowed = sourceItem
+                        ? Number(sourceItem.quantity || 0) + Number(sourceItem.freeStock || 0)
+                        : undefined;
+                    if (selectedGRV && (maxAllowed === undefined || newQuantity > maxAllowed)) {
+                        toast.error('Max limit reached');
+                        return item;
+                    }
                     return {
                         ...item,
                         quantity: newQuantity,

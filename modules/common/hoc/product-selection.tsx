@@ -1,10 +1,13 @@
 import {
     StockDetails,
     StockDetailsQuery,
+    companyStockDetailById,
     useCompanyStockDetailsList,
     useCompanyStockDetailsOffline,
 } from '@/api-queries/company/stock-details';
-import { CartItemPricingType, useGetStockPrices } from '@/api-queries/point-of-sale';
+import { CartItemPricingType, getStockPrices, useGetStockPrices } from '@/api-queries/point-of-sale';
+import { resolveStockBarcode } from '@/api-queries/company-stock-barcodes';
+import { isPackSellingUnit } from '@/utils/selling-unit';
 import ConfirmDialog from '@/components/confirm-dialog';
 import FilterActionButtons from '@/components/custom-components/filter-action-buttons';
 import { ListOnlyTable } from '@/components/list-only-table';
@@ -13,7 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Check, Eye, X } from 'lucide-react';
-import { Dispatch, SetStateAction, useCallback, useEffect, useMemo, useState } from 'react';
+import { Dispatch, SetStateAction, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ProductDetailsDialog } from '../point-of-sale/cash-sales/product-details';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
 import { PageLoader } from '@/components/custom-components/PageLoader';
@@ -21,7 +24,11 @@ import { PageLoader } from '@/components/custom-components/PageLoader';
 interface ProductSelectionProps {
     isOpen: boolean;
     onClose: () => void;
-    onSelectProduct: (product: StockDetails, companyStockPrice: CartItemPricingType | null) => void;
+    onSelectProduct: (
+        product: StockDetails,
+        companyStockPrice: CartItemPricingType | null,
+        scannedBaseQuantity?: number,
+    ) => void;
     companyDebtorId?: string | null;
     // When set, the products list is filtered to this warehouse.
     warehouseId?: string;
@@ -62,6 +69,16 @@ export function ProductSelection({
     };
 
     const [selectedProductInModal, setSelectedProductInModal] = useState<StockDetails | null>(null);
+    const processedBarcodeRef = useRef<string | null>(null);
+    // Every scanned barcode is resolved through the barcode service before the fuzzy
+    // product search, so package barcodes (SHRINK/CASE/PALLET) are not missed.
+    const [resolvedScan, setResolvedScan] = useState<{
+        barcode: string;
+        product: StockDetails;
+        quantity: number;
+        price: CartItemPricingType | null;
+    } | null>(null);
+    const [resolveSettled, setResolveSettled] = useState<string | null>(null);
 
     const {
         filters,
@@ -147,25 +164,107 @@ export function ProductSelection({
         }
     }, [scannedBarcode]);
 
-     useEffect(() => {
-        if (!scannedBarcode) return;
-        if (isLoading) return;
-        console.log('Scanned Barcode:', JSON.stringify(scannedBarcode));
-        console.log('Products from API:', products?.data?.rows);
-        if (products?.data?.rows?.length === 1) {
-            const product = products.data.rows[0];
+    // Resolve the scanned barcode first so package mappings are used even when the fuzzy
+    // product search returns an unrelated row.
+    useEffect(() => {
+        if (!scannedBarcode) {
+            setResolvedScan(null);
+            setResolveSettled(null);
+            return;
+        }
+        if (!isOnline) return;
 
-            const defaultPrice =
-                product.pricingTypes?.find((p) => p.isDefault) ??
-                product.pricingTypes?.[0] ??
-                null;
-            onSelectProduct(product, defaultPrice);
-            console.log('AUTO SELECT PRODUCT:', product);
+        let cancelled = false;
+        setResolvedScan(null);
+        setResolveSettled(null);
 
+        (async () => {
+            try {
+                const resolved = await resolveStockBarcode({
+                    barcode: scannedBarcode,
+                    scannedPackageQuantity: 1,
+                    ...(warehouseId ? { warehouseId } : {}),
+                });
+                if (cancelled) return;
+
+                const data = resolved?.data;
+                if (resolved?.success && data?.companyStockDetailId) {
+                    const byId = await companyStockDetailById(data.companyStockDetailId);
+                    if (cancelled) return;
+
+                    const product = byId?.data;
+                    if (product) {
+                        // baseStockQuantity is already in base units. A pack SKU converts its
+                        // own selling quantity, so it is submitted as one selling unit.
+                        const convertedQty = Number(data.baseStockQuantity ?? data.baseQuantityPerScan ?? 1);
+                        const quantity = isPackSellingUnit(product) ? 1 : Math.max(1, convertedQty || 1);
+
+                        // Price the resolved product exactly like a manually selected one.
+                        let price: CartItemPricingType | null = null;
+                        if (!isGRV) {
+                            try {
+                                const priceRes = await getStockPrices({
+                                    companyStockDetailId: product.id,
+                                    ...(companyDebtorId ? { companyDebtorId } : {}),
+                                });
+                                const priceRows = priceRes?.data?.rows || [];
+                                price =
+                                    priceRows.length > 0 && priceRows[0].pricingTypes.length > 0
+                                        ? priceRows[0].pricingTypes[0]
+                                        : (product.pricingTypes?.find((p) => p.isDefault) ??
+                                          product.pricingTypes?.[0] ??
+                                          null);
+                            } catch {
+                                price = null;
+                            }
+                            if (cancelled) return;
+                        }
+
+                        setResolvedScan({ barcode: scannedBarcode, product, quantity, price });
+                        return;
+                    }
+                }
+            } catch {
+                // Not a mapped barcode; fall back to the product search.
+            }
+
+            if (!cancelled) setResolveSettled(scannedBarcode);
+        })();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [scannedBarcode, warehouseId, isOnline, companyDebtorId, isGRV]);
+
+    useEffect(() => {
+        if (!scannedBarcode) {
+            processedBarcodeRef.current = null;
+            return;
+        }
+        if (processedBarcodeRef.current === scannedBarcode) return;
+
+        if (resolvedScan?.barcode === scannedBarcode) {
+            processedBarcodeRef.current = scannedBarcode;
+            onSelectProduct(resolvedScan.product, isGRV ? null : resolvedScan.price, resolvedScan.quantity);
             setScannedBarcode?.('');
             onClose();
+            return;
         }
-    }, [scannedBarcode, isLoading, products?.data?.rows]);
+
+        if (isOnline && resolveSettled !== scannedBarcode) return;
+        if (isLoading) return;
+
+        processedBarcodeRef.current = scannedBarcode;
+        const rows = products?.data?.rows || [];
+        const product = rows.find((row) => row.barcode === scannedBarcode);
+        if (!product) return;
+
+        const defaultPrice =
+            product.pricingTypes?.find((p) => p.isDefault) ?? product.pricingTypes?.[0] ?? null;
+        onSelectProduct(product, isGRV ? null : defaultPrice);
+        setScannedBarcode?.('');
+        onClose();
+    }, [scannedBarcode, resolvedScan, resolveSettled, isLoading, products?.data?.rows, isOnline, isGRV]);
 
     const { refetch } = useGetStockPrices(
         {

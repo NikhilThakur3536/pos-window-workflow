@@ -1,4 +1,5 @@
-import { StockDetails, useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
+import { StockDetails, companyStockDetailById, useCompanyStockDetailsList } from '@/api-queries/company/stock-details';
+import { resolveStockBarcode } from '@/api-queries/company-stock-barcodes';
 import {
     GoodsReceivingDetails,
     GoodsReceivingSchema,
@@ -1529,7 +1530,7 @@ function ItemsTable({
         void refreshRebatePreview(product.id, latestCost, quantity);
     };
 
-    const handleSelectProduct = async (product: StockDetails) => {
+    const handleSelectProduct = async (product: StockDetails, _price?: unknown, scannedBaseQuantity = 1) => {
         // When a temp line is waiting for LINK, resolve it with the chosen product id
         // (3080/3081) instead of adding a normal GRV line.
         if (linkResolveTarget) {
@@ -1543,7 +1544,7 @@ function ItemsTable({
             setLinkResolveTarget(null);
             return;
         }
-        await addProductToItems(product);
+        await addProductToItems(product, Math.max(1, Number(scannedBaseQuantity) || 1));
     };
 
     // Barcode Scan (3075/3078): known barcode -> add the matched product as a normal GRV
@@ -1561,7 +1562,7 @@ function ItemsTable({
     const [tempQuantity, setTempQuantity] = useState(1);
     const [tempUnitPrice, setTempUnitPrice] = useState('');
 
-    const handleScannedProduct = (barcode: string) => {
+    const handleScannedProduct = async (barcode: string) => {
         if (invoiceLocked) {
             toast.error('Cannot add products — items are locked to the selected supplier invoice');
             return;
@@ -1576,6 +1577,36 @@ function ItemsTable({
             return;
         }
         setIsScanning(true);
+
+        // Product barcodes (including SHRINK/CASE/PALLET package mappings) resolve through
+        // the barcode service first so the converted base quantity is used. Unmapped
+        // barcodes continue through the GRV scan endpoint below.
+        try {
+            const warehouseId = form.getValues('warehouseId');
+            const resolved = await resolveStockBarcode({
+                barcode: code,
+                scannedPackageQuantity: 1,
+                ...(warehouseId ? { warehouseId } : {}),
+            });
+            const resolvedData = resolved?.data;
+            if (resolved?.success && resolvedData?.companyStockDetailId) {
+                const product =
+                    stockList.find((p) => p.id === resolvedData.companyStockDetailId) ||
+                    (await companyStockDetailById(resolvedData.companyStockDetailId))?.data;
+                if (product) {
+                    const quantity =
+                        typeof resolvedData.baseStockQuantity === 'number' && resolvedData.baseStockQuantity > 0
+                            ? resolvedData.baseStockQuantity
+                            : 1;
+                    await addProductToItems(product, quantity);
+                    setIsScanning(false);
+                    return;
+                }
+            }
+        } catch {
+            // Not a mapped barcode; use the GRV scan endpoint.
+        }
+
         scanMut.mutate(
             { barcode: code, scannedPackageQuantity: 1 },
             {
@@ -2028,6 +2059,7 @@ function ItemsTable({
                             onClose={onProductSelectionClose}
                             onSelectProduct={handleSelectProduct}
                             companyDebtorId={companyCreditorId}
+                            warehouseId={form.watch('warehouseId')}
                             key={companyCreditorId}
                             isOnline={isOnline}
                             scannedBarcode={scannedBarcode}

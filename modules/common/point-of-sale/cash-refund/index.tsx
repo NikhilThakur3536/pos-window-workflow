@@ -141,20 +141,37 @@ export default function CashRefundScreen() {
     const { total } = useMemo(() => calculateTotals(), [calculateTotals]);
 
     const handleSelectProductForForm = useCallback(
-        (product: StockDetails | null, companyStockPrice: CartItemPricingType | null) => {
+        (
+            product: StockDetails | null,
+            companyStockPrice: CartItemPricingType | null,
+            scannedBaseQuantity = 1,
+        ) => {
             if (!product || !companyStockPrice) return;
-            const { priceInclusive, priceExclusive } = companyStockPrice;
+            const sourceItem = selectedCashSale?.PosCashSaleOrderItems.find(
+                (item) => item.CompanyStockDetail.id === product.id,
+            );
+            if (selectedCashSale && !sourceItem) {
+                toast.error('Refund items must come from the selected cash sale.');
+                return;
+            }
+            const quantity = Math.max(1, Number(scannedBaseQuantity) || 1);
+            if (sourceItem && quantity > sourceItem.quantity) {
+                toast.error('Refund quantity cannot exceed the original sale quantity.');
+                return;
+            }
+            const selectedPrice = sourceItem?.selectedPricing || companyStockPrice;
+            const { priceInclusive, priceExclusive } = selectedPrice;
             const taxRate = ((priceInclusive - priceExclusive) / priceExclusive) * 100;
 
             setFormProduct(product);
-            setFormQuantity(1);
-            setFormPrice(companyStockPrice);
+            setFormQuantity(quantity);
+            setFormPrice(selectedPrice);
             setFormTaxRate(taxRate || +'0.00');
             setFormComment('');
             setFormLineComment('');
             setScannedBarcode('');
         },
-        [],
+        [selectedCashSale],
     );
 
     const handleAddProductToCart = useCallback(() => {
@@ -165,12 +182,40 @@ export default function CashRefundScreen() {
 
         const quantityToAdd = Math.max(1, formQuantity);
 
+        const sourceItem = selectedCashSale?.PosCashSaleOrderItems.find(
+            (item) => item.CompanyStockDetail.id === formProduct.id,
+        );
+        if (selectedCashSale && !sourceItem) {
+            toast.error('Refund items must come from the selected cash sale.');
+            return;
+        }
+        if (sourceItem && quantityToAdd > sourceItem.quantity) {
+            toast.error('Refund quantity cannot exceed the original sale quantity.');
+            return;
+        }
+
         // if (formProduct.hasSerialNumber) {
         //     setIsSerialNumberModalOpen(true);
         // } else {
 
         const existingItem = cartItems.find((item) => item.id === formProduct.id && !item.selectedSerialNumber);
         if (existingItem) {
+            if (sourceItem) {
+                const sourceTotal = sourceItem.lineTotal || sourceItem.unitPrice * sourceItem.quantity;
+                setCartItems((current) =>
+                    current.map((item) =>
+                        item.posCashSaleOrderItemId === (sourceItem as { id?: string }).id
+                            ? {
+                                  ...item,
+                                  quantity: quantityToAdd,
+                                  lineTotal: sourceTotal * (quantityToAdd / sourceItem.quantity),
+                              }
+                            : item,
+                    ),
+                );
+                setFormProduct(null);
+                return;
+            }
             toast.error(`${existingItem.description} (${existingItem.generalCode}) - already added`);
             return;
         }
@@ -225,6 +270,22 @@ export default function CashRefundScreen() {
         setScannedBarcode(String(barcode));
     };
 
+    const getSourceSaleItem = (item: Pick<CashRefundCartItem, 'id' | 'posCashSaleOrderItemId'>) => {
+        const saleItems = selectedCashSale?.PosCashSaleOrderItems || [];
+        return (
+            saleItems.find((saleItem) => (saleItem as { id?: string }).id === item.posCashSaleOrderItemId) ||
+            saleItems.find((saleItem) => saleItem.CompanyStockDetail.id === item.id)
+        );
+    };
+
+    const getRefundLineTotal = (item: CashRefundCartItem, quantity: number) => {
+        const sourceItem = getSourceSaleItem(item);
+        if (sourceItem && sourceItem.quantity > 0) {
+            return (sourceItem.lineTotal * quantity) / sourceItem.quantity;
+        }
+        return (item.unitPrice || 0) * quantity;
+    };
+
     // On product Selection close
     function onProductSelectionClose() {
         setScannedBarcode('');
@@ -239,14 +300,19 @@ export default function CashRefundScreen() {
                     (serialNumber ? item.selectedSerialNumber === serialNumber : !item.selectedSerialNumber);
                 if (isMatch) {
                     if (isNaN(newQuantity) || newQuantity <= 0) return null;
-                    const newLineTotal = (item?.unitPrice || 0) * newQuantity;
+                    const sourceItem = getSourceSaleItem(item);
+                    if (sourceItem && newQuantity > sourceItem.quantity) {
+                        toast.error('Refund quantity cannot exceed the original sale quantity.');
+                        return item;
+                    }
+                    const newLineTotal = getRefundLineTotal(item, newQuantity);
                     return { ...item, quantity: newQuantity, lineTotal: newLineTotal };
                 }
                 return item;
             })
             .filter(Boolean) as CashRefundCartItem[];
     });
-}, []);
+}, [selectedCashSale]);
 
     const handleCartQuantityChange = useCallback((itemId: string, change: number, serialNumber?: string) => {
         setCartItems((prevItems) => {
@@ -258,14 +324,19 @@ export default function CashRefundScreen() {
                     if (isMatch) {
                         const newQuantity = item.quantity + change;
                         if (newQuantity <= 0) return null;
-                        const newLineTotal = (item?.unitPrice || 0) * newQuantity;
+                        const sourceItem = getSourceSaleItem(item);
+                        if (sourceItem && newQuantity > sourceItem.quantity) {
+                            toast.error('Refund quantity cannot exceed the original sale quantity.');
+                            return item;
+                        }
+                        const newLineTotal = getRefundLineTotal(item, newQuantity);
                         return { ...item, quantity: newQuantity, lineTotal: newLineTotal };
                     }
                     return item;
                 })
                 .filter(Boolean) as CashRefundCartItem[];
         });
-    }, []);
+    }, [selectedCashSale]);
 
     const handleRemoveFromCart = useCallback((itemId: string, serialNumber?: string) => {
         setCartItems((prevItems) => {

@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Trash2 } from 'lucide-react';
 import { ProductSelection } from '../../hoc/product-selection';
+import BarcodeScanner from '../../hoc/bar-code-scanner';
 import { useNetworkStore } from '@/stores/network.store';
 import type { CompanyDebtorOrderItem } from '@/api-queries/company-debtor-orders';
 
@@ -30,6 +31,7 @@ const OrderItemsEditor = ({
 }: OrderItemsEditorProps) => {
     const isOnline = useNetworkStore((state) => state?.online);
     const [isItemDialogOpen, setIsItemDialogOpen] = useState(false);
+    const [scannedBarcode, setScannedBarcode] = useState('');
 
     const updateItem = (index: number, updates: Partial<CompanyDebtorOrderItem>) => {
         const next = items.map((item, i) =>
@@ -164,11 +166,14 @@ const OrderItemsEditor = ({
                     companyDebtorId={skipDebtorProductFilter ? null : companyDebtorId}
                     warehouseId={warehouseId || undefined}
                     isOnline={isOnline}
-                    onSelectProduct={(product, price) => {
+                    scannedBarcode={scannedBarcode}
+                    setScannedBarcode={setScannedBarcode}
+                    onSelectProduct={(product, price, scannedBaseQuantity = 1) => {
                         const unitPrice = price ? price.priceInclusive || price.priceExclusive : 0;
+                        const quantity = Math.max(1, Number(scannedBaseQuantity) || 1);
                         const existing = items.findIndex((i) => i.companyStockDetailId === product.id);
                         if (existing !== -1) {
-                            updateItem(existing, { quantity: items[existing].quantity + 1 });
+                            updateItem(existing, { quantity: items[existing].quantity + quantity });
                         } else {
                             onChange([
                                 ...items,
@@ -176,9 +181,9 @@ const OrderItemsEditor = ({
                                     companyStockDetailId: product.id,
                                     description: product.description,
                                     itemCode: product.itemCode,
-                                    quantity: 1,
+                                    quantity,
                                     unitPrice,
-                                    lineTotal: unitPrice,
+                                    lineTotal: unitPrice * quantity,
                                 },
                             ]);
                         }
@@ -186,6 +191,13 @@ const OrderItemsEditor = ({
                     }}
                 />
             )}
+            <BarcodeScanner
+                onScan={(barcode) => {
+                    setScannedBarcode(String(barcode).trim());
+                    setIsItemDialogOpen(true);
+                }}
+                active={!readonly && !!companyDebtorId}
+            />
         </div>
     );
 };

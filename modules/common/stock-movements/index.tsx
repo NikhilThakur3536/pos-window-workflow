@@ -35,6 +35,9 @@ import {
     type StockMovementType,
 } from '@/api-queries/stock-movements';
 import { getOverSupplyApprovalId, isOverSupplyError } from '@/hooks/use-approval-required';
+import { ProductSelection } from '@/modules/common/hoc/product-selection';
+import BarcodeScanner from '@/modules/common/hoc/bar-code-scanner';
+import { useNetworkStore } from '@/stores/network.store';
 
 interface MovementLine {
     id?: string;
@@ -149,8 +152,11 @@ const StockMovementDialog = ({
     onCreated: () => void;
 }) => {
     const createMutation = useCreateStockMovement();
+    const isOnline = useNetworkStore((state) => state?.online);
     const [warehouseId, setWarehouseId] = useState('');
     const [saleOrderId, setSaleOrderId] = useState('');
+    const [isProductSelectionOpen, setIsProductSelectionOpen] = useState(false);
+    const [scannedBarcode, setScannedBarcode] = useState('');
     const [overrideReason, setOverrideReason] = useState('');
     const [lines, setLines] = useState<MovementLine[]>([]);
     const [pendingApprovalId, setPendingApprovalId] = useState<string | null>(null);
@@ -170,12 +176,36 @@ const StockMovementDialog = ({
     );
     const order = detailRes?.data;
 
+    const handleScannedTransferProduct = (productId: string, scannedBaseQuantity = 1) => {
+        const orderItems = order?.items || order?.salesOrderItems || [];
+        const orderItem = orderItems.find((item) => item.companyStockDetailId === productId);
+        if (!orderItem) {
+            toast.error('Scanned product is not on the selected sales order.');
+            setScannedBarcode('');
+            return;
+        }
+
+        const quantity = Math.max(1, Number(scannedBaseQuantity) || 1);
+        setLines((current) => {
+            const lineIndex = current.findIndex(
+                (line) =>
+                    line.companyStockDetailId === productId && (!orderItem.id || line.id === orderItem.id),
+            );
+            return current.map((line, index) =>
+                index === lineIndex ? { ...line, quantity: line.quantity + quantity } : line,
+            );
+        });
+        setScannedBarcode('');
+    };
+
     const overSupplyQuery = useGetOverSupplyApproval(pendingApprovalId);
 
     useEffect(() => {
         if (!open) return;
         setWarehouseId('');
         setSaleOrderId('');
+        setIsProductSelectionOpen(false);
+        setScannedBarcode('');
         setOverrideReason('');
         setLines([]);
         setPendingApprovalId(null);
@@ -389,6 +419,31 @@ const StockMovementDialog = ({
                         )}
                     </div>
                 </div>
+
+                {isProductSelectionOpen && (
+                    <ProductSelection
+                        isOpen={isProductSelectionOpen}
+                        onClose={() => {
+                            setIsProductSelectionOpen(false);
+                            setScannedBarcode('');
+                        }}
+                        onSelectProduct={(product, _price, scannedBaseQuantity) => {
+                            if (product) handleScannedTransferProduct(product.id, scannedBaseQuantity);
+                        }}
+                        warehouseId={warehouseId || undefined}
+                        isOnline={isOnline}
+                        scannedBarcode={scannedBarcode}
+                        setScannedBarcode={setScannedBarcode}
+                        isGRV
+                    />
+                )}
+                <BarcodeScanner
+                    onScan={(barcode) => {
+                        setScannedBarcode(String(barcode).trim());
+                        setIsProductSelectionOpen(true);
+                    }}
+                    active={open && !!saleOrderId && !!warehouseId}
+                />
 
                 <DialogFooter>
                     <Button
