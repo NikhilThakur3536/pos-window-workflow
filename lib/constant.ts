@@ -204,8 +204,8 @@ export const SYSTEM_MODULES = {
             },
             MENU_ACCESS_AND_SECURITY: {
                 code: '90000',
-                MENU_SETUP: { code: '90001' },
-                MENU_ACCESS: { code: '90002' },
+                MENU_SETUP: { code: '110880' },
+                MENU_ACCESS: { code: '11085' },
                 TILL_SHORTCUTS: { code: '90003' },
             },
             MODULE_PARAMETERS: {
