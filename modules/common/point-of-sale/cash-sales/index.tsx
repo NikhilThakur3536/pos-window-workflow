@@ -638,14 +638,16 @@ export default function POSScreen() {
     );
 
     const handleQuickAddFromScan = useCallback(
-        (product: StockDetails | null, pricing: CartItemPricingType | null) => {
+        (product: StockDetails | null, pricing: CartItemPricingType | null, scannedBaseQuantity = 1) => {
             if (!product || !pricing) return;
+
+            const quantityToAdd = Math.max(1, Number(scannedBaseQuantity) || 1);
 
             console.log('Fast Mode:', fastScanMode);
             console.log('Session:', barcodeSessionActive);
 
             if (barcodeSessionActive && fastScanMode) {
-                addQuickItemToCart(product, pricing, 1);
+                addQuickItemToCart(product, pricing, quantityToAdd);
 
                 setScannedBarcode('');
 
@@ -657,7 +659,7 @@ export default function POSScreen() {
 
             setQuickAddProduct(product);
             setQuickAddPrice(pricing);
-            setQuickAddQuantity(1);
+            setQuickAddQuantity(quantityToAdd);
             setShowQuickAddDialog(true);
 
             // Clear normal form to avoid conflict
@@ -2896,9 +2898,9 @@ export default function POSScreen() {
                                 <div className="relative flex-1">
                                     <ProductSearchSelection
                                         onClose={onProductSelectionClose}
-                                        onSelectProduct={(product, price) => {
+                                        onSelectProduct={(product, price, scannedBaseQuantity) => {
                                             if (scannedBarcode) {
-                                                handleQuickAddFromScan(product, price);
+                                                handleQuickAddFromScan(product, price, scannedBaseQuantity);
                                             } else {
                                                 handleSelectProductForForm(product, price);
                                             }
@@ -2907,6 +2909,7 @@ export default function POSScreen() {
                                         companyDebtorId={selectedDebtor?.id || null}
                                         isOnline={isOnline}
                                         scannedBarcode={scannedBarcode}
+                                        warehouseId={authUser?.warehouseId}
                                         key={scannedBarcode}
                                         isEmptyStockValidation={!allowCashSaleNegativeStock}
                                         storeBilling={isCompanyDebtor}

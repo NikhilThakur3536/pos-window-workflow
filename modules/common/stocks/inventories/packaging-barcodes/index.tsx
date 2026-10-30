@@ -48,6 +48,7 @@ import {
     type UpdateStockBarcodeInput,
 } from '@/api-queries/company-stock-barcodes';
 import { useCompanyStockDetailsList, type StockDetails } from '@/api-queries/company/stock-details';
+import { useAuthUser } from '@/stores/auth-user.store';
 
 const STATUS_OPTIONS = [
     { label: 'All statuses', value: '' },
@@ -57,6 +58,7 @@ const STATUS_OPTIONS = [
 
 const PackagingBarcodes = () => {
     const userGroupPermissions = useUsersPermissions();
+    const authUser = useAuthUser((state) => state.user);
 
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
     const [deniedAction, setDeniedAction] = useState('manage');
@@ -255,7 +257,11 @@ const PackagingBarcodes = () => {
             return;
         }
         resolveMut.mutate(
-            { barcode: resolveBarcode.trim(), scannedPackageQuantity: Number(resolveScannedQty) || 1 },
+            {
+                barcode: resolveBarcode.trim(),
+                scannedPackageQuantity: Number(resolveScannedQty) || 1,
+                ...(authUser?.warehouseId ? { warehouseId: authUser.warehouseId } : {}),
+            },
             {
                 onSuccess: (data) => {
                     if (data?.success) {

@@ -176,11 +176,15 @@ export const useUpdateStockBarcode = () => {
 export interface ResolveStockBarcodeInput {
     barcode: string;
     scannedPackageQuantity: number;
+    // Warehouse logins resolve the scan against that warehouse's inventory. The
+    // conversion itself is unchanged: baseStockQuantity = qty * baseQuantityPerScan.
+    warehouseId?: string;
 }
 
 export interface ResolveStockBarcodeResult {
     companyStockBarcodeId?: string;
     companyStockDetailId?: string;
+    warehouseId?: string;
     packageType?: string;
     scannedPackageQuantity?: number;
     baseQuantityPerScan?: number;

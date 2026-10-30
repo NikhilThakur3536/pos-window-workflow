@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { z } from 'zod';
 import { apiUrls, axiosInstance } from '@/api-queries';
 import { getApiKey } from '@/utils/helpers';
+import { useAuthUser } from '@/stores/auth-user.store';
 import type { InvoiceCheckStatus } from '@/api-queries/invoice-checking';
 
 // --------------------------------------- COMPANY DEBTOR ORDERS ---------------------------------------
@@ -241,6 +242,7 @@ export const mapCompanyDebtorOrder = (
         companyDebtorName: toText(raw.companyDebtorName) || toText(debtor?.name) || (raw.name as string) || undefined,
         companyDebtorAccountNumber:
             toText(raw.companyDebtorAccountNumber) || toText(debtor?.accountNumber) || undefined,
+        warehouseId: toText(raw.warehouseId) || toText(warehouse?.id) || undefined,
         warehouseName: toText(raw.warehouseName) || toText(warehouse?.warehouse) || undefined,
         createdByName:
             toText(raw.createdByName) ||
@@ -447,11 +449,19 @@ export type CreateCompanyDebtorOrderInput = z.infer<typeof createCompanyDebtorOr
 export async function createCompanyDebtorOrder(
     data: CreateCompanyDebtorOrderInput,
 ): Promise<{ success: boolean; message: string; data?: CompanyDebtorOrder }> {
+    // A warehouse user's assigned warehouse is the inventory location for the order.
+    // Only used when the dialog did not explicitly select one (store users keep "store default").
+    const user = useAuthUser.getState().user;
+    const assignedWarehouseId = user?.userType === 'WAREHOUSE-USER' ? user?.warehouseId : undefined;
+    const payload = {
+        ...data,
+        ...(data.warehouseId || !assignedWarehouseId ? {} : { warehouseId: assignedWarehouseId }),
+    };
     return (
         await axiosInstance({
             url: apiUrls.companyDebtorOrder.create.url,
             method: apiUrls.companyDebtorOrder.create.method,
-            data,
+            data: payload,
         })
     ).data;
 }
@@ -469,6 +479,7 @@ export const useCreateCompanyDebtorOrder = () => {
 export interface UpdateCompanyDebtorOrderInput {
     saleOrderId: string;
     companyDebtorId?: string;
+    warehouseId?: string;
     lifecycleVersion: number;
     clientEventId: string;
     requestedDeliveryDate?: string;

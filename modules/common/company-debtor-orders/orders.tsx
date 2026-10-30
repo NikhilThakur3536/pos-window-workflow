@@ -655,13 +655,25 @@ const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId, isStoreUser 
         | { count?: number; rows?: WarehouseDetails[] };
     const warehouses = Array.isArray(rawWarehouses) ? rawWarehouses : rawWarehouses?.rows || [];
 
+    // A warehouse row may expose its key as `id`; older payloads used `warehouseId`.
+    // Keep the option value non-empty so selecting a warehouse always reaches the payload.
+    const warehouseOptions = useMemo(
+        () =>
+            warehouses.flatMap((w) => {
+                const id = String(w.id || (w as WarehouseDetails & { warehouseId?: string }).warehouseId || '').trim();
+                if (!id) return [];
+                return [{ label: w.warehouse || w.name || id, value: id }];
+            }),
+        [warehouses],
+    );
+
     const clientDocumentId = useMemo(() => `CDO-${generateUniqueInvoiceId()}`, [open]);
 
     // Changing the warehouse changes which products are available, so the product list
     // is refetched with the new warehouseId (see OrderItemsEditor) and any items picked
     // under the previous warehouse are cleared, since they may not exist in the new one.
     const handleWarehouseChange = (value: unknown) => {
-        const next = String(value || '');
+        const next = String(value ?? '').trim();
         if (next === warehouseId) return;
         setWarehouseId(next);
         if (items.length) {
@@ -674,11 +686,12 @@ const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId, isStoreUser 
         if (!storeId) return toast.error('Select a store');
         if (!date) return toast.error('Select a requested delivery date');
         if (!items.length) return toast.error('Add at least one item');
+        const selectedWarehouseId = warehouseId.trim();
         createMutation.mutate(
             {
                 clientDocumentId,
                 companyDebtorId: storeId,
-                ...(warehouseId ? { warehouseId } : {}),
+                ...(selectedWarehouseId ? { warehouseId: selectedWarehouseId } : {}),
                 orderSource: source as CompanyDebtorOrderSource,
                 requestedDeliveryDate: date,
                 salesMemo: memo || undefined,
@@ -759,13 +772,7 @@ const CreateOrderDialog = ({ open, onClose, stores, defaultStoreId, isStoreUser 
                                 title="Warehouse"
                                 onlyTitle="Use store default"
                                 selectedValue={warehouseId}
-                                options={[
-                                    { label: 'Use store default', value: '' },
-                                    ...warehouses.map((w) => ({
-                                        label: w.warehouse || w.name || w.id,
-                                        value: w.id,
-                                    })),
-                                ]}
+                                options={[{ label: 'Use store default', value: '' }, ...warehouseOptions]}
                                 onSelect={handleWarehouseChange}
                             />
                         </div>
@@ -836,6 +843,7 @@ const UpdateOrderDialog = ({ record, onClose }: { record: CompanyDebtorOrder; on
             {
                 saleOrderId,
                 companyDebtorId: liveOrder.companyDebtorId,
+                ...(liveOrder.warehouseId ? { warehouseId: liveOrder.warehouseId } : {}),
                 lifecycleVersion: version,
                 clientEventId,
                 requestedDeliveryDate: date,

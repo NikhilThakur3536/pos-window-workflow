@@ -32,7 +32,6 @@ import {
     useCreateStockMovement,
     useGetStockMovements,
     type CreateStockMovementInput,
-    type StockMovementRecord,
     type StockMovementType,
 } from '@/api-queries/stock-movements';
 import { getOverSupplyApprovalId, isOverSupplyError } from '@/hooks/use-approval-required';
@@ -45,9 +44,99 @@ interface MovementLine {
     quantity: number;
 }
 
+// Shape of one row returned by the stock movements list API. Quantities and costs
+// arrive as decimal strings (e.g. "5.000"), so they are parsed before display.
+interface MovementItemRow {
+    id: string;
+    sequenceNo?: number | null;
+    companyStockDetailId?: string | null;
+    companyStockInventoryId?: string | null;
+    companyDebtorId?: string | null;
+    warehouseId?: string | null;
+    locationId?: string | null;
+    salesOrderItemId?: string | null;
+
+    batchNumber?: string | null;
+    expiryDate?: string | null;
+    expectedQuantity?: number | string | null;
+    countedQuantity?: number | string | null;
+    quantity?: number | string | null;
+    variance?: number | string | null;
+    unitCost?: number | string | null;
+
+    isOverride?: boolean;
+    overrideReason?: string | null;
+    overrideApprovalRequestId?: string | null;
+    remarks?: string | null;
+    status?: string | null;
+
+    stockDetail?: {
+        id?: string;
+        itemCode?: string | null;
+        description?: string | null;
+        alternativeDescription?: string | null;
+        barcode?: string | null;
+        generalCode?: string | null;
+        packSize?: number | string | null;
+        packDescription?: string | null;
+    } | null;
+}
+
+interface MovementRow {
+    id: string;
+    documentNumber?: string | null;
+    movementType?: string | null;
+    movementDate?: string | null;
+    batchNumber?: string | null;
+    expiryDate?: string | null;
+    referenceNumber?: string | null;
+    remarks?: string | null;
+    status?: string | null;
+    addedByUser?: string | null;
+    addedBy?: string | null;
+    postedAt?: string | null;
+    createdAt?: string | null;
+    warehouse?: { warehouse?: string | null; description?: string | null } | null;
+    companyDebtor?: { name?: string | null; tradingAs?: string | null } | null;
+    items?: MovementItemRow[];
+}
+
 const qty = (value?: number | string | null) => {
     const n = Number(value ?? 0);
     return Number.isFinite(n) ? n : 0;
+};
+
+// Trims trailing zeros from decimal strings: "5.000" -> "5", "61.94" -> "61.94".
+const fmtQty = (value?: number | string | null) => {
+    if (value === null || value === undefined || value === '') return '—';
+    const n = Number(value);
+    if (!Number.isFinite(n)) return '—';
+    return String(Math.round(n * 1000) / 1000);
+};
+
+const fmtMoney = (value?: number | string | null) => {
+    if (value === null || value === undefined || value === '') return '—';
+    const n = Number(value);
+    return Number.isFinite(n) ? n.toFixed(2) : '—';
+};
+
+const fmtDate = (value?: string | null) => (value ? moment(value).format('DD MMM YYYY') : '—');
+const fmtDateTime = (value?: string | null) => (value ? moment(value).format('DD MMM YY HH:mm') : '—');
+
+const StatusBadge = ({ status }: { status?: string | null }) => {
+    const className =
+        status === 'POSTED'
+            ? 'bg-emerald-100 text-emerald-800'
+            : status === 'CANCELLED' || status === 'REJECTED'
+              ? 'bg-red-100 text-red-800'
+              : status === 'DRAFT' || status === 'PENDING'
+                ? 'bg-amber-100 text-amber-800'
+                : '';
+    return (
+        <Badge variant="outline" className={className}>
+            {status || '—'}
+        </Badge>
+    );
 };
 
 const StockMovementDialog = ({
@@ -67,7 +156,7 @@ const StockMovementDialog = ({
     const [pendingApprovalId, setPendingApprovalId] = useState<string | null>(null);
     const pendingPayloadRef = useRef<CreateStockMovementInput | null>(null);
 
-    const { data: warehousesRes } = useGetWarehouses({ limit: 1000, offset: 0 });
+    const { data: warehousesRes } = useGetWarehouses({ limit: 10, offset: 0 });
     const rawWarehouses = (warehousesRes?.data || []) as
         | WarehouseDetails[]
         | { count?: number; rows?: WarehouseDetails[] };
@@ -337,25 +426,26 @@ const StockMovements = () => {
         offset: pagination.pageIndex * pagination.pageSize,
         ...(movementType ? { movementType } : {}),
     });
-    const rows = query.data?.data?.rows || [];
+    const rows = (query.data?.data?.rows || []) as unknown as MovementRow[];
     const totalRowCount = query.data?.data?.count || 0;
 
-    const columns: ColumnDef<StockMovementRecord>[] = [
+    const columns: ColumnDef<MovementRow>[] = [
         {
-            id: 'movement',
-            header: 'Movement',
+            id: 'document',
+            header: 'Document',
             cell: ({ row }) => (
                 <div>
-                    <div className="font-medium">
-                        {row.original.movementNumber || row.original.id}
-                    </div>
-                    <div className="text-muted-foreground text-xs">
-                        {row.original.createdAt
-                            ? moment(row.original.createdAt).format('DD MMM YY HH:mm')
-                            : '—'}
-                    </div>
+                    <div className="font-mono text-sm font-semibold">{row.original.documentNumber || '—'}</div>
+                    {row.original.referenceNumber ? (
+                        <div className="text-muted-foreground text-xs">Ref: {row.original.referenceNumber}</div>
+                    ) : null}
                 </div>
             ),
+        },
+        {
+            id: 'movementDate',
+            header: 'Movement Date',
+            cell: ({ row }) => fmtDateTime(row.original.movementDate || row.original.createdAt),
         },
         {
             accessorKey: 'movementType',
@@ -367,29 +457,131 @@ const StockMovements = () => {
         {
             id: 'warehouse',
             header: 'Warehouse',
-            cell: ({ row }) => row.original.warehouseName || row.original.warehouseId || '—',
-        },
-        {
-            id: 'order',
-            header: 'Sales Order',
-            cell: ({ row }) => (
-                <div>
-                    <div>{row.original.salesOrderNumber || row.original.salesOrderId || '—'}</div>
-                    <div className="text-muted-foreground text-xs">
-                        {row.original.companyDebtorName || ''}
+            cell: ({ row }) => {
+                const name = row.original.warehouse?.warehouse?.trim();
+                const description = row.original.warehouse?.description?.trim();
+                return (
+                    <div>
+                        <div>{name || '—'}</div>
+                        {description && description !== name ? (
+                            <div className="text-muted-foreground text-xs">{description}</div>
+                        ) : null}
                     </div>
-                </div>
-            ),
+                );
+            },
         },
         {
-            accessorKey: 'totalQuantity',
-            header: 'Qty',
-            cell: ({ row }) => row.original.totalQuantity ?? '—',
+            id: 'debtor',
+            header: 'Store',
+            cell: ({ row }) =>
+                row.original.companyDebtor?.name || row.original.companyDebtor?.tradingAs || '—',
+        },
+        {
+            id: 'items',
+            header: 'Items',
+            cell: ({ row }) => {
+                const items = row.original.items || [];
+                console.log("items",row)
+                if (!items.length) return <span className="text-muted-foreground">—</span>;
+                return (
+                    <table className="w-full text-xs">
+                        <thead className="text-muted-foreground border-b">
+                            <tr className="text-left">
+                                <th className="pr-2 font-medium">Item Code</th>
+                                <th className="pr-2 font-medium">Description</th>
+                                <th className="pr-2 font-medium">Barcode</th>
+                                <th className="pr-2 font-medium">General Code</th>
+                                <th className="pr-2 font-medium">Pack</th>
+                                <th className="pr-2 font-medium">Batch</th>
+                                <th className="pr-2 font-medium">Expiry</th>
+                                <th className="pr-2 text-right font-medium">Expected</th>
+                                <th className="pr-2 text-right font-medium">Qty</th>
+                                <th className="pr-2 text-right font-medium">Variance</th>
+                                <th className="text-right font-medium">Unit Cost</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {items.map((item, index) => {
+                                const variance = qty(item.variance);
+                                const product = item.stockDetail;
+                                return (
+                                    <tr key={item.id || index} className="border-b align-top last:border-b-0">
+                                        <td className="pr-2 font-mono font-medium whitespace-nowrap">
+                                            {product?.itemCode || '—'}
+                                        </td>
+                                        <td className="max-w-[220px] pr-2">
+                                            <div className="break-words">{product?.description || '—'}</div>
+                                            {product?.alternativeDescription ? (
+                                                <div className="text-muted-foreground break-words">
+                                                    {product.alternativeDescription}
+                                                </div>
+                                            ) : null}
+                                        </td>
+                                        <td className="pr-2 font-mono whitespace-nowrap">{product?.barcode || '—'}</td>
+                                        <td className="pr-2 font-mono whitespace-nowrap">
+                                            {product?.generalCode || '—'}
+                                        </td>
+                                        <td className="pr-2 whitespace-nowrap">
+                                            {product?.packSize != null && product.packSize !== ''
+                                                ? `${fmtQty(product.packSize)}${
+                                                      product.packDescription ? ` · ${product.packDescription}` : ''
+                                                  }`
+                                                : product?.packDescription || '—'}
+                                        </td>
+                                        <td className="pr-2 font-mono">{item.batchNumber || '—'}</td>
+                                        <td className="pr-2">{fmtDate(item.expiryDate)}</td>
+                                        <td className="pr-2 text-right tabular-nums">
+                                            {fmtQty(item.expectedQuantity)}
+                                        </td>
+                                        <td className="pr-2 text-right font-medium tabular-nums">
+                                            {fmtQty(item.quantity)}
+                                        </td>
+                                        <td
+                                            className={`pr-2 text-right tabular-nums ${
+                                                variance < 0 ? 'text-red-600' : variance > 0 ? 'text-amber-600' : ''
+                                            }`}
+                                        >
+                                            {fmtQty(item.variance)}
+                                        </td>
+                                        <td className="text-right tabular-nums">{fmtMoney(item.unitCost)}</td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                );
+            },
+        },
+        {
+            id: 'totalQuantity',
+            header: 'Total Qty',
+            cell: ({ row }) => {
+                const items = row.original.items || [];
+                const total = items.reduce((sum, item) => sum + qty(item.quantity), 0);
+                return <div className="font-mono tabular-nums">{items.length ? fmtQty(total) : '—'}</div>;
+            },
+        },
+        {
+            id: 'addedBy',
+            header: 'Added By',
+            cell: ({ row }) => row.original.addedByUser || row.original.addedBy || '—',
+        },
+        {
+            id: 'postedAt',
+            header: 'Posted At',
+            cell: ({ row }) => fmtDateTime(row.original.postedAt),
+        },
+        {
+            id: 'remarks',
+            header: 'Remarks',
+            cell: ({ row }) => (
+                <div className="line-clamp-2 max-w-[160px] break-words">{row.original.remarks || '—'}</div>
+            ),
         },
         {
             accessorKey: 'status',
             header: 'Status',
-            cell: ({ row }) => <Badge variant="outline">{row.original.status || '—'}</Badge>,
+            cell: ({ row }) => <StatusBadge status={row.original.status} />,
         },
     ];
 
@@ -455,7 +647,7 @@ const StockMovements = () => {
                 />
             </div>
         </PageLoader>
-    );
+    ); 
 };
 
 export default StockMovements;

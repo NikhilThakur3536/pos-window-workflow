@@ -7,6 +7,7 @@ import {
     useCompanyStockDetailsOffline,
 } from '@/api-queries/company/stock-details';
 import { type CartItemPricingType, useGetStockPrices } from '@/api-queries/point-of-sale';
+import { resolveStockBarcode } from '@/api-queries/company-stock-barcodes';
 import { isPackSellingUnit } from '@/utils/selling-unit';
 import ConfirmDialog from '@/components/confirm-dialog';
 import { Input } from '@/components/ui/input';
@@ -18,13 +19,19 @@ import { toast } from 'sonner';
 
 interface ProductSearchSelectionProps {
     onClose: () => void;
-    onSelectProduct: (product: StockDetails | null, companyStockPrice: CartItemPricingType | null) => void;
+    onSelectProduct: (
+        product: StockDetails | null,
+        companyStockPrice: CartItemPricingType | null,
+        scannedBaseQuantity?: number,
+    ) => void;
     companyDebtorId: string | null;
     placeholder?: string;
     selectedProduct?: StockDetails | null;
     isOnline: boolean;
     isEmptyStockValidation?: boolean;
     scannedBarcode?: string;
+    // Used only when a package barcode is resolved against warehouse stock.
+    warehouseId?: string;
     // Store (company-debtor) billing must sell the configured unit SKU. A pack/case row is
     // rejected so the operator explicitly picks the unit item instead of selling a pack.
     storeBilling?: boolean;
@@ -37,11 +44,13 @@ export function ProductSearchSelection({
     selectedProduct: externalSelectedProduct,
     isOnline,
     scannedBarcode,
+    warehouseId,
     isEmptyStockValidation = true,
     storeBilling = false,
 }: ProductSearchSelectionProps) {
     const [selectedProduct, setSelectedProduct] = useState<StockDetails | null>(null);
     const [selectedDefectiveProduct, setSelectedDefectiveProduct] = useState<StockDetails | null>(null);
+    const scannedBaseQuantityRef = useRef(1);
     const [internalOpen, setInternalOpen] = useState(false);
     const [isFocused, setIsFocused] = useState(false);
 
@@ -93,7 +102,8 @@ export function ProductSearchSelection({
         defaultPriceType =
             rows.length > 0 && rows[0].pricingTypes.length > 0 ? rows[0].pricingTypes[0] : fallbackPriceType;
 
-        onSelectProduct(selectedProduct, defaultPriceType);
+        onSelectProduct(selectedProduct, defaultPriceType, scannedBaseQuantityRef.current);
+        scannedBaseQuantityRef.current = 1;
         setPopoverOpen(false);
     }, [priceData, isPriceLoading, selectedProduct, onSelectProduct, isOnline]);
 
@@ -109,7 +119,7 @@ export function ProductSearchSelection({
         if (e.key === 'Escape') setPopoverOpen(false);
     };
 
-    const handleSelectAndClose = (product: StockDetails) => {
+    const handleSelectAndClose = (product: StockDetails, scannedBaseQuantity = 1) => {
         if (!product) return;
 
         if (product.itemOnHold) {
@@ -138,6 +148,7 @@ export function ProductSearchSelection({
         }
 
         setFilters({ search: '' });
+        scannedBaseQuantityRef.current = Math.max(1, Number(scannedBaseQuantity) || 1);
 
         if (isOnline) {
             setSelectedProduct(null);
@@ -150,7 +161,12 @@ export function ProductSearchSelection({
             defaultPriceType =
                 rows && rows?.length > 0 ? rows?.find((type) => type?.isDefault) || rows?.[0] : fallbackPriceType;
 
-            onSelectProduct({ ...product, stockOnHand: productOnHand }, defaultPriceType);
+            onSelectProduct(
+                { ...product, stockOnHand: productOnHand },
+                defaultPriceType,
+                scannedBaseQuantityRef.current,
+            );
+            scannedBaseQuantityRef.current = 1;
             setPopoverOpen(false);
         }
     };
@@ -207,46 +223,74 @@ export function ProductSearchSelection({
     // }, [isLoading, products, scannedBarcode]);
 
     useEffect(() => {
-        if (!isLoading && scannedBarcode) {
+        if (isLoading || !scannedBarcode) return;
 
-            if (processedBarcodeRef.current === scannedBarcode) {
-                return;
-            }
-
-            if (products?.data?.rows?.length) {
-
-                const exactMatch =
-                    products.data.rows.find(
-                        (p) => p.barcode === scannedBarcode
-                    ) || products.data.rows[0];
-
-                console.log(
-                    'Barcode Match:',
-                    scannedBarcode,
-                    exactMatch?.itemCode,
-                    exactMatch?.barcode
-                );
-
-                processedBarcodeRef.current = scannedBarcode;
-
-                handleSelectAndClose(exactMatch);
-                console.log(
-                    'Products Returned:',
-                    products.data.rows.map((p) => ({
-                        itemCode: p.itemCode,
-                        barcode: p.barcode,
-                        stock: p.availableStock ?? p.stockOnHand,
-                    }))
-                );
-
-            } else {
-
-                toast.error('No product found for the matched barcode');
-                setSelectedProduct(null);
-                onClose();
-            }
+        if (processedBarcodeRef.current === scannedBarcode) {
+            return;
         }
-    }, [isLoading, products, scannedBarcode]);
+
+        processedBarcodeRef.current = scannedBarcode;
+        const rows = products?.data?.rows || [];
+
+        if (rows.length) {
+            const exactMatch = rows.find((p) => p.barcode === scannedBarcode) || rows[0];
+
+            console.log('Barcode Match:', scannedBarcode, exactMatch?.itemCode, exactMatch?.barcode);
+
+            handleSelectAndClose(exactMatch);
+            console.log(
+                'Products Returned:',
+                rows.map((p) => ({
+                    itemCode: p.itemCode,
+                    barcode: p.barcode,
+                    stock: p.availableStock ?? p.stockOnHand,
+                })),
+            );
+            return;
+        }
+
+        // Not a product barcode. Try the package-barcode mapping and use the converted
+        // base quantity (e.g. one SHRINK scan -> 6 base units) as the selling quantity.
+        let cancelled = false;
+        (async () => {
+            try {
+                const resolved = await resolveStockBarcode({
+                    barcode: scannedBarcode,
+                    scannedPackageQuantity: 1,
+                    ...(warehouseId ? { warehouseId } : {}),
+                });
+                if (cancelled) return;
+
+                const data = resolved?.data;
+                if (resolved?.success && data?.companyStockDetailId) {
+                    const byId = await companyStockDetailById(data.companyStockDetailId);
+                    if (cancelled) return;
+
+                    const product = byId?.data;
+                    if (product) {
+                        // The resolved base quantity is already in base units. If the resolved row
+                        // is itself a pack SKU, the backend converts its selling quantity to base
+                        // units, so submit one selling unit per scan instead of multiplying again.
+                        const convertedQty = Number(data.baseStockQuantity ?? data.baseQuantityPerScan ?? 1);
+                        const sellingQty = isPackSellingUnit(product) ? 1 : Math.max(1, convertedQty || 1);
+                        handleSelectAndClose(product, sellingQty);
+                        return;
+                    }
+                }
+            } catch {
+                // Not a package barcode either; show the normal not-found message below.
+            }
+
+            if (cancelled) return;
+            toast.error('No product found for the matched barcode');
+            setSelectedProduct(null);
+            onClose();
+        })();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [isLoading, products, scannedBarcode, warehouseId]);
 
     useEffect(() => {
         if (!scannedBarcode) {
