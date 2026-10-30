@@ -248,7 +248,10 @@ const NSTReport = () => {
         value: d?.id,
         label: `${d?.name} (${d?.accountNumber})`,
     }));
-    const warehouseOptions = warehouseList.map((w) => ({ value: w.id, label: w.name }));
+    const warehouseOptions = warehouseList.map((w) => ({
+        value: w.id,
+        label: w.warehouse || w.name || w.description || w.id,
+    }));
     const categoryOptions = (categories || []).map((c) => ({ value: c.id, label: c.name }));
     const subCategoryOptions = (subCategories || []).map((s) => ({ value: s.id, label: s.name }));
     const productOptions = (products || []).map((p) => ({
