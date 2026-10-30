@@ -11,7 +11,14 @@ export type PricingPolicyOutcome = (typeof PRICING_POLICY_OUTCOMES)[number];
 export const PRICING_POLICY_RULE_SOURCES = ['SKU', 'CATEGORY', 'COMPANY_DEFAULT', 'NONE'] as const;
 export type PricingPolicyRuleSource = (typeof PRICING_POLICY_RULE_SOURCES)[number];
 
-export const PRICING_POLICY_COST_BASIS_TYPES = ['DEAL', 'CURRENT_COST', 'LAST_PURCHASE', 'FUTURE_COST', 'NONE'] as const;
+export const PRICING_POLICY_COST_BASIS_TYPES = [
+    'DEAL',
+    'CURRENT_COST',
+    'LATEST_COST',
+    'LAST_PURCHASE',
+    'FUTURE_COST',
+    'NONE',
+] as const;
 export type PricingPolicyCostBasisType = (typeof PRICING_POLICY_COST_BASIS_TYPES)[number];
 
 /** Effective GP limits resolved for a SKU, along with where those limits came from. */
@@ -43,6 +50,7 @@ export interface PricingPolicyValidationResult {
     targetGpPercent?: number | null;
     tolerancePercent?: number | null;
     blockingVariancePercent?: number | null;
+    appliedRule?: PricingPolicyRule | null;
     ruleSource: PricingPolicyRuleSource;
     outcome: PricingPolicyOutcome;
     warning?: string | null;
@@ -70,7 +78,10 @@ export const pricingPolicyPreviewSchema = z.object({
             }),
         )
         .min(1, 'At least one product is required')
-        .max(PRICING_POLICY_PREVIEW_MAX_ITEMS, `A maximum of ${PRICING_POLICY_PREVIEW_MAX_ITEMS} items can be previewed at once`),
+        .max(
+            PRICING_POLICY_PREVIEW_MAX_ITEMS,
+            `A maximum of ${PRICING_POLICY_PREVIEW_MAX_ITEMS} items can be previewed at once`,
+        ),
 });
 
 export type PricingPolicyPreviewSchema = z.infer<typeof pricingPolicyPreviewSchema>;
@@ -89,9 +100,7 @@ export interface PricingPolicyValidateResponse {
     data: PricingPolicyValidationResult;
 }
 
-export async function validatePricingPolicy(
-    data: PricingPolicyValidateSchema,
-): Promise<PricingPolicyValidateResponse> {
+export async function validatePricingPolicy(data: PricingPolicyValidateSchema): Promise<PricingPolicyValidateResponse> {
     return (
         await axiosInstance({
             url: apiUrls.pricingPolicy.validate.url,
@@ -118,9 +127,7 @@ export interface PricingPolicyPreviewResponse {
     };
 }
 
-export async function previewPricingPolicy(
-    data: PricingPolicyPreviewSchema,
-): Promise<PricingPolicyPreviewResponse> {
+export async function previewPricingPolicy(data: PricingPolicyPreviewSchema): Promise<PricingPolicyPreviewResponse> {
     return (
         await axiosInstance({
             url: apiUrls.pricingPolicy.preview.url,
@@ -144,9 +151,7 @@ export interface PricingPolicyRuleResponse {
     data: PricingPolicyRule;
 }
 
-export async function getPricingPolicyRule(
-    data: PricingPolicyRuleSchema,
-): Promise<PricingPolicyRuleResponse> {
+export async function getPricingPolicyRule(data: PricingPolicyRuleSchema): Promise<PricingPolicyRuleResponse> {
     return (
         await axiosInstance({
             url: apiUrls.pricingPolicy.rule.url,

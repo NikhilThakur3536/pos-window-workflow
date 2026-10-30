@@ -16,6 +16,11 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { Activity, Users, UserCheck, UserX, AlertCircle, Clock, Settings, RefreshCw } from 'lucide-react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
+import { useGetUsers } from '@/api-queries/user';
+import { useDebounce } from '@/modules/common/hooks/usedebounce';
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Check, ChevronsUpDown, Loader2 } from 'lucide-react';
 const statusColors: Record<string, string> = {
     ACTIVE: 'bg-green-100 text-green-800',
     INACTIVE: 'bg-yellow-100 text-yellow-800',
@@ -31,6 +36,16 @@ const UserSessionsModule = () => {
     const { filters, handleFilters, pagination, setPagination } =
         useTableFilters<any>({});
     const [statusFilter, setStatusFilter] = useState<string>('');
+    const [userSearch, setUserSearch] = useState('');
+    const [userFilterOpen, setUserFilterOpen] = useState(false);
+    const [selectedUserLabel, setSelectedUserLabel] = useState('');
+    const debouncedUserSearch = useDebounce(userSearch, 300);
+    const usersQuery = useGetUsers({
+        limit: 10,
+        offset: 0,
+        ...(debouncedUserSearch.trim() ? { search: debouncedUserSearch.trim() } : {}),
+    });
+    const users = usersQuery.data?.data || [];
 
     const summaryQuery = useGetSessionsSummary();
     const listQuery = useGetSessionsList(
@@ -308,6 +323,115 @@ const UserSessionsModule = () => {
                                             <SelectItem value="ENDED">Ended</SelectItem>
                                         </SelectContent>
                                     </Select>
+                                </div>
+                                <div className="space-y-1.5">
+                                    <Label className="text-xs font-medium text-muted-foreground">User</Label>
+                                    <Popover
+                                        open={userFilterOpen}
+                                        onOpenChange={(open) => {
+                                            setUserFilterOpen(open);
+                                            if (!open) setUserSearch('');
+                                        }}
+                                    >
+                                        <PopoverTrigger asChild>
+                                            <Button
+                                                variant="outline"
+                                                role="combobox"
+                                                aria-expanded={userFilterOpen}
+                                                className="h-9 w-[220px] justify-between bg-background font-normal"
+                                            >
+                                                <span className="truncate">
+                                                    {selectedUserLabel ||
+                                                        (filters as any)?.userId ||
+                                                        'All users'}
+                                                </span>
+                                                <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                                            </Button>
+                                        </PopoverTrigger>
+                                        <PopoverContent className="w-[260px] p-0" align="start">
+                                            <Command shouldFilter={false}>
+                                                <CommandInput
+                                                    placeholder="Search users..."
+                                                    value={userSearch}
+                                                    onValueChange={setUserSearch}
+                                                />
+                                                <CommandList>
+                                                    <CommandItem
+                                                        value="ALL"
+                                                        onSelect={() => {
+                                                            handleFilters({
+                                                                ...(filters as any),
+                                                                userId: undefined,
+                                                            });
+                                                            setSelectedUserLabel('');
+                                                            setPagination({
+                                                                pageIndex: 0,
+                                                                pageSize: pagination.pageSize,
+                                                            });
+                                                            setUserFilterOpen(false);
+                                                            setUserSearch('');
+                                                        }}
+                                                    >
+                                                        <Check
+                                                            className={`mr-2 h-4 w-4 ${
+                                                                !(filters as any)?.userId ? 'opacity-100' : 'opacity-0'
+                                                            }`}
+                                                        />
+                                                        All users
+                                                    </CommandItem>
+                                                    {users.map((user) => {
+                                                        const label = [
+                                                            [user.firstName, user.surname].filter(Boolean).join(' ') ||
+                                                                user.email,
+                                                            user.staffNumber ? `#${user.staffNumber}` : '',
+                                                        ]
+                                                            .filter(Boolean)
+                                                            .join(' ');
+                                                        return (
+                                                            <CommandItem
+                                                                key={user.id}
+                                                                value={`${label} ${user.email}`}
+                                                                onSelect={() => {
+                                                                    handleFilters({
+                                                                        ...(filters as any),
+                                                                        userId: user.id,
+                                                                    });
+                                                                    setSelectedUserLabel(label);
+                                                                    setPagination({
+                                                                        pageIndex: 0,
+                                                                        pageSize: pagination.pageSize,
+                                                                    });
+                                                                    setUserFilterOpen(false);
+                                                                    setUserSearch('');
+                                                                }}
+                                                            >
+                                                                <Check
+                                                                    className={`mr-2 h-4 w-4 ${
+                                                                        (filters as any)?.userId === user.id
+                                                                            ? 'opacity-100'
+                                                                            : 'opacity-0'
+                                                                    }`}
+                                                                />
+                                                                {label}
+                                                            </CommandItem>
+                                                        );
+                                                    })}
+                                                    {usersQuery.isFetching && (
+                                                        <div className="flex items-center justify-center gap-2 p-3 text-xs text-muted-foreground">
+                                                            <Loader2 className="h-3 w-3 animate-spin" />
+                                                            Searching users...
+                                                        </div>
+                                                    )}
+                                                    {!usersQuery.isFetching && users.length === 0 && (
+                                                        <CommandEmpty>No users found.</CommandEmpty>
+                                                    )}
+                                                </CommandList>
+                                            </Command>
+                                        </PopoverContent>
+                                    </Popover>
+                                    {usersQuery.isError && (
+                                        <p className="text-xs text-red-700">Could not load users for filtering.</p>
+                                    )}
                                 </div>
                                 <div className="space-y-1.5">
                                     <Label className="text-xs font-medium text-muted-foreground">Date From</Label>

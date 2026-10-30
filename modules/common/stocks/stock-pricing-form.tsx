@@ -45,10 +45,10 @@ import {
 
 const EMPTY_ROW = {
     companyStockPricingTypeId: '',
-    priceExclusive: 0,
-    priceInclusive: 0,
-    markupPercent: 0,
-    gpPercent: 0,
+    priceExclusive: undefined,
+    priceInclusive: undefined,
+    markupPercent: undefined,
+    gpPercent: undefined,
     // markupPercentLatestCost: 0,
     // gpPercentLatestCost: 0,
     // markupPercentFutureCost: 0,
@@ -95,13 +95,13 @@ function StockPricingWrapper({
     onClose: () => void;
     taxRate: number;
 }) {
-    console.log(taxRate);
     const isAdmin = useAuthUser((state) => state.user?.companyUserGroups?.[0]?.group?.name)?.toLowerCase() === 'admin';
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
 
     const authUserType = useAuthUser((state) => state.user?.userType);
 
-    const sellingPriceVariantGroups = useGetSPVariantGroups({})?.data?.data?.rows;
+    const variantGroupsQuery = useGetSPVariantGroups({});
+    const sellingPriceVariantGroups = variantGroupsQuery.data?.data?.rows;
 
     const create = useCreateCompanyStockPricing();
     const update = useUpdateCompanyStockPricing();
@@ -124,10 +124,21 @@ function StockPricingWrapper({
     // Responses can arrive out of order; only the latest request for a row may set its result.
     const validateSeqRef = useRef<Record<number, number>>({});
 
-    const costLevelsList = useCompanyStockPricingLevelList({})?.data?.data?.rows;
-    const pricingTypesList = useCompanyStockPricingTypeList({})?.data?.data?.rows?.filter((data) =>
+    const costLevelsQuery = useCompanyStockPricingLevelList({});
+    const pricingTypesQuery = useCompanyStockPricingTypeList({});
+    const costLevelsList = costLevelsQuery.data?.data?.rows;
+    const pricingTypesList = pricingTypesQuery.data?.data?.rows?.filter((data) =>
         authUserType === 'COMPANY-DEBTOR-USER' ? data.code === 'P1' : true,
     );
+    const masterDataLoading =
+        variantGroupsQuery.isLoading || costLevelsQuery.isLoading || pricingTypesQuery.isLoading;
+    const masterDataError = [
+        variantGroupsQuery.isError ? 'selling price variant groups' : '',
+        costLevelsQuery.isError ? 'cost level definitions' : '',
+        pricingTypesQuery.isError ? 'selling price levels' : '',
+    ]
+        .filter(Boolean)
+        .join(', ');
 
     useEffect(() => {
         if (pricingTypesList && !initialData) {
@@ -156,10 +167,12 @@ function StockPricingWrapper({
 
             return init
                 ? {
-                      priceExclusive: init.priceExclusive ? toFixedNumber(init.priceExclusive) : 0,
-                      priceInclusive: init.priceInclusive ? toFixedNumber(init.priceInclusive) : 0,
-                      markupPercent: init.markupPercent ? toFixedNumber(init.markupPercent) : 0,
-                      gpPercent: init.gpPercent ? toFixedNumber(init.gpPercent) : 0,
+                      priceExclusive:
+                          init.priceExclusive != null ? toFixedNumber(init.priceExclusive) : undefined,
+                      priceInclusive:
+                          init.priceInclusive != null ? toFixedNumber(init.priceInclusive) : undefined,
+                      markupPercent: init.markupPercent != null ? toFixedNumber(init.markupPercent) : undefined,
+                      gpPercent: init.gpPercent != null ? toFixedNumber(init.gpPercent) : undefined,
                       enable: init.enable !== undefined ? init.enable : false,
                       companyStockPricingTypeId: type.id,
                   }
@@ -170,6 +183,7 @@ function StockPricingWrapper({
         });
     }
 
+    const savedCategoryGpOverride = initialData?.settings?.overrideCategoryGpPolicy === true;
     const form = useForm({
         resolver: zodResolver(createStockPricingSchema),
         values: pricingTypesList
@@ -178,16 +192,22 @@ function StockPricingWrapper({
                   reason: '',
                   pricingTypes: buildPricingTypes(initialData ?? {}, pricingTypesList),
                   settings: {
-                      recommendedGpPercent: initialData?.settings?.recommendedGpPercent ?? 0,
+                      recommendedGpPercent: initialData?.settings?.recommendedGpPercent ?? undefined,
                       sellPriceVariantGroupId: initialData?.settings?.sellPriceVariantGroupId ?? '',
-                      unitCost: initialData?.settings?.unitCost ?? 0,
-                      futureCost: initialData?.settings?.futureCost ?? 0,
-                      minGpPercent: initialData?.settings?.minGpPercent ?? null,
-                      maxGpPercent: initialData?.settings?.maxGpPercent ?? null,
-                      gpTolerancePercent: initialData?.settings?.gpTolerancePercent ?? null,
-                      blockingGpVariancePercent: initialData?.settings?.blockingGpVariancePercent ?? null,
-                      enforceGpPolicy: initialData?.settings?.enforceGpPolicy ?? null,
-                      overrideCategoryGpPolicy: initialData?.settings?.overrideCategoryGpPolicy ?? null,
+                      unitCost: initialData?.settings?.unitCost ?? undefined,
+                      futureCost: initialData?.settings?.futureCost ?? undefined,
+                      minGpPercent: savedCategoryGpOverride ? (initialData?.settings?.minGpPercent ?? null) : null,
+                      maxGpPercent: savedCategoryGpOverride ? (initialData?.settings?.maxGpPercent ?? null) : null,
+                      gpTolerancePercent: savedCategoryGpOverride
+                          ? (initialData?.settings?.gpTolerancePercent ?? null)
+                          : null,
+                      blockingGpVariancePercent: savedCategoryGpOverride
+                          ? (initialData?.settings?.blockingGpVariancePercent ?? null)
+                          : null,
+                      enforceGpPolicy: savedCategoryGpOverride
+                          ? (initialData?.settings?.enforceGpPolicy ?? null)
+                          : null,
+                      overrideCategoryGpPolicy: savedCategoryGpOverride,
                   },
               }
             : undefined,
@@ -203,6 +223,7 @@ function StockPricingWrapper({
     const pricingTypeValues = form.watch('pricingTypes');
     const settingsValues = form.watch('settings');
     const reasonValue = form.watch('reason');
+    const hasCategoryGpOverride = settingsValues?.overrideCategoryGpPolicy === true;
 
     // Identifies the exact payload an approval would cover. Any change to a price, a
     // setting or the reason after a 428 was issued invalidates that request.
@@ -231,7 +252,7 @@ function StockPricingWrapper({
 
     // Validate one edited price level at a time. Starting a new check clears that row's
     // previous result, so a stale "Within Policy" is never shown while the new one runs.
-    const schedulePolicyValidation = (idx: number, priceExclusive: number) => {
+    const schedulePolicyValidation = (idx: number, priceExclusive: number | undefined) => {
         if (!stockId) return;
 
         const seq = (validateSeqRef.current[idx] || 0) + 1;
@@ -239,7 +260,7 @@ function StockPricingWrapper({
 
         if (validateTimersRef.current[idx]) clearTimeout(validateTimersRef.current[idx]);
 
-        if (!(priceExclusive > 0)) {
+        if (priceExclusive == null || !Number.isFinite(priceExclusive) || priceExclusive < 0) {
             setRowChecks((prev) => {
                 const next = { ...prev };
                 delete next[idx];
@@ -281,6 +302,60 @@ function StockPricingWrapper({
         }, 400);
     };
 
+    const handlePriceFieldChange = (idx: number, key: FIELD_KEYS_TYPE['key'], value?: number) => {
+        if (key === 'enable') return;
+
+        const latestCost = initialData?.costTypes?.latestCost;
+        let nextExclusive: number | undefined;
+
+        if (value === undefined) {
+            if (key === 'priceExclusive' || key === 'priceInclusive') {
+                form.setValue(`pricingTypes.${idx}.priceExclusive`, undefined);
+                form.setValue(`pricingTypes.${idx}.priceInclusive`, undefined);
+                form.setValue(`pricingTypes.${idx}.gpPercent`, undefined);
+                form.setValue(`pricingTypes.${idx}.markupPercent`, undefined);
+            }
+        } else if (key === 'priceInclusive') {
+            nextExclusive = +(value / (1 + taxRate)).toFixed(2);
+            form.setValue(`pricingTypes.${idx}.priceExclusive`, nextExclusive);
+            if (latestCost != null) {
+                form.setValue(`pricingTypes.${idx}.gpPercent`, +calculateGpPercent(value, latestCost).toFixed(2));
+                form.setValue(
+                    `pricingTypes.${idx}.markupPercent`,
+                    +calculateMarkupPercent(value, latestCost).toFixed(2),
+                );
+            } else {
+                form.setValue(`pricingTypes.${idx}.gpPercent`, undefined);
+                form.setValue(`pricingTypes.${idx}.markupPercent`, undefined);
+            }
+        } else if (key === 'priceExclusive') {
+            nextExclusive = value;
+            const priceInclusive = value * (1 + taxRate);
+            form.setValue(`pricingTypes.${idx}.priceInclusive`, +priceInclusive.toFixed(2));
+            if (latestCost != null) {
+                form.setValue(`pricingTypes.${idx}.gpPercent`, calculateGpPercent(priceInclusive, latestCost));
+                form.setValue(`pricingTypes.${idx}.markupPercent`, calculateMarkupPercent(priceInclusive, latestCost));
+            } else {
+                form.setValue(`pricingTypes.${idx}.gpPercent`, undefined);
+                form.setValue(`pricingTypes.${idx}.markupPercent`, undefined);
+            }
+        } else if (key === 'gpPercent' && latestCost != null) {
+            const priceInclusive = calculatePriceFromGp(value, latestCost);
+            nextExclusive = +(priceInclusive / (1 + taxRate)).toFixed(2);
+            form.setValue(`pricingTypes.${idx}.priceExclusive`, nextExclusive);
+            form.setValue(`pricingTypes.${idx}.priceInclusive`, priceInclusive);
+            form.setValue(`pricingTypes.${idx}.markupPercent`, calculateMarkupPercent(priceInclusive, latestCost));
+        } else if (key === 'markupPercent' && latestCost != null) {
+            const priceInclusive = calculatePriceFromMarkup(value, latestCost);
+            nextExclusive = +(priceInclusive / (1 + taxRate)).toFixed(2);
+            form.setValue(`pricingTypes.${idx}.priceExclusive`, nextExclusive);
+            form.setValue(`pricingTypes.${idx}.priceInclusive`, priceInclusive);
+            form.setValue(`pricingTypes.${idx}.gpPercent`, calculateGpPercent(priceInclusive, latestCost));
+        }
+
+        schedulePolicyValidation(idx, nextExclusive);
+    };
+
     useEffect(
         () => () => {
             Object.values(validateTimersRef.current).forEach((timer) => clearTimeout(timer));
@@ -305,6 +380,14 @@ function StockPricingWrapper({
             toast.error(blockedCheck.result.warning || 'This price is blocked by the cost consistency policy');
             return;
         }
+        if (!pricingTypesList) {
+            toast.error('Pricing types could not be loaded. Please try again.');
+            return;
+        }
+        if (masterDataError) {
+            toast.error(`Could not load ${masterDataError}. Please retry.`);
+            return;
+        }
 
         const reason = String(data.reason || '').trim();
 
@@ -318,12 +401,23 @@ function StockPricingWrapper({
 
         const payload: any = {
             ...data,
+            ...(initialData?.id ? { id: initialData.id } : {}),
             timezone: moment.tz.guess(),
         };
         // No reason is sent for a within-policy or warning-only save.
         if (reason) payload.reason = reason;
         else delete payload.reason;
         payload.pricingTypes = data.pricingTypes.filter((item) => item.companyStockPricingTypeId);
+        payload.pricingTypes = payload.pricingTypes.map((row: CreateStockPricingSchema['pricingTypes'][number]) =>
+            Object.fromEntries(Object.entries(row).filter(([, value]) => value !== undefined)),
+        );
+        if (payload.settings?.overrideCategoryGpPolicy !== true) {
+            delete payload.settings.minGpPercent;
+            delete payload.settings.maxGpPercent;
+            delete payload.settings.gpTolerancePercent;
+            delete payload.settings.blockingGpVariancePercent;
+            delete payload.settings.enforceGpPolicy;
+        }
         submitPayload(payload);
     }
 
@@ -408,7 +502,7 @@ function StockPricingWrapper({
     const formValues = form.getValues();
 
     return (
-        <PageLoader isLoading={update.isPending || create.isPending} width="100vw" height="100vh">
+        <PageLoader isLoading={masterDataLoading || update.isPending || create.isPending} width="100vw" height="100vh">
             <Form {...form}>
                 <AcceptHintActions
                     onShowHints={handleShowHints}
@@ -421,6 +515,11 @@ function StockPricingWrapper({
                 </AcceptHintActions>
 
                 <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+                    {masterDataError && (
+                        <p role="alert" className="text-sm text-red-700">
+                            Could not load {masterDataError}. Please retry before saving pricing.
+                        </p>
+                    )}
                     <div className="overflow-x-auto">
                         <table className="min-w-full border text-xs">
                             <thead>
@@ -472,218 +571,21 @@ function StockPricingWrapper({
                                                                         value={
                                                                             typeof field.value === 'number'
                                                                                 ? field.value
-                                                                                : '0.00'
+                                                                                : ''
                                                                         }
                                                                         disabled={col.disabled}
-                                                                    onChange={(e) => {
-                                                                        const value =
-                                                                            parseFloat(e.target.value) || 0;
-                                                                        field.onChange(value);
-                                                                        // Any price-bearing edit re-runs the
-                                                                        // cost consistency check for this row.
-                                                                        let nextExclusive = 0;
-
-
-                                                                            const latestCost =
-                                                                                initialData?.costTypes?.latestCost || 0;
-                                                                            // const futureCost =
-                                                                            //     (form.watch(
-                                                                            //         'settings.futureCost',
-                                                                            //     ) as number) || 0;
-
-                                                                            // const effectiveFutureCost =
-                                                                            //     !futureCost || futureCost === latestCost
-                                                                            //         ? latestCost
-                                                                            //         : futureCost;
-
-                                                                            if (col.key === 'priceInclusive') {
-                                                                                const priceExclusive =
-                                                                                    value / (1 + taxRate);
-                                                                                nextExclusive =
-                                                                                    +priceExclusive.toFixed(2);
-
-                                                                                const gpPercent = calculateGpPercent(
-                                                                                    value,
-                                                                                    latestCost,
-                                                                                );
-
-                                                                                const markupPercent =
-                                                                                    calculateMarkupPercent(
-                                                                                        value,
-                                                                                        latestCost,
-                                                                                    );
-
-                                                                                form.setValue(
-                                                                                    `pricingTypes.${idx}.priceExclusive`,
-                                                                                    +priceExclusive.toFixed(2),
-                                                                                );
-
-                                                                                form.setValue(
-                                                                                    `pricingTypes.${idx}.gpPercent`,
-                                                                                    +gpPercent.toFixed(2),
-                                                                                );
-                                                                                form.setValue(
-                                                                                    `pricingTypes.${idx}.markupPercent`,
-                                                                                    +markupPercent.toFixed(2),
-                                                                                );
-                                                                                // form.setValue(
-                                                                                //     `pricingTypes.${idx}.gpPercentLatestCost`,
-                                                                                //     gpPercent,
-                                                                                // );
-                                                                                // form.setValue(
-                                                                                //     `pricingTypes.${idx}.markupPercentLatestCost`,
-                                                                                //     markupPercent,
-                                                                                // );
-                                                                                // form.setValue(
-                                                                                //     `pricingTypes.${idx}.gpPercentFutureCost`,
-                                                                                //     calculateGpPercent(
-                                                                                //         value,
-                                                                                //         effectiveFutureCost,
-                                                                                //     ),
-                                                                                // );
-                                                                                // form.setValue(
-                                                                                //     `pricingTypes.${idx}.markupPercentFutureCost`,
-                                                                                //     calculateMarkupPercent(
-                                                                                //         value,
-                                                                                //         effectiveFutureCost,
-                                                                                //     ),
-                                                                                // );
-                                                                            } else if (col.key === 'priceExclusive') {
-                                                                                nextExclusive = value;
-                                                                                const priceInclusive =
-                                                                                    value * (1 + taxRate);
-
-                                                                                form.setValue(
-                                                                                    `pricingTypes.${idx}.priceInclusive`,
-                                                                                    +priceInclusive.toFixed(2),
-                                                                                );
-
-                                                                                form.setValue(
-                                                                                    `pricingTypes.${idx}.gpPercent`,
-                                                                                    calculateGpPercent(
-                                                                                        priceInclusive,
-                                                                                        latestCost,
-                                                                                    ),
-                                                                                );
-
-                                                                                form.setValue(
-                                                                                    `pricingTypes.${idx}.markupPercent`,
-                                                                                    calculateMarkupPercent(
-                                                                                        priceInclusive,
-                                                                                        latestCost,
-                                                                                    ),
-                                                                                );
-                                                                            } else if (col.key === 'gpPercent') {
-                                                                                const newPrice = calculatePriceFromGp(
-                                                                                    value,
-                                                                                    latestCost,
-                                                                                );
-                                                                                nextExclusive =
-                                                                                    +(newPrice / (1 + taxRate)).toFixed(
-                                                                                        2,
-                                                                                    );
-
-                                                                                form.setValue(
-                                                                                    `pricingTypes.${idx}.priceExclusive`,
-                                                                                    +(newPrice / (1 + taxRate)).toFixed(
-                                                                                        2,
-                                                                                    ),
-                                                                                );
-
-                                                                                form.setValue(
-                                                                                    `pricingTypes.${idx}.priceInclusive`,
-                                                                                    newPrice,
-                                                                                );
-                                                                                form.setValue(
-                                                                                    `pricingTypes.${idx}.markupPercent`,
-                                                                                    calculateMarkupPercent(
-                                                                                        newPrice,
-                                                                                        latestCost,
-                                                                                    ),
-                                                                                );
-                                                                                // form.setValue(
-                                                                                //     `pricingTypes.${idx}.gpPercentLatestCost`,
-                                                                                //     value,
-                                                                                // );
-                                                                                // form.setValue(
-                                                                                //     `pricingTypes.${idx}.markupPercentLatestCost`,
-                                                                                //     calculateMarkupPercent(
-                                                                                //         newPrice,
-                                                                                //         latestCost,
-                                                                                //     ),
-                                                                                // );
-                                                                                // form.setValue(
-                                                                                //     `pricingTypes.${idx}.gpPercentFutureCost`,
-                                                                                //     calculateGpPercent(
-                                                                                //         newPrice,
-                                                                                //         effectiveFutureCost,
-                                                                                //     ),
-                                                                                // );
-                                                                                // form.setValue(
-                                                                                //     `pricingTypes.${idx}.markupPercentFutureCost`,
-                                                                                //     calculateMarkupPercent(
-                                                                                //         newPrice,
-                                                                                //         effectiveFutureCost,
-                                                                                //     ),
-                                                                                // );
-                                                                            } else if (col.key === 'markupPercent') {
-                                                                                const newPrice =
-                                                                                    calculatePriceFromMarkup(
-                                                                                        value,
-                                                                                        latestCost,
-                                                                                    );
-                                                                                nextExclusive =
-                                                                                    +(newPrice / (1 + taxRate)).toFixed(
-                                                                                        2,
-                                                                                    );
-                                                                                form.setValue(
-                                                                                    `pricingTypes.${idx}.priceInclusive`,
-                                                                                    newPrice,
-                                                                                );
-
-                                                                                form.setValue(
-                                                                                    `pricingTypes.${idx}.priceExclusive`,
-                                                                                    +(newPrice / (1 + taxRate)).toFixed(
-                                                                                        2,
-                                                                                    ),
-                                                                                );
-                                                                                form.setValue(
-                                                                                    `pricingTypes.${idx}.gpPercent`,
-                                                                                    calculateGpPercent(
-                                                                                        newPrice,
-                                                                                        latestCost,
-                                                                                    ),
-                                                                                );
-                                                                                // form.setValue(
-                                                                                //     `pricingTypes.${idx}.markupPercentLatestCost`,
-                                                                                //     value,
-                                                                                // );
-                                                                                // form.setValue(
-                                                                                //     `pricingTypes.${idx}.gpPercentLatestCost`,
-                                                                                //     calculateGpPercent(
-                                                                                //         newPrice,
-                                                                                //         latestCost,
-                                                                                //     ),
-                                                                                // );
-                                                                                // form.setValue(
-                                                                                //     `pricingTypes.${idx}.gpPercentFutureCost`,
-                                                                                //     calculateGpPercent(
-                                                                                //         newPrice,
-                                                                                //         effectiveFutureCost,
-                                                                                //     ),
-                                                                                // );
-                                                                                // form.setValue(
-                                                                                //     `pricingTypes.${idx}.markupPercentFutureCost`,
-                                                                                //     calculateMarkupPercent(
-                                                                                //         newPrice,
-                                                                                //         effectiveFutureCost,
-                                                                                //     ),
-                                                                                // );
-                                                                            }
-                                                                        schedulePolicyValidation(
-                                                                            idx,
-                                                                            nextExclusive,
-                                                                        );
+                                                                        onChange={(e) => {
+                                                                            const rawValue = e.currentTarget.value;
+                                                                            const value =
+                                                                                rawValue === ''
+                                                                                    ? undefined
+                                                                                    : e.currentTarget.valueAsNumber;
+                                                                            const parsedValue =
+                                                                                value !== undefined && Number.isFinite(value)
+                                                                                    ? value
+                                                                                    : undefined;
+                                                                            field.onChange(parsedValue);
+                                                                            handlePriceFieldChange(idx, col.key, parsedValue);
                                                                         }}
                                                                     />
                                                                 )}
@@ -741,7 +643,7 @@ function StockPricingWrapper({
                                                                         <p className="font-mono font-semibold">
                                                                             {check.result.costBasis != null
                                                                                 ? `${currencySymbol} ${Number(check.result.costBasis).toFixed(2)}`
-                                                                                : '—'}
+                                                                                : 'Cost unavailable—GP cannot be calculated'}
                                                                         </p>
                                                                         <p className="text-muted-foreground">
                                                                             {check.result.costBasisType || '—'}
@@ -758,11 +660,10 @@ function StockPricingWrapper({
                                                                         </p>
                                                                     </div>
                                                                     <div>
-                                                                        <p className="text-muted-foreground">
-                                                                            Markup
-                                                                        </p>
+                                                                        <p className="text-muted-foreground">Markup</p>
                                                                         <p className="font-mono font-semibold">
-                                                                            {check.result.calculatedMarkupPercent != null
+                                                                            {check.result.calculatedMarkupPercent !=
+                                                                            null
                                                                                 ? `${Number(check.result.calculatedMarkupPercent).toFixed(2)}%`
                                                                                 : '—'}
                                                                         </p>
@@ -790,9 +691,52 @@ function StockPricingWrapper({
                                                                         {check.result.warning}
                                                                     </p>
                                                                 )}
+                                                                {check.result.appliedRule && (
+                                                                    <div className="text-xs">
+                                                                        <span className="font-semibold">
+                                                                            Effective limits (
+                                                                            {RULE_SOURCE_LABELS[
+                                                                                check.result.appliedRule.ruleSource
+                                                                            ] || check.result.appliedRule.ruleSource}
+                                                                            ):
+                                                                        </span>{' '}
+                                                                        {[
+                                                                            [
+                                                                                'Min GP',
+                                                                                check.result.appliedRule.minGpPercent,
+                                                                            ],
+                                                                            [
+                                                                                'Max GP',
+                                                                                check.result.appliedRule.maxGpPercent,
+                                                                            ],
+                                                                            [
+                                                                                'Target GP',
+                                                                                check.result.appliedRule
+                                                                                    .targetGpPercent,
+                                                                            ],
+                                                                            [
+                                                                                'Tolerance',
+                                                                                check.result.appliedRule
+                                                                                    .tolerancePercent,
+                                                                            ],
+                                                                            [
+                                                                                'Blocking variance',
+                                                                                check.result.appliedRule
+                                                                                    .blockingVariancePercent,
+                                                                            ],
+                                                                        ]
+                                                                            .filter(([, value]) => value != null)
+                                                                            .map(
+                                                                                ([label, value]) =>
+                                                                                    `${label} ${Number(value).toFixed(2)}%`,
+                                                                            )
+                                                                            .join(' · ') || 'No GP limits configured'}
+                                                                            {check.result.appliedRule.enforceGpPolicy != null &&
+                                                                                ` · ${check.result.appliedRule.enforceGpPolicy ? 'Approval required' : 'Warning only'}`}
+                                                                    </div>
+                                                                )}
                                                                 {(check.result.requiresApproval ||
-                                                                    check.result.outcome ===
-                                                                        'APPROVAL_REQUIRED') && (
+                                                                    check.result.outcome === 'APPROVAL_REQUIRED') && (
                                                                     <p className="text-xs font-semibold text-orange-700">
                                                                         Supervisor approval required.
                                                                     </p>
@@ -859,12 +803,13 @@ function StockPricingWrapper({
                                                 return (
                                                     <Fragment key={level.id}>
                                                         <div className="flex h-7 items-center rounded border bg-white px-2 text-xs">
-                                                            {level.name}
+                                                            {costLevelValue?.type?.name || level.name}
                                                         </div>
                                                         <div className="bg-muted flex h-7 items-center justify-between gap-2 rounded border px-2 text-xs">
                                                             <div>
-                                                                {currencySymbol}{' '}
-                                                                {Number(costLevelValue?.value || 0).toFixed(2)}
+                                                                {costLevelValue?.value == null
+                                                                    ? '—'
+                                                                    : `${currencySymbol} ${Number(costLevelValue.value).toFixed(2)}`}
                                                             </div>
                                                             <div>
                                                                 {costLevelDate
@@ -889,21 +834,24 @@ function StockPricingWrapper({
                                             { label: 'Previous Cost', key: 'previousCost' },
                                             // { label: 'Manager Cost', key: 'managerCost' },
                                             { label: 'Highest Cost', key: 'highestCost' },
-                                        ].map((cost) => (
-                                            <div key={cost.key} className="flex items-center gap-2">
-                                                <div className="flex h-7 !w-24 items-center rounded border bg-white px-2 text-xs">
-                                                    {cost.label}
+                                        ].map((cost) => {
+                                            const costValue =
+                                                initialData?.costTypes?.[
+                                                    cost.key as keyof NonNullable<typeof initialData.costTypes>
+                                                ];
+                                            return (
+                                                <div key={cost.key} className="flex items-center gap-2">
+                                                    <div className="flex h-7 !w-24 items-center rounded border bg-white px-2 text-xs">
+                                                        {cost.label}
+                                                    </div>
+                                                    <div className="bg-muted flex h-7 flex-1 items-center rounded border px-2 text-xs">
+                                                        {costValue == null
+                                                            ? '—'
+                                                            : `${currencySymbol} ${Number(costValue).toFixed(2)}`}
+                                                    </div>
                                                 </div>
-                                                <div className="bg-muted flex h-7 flex-1 items-center rounded border px-2 text-xs">
-                                                    {currencySymbol}{' '}
-                                                    {Number(
-                                                        initialData?.costTypes?.[
-                                                            cost.key as keyof typeof initialData.costTypes
-                                                        ] || 0,
-                                                    ).toFixed(2)}
-                                                </div>
-                                            </div>
-                                        ))}
+                                            );
+                                        })}
                                     </div>
                                 </div>
                             </div>
@@ -953,11 +901,12 @@ function StockPricingWrapper({
                                                     className="h-7 w-20 text-xs"
                                                     {...field}
                                                     disabled={!isAdmin}
-                                                    defaultValue={
-                                                        initialData?.settings?.unitCost.toFixed(2) ||
-                                                        initialData?.costTypes?.latestCost.toFixed(2)
+                                                    value={(field.value as number | undefined) ?? ''}
+                                                    onChange={(event) =>
+                                                        field.onChange(
+                                                            event.target.value === '' ? undefined : event.target.valueAsNumber,
+                                                        )
                                                     }
-                                                    value={(field.value || '0') as string}
                                                 />
                                             </div>
                                         )}
@@ -973,7 +922,12 @@ function StockPricingWrapper({
                                                     type="number"
                                                     className="h-7 w-20 text-xs"
                                                     {...field}
-                                                    value={(field.value || '0') as string}
+                                                    value={(field.value as number | undefined) ?? ''}
+                                                    onChange={(event) =>
+                                                        field.onChange(
+                                                            event.target.value === '' ? undefined : event.target.valueAsNumber,
+                                                        )
+                                                    }
                                                 />
                                             </div>
                                         )}
@@ -989,11 +943,12 @@ function StockPricingWrapper({
                                                     type="number"
                                                     className="h-7 w-20 text-xs"
                                                     {...field}
-                                                    defaultValue={
-                                                        initialData?.settings?.unitCost.toFixed(2) ||
-                                                        initialData?.costTypes?.latestCost.toFixed(2)
+                                                    value={(field.value as number | undefined) ?? ''}
+                                                    onChange={(event) =>
+                                                        field.onChange(
+                                                            event.target.value === '' ? undefined : event.target.valueAsNumber,
+                                                        )
                                                     }
-                                                    value={field.value as string}
                                                 />
                                             </div>
                                         )}
@@ -1017,6 +972,7 @@ function StockPricingWrapper({
                                                         type="number"
                                                         className="h-7 w-20 text-xs"
                                                         {...field}
+                                                        disabled={!hasCategoryGpOverride}
                                                         value={(field.value as number | null) ?? ''}
                                                         onChange={(e) =>
                                                             field.onChange(
@@ -1037,10 +993,16 @@ function StockPricingWrapper({
                                         render={({ field }) => (
                                             <div className="mt-2 flex flex-col gap-1 text-xs">
                                                 <span className="font-medium">When GP limits are exceeded</span>
+                                                {!hasCategoryGpOverride && (
+                                                    <span className="text-muted-foreground">
+                                                        Inherited from the effective category/company policy.
+                                                    </span>
+                                                )}
                                                 <label className="flex items-center gap-2">
                                                     <input
                                                         type="radio"
                                                         checked={field.value === false}
+                                                        disabled={!hasCategoryGpOverride}
                                                         onChange={() => field.onChange(false)}
                                                     />
                                                     Warning only
@@ -1049,6 +1011,7 @@ function StockPricingWrapper({
                                                     <input
                                                         type="radio"
                                                         checked={field.value === true}
+                                                        disabled={!hasCategoryGpOverride}
                                                         onChange={() => field.onChange(true)}
                                                     />
                                                     Require approval
@@ -1104,14 +1067,31 @@ export default function StockPricingForm({
     const stockPricing = useCompanyStockPricingList(stockId);
     const initialData = stockPricing.data?.rows?.[0];
     const stockDetails = useCompanyStockDetailById(stockId);
+    const responseTaxRatePercent = initialData?.taxRate?.percent;
 
-    return stockPricing.isLoading && stockDetails.isLoading ? null : (
+    if (stockPricing.isError) {
+        return <div role="alert">Could not load saved pricing. Please try again.</div>;
+    }
+
+    if (stockPricing.isLoading || (responseTaxRatePercent == null && stockDetails.isLoading)) return null;
+
+    if (responseTaxRatePercent == null && stockDetails.isError) {
+        return <div role="alert">Could not load the stock tax rate. Please try again.</div>;
+    }
+
+    const stockDetailsTaxRatePercent = stockDetails.data?.data?.subCategory?.taxRate?.taxRatePercent;
+    const taxRatePercent = responseTaxRatePercent ?? stockDetailsTaxRatePercent;
+    if (taxRatePercent == null) {
+        return <div role="alert">The stock tax rate is unavailable, so pricing cannot be edited safely.</div>;
+    }
+
+    return (
         <StockPricingWrapper
             stockId={stockId}
             initialData={initialData}
             backButton={backButton}
             onClose={onClose}
-            taxRate={(stockDetails?.data?.data?.subCategory?.taxRate?.taxRatePercent || 0) / 100}
+            taxRate={taxRatePercent / 100}
         />
     );
 }

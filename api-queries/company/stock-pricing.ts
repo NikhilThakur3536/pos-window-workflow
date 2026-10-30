@@ -24,10 +24,10 @@ export interface CompanyStockPricingTypeDetails {
 export interface CompanyStockPricingType {
     id: string;
     companyStockPricingTypeId: string;
-    priceExclusive: number;
-    priceInclusive: number;
-    markupPercent: number;
-    gpPercent: number;
+    priceExclusive: number | null;
+    priceInclusive: number | null;
+    markupPercent: number | null;
+    gpPercent: number | null;
     // markupPercentLatestCost: number;
     // gpPercentLatestCost: number;
     // markupPercentFutureCost: number;
@@ -37,22 +37,26 @@ export interface CompanyStockPricingType {
 }
 
 export interface CompanyStockPricing {
+    id?: string;
     companyStockDetailId: string;
     pricingTypes: CompanyStockPricingType[];
-    costTypes: CompanyStockCostType;
-    costLevels: CompanyStockPricingCostLevel[];
-    settings: CompanyStockPricingSettings;
+    costTypes?: CompanyStockCostType | null;
+    costLevels?: CompanyStockPricingCostLevel[];
+    settings?: CompanyStockPricingSettings | null;
+    taxRate?: {
+        percent: number | null;
+    } | null;
 }
 
 export interface CompanyStockCostType {
     id: string;
     companyId: string;
     companyStockDetailId: string;
-    averageCost: number;
-    highestCost: number;
-    previousCost: number;
-    latestCost: number;
-    baseCost: number;
+    averageCost?: number | null;
+    highestCost?: number | null;
+    previousCost?: number | null;
+    latestCost?: number | null;
+    baseCost?: number | null;
     // managerCost: number;
     // futureCost: number;
     createdAt: string;
@@ -77,8 +81,8 @@ export interface CompanyStockPricingCostLevelType {
 export interface CompanyStockPricingCostLevel {
     id: string;
     companyStockPricingCostLevelTypeId: string;
-    value: number;
-    type: CompanyStockPricingCostLevelType;
+    value: number | null;
+    type?: CompanyStockPricingCostLevelType | null;
 }
 
 export interface CompanyStockPricingSettings {
@@ -101,10 +105,10 @@ export interface CompanyStockPricingSettings {
     CompanyStockPricingType: CompanyStockPricingType;
     CompanyStockDetail: StockDetails;
     type: CompanyStockPricingType;
-    recommendedGpPercent: number;
-    sellPriceVariantGroupId: string;
-    unitCost: number;
-    futureCost: number;
+    recommendedGpPercent?: number | null;
+    sellPriceVariantGroupId?: string | null;
+    unitCost?: number | null;
+    futureCost?: number | null;
     // SKU-level cost consistency limits; they override the category rule when set.
     minGpPercent?: number | null;
     maxGpPercent?: number | null;
@@ -137,7 +141,13 @@ export type CompanyStockPricingListResponse = {
 };
 
 export async function companyStockPricingList(companyStockDetailId: string): Promise<CompanyStockPricingListResponse> {
-    return (await axiosInstance.post('/api/company/companyStockPricing/price', { companyStockDetailId })).data;
+    return (
+        await axiosInstance.post('/api/company/companyStockPricing/price', {
+            companyStockDetailId,
+            limit: 1,
+            offset: 0,
+        })
+    ).data;
 }
 
 export const useCompanyStockPricingList = (companyStockDetailId: string) => {

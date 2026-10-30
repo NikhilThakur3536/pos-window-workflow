@@ -7,7 +7,7 @@ export const taxItemSchema = z.object({
     companyTaxRateId: z.string(),
     priority: z.number().min(1, 'Priority must be at least 1').optional(),
     isCompound: z.boolean(),
-    taxRateId: z.string().optional().nullable()
+    taxRateId: z.string().optional().nullable(),
 });
 
 export type TaxItemSchema = z.infer<typeof taxItemSchema>;
@@ -138,10 +138,10 @@ export const createStockPricingSchema = z.object({
     pricingTypes: z.array(
         z.object({
             companyStockPricingTypeId: z.string().optional(),
-            priceExclusive: z.coerce.number().default(0),
-            priceInclusive: z.coerce.number().default(0),
-            markupPercent: z.coerce.number().default(0),
-            gpPercent: z.coerce.number().default(0),
+            priceExclusive: z.coerce.number().optional(),
+            priceInclusive: z.coerce.number().optional(),
+            markupPercent: z.coerce.number().optional(),
+            gpPercent: z.coerce.number().optional(),
             // markupPercentLatestCost: z.coerce.number().default(0),
             // gpPercentLatestCost: z.coerce.number().default(0),
             // markupPercentFutureCost: z.coerce.number().default(0),
@@ -151,11 +151,11 @@ export const createStockPricingSchema = z.object({
     ),
     costTypes: z
         .object({
-            averageCost: z.coerce.number().default(0),
-            highestCost: z.coerce.number().default(0),
-            previousCost: z.coerce.number().default(0),
-            latestCost: z.coerce.number().default(0),
-            baseCost: z.coerce.number().default(0),
+            averageCost: z.coerce.number().optional(),
+            highestCost: z.coerce.number().optional(),
+            previousCost: z.coerce.number().optional(),
+            latestCost: z.coerce.number().optional(),
+            baseCost: z.coerce.number().optional(),
             // managerCost: z.coerce.number().default(0),
             // futureCost: z.coerce.number().default(0),
         })
@@ -164,17 +164,17 @@ export const createStockPricingSchema = z.object({
         .array(
             z.object({
                 companyStockPricingCostLevelTypeId: z.string().optional(),
-                value: z.coerce.number().default(0),
+                value: z.coerce.number().optional(),
                 enable: z.coerce.boolean().default(false),
             }),
         )
         .optional(),
     settings: z
         .object({
-            recommendedGpPercent: z.coerce.number().default(0),
+            recommendedGpPercent: z.coerce.number().optional(),
             sellPriceVariantGroupId: z.string().nullable().optional(),
-            unitCost: z.coerce.number().default(0),
-            futureCost: z.coerce.number().default(0),
+            unitCost: z.coerce.number().optional(),
+            futureCost: z.coerce.number().optional(),
             // SKU-level cost consistency limits. When set they override the category rule.
             minGpPercent: z.coerce.number().nullable().optional(),
             maxGpPercent: z.coerce.number().nullable().optional(),
