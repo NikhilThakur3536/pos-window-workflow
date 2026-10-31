@@ -5,7 +5,11 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { useGetActivityList, useGetActivityFilters } from '@/api-queries/user-monitoring/activity';
+import {
+    useGetActivityList,
+    useGetActivityFilters,
+    type ActivityListParams,
+} from '@/api-queries/user-monitoring/activity';
 import moment from 'moment';
 import { DataTable } from '@/components/dynamic-table/data-table';
 import useTableFilters from '@/components/list-only-table/use-table-filters';
@@ -16,7 +20,7 @@ import { toast } from 'sonner';
 
 const UserActivityModule = () => {
     const queryClient = useQueryClient();
-    const { filters, handleFilters, pagination, setPagination } = useTableFilters<any>({
+    const { appliedFilters, handleFilters, pagination, setPagination } = useTableFilters<ActivityListParams>({
         dateFrom: moment().startOf('day').toISOString(),
         dateTo: moment().endOf('day').toISOString(),
     });
@@ -33,8 +37,8 @@ const UserActivityModule = () => {
         {
             limit: pagination.pageSize,
             offset: pagination.pageIndex * pagination.pageSize,
-            ...(resultFilter ? { result: resultFilter as any } : {}),
-            ...(filters as any),
+            ...(resultFilter ? { result: resultFilter as ActivityListParams['result'] } : {}),
+            ...appliedFilters,
         },
     );
 
@@ -204,7 +208,7 @@ const UserActivityModule = () => {
                             <div className="flex flex-wrap items-end gap-4">
                                 <div className="space-y-1.5">
                                     <Label className="text-xs font-medium text-muted-foreground">Module</Label>
-                                    <Select value={(filters as any)?.module || 'ALL'} onValueChange={(v) => handleFilters({ ...(filters as any), module: v === 'ALL' ? undefined : v })}>
+                                    <Select value={appliedFilters.module || 'ALL'} onValueChange={(v) => handleFilters({ ...appliedFilters, module: v === 'ALL' ? undefined : v })}>
                                         <SelectTrigger className="h-9 w-[180px] bg-background">
                                             <SelectValue placeholder="All" />
                                         </SelectTrigger>
@@ -218,7 +222,7 @@ const UserActivityModule = () => {
                                 </div>
                                 <div className="space-y-1.5">
                                     <Label className="text-xs font-medium text-muted-foreground">Action</Label>
-                                    <Select value={(filters as any)?.actionCode || (filters as any)?.action || 'ALL'} onValueChange={(v) => handleFilters({ ...(filters as any), actionCode: v === 'ALL' ? undefined : v, action: v === 'ALL' ? undefined : v })}>
+                                    <Select value={appliedFilters.actionCode || 'ALL'} onValueChange={(v) => handleFilters({ ...appliedFilters, actionCode: v === 'ALL' ? undefined : v })}>
                                         <SelectTrigger className="h-9 w-[280px] bg-background">
                                             <SelectValue placeholder="All" />
                                         </SelectTrigger>
@@ -232,7 +236,7 @@ const UserActivityModule = () => {
                                 </div>
                                 <div className="space-y-1.5">
                                     <Label className="text-xs font-medium text-muted-foreground">User</Label>
-                                    <Select value={(filters as any)?.userId || 'ALL'} onValueChange={(v) => handleFilters({ ...(filters as any), userId: v === 'ALL' ? undefined : v })}>
+                                    <Select value={appliedFilters.userId || 'ALL'} onValueChange={(v) => handleFilters({ ...appliedFilters, userId: v === 'ALL' ? undefined : v })}>
                                         <SelectTrigger className="h-9 w-[220px] bg-background">
                                             <SelectValue placeholder="All" />
                                         </SelectTrigger>
@@ -246,7 +250,7 @@ const UserActivityModule = () => {
                                 </div>
                                 <div className="space-y-1.5">
                                     <Label className="text-xs font-medium text-muted-foreground">Resource Type</Label>
-                                    <Select value={(filters as any)?.resourceType || 'ALL'} onValueChange={(v) => handleFilters({ ...(filters as any), resourceType: v === 'ALL' ? undefined : v })}>
+                                    <Select value={appliedFilters.resourceType || 'ALL'} onValueChange={(v) => handleFilters({ ...appliedFilters, resourceType: v === 'ALL' ? undefined : v })}>
                                         <SelectTrigger className="h-9 w-[180px] bg-background">
                                             <SelectValue placeholder="All" />
                                         </SelectTrigger>
@@ -267,10 +271,9 @@ const UserActivityModule = () => {
                                         defaultValue={moment().startOf('day').format('YYYY-MM-DDTHH:mm')}
                                         onChange={(e) => {
                                             if (e.target.value) {
-                                                handleFilters({ ...(filters as any), dateFrom: new Date(e.target.value).toISOString() });
+                                                handleFilters({ ...appliedFilters, dateFrom: new Date(e.target.value).toISOString() });
                                             } else {
-                                                const { dateFrom, ...rest } = (filters as any) || {};
-                                                handleFilters(rest);
+                                                handleFilters({ ...appliedFilters, dateFrom: undefined });
                                             }
                                         }}
                                     />
@@ -284,10 +287,9 @@ const UserActivityModule = () => {
                                         defaultValue={moment().endOf('day').format('YYYY-MM-DDTHH:mm')}
                                         onChange={(e) => {
                                             if (e.target.value) {
-                                                handleFilters({ ...(filters as any), dateTo: new Date(e.target.value).toISOString() });
+                                                handleFilters({ ...appliedFilters, dateTo: new Date(e.target.value).toISOString() });
                                             } else {
-                                                const { dateTo, ...rest } = (filters as any) || {};
-                                                handleFilters(rest);
+                                                handleFilters({ ...appliedFilters, dateTo: undefined });
                                             }
                                         }}
                                     />
