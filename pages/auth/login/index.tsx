@@ -681,6 +681,7 @@ import { Company } from '@/api-queries/company-details';
 import { getCompanyContextFn } from '@/api-queries/child-company-context';
 import { getActiveTillSession, isTillSessionActive } from '@/api-queries/till-session';
 import { useTillSessionState } from '@/stores/till-session.store';
+import { getConfiguredTerminalId } from '@/stores/terminal.store';
 import { CompanySelection } from '@/components/custom-components/layouts/company-selection';
 import { GetTerminalId } from '@/components/system-settings/terminal-id';
 import { Button } from '@/components/ui/button';
@@ -799,11 +800,31 @@ const LoginPage: NextPageWithLayout = () => {
     // Helper: shared "what happens after we have a token + user" logic, used by
     // both the normal password login (onSubmit) and fingerprint login below, so
     // an admin still gets the company-selection dialog either way.
-    const completeLogin = async (user: UserLoginResponse['data']['user'], token: string) => {
+    const completeLogin = async (
+        user: UserLoginResponse['data']['user'],
+        token: string,
+        responseTerminalId?: string,
+    ) => {
+        const configuredTerminalId = getConfiguredTerminalId();
+        if (!configuredTerminalId) {
+            toast.error('Configure this device with the terminal ID assigned to the counter before logging in.');
+            setShowTerminalId(true);
+            return;
+        }
+
+        const terminalId = responseTerminalId?.trim() || configuredTerminalId;
+        if (terminalId !== configuredTerminalId) {
+            toast.error(
+                'The terminal ID returned by login does not match this device configuration. Verify the till assignment and log in again.',
+            );
+            return;
+        }
+
+        const loggedInUser = { ...user, terminalId };
         const isAdmin = user.companyUserGroups?.[0]?.group?.name?.toLowerCase() === 'admin';
 
         if (isAdmin) {
-            setLoggedInData({ data: { user, token } } as UserLoginResponse);
+            setLoggedInData({ data: { user: loggedInUser, token, terminalId }, success: true });
             setIsDialogOpen(true);
             return;
         }
@@ -811,7 +832,7 @@ const LoginPage: NextPageWithLayout = () => {
         localStorage.setItem(AUTH_TOKEN_KEY, token);
         authStore.login(
             {
-                ...user,
+                ...loggedInUser,
                 token,
             },
             user.currency,
@@ -826,10 +847,16 @@ const LoginPage: NextPageWithLayout = () => {
     };
 
     const onSubmit = (values: LoginSchema) => {
+        if (!getConfiguredTerminalId()) {
+            toast.error('Configure this device with the terminal ID assigned to the counter before logging in.');
+            setShowTerminalId(true);
+            return;
+        }
+
         return loginFn.mutate(values, {
             onSuccess: async (data) => {
-                const { user, token } = data.data;
-                await completeLogin(user, token);
+                const { user, token, terminalId } = data.data;
+                await completeLogin(user, token, terminalId);
             },
             onError: (error) => {
                 // @ts-ignore
@@ -881,7 +908,13 @@ const LoginPage: NextPageWithLayout = () => {
         try {
             const effectiveDomainId = domainId || form.getValues('domainId');
             const deviceId = electronAPI.getDeviceId ? await electronAPI.getDeviceId() : undefined;
-            const terminalId = localStorage.getItem('terminalId') || undefined;
+            const terminalId = getConfiguredTerminalId();
+            if (!terminalId) {
+                toast.error('Configure this device with the terminal ID assigned to the counter before logging in.');
+                setShowTerminalId(true);
+                setFingerprintStatus('idle');
+                return;
+            }
 
             const result = await electronAPI.fingerprintLogin({
                 domainId: effectiveDomainId,
@@ -890,8 +923,8 @@ const LoginPage: NextPageWithLayout = () => {
             });
 
             if (result.success) {
-                const { user, token } = result.data;
-                await completeLogin(user, token);
+                const { user, token, terminalId: responseTerminalId } = result.data;
+                await completeLogin(user, token, responseTerminalId);
                 setFingerprintStatus('idle');
             } else {
                 setFingerprintStatus('error');
@@ -1063,7 +1096,7 @@ const LoginPage: NextPageWithLayout = () => {
                             className="text-blue-600 hover:text-blue-800 hover:underline"
                             onClick={() => setShowTerminalId(true)}
                         >
-                            Fetch Terminal ID
+                            Configure Terminal ID
                         </Button>
                     </p>
                 </div>

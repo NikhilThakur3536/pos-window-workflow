@@ -17,7 +17,7 @@ function Checkbox({ className, ...props }: React.ComponentProps<typeof CheckboxP
         >
             <CheckboxPrimitive.Indicator
                 data-slot="checkbox-indicator"
-                className="flex items-center justify-center text-current transition-none"
+                className="flex items-center justify-center text-primary-foreground transition-none"
             >
                 <CheckIcon className="size-3.5" />
             </CheckboxPrimitive.Indicator>

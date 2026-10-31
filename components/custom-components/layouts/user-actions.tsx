@@ -150,7 +150,7 @@ const UserActions = () => {
                             </Button>
 
                             <Button className="w-full" variant="secondary" onClick={() => setShowTerminalId(true)}>
-                                Get Terminal ID
+                                Configure Terminal ID
                                 <Laptop />
                             </Button>
 

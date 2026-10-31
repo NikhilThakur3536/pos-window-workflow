@@ -1,7 +1,7 @@
 import { getApiBaseUrl } from '@/lib/constant';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { useNetworkStore } from '@/stores/network.store';
-import { useTerminalConfigsState } from '@/stores/terminal.store';
+import { getConfiguredTerminalId } from '@/stores/terminal.store';
 import { useTillSessionState } from '@/stores/till-session.store';
 import axios, { AxiosError } from 'axios';
 import { toast } from 'sonner';
@@ -22,8 +22,9 @@ axiosInstance.interceptors.request.use((config) => {
     const token = useAuthUser.getState().user?.token;
     const companyId = useAuthUser.getState().company?.id;
     const terminalId =
-        useTillSessionState.getState().tillSession?.till?.terminalId ||
-        useTerminalConfigsState.getState().uniqueDeviceId;
+        useAuthUser.getState().user?.terminalId ||
+        getConfiguredTerminalId() ||
+        useTillSessionState.getState().tillSession?.till?.terminalId;
 
     if (token) config.headers.Authorization = `Bearer ${token}`;
     if (companyId) config.headers['Company-Id'] = companyId;
@@ -44,6 +45,12 @@ axiosNetworkInstance.interceptors.request.use((config) => {
 
     if (token) config.headers.Authorization = `Bearer ${token}`;
     if (companyId) config.headers['Company-Id'] = companyId;
+    const terminalId =
+        useAuthUser.getState().user?.terminalId ||
+        getConfiguredTerminalId() ||
+        useTillSessionState.getState().tillSession?.till?.terminalId;
+    const isTillScoped = !config.url?.includes('/api/company/stockDisposition');
+    if (isTillScoped && !config.headers['Terminal-Id'] && terminalId) config.headers['Terminal-Id'] = terminalId;
     return config;
 });
 
@@ -64,8 +71,9 @@ axiosFormDataInstance.interceptors.request.use((config) => {
     const token = useAuthUser.getState().user?.token;
     const companyId = useAuthUser.getState().company?.id;
     const terminalId =
-        useTillSessionState.getState().tillSession?.till?.terminalId ||
-        useTerminalConfigsState.getState().uniqueDeviceId;
+        useAuthUser.getState().user?.terminalId ||
+        getConfiguredTerminalId() ||
+        useTillSessionState.getState().tillSession?.till?.terminalId;
 
     if (token) config.headers.Authorization = `Bearer ${token}`;
     if (companyId) config.headers['Company-Id'] = companyId;

@@ -5,6 +5,7 @@ import { persist } from 'zustand/middleware';
 
 interface UserStore extends User {
     token: string;
+    terminalId?: string;
 }
 
 type CurrencyDetails = UserStore['currency'];

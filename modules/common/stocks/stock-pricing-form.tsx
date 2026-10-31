@@ -118,8 +118,8 @@ function StockPricingWrapper({
     // Each edited price level is validated separately and its result is kept against that row.
     const validateMutation = useValidatePricingPolicy();
     const [rowChecks, setRowChecks] = useState<Record<number, RowPolicyCheck>>({});
-    // The reason is hidden and empty on open; it is only requested for an approval.
-    const [reasonRequired, setReasonRequired] = useState(false);
+    // Updates always require a reason; creates only request one when approval is required.
+    const [reasonRequired, setReasonRequired] = useState(!!stockId);
     const validateTimersRef = useRef<Record<number, ReturnType<typeof setTimeout>>>({});
     // Responses can arrive out of order; only the latest request for a row may set its result.
     const validateSeqRef = useRef<Record<number, number>>({});
@@ -391,8 +391,8 @@ function StockPricingWrapper({
 
         const reason = String(data.reason || '').trim();
 
-        // Approval is required: prompt for a fresh reason before the update is sent.
-        if (approvalRequired && !reason) {
+        // Updates and approval-required creates need a reason before submitting.
+        if ((stockId || approvalRequired) && !reason) {
             setReasonRequired(true);
             setTimeout(() => form.setFocus('reason'), 50);
             toast.error('Enter a reason for this price change');

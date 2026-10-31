@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { useTillSessionState } from '@/stores/till-session.store';
+import { getConfiguredTerminalId } from '@/stores/terminal.store';
 import {
     TillSession,
     useOpenTillSession,
@@ -70,6 +71,17 @@ const OpenTillDialog = ({ open, onOpenChange, onOpened }: OpenTillDialogProps) =
             toast.error('Please select a till to open.');
             return;
         }
+        const terminalId = user?.terminalId || getConfiguredTerminalId();
+        if (!terminalId) {
+            toast.error('Configure this device with the terminal ID assigned to the selected till before opening it.');
+            return;
+        }
+        if (!selectedTill.terminalId || selectedTill.terminalId !== terminalId) {
+            toast.error(
+                'This till is assigned to a different terminal ID. Log in using the terminal ID configured for this till.',
+            );
+            return;
+        }
         const float = openingFloat === '' ? 0 : Number(openingFloat);
         if (Number.isNaN(float) || float < 0) {
             toast.error('Opening float must be a valid non-negative amount.');
@@ -77,7 +89,7 @@ const OpenTillDialog = ({ open, onOpenChange, onOpened }: OpenTillDialogProps) =
         }
 
         openSession(
-            { data: { tillId: selectedTill.id, openingFloat: float }, terminalId: selectedTill.terminalId },
+            { data: { tillId: selectedTill.id, openingFloat: float }, terminalId },
             {
                 onSuccess: (res) => {
                     if (!res?.success) {

@@ -8,7 +8,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PageLoader } from '@/components/custom-components/PageLoader';
-import { useTerminalConfigsState } from '@/stores/terminal.store';
+import { getConfiguredTerminalId } from '@/stores/terminal.store';
+import { useAuthUser } from '@/stores/auth-user.store';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
     useCreateAccountSale,
@@ -97,7 +98,8 @@ const CreateAccountSaleDialog = ({ open, onClose, record, storeName }: CreateAcc
             {
                 saleOrderId,
                 companyDebtorId: record.companyDebtorId,
-                terminalId: useTerminalConfigsState.getState().uniqueDeviceId || undefined,
+                terminalId:
+                    useAuthUser.getState().user?.terminalId || getConfiguredTerminalId() || undefined,
                 ...(invoiceDate ? { invoiceDate } : {}),
                 ...(record.lifecycleVersion != null ? { lifecycleVersion: record.lifecycleVersion } : {}),
                 ...(clientEventId ? { clientEventId } : {}),

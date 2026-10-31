@@ -18,6 +18,7 @@ export interface UserLoginResponse {
     data: {
         token: string;
         user: User;
+        terminalId?: string;
     };
     success: boolean;
 }

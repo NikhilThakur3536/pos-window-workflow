@@ -299,11 +299,14 @@ const ActionRow = ({
         <button
             type="button"
             onClick={() => onToggle(actionCode, field)}
-            className="hover:bg-muted flex items-center justify-center rounded"
+            className={`flex items-center justify-center rounded p-0.5 ${
+                perm[field] ? 'bg-blue-600 text-white hover:bg-blue-700' : 'hover:bg-muted'
+            }`}
             aria-label={`Toggle ${field}`}
+            aria-pressed={perm[field]}
         >
             {perm[field] ? (
-                <Check size={18} className="text-green-600" aria-label="Allowed" />
+                <Check size={18} aria-label="Allowed" />
             ) : (
                 <X size={18} className="text-red-500" aria-label="Not allowed" />
             )}
