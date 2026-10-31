@@ -15,7 +15,8 @@ interface AuthUser {
     currency: { code: string; symbol: string } | null;
     isLoggedIn: boolean;
     company: Company | null;
-    login: (user: UserStore, currency: CurrencyDetails) => void;
+    sessionExpiresAt: string | null;
+    login: (user: UserStore, currency: CurrencyDetails, sessionExpiresAt?: string) => void;
     setCompany: (company: Company) => void;
     logout: () => void;
 }
@@ -27,9 +28,11 @@ export const useAuthUser = create<AuthUser>()(
             currency: null,
             company: null,
             isLoggedIn: false,
-            login: (user: UserStore, currency: CurrencyDetails) => set({ user, isLoggedIn: true, currency }),
+            sessionExpiresAt: null,
+            login: (user: UserStore, currency: CurrencyDetails, sessionExpiresAt) =>
+                set({ user, isLoggedIn: true, currency, sessionExpiresAt: sessionExpiresAt || null }),
             setCompany: (company: Company) => set({ company }),
-            logout: () => set({ user: null, isLoggedIn: false, currency: null, company: null }),
+            logout: () => set({ user: null, isLoggedIn: false, currency: null, company: null, sessionExpiresAt: null }),
         }),
         {
             name: 'pos-auth-store',

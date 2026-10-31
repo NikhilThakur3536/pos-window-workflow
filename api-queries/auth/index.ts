@@ -19,6 +19,8 @@ export interface UserLoginResponse {
         token: string;
         user: User;
         terminalId?: string;
+        sessionExpiresAt?: string;
+        expiryAt?: string;
     };
     success: boolean;
 }

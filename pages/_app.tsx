@@ -13,6 +13,7 @@ import Head from 'next/head';
 import AuthLayout from '@/components/custom-components/layouts/auth-layout';
 import DashboardLayout from '@/components/custom-components/layouts/dashboard-layout';
 import AppOfflineWrapper from '@/offline/app-offline-wrapper';
+import AuthSessionExpiry from '@/components/custom-components/auth-session-expiry';
 
 type AppPropsWithLayout = AppProps & {
     Component: NextPageWithLayout;
@@ -32,6 +33,7 @@ export default function MyApp({ Component, pageProps }: AppPropsWithLayout) {
         <NuqsAdapter>
             <ThemeProvider>
                 <Providers>
+                    <AuthSessionExpiry />
                     <AppOfflineWrapper>
                         <Head>
                             <title>{deviceType === 'WAREHOUSE-USER' ? 'DC' : 'Retail'} POS</title>

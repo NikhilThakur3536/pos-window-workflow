@@ -804,6 +804,7 @@ const LoginPage: NextPageWithLayout = () => {
         user: UserLoginResponse['data']['user'],
         token: string,
         responseTerminalId?: string,
+        sessionExpiresAt?: string,
     ) => {
         const configuredTerminalId = getConfiguredTerminalId();
         if (!configuredTerminalId) {
@@ -824,7 +825,10 @@ const LoginPage: NextPageWithLayout = () => {
         const isAdmin = user.companyUserGroups?.[0]?.group?.name?.toLowerCase() === 'admin';
 
         if (isAdmin) {
-            setLoggedInData({ data: { user: loggedInUser, token, terminalId }, success: true });
+            setLoggedInData({
+                data: { user: loggedInUser, token, terminalId, sessionExpiresAt },
+                success: true,
+            });
             setIsDialogOpen(true);
             return;
         }
@@ -836,6 +840,7 @@ const LoginPage: NextPageWithLayout = () => {
                 token,
             },
             user.currency,
+            sessionExpiresAt,
         );
 
         authStore.setCompany(user.company);
@@ -855,8 +860,8 @@ const LoginPage: NextPageWithLayout = () => {
 
         return loginFn.mutate(values, {
             onSuccess: async (data) => {
-                const { user, token, terminalId } = data.data;
-                await completeLogin(user, token, terminalId);
+                const { user, token, terminalId, sessionExpiresAt, expiryAt } = data.data;
+                await completeLogin(user, token, terminalId, sessionExpiresAt || expiryAt);
             },
             onError: (error) => {
                 // @ts-ignore
@@ -869,7 +874,7 @@ const LoginPage: NextPageWithLayout = () => {
 
     const handleSelectedCompany = async (company: Company) => {
         if (loggedInData) {
-            const { user, token } = loggedInData?.data;
+            const { user, token, sessionExpiresAt } = loggedInData?.data;
             localStorage.setItem(AUTH_TOKEN_KEY, token);
             authStore.login(
                 {
@@ -877,6 +882,7 @@ const LoginPage: NextPageWithLayout = () => {
                     token,
                 },
                 user.currency,
+                sessionExpiresAt,
             );
 
             authStore.setCompany(company);
@@ -923,8 +929,8 @@ const LoginPage: NextPageWithLayout = () => {
             });
 
             if (result.success) {
-                const { user, token, terminalId: responseTerminalId } = result.data;
-                await completeLogin(user, token, responseTerminalId);
+                const { user, token, terminalId: responseTerminalId, sessionExpiresAt, expiryAt } = result.data;
+                await completeLogin(user, token, responseTerminalId, sessionExpiresAt || expiryAt);
                 setFingerprintStatus('idle');
             } else {
                 setFingerprintStatus('error');
