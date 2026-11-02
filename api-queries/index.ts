@@ -1,8 +1,6 @@
 import { getApiBaseUrl } from '@/lib/constant';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { useNetworkStore } from '@/stores/network.store';
-import { getConfiguredTerminalId } from '@/stores/terminal.store';
-import { useTillSessionState } from '@/stores/till-session.store';
 import axios, { AxiosError } from 'axios';
 import { toast } from 'sonner';
 
@@ -19,19 +17,20 @@ axiosInstance.interceptors.request.use((config) => {
     config.baseURL = getApiBaseUrl();
 
     // When Online
-    const token = useAuthUser.getState().user?.token;
-    const companyId = useAuthUser.getState().company?.id;
-    const terminalId =
-        useAuthUser.getState().user?.terminalId ||
-        getConfiguredTerminalId() ||
-        useTillSessionState.getState().tillSession?.till?.terminalId;
+    const isLoginRequest = config.url?.includes('/api/company/users/login');
+    const token = isLoginRequest ? undefined : useAuthUser.getState().user?.token;
+    const companyId = isLoginRequest ? undefined : useAuthUser.getState().company?.id;
+    const terminalId = useAuthUser.getState().user?.terminalId;
 
     if (token) config.headers.Authorization = `Bearer ${token}`;
     if (companyId) config.headers['Company-Id'] = companyId;
     // Terminal-Id identifies a till for POS / till requests only. NST endpoints resolve
     // their own store scope from Company-Id, so the header is left off them.
     const isTillScoped = !config.url?.includes('/api/company/stockDisposition');
-    if (isTillScoped && !config.headers['Terminal-Id'] && terminalId) config.headers['Terminal-Id'] = terminalId;
+    if (token && isTillScoped) {
+        if (terminalId) config.headers['Terminal-Id'] = terminalId;
+        else delete config.headers['Terminal-Id'];
+    }
     return config;
 });
 
@@ -40,17 +39,18 @@ export const axiosNetworkInstance = axios.create();
 axiosNetworkInstance.interceptors.request.use((config) => {
     config.baseURL = getApiBaseUrl();
 
-    const token = useAuthUser.getState().user?.token;
-    const companyId = useAuthUser.getState().company?.id;
+    const isLoginRequest = config.url?.includes('/api/company/users/login');
+    const token = isLoginRequest ? undefined : useAuthUser.getState().user?.token;
+    const companyId = isLoginRequest ? undefined : useAuthUser.getState().company?.id;
 
     if (token) config.headers.Authorization = `Bearer ${token}`;
     if (companyId) config.headers['Company-Id'] = companyId;
-    const terminalId =
-        useAuthUser.getState().user?.terminalId ||
-        getConfiguredTerminalId() ||
-        useTillSessionState.getState().tillSession?.till?.terminalId;
+    const terminalId = useAuthUser.getState().user?.terminalId;
     const isTillScoped = !config.url?.includes('/api/company/stockDisposition');
-    if (isTillScoped && !config.headers['Terminal-Id'] && terminalId) config.headers['Terminal-Id'] = terminalId;
+    if (token && isTillScoped) {
+        if (terminalId) config.headers['Terminal-Id'] = terminalId;
+        else delete config.headers['Terminal-Id'];
+    }
     return config;
 });
 
@@ -68,19 +68,20 @@ axiosFormDataInstance.interceptors.request.use((config) => {
         return Promise.reject(new Error('Offline mode — API call skipped'));
     }
 
-    const token = useAuthUser.getState().user?.token;
-    const companyId = useAuthUser.getState().company?.id;
-    const terminalId =
-        useAuthUser.getState().user?.terminalId ||
-        getConfiguredTerminalId() ||
-        useTillSessionState.getState().tillSession?.till?.terminalId;
+    const isLoginRequest = config.url?.includes('company/users/login');
+    const token = isLoginRequest ? undefined : useAuthUser.getState().user?.token;
+    const companyId = isLoginRequest ? undefined : useAuthUser.getState().company?.id;
+    const terminalId = useAuthUser.getState().user?.terminalId;
 
     if (token) config.headers.Authorization = `Bearer ${token}`;
     if (companyId) config.headers['Company-Id'] = companyId;
     // Terminal-Id identifies a till for POS / till requests only. NST endpoints resolve
     // their own store scope from Company-Id, so the header is left off them.
     const isTillScoped = !config.url?.includes('company/stockDisposition');
-    if (isTillScoped && !config.headers['Terminal-Id'] && terminalId) config.headers['Terminal-Id'] = terminalId;
+    if (token && isTillScoped) {
+        if (terminalId) config.headers['Terminal-Id'] = terminalId;
+        else delete config.headers['Terminal-Id'];
+    }
 
     return config;
 });

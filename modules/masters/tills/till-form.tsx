@@ -28,6 +28,8 @@ import { useGetCashOfficeConfigurations } from '@/api-queries/cash-office';
 import { zodResolverCoerced as zodResolver } from '@/utils/zod-coerced';
 import { toast } from 'sonner';
 import MandatoryField from '@/components/dynamic-form/mandatory-fields';
+import { Copy } from 'lucide-react';
+import { getTerminalErrorMessage } from '@/utils/terminal-errors';
 
 interface TillFormProps {
     open: boolean;
@@ -49,6 +51,7 @@ const TillForm = ({ open, editData, onClose }: TillFormProps) => {
 
     const [scope, setScope] = useState<TillScope>(isStoreTill ? 'STORE' : 'COMPANY');
     const [companyDebtorId, setCompanyDebtorId] = useState(editData?.companyDebtorId || '');
+    const [createdTerminalId, setCreatedTerminalId] = useState('');
 
     const { data: safesRes } = useGetSafes({ limit: 1000, offset: 0 });
     const { data: cashOfficesRes } = useGetCashOfficeConfigurations({ limit: 200, offset: 0 });
@@ -83,6 +86,10 @@ const TillForm = ({ open, editData, onClose }: TillFormProps) => {
     const receiptHandoverMode = watch('debtorReceiptHandoverMode') as TillDebtorReceiptHandoverMode | undefined;
 
     function onSubmit(values: TillCreateSchema | TillUpdateSchema) {
+        if (scope === 'STORE' && !companyDebtorId) {
+            toast.error('Select the store for this till.');
+            return;
+        }
         const payload = {
             ...values,
             ...(scope === 'STORE' && companyDebtorId ? { companyDebtorId } : {}),
@@ -108,25 +115,41 @@ const TillForm = ({ open, editData, onClose }: TillFormProps) => {
             });
         }
 
-        createItemData.mutate(payload as TillCreateSchema, {
+        const { terminalId: _terminalId, ...createPayload } = payload as TillCreateSchema & {
+            terminalId?: string;
+        };
+        void _terminalId;
+        createItemData.mutate(createPayload, {
             onSuccess: (data) => {
                 if (data.success) {
+                    const returnedTerminalId = data.data?.terminalId || data.terminalId;
+                    if (!returnedTerminalId) {
+                        toast.error(data.message || 'Till was created, but the server did not return its Terminal ID.');
+                        return;
+                    }
+                    setCreatedTerminalId(returnedTerminalId);
                     toast.success('Till created successfully');
-                    form.reset();
-                    onClose();
                 } else {
-                    toast.error('Till creation failed');
+                    toast.error(getTerminalErrorMessage(data.message, 'Till creation failed'));
                 }
             },
             onError: (error) => {
-                // @ts-ignore
-                toast.error(error?.response.data.message || 'Internal Server Error!');
+                const apiError = error as typeof error & {
+                    response?: { data?: { message?: string; error?: string } };
+                };
+                toast.error(
+                    getTerminalErrorMessage(
+                        apiError.response?.data?.message || apiError.response?.data?.error || apiError.message,
+                        'Till creation failed.',
+                    ),
+                );
             },
         });
     }
 
     function onOpenChange() {
         form.reset();
+        setCreatedTerminalId('');
         onClose();
     }
 
@@ -137,6 +160,30 @@ const TillForm = ({ open, editData, onClose }: TillFormProps) => {
                     <DialogTitle>{isEditing ? 'Edit Till' : 'Register New Till'}</DialogTitle>
                 </DialogHeader>
 
+                {createdTerminalId ? (
+                    <div className="space-y-4">
+                        <p className="text-sm text-muted-foreground">
+                            Till created. Copy this Terminal ID and use it during EXE Terminal Setup.
+                        </p>
+                        <div className="flex items-center gap-2">
+                            <Input readOnly value={createdTerminalId} />
+                            <Button
+                                type="button"
+                                variant="outline"
+                                aria-label="Copy Terminal ID"
+                                onClick={async () => {
+                                    await navigator.clipboard.writeText(createdTerminalId);
+                                    toast.success('Terminal ID copied');
+                                }}
+                            >
+                                <Copy className="size-4" />
+                            </Button>
+                        </div>
+                        <div className="flex justify-end">
+                            <Button type="button" onClick={onOpenChange}>Done</Button>
+                        </div>
+                    </div>
+                ) : (
                 <Form {...form}>
                     <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
                         <div className="mb-0 grid gap-6 py-4">
@@ -223,26 +270,27 @@ const TillForm = ({ open, editData, onClose }: TillFormProps) => {
                                 </div>
                             </div>
 
-                            <div className="flex items-start gap-4">
-                                <Label htmlFor="terminalId" className="mt-2 min-w-[120px] text-sm font-medium">
-                                    Terminal ID :
-                                </Label>
-                                <div className="flex-1">
-                                    <FormField
-                                        control={control}
-                                        name="terminalId"
-                                        render={({ field }) => (
-                                            <FormItem>
-                                                <FormControl>
-                                                    <Input placeholder="eg : JDHDHDH-1HDIHDKJD-HDHD" {...field} />
-                                                </FormControl>
-                                                <FormMessage className="!-mt-1 !text-xs" />
-                                            </FormItem>
-                                        )}
-                                    />
-                                    <FormMessage />
+                            {isEditing && (
+                                <div className="flex items-start gap-4">
+                                    <Label htmlFor="terminalId" className="mt-2 min-w-[120px] text-sm font-medium">
+                                        Terminal ID :
+                                    </Label>
+                                    <div className="flex-1">
+                                        <FormField
+                                            control={control}
+                                            name="terminalId"
+                                            render={({ field }) => (
+                                                <FormItem>
+                                                    <FormControl>
+                                                        <Input readOnly {...field} />
+                                                    </FormControl>
+                                                    <FormMessage className="!-mt-1 !text-xs" />
+                                                </FormItem>
+                                            )}
+                                        />
+                                    </div>
                                 </div>
-                            </div>
+                            )}
 
                             <div className="flex items-start gap-4">
                                 <Label htmlFor="cashThreshold" className="mt-2 min-w-[120px] text-sm font-medium">
@@ -458,7 +506,7 @@ const TillForm = ({ open, editData, onClose }: TillFormProps) => {
                         </div>
 
                         <div className="flex justify-end gap-3">
-                            <Button type="button" variant="outline" onClick={onClose}>
+                            <Button type="button" variant="outline" onClick={onOpenChange}>
                                 Cancel
                             </Button>
                             <Button type="submit" className="bg-blue-600 hover:bg-blue-700">
@@ -467,6 +515,7 @@ const TillForm = ({ open, editData, onClose }: TillFormProps) => {
                         </div>
                     </form>
                 </Form>
+                )}
             </DialogContent>
         </Dialog>
     );

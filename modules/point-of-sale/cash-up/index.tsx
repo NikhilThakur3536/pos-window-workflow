@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Eye, Trash2, Plus, ShieldCheck, LogOut, Edit, Send, UserCheck } from 'lucide-react';
+import { Eye, Trash2, Plus, ShieldCheck, ArrowLeftRight, Edit, Send, UserCheck } from 'lucide-react';
 import { hasPermission } from '@/components/permission-guards';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
@@ -22,6 +22,7 @@ import {
     useSendCashUpForApproval,
 } from '@/api-queries/till-management/cash-up';
 import { useCloseTillSession } from '@/api-queries/till-session';
+import { useShiftHandover } from '@/api-queries/till-management/shifts';
 import { useTillSessionState } from '@/stores/till-session.store';
 import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
 import { toast } from 'sonner';
@@ -30,6 +31,8 @@ import FilterActionButtons from '@/components/custom-components/filter-action-bu
 import { Input } from '@/components/ui/input';
 import { useAuthUser } from '@/stores/auth-user.store';
 import moment from 'moment';
+import { generateUUIDForData } from '@/utils/helpers';
+import { getTerminalErrorMessage } from '@/utils/terminal-errors';
 
 interface CashUpListProps {
     moduleCode: string;
@@ -45,7 +48,8 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
     const [closingCashUpId, setClosingCashUpId] = useState<string | null>(null);
     const [submitId, setSubmitId] = useState<string | null>(null);
 
-    const { mutate: closeTillSession, isPending: isClosingSession } = useCloseTillSession();
+    const { mutateAsync: closeTillSession, isPending: isClosingSession } = useCloseTillSession();
+    const { mutateAsync: handoverShift, isPending: isHandingOver } = useShiftHandover();
 
     // The cash-up lifecycle is split across three permissions so a user group can hold
     // only part of it (e.g. a cashier may manage + submit but never approve).
@@ -125,28 +129,41 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
         );
     };
 
-    const handleCloseSession = (row: CashUpDetails) => {
-        const terminalId = row.till?.terminalId || useTillSessionState.getState().tillSession?.till?.terminalId || '';
+    const handleCloseSession = async (row: CashUpDetails) => {
+        const terminalId = useAuthUser.getState().user?.terminalId;
+        if (!terminalId) {
+            toast.error('This login has no terminal assignment. Sign in again after correcting the assignment.');
+            return;
+        }
         setClosingCashUpId(row.id);
-        closeTillSession(
-            { data: { cashUpId: row.id }, terminalId },
-            {
-                onSuccess: (res) => {
-                    setClosingCashUpId(null);
-                    if (res?.success) {
-                        useTillSessionState.getState().clearTillSession();
-                        toast.success('Till session closed successfully.');
-                    } else {
-                        toast.error(res?.message || 'Failed to close till session.');
-                    }
-                },
-                onError: (error) => {
-                    setClosingCashUpId(null);
-                    // @ts-ignore
-                    toast.error(error?.response?.data?.message || 'Failed to close till session.');
-                },
-            },
-        );
+        const requestKey = `pending-shift-handover:${row.id}`;
+        const handoverRequestId = localStorage.getItem(requestKey) || generateUUIDForData();
+        localStorage.setItem(requestKey, handoverRequestId);
+        try {
+            const handover = await handoverShift({ cashUpId: row.id, handoverRequestId });
+            if (!handover?.success) {
+                throw new Error(handover?.message || 'Shift handover failed.');
+            }
+            const closeResponse = await closeTillSession({ data: { cashUpId: row.id }, terminalId });
+            if (!closeResponse?.success) {
+                throw new Error(closeResponse?.message || 'Shift was handed over, but the till session could not be closed.');
+            }
+            localStorage.removeItem(requestKey);
+            useTillSessionState.getState().clearTillSession();
+            toast.success('Shift handed over and till session closed. Log out before the next cashier signs in.');
+        } catch (error) {
+            const apiError = error as Error & {
+                response?: { data?: { message?: string; error?: string } };
+            };
+            toast.error(
+                getTerminalErrorMessage(
+                    apiError.response?.data?.message || apiError.response?.data?.error || apiError.message,
+                    'Shift handover failed. Retry the same approved cash-up.',
+                ),
+            );
+        } finally {
+            setClosingCashUpId(null);
+        }
     };
 
     const initialFilters: CashUpFilterProps = {
@@ -379,11 +396,11 @@ const CashUpList = ({ moduleCode }: CashUpListProps) => {
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => handleCloseSession(row.original)}
-                                disabled={isClosingSession && closingCashUpId === row.original.id}
-                                title="Close Till Session"
+                                disabled={(isClosingSession || isHandingOver) && closingCashUpId === row.original.id}
+                                title="Handover Shift and Close Till Session"
                                 className="h-8 w-8 p-0 text-purple-700 hover:bg-purple-50"
                             >
-                                <LogOut className="h-4 w-4" />
+                                <ArrowLeftRight className="h-4 w-4" />
                             </Button>
                         )}
                         {isDraft && canDelete && (

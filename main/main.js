@@ -2043,12 +2043,12 @@ ipcMain.handle('fingerprint-capture', async (_event, { deviceId } = {}) => {
     }
 });
 
-ipcMain.handle('fingerprint-login', async (_event, { domainId, deviceId, terminalId } = {}) => {
+ipcMain.handle('fingerprint-login', async (_event, { domainId, deviceId, terminalId, installationId, posLogin } = {}) => {
     fingerprintLog('INFO', '[Fingerprint] fingerprint-login IPC received.', { domainId, deviceId, terminalId });
 
-    if (!domainId || !deviceId) {
-        fingerprintLog('ERROR', '[Fingerprint] fingerprint-login FAILED: missing domainId or deviceId');
-        return { success: false, error: 'domainId and deviceId are required' };
+    if (!domainId || !deviceId || !terminalId || !installationId) {
+        fingerprintLog('ERROR', '[Fingerprint] fingerprint-login FAILED: missing domainId, deviceId, Terminal ID, or installation ID');
+        return { success: false, error: 'domainId, deviceId, Terminal ID, and installation ID are required' };
     }
 
     try {
@@ -2062,11 +2062,12 @@ ipcMain.handle('fingerprint-login', async (_event, { domainId, deviceId, termina
 
         fingerprintLog('INFO', '[Fingerprint] Capture succeeded. Sending login request to backend...');
 
-        const extraHeaders = {};
-        if (terminalId) {
-            extraHeaders['Terminal-Id'] = terminalId;
-            fingerprintLog('INFO', '[Fingerprint] Attaching Terminal-Id header:', terminalId);
-        }
+        const extraHeaders = {
+            'X-Client-Type': 'DESKTOP',
+            'Terminal-Id': terminalId,
+            'X-Installation-Id': installationId,
+        };
+        fingerprintLog('INFO', '[Fingerprint] Attaching desktop client and terminal headers:', terminalId);
 
    
         const data = await callFingerprintApi('/api/company/users/fingerprint/login', {
@@ -2076,11 +2077,18 @@ ipcMain.handle('fingerprint-login', async (_event, { domainId, deviceId, termina
                 domainId,
                 deviceId,
                 templateReference: capture.templateReference,
+                posLogin: posLogin !== false,
             },
         });
 
         fingerprintLog('INFO', '[Fingerprint] Backend login SUCCESS. Received JWT/user response.');
-        return { success: true, data: data.data };
+        return {
+            success: true,
+            data: {
+                ...data.data,
+                message: data.data?.message || data.message,
+            },
+        };
     } catch (err) {
         fingerprintLog('ERROR', '[Fingerprint] fingerprint-login EXCEPTION:', err.message, err.body || '');
         return { success: false, error: err.message, status: err.status, body: err.body };

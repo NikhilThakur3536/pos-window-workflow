@@ -5,9 +5,9 @@ import { TillDetails } from '@/api-queries/masters/tills';
 
 // --------------------------------------- TILL SESSION ---------------------------------------
 //
-// Backlog 3023: each till session is bound to a till and opened on the terminal that
-// matches the till's mapped terminalId. The Terminal-Id header must always equal the
-// mapped till terminal id (open / POS cash sale / close), otherwise the backend rejects.
+// The backend binds Terminal-Id to the authenticated login session. The client only
+// forwards that saved terminal for open/close operations; it never infers it from a
+// selected till or a cached till session.
 
 export type TillSessionStatus = 'ACTIVE' | 'OPEN' | 'CLOSED';
 
@@ -50,6 +50,29 @@ export async function getActiveTillSession(): Promise<GetActiveTillSessionRespon
     ).data;
 }
 
+export interface CurrentUserSession {
+    sessionId?: string;
+    clientType?: string;
+    terminalId?: string;
+    installationId?: string;
+    eligibleTills?: Array<{ id: string; rosterAssignmentId?: string }>;
+    sessionExpiresAt?: string;
+}
+
+export async function getCurrentUserSession(): Promise<{
+    success: boolean;
+    message?: string;
+    data?: CurrentUserSession | null;
+}> {
+    return (
+        await axiosInstance({
+            url: '/api/company/userMonitoring/sessions/current',
+            method: 'POST',
+            data: {},
+        })
+    ).data;
+}
+
 export const useActiveTillSession = (enabled: boolean) => {
     return useQuery({
         queryKey: [getApiKey(apiUrls.userTills.session.active)],
@@ -61,6 +84,7 @@ export const useActiveTillSession = (enabled: boolean) => {
 export interface OpenTillSessionInput {
     tillId: string;
     openingFloat?: number;
+    rosterAssignmentId?: string;
 }
 
 export async function openTillSession(

@@ -6,6 +6,8 @@ interface TerminalConfigs {
     setUniqueDeviceId: (state: string) => void;
     configuredTerminalId: string;
     setConfiguredTerminalId: (state: string) => void;
+    installationId: string;
+    setInstallationId: (state: string) => void;
 }
 
 export const useTerminalConfigsState = create<TerminalConfigs>()(
@@ -15,6 +17,8 @@ export const useTerminalConfigsState = create<TerminalConfigs>()(
             setUniqueDeviceId: (state) => set({ uniqueDeviceId: state }),
             configuredTerminalId: '',
             setConfiguredTerminalId: (state) => set({ configuredTerminalId: state }),
+            installationId: '',
+            setInstallationId: (state) => set({ installationId: state }),
         }),
         {
             name: 'pos-terminal-config',
@@ -23,14 +27,15 @@ export const useTerminalConfigsState = create<TerminalConfigs>()(
 );
 
 export function getConfiguredTerminalId(): string {
-    const configuredTerminalId = useTerminalConfigsState.getState().configuredTerminalId.trim();
-    if (configuredTerminalId) return configuredTerminalId;
+    return useTerminalConfigsState.getState().configuredTerminalId.trim();
+}
 
-    const legacyTerminalId =
-        typeof window !== 'undefined' ? window.localStorage.getItem('terminalId')?.trim() || '' : '';
-    if (legacyTerminalId) {
-        useTerminalConfigsState.getState().setConfiguredTerminalId(legacyTerminalId);
-    }
+export function getOrCreateInstallationId(): string {
+    const state = useTerminalConfigsState.getState();
+    if (state.installationId) return state.installationId;
+    if (typeof window === 'undefined') return '';
 
-    return legacyTerminalId;
+    const installationId = window.crypto.randomUUID();
+    state.setInstallationId(installationId);
+    return installationId;
 }

@@ -1,21 +1,18 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAuthUser } from '@/stores/auth-user.store';
 import { useTillSessionState } from '@/stores/till-session.store';
-import { getConfiguredTerminalId } from '@/stores/terminal.store';
 import {
     TillSession,
     useOpenTillSession,
 } from '@/api-queries/till-session';
-import { useGetUserTills } from '@/api-queries/user/user-tills';
-import { TillDetails } from '@/api-queries/masters/tills';
 import { toast } from 'sonner';
 import { Loader2 } from 'lucide-react';
+import { getTerminalErrorMessage } from '@/utils/terminal-errors';
 
 interface OpenTillDialogProps {
     open: boolean;
@@ -23,63 +20,26 @@ interface OpenTillDialogProps {
     onOpened?: (session: TillSession) => void;
 }
 
-const TillOption = ({ till, selected }: { till: TillDetails; selected?: boolean }) => {
-    const isStore = !!till.companyDebtorId;
-    return (
-        <div className="flex items-center justify-between">
-            <span>
-                {till.name} {isStore ? `(${till.companyDebtor?.name || 'Store'})` : ''}
-            </span>
-            {selected && <span className="text-xs text-muted-foreground">Selected</span>}
-        </div>
-    );
-};
-
 const OpenTillDialog = ({ open, onOpenChange, onOpened }: OpenTillDialogProps) => {
     const user = useAuthUser((state) => state.user);
-    const isStoreCashier = user?.userType === 'COMPANY-DEBTOR-USER';
-
-    const [selectedTillId, setSelectedTillId] = useState<string>('');
     const [openingFloat, setOpeningFloat] = useState<string>('');
-
-    const { data: userTillsData, isLoading: isLoadingTills } = useGetUserTills({
-        userId: user?.id,
-        status: 'ACTIVE',
-        limit: 500,
-    });
-
-    const assignedTills = useMemo(() => {
-        const rows = userTillsData?.data?.rows || [];
-        if (!isStoreCashier) return rows.map((row) => row.till);
-        return rows
-            .filter((row) => row.till.companyDebtorId === user?.companyDebtorId)
-            .map((row) => row.till);
-    }, [userTillsData, isStoreCashier, user?.companyDebtorId]);
-
-    useEffect(() => {
-        if (open && assignedTills.length === 1 && !selectedTillId) {
-            setSelectedTillId(assignedTills[0].id);
-        }
-    }, [open, assignedTills, selectedTillId]);
-
-    const selectedTill = assignedTills.find((till) => till.id === selectedTillId) || null;
+    const eligibleTills = user?.eligibleTills || [];
+    const selectedTill = eligibleTills.length === 1 ? eligibleTills[0] : null;
 
     const { mutate: openSession, isPending } = useOpenTillSession();
 
     const handleOpen = () => {
-        if (!selectedTill) {
-            toast.error('Please select a till to open.');
-            return;
-        }
-        const terminalId = user?.terminalId || getConfiguredTerminalId();
-        if (!terminalId) {
-            toast.error('Configure this device with the terminal ID assigned to the selected till before opening it.');
-            return;
-        }
-        if (!selectedTill.terminalId || selectedTill.terminalId !== terminalId) {
+        if (eligibleTills.length !== 1 || !selectedTill) {
             toast.error(
-                'This till is assigned to a different terminal ID. Log in using the terminal ID configured for this till.',
+                getTerminalErrorMessage(
+                    eligibleTills.length > 1 ? 'TERMINAL_ASSIGNMENT_AMBIGUOUS' : 'TERMINAL_NOT_ASSIGNED',
+                ),
             );
+            return;
+        }
+        const terminalId = user?.terminalId;
+        if (!terminalId) {
+            toast.error('No terminal is bound to this login. Sign in again after completing terminal setup or assignment.');
             return;
         }
         const float = openingFloat === '' ? 0 : Number(openingFloat);
@@ -89,11 +49,23 @@ const OpenTillDialog = ({ open, onOpenChange, onOpened }: OpenTillDialogProps) =
         }
 
         openSession(
-            { data: { tillId: selectedTill.id, openingFloat: float }, terminalId },
+            {
+                data: {
+                    tillId: selectedTill.id,
+                    openingFloat: float,
+                    rosterAssignmentId: selectedTill.rosterAssignmentId || user?.rosterAssignmentId,
+                },
+                terminalId,
+            },
             {
                 onSuccess: (res) => {
                     if (!res?.success) {
-                        toast.error(res?.message || 'Failed to open till. Please contact administrator.');
+                        toast.error(
+                            getTerminalErrorMessage(
+                                res?.message,
+                                'Failed to open till. Please contact administrator.',
+                            ),
+                        );
                         return;
                     }
                     const session = res?.data as TillSession | undefined;
@@ -101,21 +73,24 @@ const OpenTillDialog = ({ open, onOpenChange, onOpened }: OpenTillDialogProps) =
                         toast.error('Till was not opened. Please try again.');
                         return;
                     }
-                    // Guarantee the mapped till (and its terminalId) is attached so
-                    // the Terminal-Id header always equals till.terminalId for the
-                    // open session's POS cash sales.
-                    useTillSessionState.getState().setTillSession({
-                        ...session,
-                        till: session.till || selectedTill,
-                    });
+                    useTillSessionState.getState().setTillSession(session);
                     toast.success(`${selectedTill.name} opened successfully. You can now accept payments.`);
                     setOpeningFloat('');
                     onOpenChange(false);
                     onOpened?.(session);
                 },
                 onError: (error) => {
-                    // @ts-ignore
-                    toast.error(error?.response?.data?.message || 'Failed to open till. Please contact administrator.');
+                    const apiError = error as typeof error & {
+                        response?: { data?: { message?: string; error?: string } };
+                    };
+                    toast.error(
+                        getTerminalErrorMessage(
+                            apiError.response?.data?.message ||
+                                apiError.response?.data?.error ||
+                                apiError.message,
+                            'Failed to open till. Please contact administrator.',
+                        ),
+                    );
                 },
             },
         );
@@ -137,33 +112,17 @@ const OpenTillDialog = ({ open, onOpenChange, onOpened }: OpenTillDialogProps) =
                         </AlertDescription>
                     </Alert>
 
-                    {isLoadingTills ? (
-                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
-                            <Loader2 className="h-4 w-4 animate-spin" /> Loading your assigned tills...
-                        </div>
-                    ) : assignedTills.length === 0 ? (
+                    {!selectedTill ? (
                         <div className="text-sm text-muted-foreground">
-                            No active till is assigned to your user. Please contact your administrator to assign a till.
+                            {eligibleTills.length > 1
+                                ? getTerminalErrorMessage('TERMINAL_ASSIGNMENT_AMBIGUOUS')
+                                : getTerminalErrorMessage('TERMINAL_NOT_ASSIGNED')}
                         </div>
                     ) : (
                         <>
-                            <div className="space-y-2">
-                                <Label className="flex items-center gap-1">
-                                    Till
-                                    <span className="text-red-500">*</span>
-                                </Label>
-                                <Select value={selectedTillId} onValueChange={setSelectedTillId}>
-                                    <SelectTrigger className="h-9">
-                                        <SelectValue placeholder="Select till" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        {assignedTills.map((till) => (
-                                            <SelectItem key={till.id} value={till.id}>
-                                                <TillOption till={till} selected={till.id === selectedTillId} />
-                                            </SelectItem>
-                                        ))}
-                                    </SelectContent>
-                                </Select>
+                            <div className="space-y-1">
+                                <Label>Assigned till</Label>
+                                <p className="text-sm font-medium">{selectedTill.name || selectedTill.id}</p>
                             </div>
 
                             <div className="space-y-2">
@@ -188,7 +147,7 @@ const OpenTillDialog = ({ open, onOpenChange, onOpened }: OpenTillDialogProps) =
                                 <Button
                                     type="button"
                                     onClick={handleOpen}
-                                    disabled={isPending || !selectedTillId}
+                                    disabled={isPending || !selectedTill}
                                     className="bg-blue-600 hover:bg-blue-700"
                                 >
                                     {isPending ? (

@@ -324,14 +324,14 @@ const AislePicklist = ({ initialOrderId }: { initialOrderId?: string }) => {
                         Generate Picklist
                     </Button>
 
-                    <Button
+                    {/* <Button
                         variant="outline"
                         className="text-xs"
                         onClick={handlePrint}
                         disabled={!allLines.length}
                     >
                         <Printer className="mr-1 h-4 w-4" /> Print Picklist
-                    </Button>
+                    </Button> */}
 
                     {allLines.length ? (
                         <Button variant="outline" className="text-xs" onClick={downloadCsv}>

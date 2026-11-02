@@ -20,8 +20,11 @@ import {
 } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from 'sonner';
+import { useTillSessionState } from '@/stores/till-session.store';
+import { queryClient } from '@/components/query-client';
 
 const UserActions = () => {
+    const isElectronApp = process.env.NEXT_PUBLIC_IS_ELECTRON_APP === 'true';
     const router = useRouter();
 
     const [logoutConfirmModal, setLogoutConfirmModal] = useState(false);
@@ -63,6 +66,9 @@ const UserActions = () => {
         setRelicoginConfirmOpen(false);
         clearDB();
         localStorage.removeItem(AUTH_TOKEN_KEY);
+        localStorage.removeItem('companyContext');
+        useTillSessionState.getState().clearTillSession();
+        queryClient.clear();
         authStore.logout();
         router.push('/auth/login');
     };
@@ -82,12 +88,16 @@ const UserActions = () => {
     async function handleLogout() {
         try {
             const { axiosInstance } = await import('@/api-queries');
-            await axiosInstance.post('/api/company/users/logout', {}).catch(() => {});
-        } catch (e) {
-            // ignore
+            await axiosInstance.post('/api/company/users/logout', {});
+        } catch (error) {
+            console.error('Logout request failed:', error);
+            toast.error('The server logout request failed. Local session data was still cleared.');
         }
         clearDB();
         localStorage.removeItem(AUTH_TOKEN_KEY);
+        localStorage.removeItem('companyContext');
+        useTillSessionState.getState().clearTillSession();
+        queryClient.clear();
         authStore.logout();
         window.location.reload();
     }
@@ -149,10 +159,12 @@ const UserActions = () => {
                                 {systemMode === 'online' ? <Wifi /> : <WifiOff />}
                             </Button>
 
-                            <Button className="w-full" variant="secondary" onClick={() => setShowTerminalId(true)}>
-                                Configure Terminal ID
-                                <Laptop />
-                            </Button>
+                            {isElectronApp && (
+                                <Button className="w-full" variant="secondary" onClick={() => setShowTerminalId(true)}>
+                                    Terminal Setup
+                                    <Laptop />
+                                </Button>
+                            )}
 
                             {isAdmin && (
                                 <Button className="w-full" onClick={() => setIsDialogOpen(true)}>
@@ -174,7 +186,9 @@ const UserActions = () => {
                 </PopoverContent>
             </Popover>
 
-            {showTerminalId && <GetTerminalId isOpen={showTerminalId} onClose={() => setShowTerminalId(false)} />}
+            {isElectronApp && showTerminalId && (
+                <GetTerminalId isOpen={showTerminalId} onClose={() => setShowTerminalId(false)} />
+            )}
 
             {isDialogOpen && (
                 <CompanySelection

@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from '@/components/ui/form';
 import { Input, PasswordInput } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
+import { toast } from 'sonner';
 
 interface DeleteConfirmationProps {
     open: boolean;
@@ -20,25 +21,30 @@ interface DeleteConfirmationProps {
 const SupervisorLogin = ({ open, onClose, onSuccess }: DeleteConfirmationProps) => {
     const userLogin = useUserLogin();
 
-    const form = useForm({
+    const form = useForm<LoginSchema>({
         resolver: zodResolver(loginSchema),
         defaultValues: {
-            email: 'jon@yopmail.com',
-            password: '123456',
+            staffNumber: undefined,
+            password: '',
+            domainId: process.env.NEXT_PUBLIC_DOMAIN_ID || '',
+            ...(process.env.NEXT_PUBLIC_APP_TYPE ? { deviceType: process.env.NEXT_PUBLIC_APP_TYPE } : {}),
         },
     });
 
     const onSubmit = (values: LoginSchema) => {
-        return userLogin.mutate(values, {
-            onSuccess: (data) => {
-                const user = data.data.user;
-                onSuccess(user);
+        return userLogin.mutate(
+            { ...values, posLogin: false },
+            {
+                onSuccess: (data) => {
+                    const user = data.data.user;
+                    onSuccess(user);
+                },
+                onError: (error) => {
+                    // @ts-ignore
+                    toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                },
             },
-            onError: (error) => {
-                // @ts-ignore
-                toast.error(error?.response?.data?.message || 'Internal Server Error!');
-            },
-        });
+        );
     };
 
     return (
@@ -57,17 +63,41 @@ const SupervisorLogin = ({ open, onClose, onSuccess }: DeleteConfirmationProps) 
                     <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
                         <FormField
                             control={form.control}
-                            name="email"
+                            name="staffNumber"
                             render={({ field }) => (
                                 <FormItem>
-                                    <FormLabel>Email Address</FormLabel>
+                                    <FormLabel>Staff Number</FormLabel>
                                     <FormControl>
-                                        <Input placeholder="Enter your email" {...field} />
+                                        <Input
+                                            type="number"
+                                            placeholder="Enter staff number"
+                                            value={field.value ?? ''}
+                                            onChange={(event) =>
+                                                field.onChange(
+                                                    event.target.value === '' ? undefined : event.target.valueAsNumber,
+                                                )
+                                            }
+                                        />
                                     </FormControl>
                                     <FormMessage />
                                 </FormItem>
                             )}
                         />
+                        {!process.env.NEXT_PUBLIC_DOMAIN_ID && (
+                            <FormField
+                                control={form.control}
+                                name="domainId"
+                                render={({ field }) => (
+                                    <FormItem>
+                                        <FormLabel>Domain ID</FormLabel>
+                                        <FormControl>
+                                            <Input placeholder="Enter domain ID" {...field} />
+                                        </FormControl>
+                                        <FormMessage />
+                                    </FormItem>
+                                )}
+                            />
+                        )}
                         <FormField
                             control={form.control}
                             name="password"

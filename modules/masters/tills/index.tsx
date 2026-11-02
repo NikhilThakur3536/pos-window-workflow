@@ -1,14 +1,20 @@
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Edit, Trash2, Plus } from 'lucide-react';
+import { Edit, Trash2, Plus, RotateCcw } from 'lucide-react';
 import { useAuthUser } from '@/stores/auth-user.store';
 import TillForm from './till-form';
 import { TableHeaderToggle } from '@/components/table';
 import { type ColumnDef } from '@tanstack/react-table';
 import { PageLoader } from '@/components/custom-components/PageLoader';
 import { DataTable } from '@/components/dynamic-table/data-table';
-import { useGetTills, FilterProps, TillDetails, useRemoveTill } from '@/api-queries/masters/tills';
+import {
+    useGetTills,
+    FilterProps,
+    TillDetails,
+    useRemoveTill,
+    useResetTillInstallation,
+} from '@/api-queries/masters/tills';
 import DeleteConfirmation from '@/components/custom-components/DeleteConfirmation';
 import { toast } from 'sonner';
 import { SYSTEM_MODULES, SYSTEM_PERMISSIONS } from '@/lib/constant';
@@ -24,14 +30,22 @@ import {
     SelectValue,
 } from '@/components/ui/select';
 import useUsersPermissions from '@/components/permission-guards/useUsersPermissions';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { getTerminalErrorMessage } from '@/utils/terminal-errors';
 
 const TillsList = () => {
     const currencySymbol = useAuthUser((state) => state.currency?.symbol) || 'R';
+    const isAdmin = useAuthUser((state) => state.user?.companyUserGroups?.[0]?.group?.name?.toLowerCase() === 'admin');
     const userGroupPermissions = useUsersPermissions();
     const [isPermissionDeniedOpen, setIsPermissionDeniedOpen] = useState(false);
 
     const [selectedItem, setSelectedItem] = useState<TillDetails | null>(null);
     const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+    const [isResetOpen, setIsResetOpen] = useState(false);
+    const [registeredInstallationId, setRegisteredInstallationId] = useState('');
+    const [resetReason, setResetReason] = useState('');
+    const resetInstallation = useResetTillInstallation();
 
     const initialFilters = {
         search: '',
@@ -138,6 +152,24 @@ const TillsList = () => {
             header: ({ column }) => <div className="text-center">Actions</div>,
             cell: ({ row }) => (
                 <div className="flex items-center justify-center gap-1">
+                    {isAdmin && (
+                        <Button
+                            variant="ghost"
+                            size="sm"
+                            title="Reset EXE installation"
+                            aria-label="Reset EXE installation"
+                            onClick={(event) => {
+                                event.stopPropagation();
+                                setSelectedItem(row.original);
+                                setRegisteredInstallationId('');
+                                setResetReason('');
+                                setIsResetOpen(true);
+                            }}
+                            className="h-8 w-8 p-0"
+                        >
+                            <RotateCcw className="h-4 w-4" />
+                        </Button>
+                    )}
                     <Button
                         variant="ghost"
                         size="sm"
@@ -238,6 +270,45 @@ const TillsList = () => {
             });
     };
 
+    const handleResetInstallation = () => {
+        const terminalId = selectedItem?.terminalId?.trim();
+        const installationId = registeredInstallationId.trim();
+        const reason = resetReason.trim();
+        if (!terminalId || !installationId || !reason) {
+            toast.error('Terminal ID, registered installation ID, and reset reason are required.');
+            return;
+        }
+        if (reason.length > 200) {
+            toast.error('Reset reason cannot exceed 200 characters.');
+            return;
+        }
+        resetInstallation.mutate(
+            { terminalId, installationId, reason },
+            {
+                onSuccess: (response) => {
+                    if (!response.success) {
+                        toast.error(getTerminalErrorMessage(response.message, 'Installation reset failed.'));
+                        return;
+                    }
+                    toast.success(response.message || 'Installation registration reset.');
+                    setIsResetOpen(false);
+                    setSelectedItem(null);
+                },
+                onError: (error) => {
+                    const apiError = error as typeof error & {
+                        response?: { data?: { message?: string; error?: string } };
+                    };
+                    toast.error(
+                        getTerminalErrorMessage(
+                            apiError.response?.data?.message || apiError.response?.data?.error || apiError.message,
+                            'Installation reset failed.',
+                        ),
+                    );
+                },
+            },
+        );
+    };
+
     const onClosePermissionDenied = () => {
         setIsPermissionDeniedOpen(false);
     };
@@ -312,6 +383,55 @@ const TillsList = () => {
                     title={`Are you sure you want to delete ${selectedItem?.name}`}
                     onConfirm={handleDelete}
                 />
+
+                <Dialog open={isResetOpen} onOpenChange={setIsResetOpen}>
+                    <DialogContent>
+                        <DialogHeader>
+                            <DialogTitle>Reset EXE Installation</DialogTitle>
+                        </DialogHeader>
+                        <div className="space-y-4">
+                            <p className="text-sm text-muted-foreground">
+                                Complete cashier handover and logout before resetting this terminal registration.
+                            </p>
+                            <div className="space-y-2">
+                                <Label>Terminal ID</Label>
+                                <Input readOnly value={selectedItem?.terminalId || ''} />
+                            </div>
+                            <div className="space-y-2">
+                                <Label htmlFor="reset-installation-id">Current registered installation ID</Label>
+                                <Input
+                                    id="reset-installation-id"
+                                    value={registeredInstallationId}
+                                    onChange={(event) => setRegisteredInstallationId(event.target.value)}
+                                    required
+                                />
+                            </div>
+                            <div className="space-y-2">
+                                <Label htmlFor="reset-installation-reason">Reason (required, maximum 200 characters)</Label>
+                                <Input
+                                    id="reset-installation-reason"
+                                    value={resetReason}
+                                    maxLength={200}
+                                    onChange={(event) => setResetReason(event.target.value)}
+                                    required
+                                />
+                            </div>
+                            <div className="flex justify-end gap-2">
+                                <Button type="button" variant="outline" onClick={() => setIsResetOpen(false)}>
+                                    Cancel
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="destructive"
+                                    onClick={handleResetInstallation}
+                                    disabled={resetInstallation.isPending}
+                                >
+                                    {resetInstallation.isPending ? 'Resetting…' : 'Reset Installation'}
+                                </Button>
+                            </div>
+                        </div>
+                    </DialogContent>
+                </Dialog>
             </div>
 
             <ViewAccessDeniedDialog

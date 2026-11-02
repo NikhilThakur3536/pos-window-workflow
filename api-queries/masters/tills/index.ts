@@ -164,6 +164,7 @@ const withCashCustodyRules = <T extends z.ZodTypeAny>(schema: T) =>
 
 export const tillCreateSchema = withCashCustodyRules(
     tillBaseSchema
+        .omit({ terminalId: true })
         .extend({
             timezone: z.string(),
         })
@@ -177,6 +178,9 @@ export type TillCreateSchema = z.infer<typeof tillCreateSchema>;
 
 export type MutateTillResponse = {
     success: boolean;
+    message?: string;
+    terminalId?: string;
+    data?: Partial<TillDetails> & { terminalId?: string };
 };
 
 export async function createTill(data: TillCreateSchema): Promise<MutateTillResponse> {
@@ -219,6 +223,30 @@ export const useUpdateTill = () => {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: updateTill,
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.masters.tills)] });
+        },
+    });
+};
+
+export interface ResetTillInstallationInput {
+    terminalId: string;
+    installationId: string;
+    reason: string;
+}
+
+export async function resetTillInstallation(
+    data: ResetTillInstallationInput,
+): Promise<{ success: boolean; message?: string }> {
+    return (
+        await axiosInstance.post('/api/company/till/installation/reset', data)
+    ).data;
+}
+
+export const useResetTillInstallation = () => {
+    const queryClient = useQueryClient();
+    return useMutation({
+        mutationFn: resetTillInstallation,
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: [getApiKey(apiUrls.masters.tills)] });
         },

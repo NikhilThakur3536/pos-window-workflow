@@ -78,7 +78,6 @@ import { useGetSecurityActions } from '@/api-queries/security';
 import { useResolvePricingMatrix } from '@/api-queries/pricing-policy';
 import { useActiveTillSession, getTillBalanceStatus, isTillSessionActive } from '@/api-queries/till-session';
 import { useTillSessionState } from '@/stores/till-session.store';
-import { useGetUserTills } from '@/api-queries/user/user-tills';
 import OpenTillDialog from './open-till-dialog';
 import TillDrawerStatus from './till-drawer-status';
 import { isPackSellingUnit, unitsPerSellingUnit } from '@/utils/selling-unit';
@@ -164,12 +163,7 @@ export default function POSScreen() {
         // A session is open when the backend reports status ACTIVE (from
         // /session/active and /session/open) or OPEN.
         if (isTillSessionActive(activeTillSession)) {
-            const current = useTillSessionState.getState().tillSession;
-            const session = { ...activeTillSession };
-            if (!session.till?.terminalId && current?.till?.terminalId) {
-                session.till = current.till;
-            }
-            useTillSessionState.getState().setTillSession(session);
+            useTillSessionState.getState().setTillSession(activeTillSession);
         } else if (activeTillSessionQuery.isFetched) {
             useTillSessionState.getState().clearTillSession();
         }
@@ -181,12 +175,7 @@ export default function POSScreen() {
     // assignment. A user with no assignment is left alone and the checkout gate
     // surfaces the "contact your administrator" message instead.
     const authUser = useAuthUser((state) => state.user);
-    const userTillsQuery = useGetUserTills({
-        userId: authUser?.id,
-        status: 'ACTIVE',
-        limit: 500,
-    });
-    const hasActiveTillAssignment = (userTillsQuery.data?.data?.rows?.length || 0) > 0;
+    const hasActiveTillAssignment = (authUser?.eligibleTills?.length || 0) > 0;
     const storedTillSession = useTillSessionState((state) => state.tillSession);
     const hasOpenSessionForUi = isTillSessionActive(storedTillSession);
 

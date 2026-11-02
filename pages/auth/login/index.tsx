@@ -681,7 +681,7 @@ import { Company } from '@/api-queries/company-details';
 import { getCompanyContextFn } from '@/api-queries/child-company-context';
 import { getActiveTillSession, isTillSessionActive } from '@/api-queries/till-session';
 import { useTillSessionState } from '@/stores/till-session.store';
-import { getConfiguredTerminalId } from '@/stores/terminal.store';
+import { getConfiguredTerminalId, getOrCreateInstallationId } from '@/stores/terminal.store';
 import { CompanySelection } from '@/components/custom-components/layouts/company-selection';
 import { GetTerminalId } from '@/components/system-settings/terminal-id';
 import { Button } from '@/components/ui/button';
@@ -707,9 +707,16 @@ import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { toast } from 'sonner';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { getTerminalErrorMessage } from '@/utils/terminal-errors';
 
 // Local storage key used to persist the fetched company context payload
 const COMPANY_CONTEXT_KEY = 'companyContext';
+const IS_ELECTRON_BUILD = process.env.NEXT_PUBLIC_IS_ELECTRON_APP === 'true';
+const LOGIN_CLIENT_TYPE = IS_ELECTRON_BUILD
+    ? 'DESKTOP'
+    : process.env.NEXT_PUBLIC_CLIENT_TYPE === 'APP'
+      ? 'APP'
+      : 'WEB';
 
 const LoginPage: NextPageWithLayout = () => {
     const domainId = process.env.NEXT_PUBLIC_DOMAIN_ID;
@@ -721,6 +728,10 @@ const LoginPage: NextPageWithLayout = () => {
 
     const [systemMode, setSystemMode] = useState<'online' | 'offline'>('online');
     const [isSystemModeDialogOpen, setIsSystemModeDialogOpen] = useState(false);
+    useEffect(() => {
+        if (IS_ELECTRON_BUILD) getOrCreateInstallationId();
+    }, []);
+
     useEffect(() => {
         const savedMode = localStorage.getItem('systemMode') as 'online' | 'offline' | null;
 
@@ -800,33 +811,58 @@ const LoginPage: NextPageWithLayout = () => {
     // Helper: shared "what happens after we have a token + user" logic, used by
     // both the normal password login (onSubmit) and fingerprint login below, so
     // an admin still gets the company-selection dialog either way.
-    const completeLogin = async (
-        user: UserLoginResponse['data']['user'],
-        token: string,
-        responseTerminalId?: string,
-        sessionExpiresAt?: string,
-    ) => {
+    const completeLogin = async (loginData: UserLoginResponse['data']) => {
+        const { user, token, sessionExpiresAt, expiryAt } = loginData;
         const configuredTerminalId = getConfiguredTerminalId();
-        if (!configuredTerminalId) {
-            toast.error('Configure this device with the terminal ID assigned to the counter before logging in.');
+        if (IS_ELECTRON_BUILD && !configuredTerminalId) {
+            toast.error('Complete EXE Terminal Setup before logging in.');
             setShowTerminalId(true);
             return;
         }
 
-        const terminalId = responseTerminalId?.trim() || configuredTerminalId;
-        if (terminalId !== configuredTerminalId) {
+        const terminalId = loginData.terminalId?.trim() || '';
+        if (!terminalId) {
             toast.error(
-                'The terminal ID returned by login does not match this device configuration. Verify the till assignment and log in again.',
+                getTerminalErrorMessage(
+                    loginData.message || 'TERMINAL_NOT_ASSIGNED',
+                    'POS access is blocked because no terminal was resolved.',
+                ),
+            );
+            return;
+        }
+        if (IS_ELECTRON_BUILD && terminalId !== configuredTerminalId) {
+            toast.error(
+                'TERMINAL_INSTALLATION_MISMATCH: The login terminal does not match this EXE installation. Ask an admin to correct the registration.',
             );
             return;
         }
 
-        const loggedInUser = { ...user, terminalId };
+        const loggedInUser = {
+            ...user,
+            terminalId,
+            sessionId: loginData.sessionId,
+            clientType: loginData.clientType || LOGIN_CLIENT_TYPE,
+            installationId: loginData.installationId || (IS_ELECTRON_BUILD ? getOrCreateInstallationId() : undefined),
+            eligibleTills: loginData.eligibleTills || [],
+            rosterAssignmentId: loginData.rosterAssignmentId,
+        };
         const isAdmin = user.companyUserGroups?.[0]?.group?.name?.toLowerCase() === 'admin';
+        if (!isAdmin && loggedInUser.eligibleTills?.length !== 1) {
+            toast.error(
+                getTerminalErrorMessage(
+                    loginData.message ||
+                        (loggedInUser.eligibleTills?.length
+                            ? 'TERMINAL_ASSIGNMENT_AMBIGUOUS'
+                            : 'TERMINAL_NOT_ASSIGNED'),
+                ),
+            );
+            return;
+        }
+        useTillSessionState.getState().clearTillSession();
 
         if (isAdmin) {
             setLoggedInData({
-                data: { user: loggedInUser, token, terminalId, sessionExpiresAt },
+                data: { ...loginData, user: loggedInUser, terminalId },
                 success: true,
             });
             setIsDialogOpen(true);
@@ -840,7 +876,7 @@ const LoginPage: NextPageWithLayout = () => {
                 token,
             },
             user.currency,
-            sessionExpiresAt,
+            sessionExpiresAt || expiryAt,
         );
 
         authStore.setCompany(user.company);
@@ -852,20 +888,38 @@ const LoginPage: NextPageWithLayout = () => {
     };
 
     const onSubmit = (values: LoginSchema) => {
-        if (!getConfiguredTerminalId()) {
-            toast.error('Configure this device with the terminal ID assigned to the counter before logging in.');
+        const configuredTerminalId = getConfiguredTerminalId();
+        if (IS_ELECTRON_BUILD && !configuredTerminalId) {
+            toast.error('Complete EXE Terminal Setup before logging in.');
             setShowTerminalId(true);
             return;
         }
 
-        return loginFn.mutate(values, {
+        const requestHeaders: Record<string, string> = { 'X-Client-Type': LOGIN_CLIENT_TYPE };
+        if (LOGIN_CLIENT_TYPE === 'DESKTOP') {
+            const installationId = getOrCreateInstallationId();
+            if (!installationId) {
+                toast.error('TERMINAL_INSTALLATION_REQUIRED: Restart the EXE to create its persistent installation ID.');
+                return;
+            }
+            requestHeaders['Terminal-Id'] = configuredTerminalId;
+            requestHeaders['X-Installation-Id'] = installationId;
+        }
+
+        return loginFn.mutate({ ...values, posLogin: true, requestHeaders }, {
             onSuccess: async (data) => {
-                const { user, token, terminalId, sessionExpiresAt, expiryAt } = data.data;
-                await completeLogin(user, token, terminalId, sessionExpiresAt || expiryAt);
+                await completeLogin({ ...data.data, message: data.data.message || data.message });
             },
             onError: (error) => {
-                // @ts-ignore
-                toast.error(error?.response?.data?.message || 'Internal Server Error!');
+                const apiError = error as typeof error & {
+                    response?: { data?: { message?: string; error?: string } };
+                };
+                toast.error(
+                    getTerminalErrorMessage(
+                        apiError.response?.data?.message || apiError.response?.data?.error || apiError.message,
+                        'Login failed.',
+                    ),
+                );
             },
         });
     };
@@ -874,7 +928,7 @@ const LoginPage: NextPageWithLayout = () => {
 
     const handleSelectedCompany = async (company: Company) => {
         if (loggedInData) {
-            const { user, token, sessionExpiresAt } = loggedInData?.data;
+            const { user, token, sessionExpiresAt, expiryAt } = loggedInData?.data;
             localStorage.setItem(AUTH_TOKEN_KEY, token);
             authStore.login(
                 {
@@ -882,7 +936,7 @@ const LoginPage: NextPageWithLayout = () => {
                     token,
                 },
                 user.currency,
-                sessionExpiresAt,
+                sessionExpiresAt || expiryAt,
             );
 
             authStore.setCompany(company);
@@ -896,6 +950,9 @@ const LoginPage: NextPageWithLayout = () => {
     };
 
     const [showTerminalId, setShowTerminalId] = useState(false);
+    useEffect(() => {
+        if (IS_ELECTRON_BUILD && !getConfiguredTerminalId()) setShowTerminalId(true);
+    }, []);
 
     const [fingerprintStatus, setFingerprintStatus] = useState<'idle' | 'scanning' | 'error'>('idle');
     const [fingerprintError, setFingerprintError] = useState<string | null>(null);
@@ -903,7 +960,7 @@ const LoginPage: NextPageWithLayout = () => {
     const handleFingerprintLogin = async () => {
         const electronAPI = (window as any).electronAPI;
 
-        if (!electronAPI?.fingerprintLogin) {
+        if (LOGIN_CLIENT_TYPE !== 'DESKTOP' || !electronAPI?.fingerprintLogin) {
             toast.error('Fingerprint login is only available in the desktop app.');
             return;
         }
@@ -916,8 +973,14 @@ const LoginPage: NextPageWithLayout = () => {
             const deviceId = electronAPI.getDeviceId ? await electronAPI.getDeviceId() : undefined;
             const terminalId = getConfiguredTerminalId();
             if (!terminalId) {
-                toast.error('Configure this device with the terminal ID assigned to the counter before logging in.');
+                toast.error('Complete EXE Terminal Setup before logging in.');
                 setShowTerminalId(true);
+                setFingerprintStatus('idle');
+                return;
+            }
+            const installationId = getOrCreateInstallationId();
+            if (!installationId) {
+                toast.error('TERMINAL_INSTALLATION_REQUIRED: Restart the EXE to create its persistent installation ID.');
                 setFingerprintStatus('idle');
                 return;
             }
@@ -926,21 +989,28 @@ const LoginPage: NextPageWithLayout = () => {
                 domainId: effectiveDomainId,
                 deviceId,
                 terminalId,
+                installationId,
+                clientType: 'DESKTOP',
+                posLogin: true,
             });
 
             if (result.success) {
-                const { user, token, terminalId: responseTerminalId, sessionExpiresAt, expiryAt } = result.data;
-                await completeLogin(user, token, responseTerminalId, sessionExpiresAt || expiryAt);
+                await completeLogin(result.data);
                 setFingerprintStatus('idle');
             } else {
                 setFingerprintStatus('error');
-                setFingerprintError(result.error || 'Fingerprint not recognized');
-                toast.error(result.error || 'Fingerprint not recognized');
+                const message = getTerminalErrorMessage(
+                    result.body?.message || result.error || 'Fingerprint not recognized',
+                    'Fingerprint not recognized',
+                );
+                setFingerprintError(message);
+                toast.error(message);
             }
         } catch (err: any) {
             setFingerprintStatus('error');
-            setFingerprintError(err?.message || 'Fingerprint login failed');
-            toast.error(err?.message || 'Fingerprint login failed');
+            const message = getTerminalErrorMessage(err?.message, 'Fingerprint login failed');
+            setFingerprintError(message);
+            toast.error(message);
         }
     };
     // -------------------------------------------------------------------
@@ -1094,21 +1164,25 @@ const LoginPage: NextPageWithLayout = () => {
                     </form>
                 </Form>
 
-                <div className="mt-4 border-t border-gray-200 pt-4 text-center">
-                    <p className="text-xs text-gray-500">
-                        {'Register your terminal? '}
-                        <Button
-                            variant="link"
-                            className="text-blue-600 hover:text-blue-800 hover:underline"
-                            onClick={() => setShowTerminalId(true)}
-                        >
-                            Configure Terminal ID
-                        </Button>
-                    </p>
-                </div>
+                {IS_ELECTRON_BUILD && (
+                    <div className="mt-4 border-t border-gray-200 pt-4 text-center">
+                        <p className="text-xs text-gray-500">
+                            First time on this EXE?{' '}
+                            <Button
+                                variant="link"
+                                className="text-blue-600 hover:text-blue-800 hover:underline"
+                                onClick={() => setShowTerminalId(true)}
+                            >
+                                Terminal Setup
+                            </Button>
+                        </p>
+                    </div>
+                )}
             </div>
 
-            {showTerminalId && <GetTerminalId isOpen={showTerminalId} onClose={() => setShowTerminalId(false)} />}
+            {IS_ELECTRON_BUILD && showTerminalId && (
+                <GetTerminalId isOpen={showTerminalId} onClose={() => setShowTerminalId(false)} />
+            )}
 
             {loggedInData && (
                 <CompanySelection

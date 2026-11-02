@@ -1,11 +1,14 @@
-import React, { useEffect, useState } from 'react';
-import { Dialog, DialogContent } from '@/components/ui/dialog';
-import { Copy, Mail, MessageCircle, Send, Check } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import axios from 'axios';
+import { Copy } from 'lucide-react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { getConfiguredTerminalId, useTerminalConfigsState } from '@/stores/terminal.store';
-import { toast } from 'sonner';
+import { getApiBaseUrl } from '@/lib/constant';
+import { getConfiguredTerminalId, getOrCreateInstallationId, useTerminalConfigsState } from '@/stores/terminal.store';
+import { getTerminalErrorMessage } from '@/utils/terminal-errors';
 
 interface GetTerminalIdProps {
     isOpen: boolean;
@@ -13,168 +16,192 @@ interface GetTerminalIdProps {
 }
 
 export function GetTerminalId({ isOpen, onClose }: GetTerminalIdProps) {
-    const uniqueDeviceId = useTerminalConfigsState((state) => state.uniqueDeviceId);
+    const savedTerminalId = useTerminalConfigsState((state) => state.configuredTerminalId);
+    const installationId = useTerminalConfigsState((state) => state.installationId);
     const setConfiguredTerminalId = useTerminalConfigsState((state) => state.setConfiguredTerminalId);
+    const [staffNumber, setStaffNumber] = useState('');
+    const [password, setPassword] = useState('');
+    const [domainId, setDomainId] = useState(process.env.NEXT_PUBLIC_DOMAIN_ID || '');
+    const [terminalId, setTerminalId] = useState('');
+    const [isRegistering, setIsRegistering] = useState(false);
 
-    const [copied, setCopied] = useState(false);
-    const [copiedEmail, setCopiedEmail] = useState(false);
-    const [copiedWhatsApp, setCopiedWhatsApp] = useState(false);
-    const [copiedTelegram, setCopiedTelegram] = useState(false);
-    const [configuredTerminalId, setTerminalId] = useState('');
-
-    useEffect(() => {
-        if (isOpen) setTerminalId(getConfiguredTerminalId());
-    }, [isOpen]);
-
-    const saveTerminalId = () => {
-        const terminalId = configuredTerminalId.trim();
-        if (!terminalId) {
-            toast.error('Enter the terminal ID configured for this counter.');
-            return;
-        }
-
-        setConfiguredTerminalId(terminalId);
-        toast.success('Terminal ID saved. Log in again to use it for this session.');
+    const copyTerminalId = async () => {
+        await navigator.clipboard.writeText(savedTerminalId);
+        toast.success('Terminal ID copied');
+    };
+    const copyInstallationId = async () => {
+        if (!installationId) return;
+        await navigator.clipboard.writeText(installationId);
+        toast.success('Installation ID copied');
+    };
+    const closeSetup = () => {
+        setPassword('');
+        setStaffNumber('');
+        setTerminalId('');
         onClose();
     };
 
-    const handleCopy = () => {
-        navigator.clipboard.writeText(uniqueDeviceId);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-    };
+    const registerTerminal = async (event: FormEvent<HTMLFormElement>) => {
+        event.preventDefault();
+        const terminal = terminalId.trim();
+        if (!staffNumber || !password || !domainId.trim() || !terminal) {
+            toast.error('Enter the admin credentials, domain, and Terminal ID.');
+            return;
+        }
+        if (getConfiguredTerminalId() && getConfiguredTerminalId() !== terminal) {
+            toast.error(
+                'This installation is already configured. Ask an admin to reset its registration before changing tills.',
+            );
+            return;
+        }
 
-    const handleEmail = () => {
-        const subject = encodeURIComponent('Device ID');
-        const body = encodeURIComponent(`Device ID: ${uniqueDeviceId}`);
-        const url = `mailto:?subject=${subject}&body=${body}`;
-        navigator.clipboard.writeText(url);
-        setCopiedEmail(true);
-        setTimeout(() => setCopiedEmail(false), 2000);
-    };
+        setIsRegistering(true);
+        try {
+            const installationId = getOrCreateInstallationId();
+            if (!installationId) throw new Error('Could not create a persistent installation ID.');
 
-    const handleWhatsApp = () => {
-        const text = encodeURIComponent(`Device ID: ${uniqueDeviceId}`);
-        const url = `https://wa.me/?text=${text}`;
-        navigator.clipboard.writeText(url);
-        setCopiedWhatsApp(true);
-        setTimeout(() => setCopiedWhatsApp(false), 2000);
-    };
+            const loginResponse = await axios.post(
+                `${getApiBaseUrl()}/api/company/users/login`,
+                {
+                    staffNumber: Number(staffNumber),
+                    password,
+                    domainId: domainId.trim(),
+                    posLogin: false,
+                    ...(process.env.NEXT_PUBLIC_APP_TYPE ? { deviceType: process.env.NEXT_PUBLIC_APP_TYPE } : {}),
+                },
+                { headers: { 'X-Client-Type': 'WEB', 'Content-Type': 'application/json' } },
+            );
+            const loginData = loginResponse.data?.data;
+            const adminToken = loginData?.token;
+            const companyId = loginData?.user?.company?.id;
+            if (!adminToken || !companyId) {
+                throw new Error('Admin login did not return a company. Sign in with an admin for the correct company.');
+            }
 
-    const handleTelegram = () => {
-        const text = encodeURIComponent(`Device ID: ${uniqueDeviceId}`);
-        const url = `https://t.me/share/url?text=${text}`;
-        navigator.clipboard.writeText(url);
-        setCopiedTelegram(true);
-        setTimeout(() => setCopiedTelegram(false), 2000);
+            const registrationResponse = await axios.post(
+                `${getApiBaseUrl()}/api/company/till/installation/register`,
+                { terminalId: terminal, installationId },
+                {
+                    headers: {
+                        'Authorization': `Bearer ${adminToken}`,
+                        'Company-Id': companyId,
+                        'Content-Type': 'application/json',
+                    },
+                },
+            );
+            const registration = registrationResponse.data?.data ?? registrationResponse.data;
+            if (!registration?.registered && !registration?.duplicate) {
+                throw new Error(registrationResponse.data?.message || 'Terminal registration was not confirmed.');
+            }
+
+            setConfiguredTerminalId(registration.terminalId || terminal);
+            toast.success(
+                registration.duplicate ? 'Terminal registration already exists.' : 'Terminal registered successfully.',
+            );
+            closeSetup();
+        } catch (error) {
+            const message = axios.isAxiosError(error)
+                ? error.response?.data?.message || error.response?.data?.error || error.message
+                : error instanceof Error
+                  ? error.message
+                  : 'Terminal registration failed.';
+            toast.error(getTerminalErrorMessage(message));
+        } finally {
+            setIsRegistering(false);
+        }
     };
 
     return (
-        <Dialog open={isOpen} onOpenChange={onClose}>
-            <DialogContent className="flex w-full max-w-md flex-col gap-0 overflow-hidden p-0">
-                <div className="p-6 pb-4">
-                    <h2 className="mb-1 text-xl font-semibold">Terminal Configuration</h2>
-                    <p className="text-sm text-gray-500">
-                        Configure the till ID and view this device&apos;s registration ID.
-                    </p>
-                </div>
+        <Dialog open={isOpen} onOpenChange={closeSetup}>
+            <DialogContent className="sm:max-w-md">
+                <DialogHeader>
+                    <DialogTitle>EXE Terminal Setup</DialogTitle>
+                </DialogHeader>
 
-                <div className="px-6 pb-6">
-                    <div className="mb-6 space-y-2">
-                        <Label htmlFor="configured-terminal-id">Configured Terminal ID</Label>
-                        <Input
-                            id="configured-terminal-id"
-                            value={configuredTerminalId}
-                            onChange={(event) => setTerminalId(event.target.value)}
-                            placeholder="Enter the ID configured for this till"
-                        />
-                        <p className="text-xs text-muted-foreground">
-                            Use the same ID configured for this counter in Till Maintenance. It is saved on this device
-                            and used for login and till requests.
+                {savedTerminalId ? (
+                    <div className="space-y-4">
+                        <p className="text-muted-foreground text-sm">
+                            This installation is registered. Its terminal setup is retained across logout and
+                            application updates.
                         </p>
-                        <Button type="button" onClick={saveTerminalId}>
-                            Save Terminal ID
-                        </Button>
-                    </div>
-
-                    <div className="mb-6 rounded-lg border border-gray-200 bg-gray-50 p-4">
-                        <p className="mb-1 text-xs tracking-wide text-gray-500 uppercase">Device ID</p>
-                        <p className="font-mono text-lg font-medium break-all">{uniqueDeviceId}</p>
-                    </div>
-
-                    <div className="space-y-2">
-                        <button
-                            onClick={handleCopy}
-                            className="flex w-full items-center justify-center gap-3 rounded-lg bg-blue-600 px-4 py-3 font-medium text-white transition-colors hover:bg-blue-700"
-                        >
-                            {copied ? (
-                                <>
-                                    <Check className="h-5 w-5" />
-                                    Copied!
-                                </>
-                            ) : (
-                                <>
-                                    <Copy className="h-5 w-5" />
-                                    Copy to Clipboard
-                                </>
-                            )}
-                        </button>
-
-                        <div className="pt-2">
-                            <p className="mb-3 text-center text-xs text-gray-500">Or copy share link for</p>
-                            <div className="grid grid-cols-3 gap-2">
-                                <button
-                                    onClick={handleEmail}
-                                    className="relative flex flex-col items-center justify-center gap-2 rounded-lg border border-gray-200 px-4 py-3 transition-colors hover:bg-gray-50"
-                                >
-                                    {copiedEmail ? (
-                                        <>
-                                            <Check className="h-5 w-5 text-green-600" />
-                                            <span className="text-xs font-medium text-green-600">Copied!</span>
-                                        </>
-                                    ) : (
-                                        <>
-                                            <Mail className="h-5 w-5 text-gray-600" />
-                                            <span className="text-xs font-medium text-gray-700">Email</span>
-                                        </>
-                                    )}
-                                </button>
-                                <button
-                                    onClick={handleWhatsApp}
-                                    className="relative flex flex-col items-center justify-center gap-2 rounded-lg border border-gray-200 px-4 py-3 transition-colors hover:bg-gray-50"
-                                >
-                                    {copiedWhatsApp ? (
-                                        <>
-                                            <Check className="h-5 w-5 text-green-600" />
-                                            <span className="text-xs font-medium text-green-600">Copied!</span>
-                                        </>
-                                    ) : (
-                                        <>
-                                            <MessageCircle className="h-5 w-5 text-green-600" />
-                                            <span className="text-xs font-medium text-gray-700">WhatsApp</span>
-                                        </>
-                                    )}
-                                </button>
-                                <button
-                                    onClick={handleTelegram}
-                                    className="relative flex flex-col items-center justify-center gap-2 rounded-lg border border-gray-200 px-4 py-3 transition-colors hover:bg-gray-50"
-                                >
-                                    {copiedTelegram ? (
-                                        <>
-                                            <Check className="h-5 w-5 text-green-600" />
-                                            <span className="text-xs font-medium text-green-600">Copied!</span>
-                                        </>
-                                    ) : (
-                                        <>
-                                            <Send className="h-5 w-5 text-blue-500" />
-                                            <span className="text-xs font-medium text-gray-700">Telegram</span>
-                                        </>
-                                    )}
-                                </button>
-                            </div>
+                        <div className="flex items-center gap-2">
+                            <Input readOnly value={savedTerminalId} />
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={copyTerminalId}
+                                aria-label="Copy Terminal ID"
+                            >
+                                <Copy className="size-4" />
+                            </Button>
+                        </div>
+                        <Label>Installation ID</Label>
+                        <div className="flex items-center gap-2">
+                            <Input readOnly value={installationId || 'Unavailable on this installation'} />
+                            <Button
+                                type="button"
+                                variant="outline"
+                                onClick={copyInstallationId}
+                                disabled={!installationId}
+                                aria-label="Copy Installation ID"
+                            >
+                                <Copy className="size-4" />
+                            </Button>
                         </div>
                     </div>
-                </div>
+                ) : (
+                    <form className="space-y-4" onSubmit={registerTerminal}>
+                        <p className="text-muted-foreground text-sm">
+                            Sign in as an admin, then register the Terminal ID created in Till Maintenance.
+                        </p>
+                        <div className="space-y-2">
+                            <Label htmlFor="terminal-setup-staff">Admin staff number</Label>
+                            <Input
+                                id="terminal-setup-staff"
+                                type="number"
+                                value={staffNumber}
+                                onChange={(event) => setStaffNumber(event.target.value)}
+                                required
+                            />
+                        </div>
+                        <div className="space-y-2">
+                            <Label htmlFor="terminal-setup-password">Password</Label>
+                            <Input
+                                id="terminal-setup-password"
+                                type="password"
+                                value={password}
+                                onChange={(event) => setPassword(event.target.value)}
+                                required
+                            />
+                        </div>
+                        {!process.env.NEXT_PUBLIC_DOMAIN_ID && (
+                            <div className="space-y-2">
+                                <Label htmlFor="terminal-setup-domain">Domain ID</Label>
+                                <Input
+                                    id="terminal-setup-domain"
+                                    value={domainId}
+                                    onChange={(event) => setDomainId(event.target.value)}
+                                    required
+                                />
+                            </div>
+                        )}
+                        <div className="space-y-2">
+                            <Label htmlFor="terminal-setup-id">Terminal ID</Label>
+                            <Input
+                                id="terminal-setup-id"
+                                value={terminalId}
+                                onChange={(event) => setTerminalId(event.target.value)}
+                                required
+                            />
+                        </div>
+                        <p className="text-muted-foreground text-xs break-all">
+                            Installation ID: {installationId || 'Will be generated on this EXE installation'}
+                        </p>
+                        <Button type="submit" className="w-full" disabled={isRegistering}>
+                            {isRegistering ? 'Registering…' : 'Register Terminal'}
+                        </Button>
+                    </form>
+                )}
             </DialogContent>
         </Dialog>
     );
